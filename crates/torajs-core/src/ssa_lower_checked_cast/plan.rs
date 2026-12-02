@@ -16,7 +16,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use crate::ast::Ast;
-use crate::ast::type_ann::nullish::strip_nullish;
+use crate::ast::type_ann::{kw, nullish::strip_nullish};
 use crate::ssa::{StructId, Type};
 use crate::ssa_lower_anon_stamp::AnonStampPoolCell;
 use anns::{field_anns, nullable, opt_node};
@@ -206,8 +206,8 @@ impl Builder<'_, '_> {
             self.bytes.push(OPT);
         }
         match ty {
-            Type::Any if nullable && base == Some("number") => self.bytes.extend([BOXED, 0]),
-            Type::Any if nullable && base == Some("boolean") => self.bytes.extend([BOXED, 1]),
+            Type::Any if nullable && base == Some(kw::NUMBER) => self.bytes.extend([BOXED, 0]),
+            Type::Any if nullable && base == Some(kw::BOOLEAN) => self.bytes.extend([BOXED, 1]),
             Type::Any => self.bytes.push(ANY),
             Type::I64 | Type::I32 => self.bytes.push(INT),
             Type::F64 => self.bytes.push(NUM),

@@ -7,6 +7,7 @@
 //! the same depth-aware way as `check.rs::resolve_type_ann` so SSA and
 //! check agree on the signature structure.
 
+use crate::ast::type_ann::marker;
 use crate::ast::{GenericStructDecls, PropKey};
 use std::collections::HashMap;
 
@@ -76,7 +77,7 @@ pub(crate) fn parse_fn_type(
     // two sides of this encoding cannot disagree about what nests
     let mut params: Vec<Type> = Vec::new();
     for seg in crate::ast::type_ann::scan::split_top_pipe(params_str) {
-        if !seg.starts_with("__rest(") {
+        if !marker::is_rest(seg) {
             params.push(parse_type(
                 Some(seg),
                 aliases,

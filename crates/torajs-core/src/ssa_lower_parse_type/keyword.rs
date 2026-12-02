@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 
+use crate::ast::type_ann::{kw, marker};
 use crate::ssa::Type;
 
 /// Flat scalar / keyword annotation tail (`number` / `string` / `Map`
@@ -15,16 +16,16 @@ pub(super) fn parse_keyword(s: &str, aliases: &HashMap<String, Type>) -> Type {
         // (popcount/fib40/gcd1m). f64 is opt-in via explicit annotation;
         // matches TS where `number` is f64 but most user code stays in
         // safe-integer range. Bench code uses `number` and gets i64.
-        "number" | "i64" => Type::I64,
+        kw::NUMBER | "i64" => Type::I64,
         "f64" => Type::F64,
-        "boolean" => Type::Bool,
-        "string" => Type::Str,
-        "void" => Type::Void,
+        kw::BOOLEAN => Type::Bool,
+        kw::STRING => Type::Str,
+        kw::VOID => Type::Void,
         // a never fn returns only on its throw path, where the
         // pending-throw epilogue writes a 0 sentinel into an I64
         // slot; a Void slot would leave x0 undefined for callers
         // reading a pointer-shaped result through a wider face
-        "never" => Type::I64,
+        kw::NEVER => Type::I64,
         "regex" | "RegExp" => Type::RegExp,
         // `Date` is the TS-spelled annotation; `date` is the internal
         // spelling type_to_ann emits. Mirrors the check_type_ann arm.
@@ -32,24 +33,24 @@ pub(super) fn parse_keyword(s: &str, aliases: &HashMap<String, Type>) -> Type {
         // the native response cell of a `fetch(url)` the injection left free
         "Response" if !aliases.contains_key("Response") => Type::Response,
         // T-10.a — Any plumbing; single 64B ptr slot, tag via heap header.
-        "any" => Type::Any,
+        kw::ANY => Type::Any,
         // a union's / dictionary's value is NaN-boxed: the members are a checker fact
-        s if s.starts_with("__union(") || s.starts_with("__dict(") => Type::Any,
+        s if marker::is_union(s) || marker::is_dict(s) => Type::Any,
         // TS `object` collapses to Type::Any (non-primitive constraint
         // is independent substrate; mirror of `check_type_ann.rs`).
         "object" => Type::Any,
         // TS `unknown` — top type, alias of Type::Any at the runtime
         // layer (mirror of `check_type_ann.rs`). No-access-without-
         // narrow constraint is independent L3b.
-        "unknown" => Type::Any,
+        kw::UNKNOWN => Type::Any,
         // the template object a tag receives (mirror of `check_type_ann.rs`)
         "TemplateStringsArray" => Type::Any,
         // T-13.a (v0.4.0) — Symbol value. Heap-allocated 16-byte
         // block, identity is pointer identity. Lowers to ptr.
-        "symbol" => Type::Symbol,
+        kw::SYMBOL => Type::Symbol,
         // T-25 (v0.7) — BigInt value. Heap-allocated sign-magnitude
         // struct (runtime_bigint.c). Lowers to ptr.
-        "bigint" => Type::BigInt,
+        kw::BIGINT => Type::BigInt,
         // T-26 (v0.7) — WeakRef. Heap-allocated 16-byte struct.
         // `weakref` is type_to_ann's spelling; the TS spelling arrives
         // from a machine-lifted field (`const w = new WeakRef(t)` in

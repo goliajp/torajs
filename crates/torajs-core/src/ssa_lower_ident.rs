@@ -36,7 +36,7 @@
 //! Returns `Operand` directly (terminal arm — caller's
 //! `Expr::Ident` match arm bottoms out here).
 
-use crate::ast::{Expr, Stmt};
+use crate::ast::{Expr, Stmt, type_ann::kw};
 use crate::ssa::{InstKind, Operand, Type};
 use crate::ssa_lower::LowerCtx;
 
@@ -298,7 +298,7 @@ fn try_async_tail_undefined(ctx: &mut LowerCtx<'_>, name: &str) -> Option<Operan
     // the promise's value slot is built — but the sentinel IS the reason
     // to be wide, so ask for it by annotation rather than by resolved
     // width.
-    if ann == "number" {
+    if ann == kw::NUMBER {
         return Some(Operand::ConstF64(f64::from_bits(
             crate::ssa_lower_undef_f64_source::F64_UNDEF_SENTINEL_BITS,
         )));
@@ -390,7 +390,7 @@ fn try_inline_const_literal(
         // told the value was Any — `const N: any = 5; function rd():
         // any { return N }` was `__torajs_rc_inc(0x5)`, a SIGSEGV in
         // `_main_user`'s prologue once `rd` inlined (rotation 667).
-        if type_ann.as_deref() == Some("any") {
+        if type_ann.as_deref() == Some(kw::ANY) {
             return None;
         }
         match ctx.ast.get_expr(*init) {

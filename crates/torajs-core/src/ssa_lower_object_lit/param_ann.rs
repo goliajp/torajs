@@ -11,7 +11,7 @@
 //! spells as an object type literal (`__inlobj(..)`) with its members'
 //! nullish and optional marks, a class as its name.
 
-use crate::ast::type_ann::nullish::spell_nullish;
+use crate::ast::type_ann::{array, marker, nullish::spell_nullish};
 use crate::check::Type;
 
 /// The `i`-th parameter of `callee`, the checked type of the function
@@ -52,10 +52,10 @@ fn spell(ty: &Type) -> Option<String> {
                 let opt = if fields.is_optional(k) { "?" } else { "" };
                 parts.push(format!("{name}{opt}:{}", spell_field(ft)?));
             }
-            Some(format!("__inlobj({})", parts.join("|")))
+            Some(marker::inlobj(&parts))
         }
         Type::ClassRef(name) => Some(name.clone()),
-        Type::Array(elem) => Some(format!("{}[]", spell(elem)?)),
+        Type::Array(elem) => Some(array::suffix_array(spell(elem)?)),
         Type::Nullable(inner, n) => Some(spell_nullish(*n, &spell(inner)?)),
         Type::Function(args, ret) => spell_fn("__fn", args, ret),
         other => spelled_leaf(other).then(|| crate::check::type_to_ann(other)),

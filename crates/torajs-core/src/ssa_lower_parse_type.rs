@@ -16,6 +16,7 @@ pub(crate) use inst_memo::{InstMemo, fill_named};
 use keyword::parse_keyword;
 
 use crate::ast::type_ann::nullish::{is_nullish_marker, nullish_inner};
+use crate::ast::type_ann::{array, fnsig, kw, marker};
 use crate::ssa::Type;
 use crate::ssa_lower::intern_arr_layout;
 
@@ -112,7 +113,7 @@ pub(crate) fn parse_type(
     // it's already enforced the rules.
     if let Some(inner) = nullish_inner(s) {
         // `null | undefined` alone holds only the null-shaped values
-        let inner = if inner == "never" { "null" } else { inner };
+        let inner = if inner == kw::NEVER { kw::NULL } else { inner };
         return nullable_slot(parse_type(
             Some(inner),
             aliases,
@@ -123,18 +124,18 @@ pub(crate) fn parse_type(
             inst_memo,
         ));
     }
-    if s == "null" {
+    if s == kw::NULL {
         // Bare `null` annotation (rare). Pointer-shaped, value is null.
         return Type::Ptr;
     }
-    if s == "undefined" {
+    if s == kw::UNDEFINED {
         // The `undefined` type — a pointer slot like `null`'s; it holds
         // null or the generic undefined cell, and readers tell them apart.
         return Type::Ptr;
     }
     // `T[]` array suffix — recurse on the element type, intern,
     // return Arr (body in `parse_arr_suffix` below).
-    if let Some(rest) = s.strip_suffix("[]") {
+    if let Some(rest) = array::suffix_array_elem(s) {
         return parse_arr_suffix(
             rest,
             aliases,
@@ -149,12 +150,12 @@ pub(crate) fn parse_type(
     // `lift_arrow_fns` on the hidden first param of capturing arrows. At
     // SSA the env is just an opaque pointer; the capture names are
     // re-decoded by `lower_fn` below to emit the env-load preamble.
-    if s.starts_with("__env(") && s.ends_with(')') {
+    if marker::env_caps(s).is_some() {
         return Type::Ptr;
     }
     // RFC 20260708-closure-argv-face — raw argv pointer marker on
     // the synthetic `__torajs_argv` param (boxed adapter feeds it).
-    if s == "__argvptr()" {
+    if marker::is_argvptr(s) {
         return Type::Ptr;
     }
     // M3 fix — structural struct annotation `__struct(name:T|...)`,
@@ -164,8 +165,8 @@ pub(crate) fn parse_type(
     // V3-18 P2.4.c.2 — `__inlobj(...)` alias for inline object type
     // literals from the parser. Same shape as `__struct(...)`; defer
     // by rewriting the prefix.
-    if s.starts_with("__inlobj(") && s.ends_with(')') {
-        let rewritten = format!("__struct({}", &s[9..]);
+    if let Some(body) = marker::inlobj_body(s) {
+        let rewritten = format!("__struct({body})");
         return parse_type(
             Some(&rewritten),
             aliases,
@@ -221,14 +222,13 @@ pub(crate) fn parse_type(
     // Every other `__fn(P)->(R)` (fn-typed param / return / let) is a
     // bare `Type::FnSig`, keeping direct dispatch on the hot
     // fn-as-callback path.
-    let closure_rest = s
-        .strip_prefix("__fn(")
-        .filter(|_| s.contains("__rest("))
-        .or_else(|| s.strip_prefix("__cls("))
-        .or_else(|| s.strip_prefix("__mth("));
+    let closure_rest = fnsig::bare_fn_params(s)
+        .filter(|_| fnsig::has_rest(s))
+        .or_else(|| fnsig::cls_params(s))
+        .or_else(|| fnsig::mth_params(s));
     if let Some((rest, closure)) = closure_rest
         .map(|rest| (rest, true))
-        .or_else(|| s.strip_prefix("__fn(").map(|rest| (rest, false)))
+        .or_else(|| fnsig::bare_fn_params(s).map(|rest| (rest, false)))
     {
         return crate::ssa_lower_parse_fn_type::parse_fn_type(
             s,
@@ -318,7 +318,7 @@ fn parse_arr_suffix(
     // a bare `null` / `undefined` element holds nothing but those, which
     // only the any lane spells: the literal lane gate sends `[null]` there
     // too, and a `Ptr` view of that block read the boxes as pointers
-    let bare_nullish = matches!(elem_ann.trim(), "null" | "undefined");
+    let bare_nullish = matches!(elem_ann.trim(), kw::NULL | kw::UNDEFINED);
     let elem = if is_nullish_marker(elem_ann.trim_start()) || bare_nullish {
         Type::Any
     } else {
