@@ -142,7 +142,7 @@ function __URLPattern_initOf(o: any): __URLPattern_Init {
 }
 // the init as the dictionary a result hands back
 function __URLPattern_initValue(i: __URLPattern_Init): any {
-  const o: any = {};
+  const o: { [k: string]: string | undefined } = {};
   const keys = ["baseURL", "hash", "hostname", "password", "pathname", "port", "protocol", "search", "username"];
   const values = [i.baseURL, i.hash, i.hostname, i.password, i.pathname, i.port, i.protocol, i.search, i.username];
   for (let k = 0; k < keys.length; k++) {
