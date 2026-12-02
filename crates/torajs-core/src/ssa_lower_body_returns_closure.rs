@@ -15,7 +15,7 @@
 
 use std::collections::HashSet;
 
-use crate::ast::{Ast, Expr, Stmt};
+use crate::ast::{Ast, Expr, Stmt, type_ann::kw};
 
 mod captured;
 
@@ -60,7 +60,7 @@ pub(crate) fn body_returns_any_binding(
 ) -> bool {
     let mut any_names: HashSet<String> = params
         .iter()
-        .filter(|p| p.type_ann.as_deref() == Some("any"))
+        .filter(|p| p.type_ann.as_deref() == Some(kw::ANY))
         .map(|p| p.name.clone())
         .collect();
     collect_any_locals(body, &mut any_names);
@@ -78,7 +78,7 @@ fn collect_any_locals(body: &[Stmt], out: &mut HashSet<String>) {
             type_ann: Some(t),
             ..
         } = s
-            && t == "any"
+            && t == kw::ANY
         {
             out.insert(name.clone());
         }

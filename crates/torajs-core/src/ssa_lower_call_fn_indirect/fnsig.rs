@@ -1,7 +1,7 @@
 //! The `Type::FnSig` callee arm of [`super::try_lower`]: a direct
 //! CallIndirect through a code address, no env prefix.
 
-use crate::ast::{Expr, ExprId};
+use crate::ast::{Expr, ExprId, type_ann::marker};
 use crate::ssa::{InstKind, Operand, Type};
 use crate::ssa_lower::LowerCtx;
 
@@ -18,7 +18,7 @@ pub(super) fn emit_value_callee(
     args: &[ExprId],
 ) -> Operand {
     let value = match ctx.ast.get_expr(callee) {
-        Expr::As { expr, ty_ann } if ty_ann == "__nonnull__" => *expr,
+        Expr::As { expr, ty_ann } if marker::is_nonnull(ty_ann) => *expr,
         _ => callee,
     };
     if matches!(

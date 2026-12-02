@@ -58,6 +58,7 @@ mod ir;
 mod nullish;
 mod refuse;
 
+use crate::ast::type_ann::kw;
 use crate::ssa::{BlockId, IPred, InstKind, Operand, Type, ValueId};
 use crate::ssa_lower::LowerCtx;
 use crate::ssa_lower_pass_2_5::value_class_check;
@@ -95,7 +96,7 @@ pub(super) fn take(
     // width they wrote it (RFC 20260726-array-elem-width)
     let thrown_f64 = || (ctx.num_f64_slots).slot_is_f64(&crate::num_width::SlotKey::Thrown);
     let e_ty = match e_ty {
-        Type::I64 if ann.trim() == "number" && (!inferred || thrown_f64()) => Type::F64,
+        Type::I64 if ann.trim() == kw::NUMBER && (!inferred || thrown_f64()) => Type::F64,
         // the pending slot holds a function as the cell it is, never a
         // bare code address: the slot is a closure's, as a `let` of a
         // function type with an `any` initializer re-reprs

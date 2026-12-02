@@ -12,8 +12,7 @@
 //! 3. [`bind_let_slot`] — capture-box vs plain alloca slot, shadow
 //!    capture, `LocalInfo` insert, scope push.
 
-use crate::ast::Expr;
-use crate::ast::ExprId;
+use crate::ast::{Expr, ExprId, type_ann::kw};
 use crate::ssa::{InstKind, Operand, Type};
 use crate::ssa_lower::{LocalInfo, LowerCtx, intern_arr_layout};
 use crate::ssa_lower_parse_type::parse_type;
@@ -109,7 +108,7 @@ pub(crate) fn initial_let_ty(
             return (repr, false);
         }
         if parsed == Type::I64
-            && type_ann.map(|s| s.as_str()) == Some("number")
+            && type_ann.map(|s| s.as_str()) == Some(kw::NUMBER)
             && ctx
                 .num_f64_slots
                 .slot_is_f64(&ctx.num_width_decl_key(name, init))
@@ -173,10 +172,10 @@ pub(crate) fn record_binding_flags(
     // nullable-annotation arm below covers the case where the program
     // did say so. An `any` cast `as string` converts the same way.
     let any_as_string = matches!(ctx.ast.get_expr(init), Expr::As { expr, ty_ann }
-        if ty_ann == "string"
+        if ty_ann == kw::STRING
             && matches!(ctx.expr_types.get(expr), Some(crate::check::Type::Any)));
     if any_as_string
-        || type_ann.is_some_and(|a| a.as_str() == "string")
+        || type_ann.is_some_and(|a| a.as_str() == kw::STRING)
             && matches!(ctx.expr_types.get(&init), Some(crate::check::Type::Any))
     {
         ctx.nullable_str_lets.insert(name.to_string());
@@ -225,7 +224,7 @@ pub(crate) fn record_binding_flags(
     // registers the same way: the SSA slot only carries the fixed-
     // prefix sig, so the static lane would mismatch the stored
     // closure's real arity.
-    if type_ann.is_some_and(|a| a.contains("__rest("))
+    if type_ann.is_some_and(|a| crate::ast::type_ann::fnsig::has_rest(a))
         || matches!(
             ctx.expr_types.get(&init),
             Some(crate::check::Type::Function(ps, _))

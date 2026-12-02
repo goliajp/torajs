@@ -68,7 +68,7 @@
 //!      same-iteration re-fire
 //! 4. Fall through to `after_blk`
 
-use crate::ast::Stmt;
+use crate::ast::{Stmt, type_ann::kw};
 use crate::ssa::{BlockId, InstKind, Operand, Terminator};
 use crate::ssa_lower::proofs::catch::{BodyStart, CallNames};
 use crate::ssa_lower::{LocalInfo, LowerCtx};
@@ -227,7 +227,7 @@ fn lower_catch(
     // value is released as an unbound `catch {}` releases it, so its
     // type is never asked (`catch (e: number) {}` around a RangeError).
     let read = |p: &&String| {
-        catch_type.is_none_or(|a| a == "any")
+        catch_type.is_none_or(|a| a == kw::ANY)
             || crate::ast::body_reads(ctx.ast, catch_body, p) != crate::ast::NameRead::No
     };
     if let Some(p) = catch_param.filter(read) {

@@ -11,6 +11,7 @@
 //! type does not describe is the TypeError every typed catch raises.
 
 use super::ir::{and, append, guard, icmp, or};
+use crate::ast::type_ann::kw;
 use crate::ssa::{IPred, InstKind, Operand, Terminator, Type, ValueId};
 use crate::ssa_lower::LowerCtx;
 
@@ -26,8 +27,8 @@ pub(super) enum Nullish {
 /// Which of the nullish slots a parameter of `e_ty`, written `ann`, is.
 pub(super) fn slot(e_ty: Type, ann: &str) -> Option<Nullish> {
     match (e_ty, ann) {
-        (_, "null") => Some(Nullish::Null),
-        (_, "undefined") => Some(Nullish::Undefined),
+        (_, kw::NULL) => Some(Nullish::Null),
+        (_, kw::UNDEFINED) => Some(Nullish::Undefined),
         (Type::Closure(_), a) if crate::ast::type_ann::nullish::is_nullish_marker(a) => {
             Some(Nullish::Fn)
         }

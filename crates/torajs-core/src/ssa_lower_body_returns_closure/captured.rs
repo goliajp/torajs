@@ -20,7 +20,7 @@ use std::collections::{HashMap, HashSet};
 
 use crate::ast::desugar_async_sm_walk::visit_stmt_exprs;
 use crate::ast::stmt_nested_lists::for_each_nested_list;
-use crate::ast::{Ast, Expr, ExprId, Param, Stmt};
+use crate::ast::{Ast, Expr, ExprId, Param, Stmt, type_ann::kw};
 
 mod scope;
 
@@ -127,11 +127,11 @@ impl<'a> Cx<'a> {
         };
         let decls = match resolve(ast, params, body, at, n) {
             Binding::Decls(d) => d,
-            Binding::Param(ann) => return ann == Some("any"),
+            Binding::Param(ann) => return ann == Some(kw::ANY),
             // whatever it is annotated, a catch parameter binds the
             // thrown value as the checker types it: an any box
             Binding::Catch => return true,
-            Binding::ForOf(ann) => return ann.is_none_or(|a| a == "any"),
+            Binding::ForOf(ann) => return ann.is_none_or(|a| a == kw::ANY),
             Binding::Other => return false,
             Binding::Free => {
                 return match creator {
@@ -144,7 +144,7 @@ impl<'a> Cx<'a> {
             let Stmt::LetDecl { type_ann, init, .. } = s else {
                 return false;
             };
-            if type_ann.as_deref() == Some("any") {
+            if type_ann.as_deref() == Some(kw::ANY) {
                 return true;
             }
             match ast.get_expr(*init) {

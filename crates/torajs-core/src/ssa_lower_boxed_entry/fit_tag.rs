@@ -1,6 +1,7 @@
 //! Which parameter slots an argument cannot cross as it is, and the
 //! layout test a struct-shaped one asks of it.
 
+use crate::ast::type_ann::kw;
 use crate::ssa::{self, Type};
 
 mod decl;
@@ -163,7 +164,7 @@ pub(super) fn unrecorded_args(
         let args = a.split_once('<').and_then(|(_, r)| r.strip_suffix('>'));
         // an `any` argument has no comma inside, so a plain split
         // never makes a nested argument read as one
-        args.is_some_and(|args| args.split(',').all(|x| x.trim() == "any"))
+        args.is_some_and(|args| args.split(',').all(|x| x.trim() == kw::ANY))
     };
     matches!(ty, Type::Promise) && !ann.is_some_and(all_any)
 }

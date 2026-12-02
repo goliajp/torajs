@@ -2,7 +2,7 @@
 //! reject for a face whose receiver is struct-typed, and the gate that
 //! decides whether a literal may take the dynobj lane at all.
 
-use crate::ast::{Expr, ExprId};
+use crate::ast::{Expr, ExprId, type_ann::kw};
 use crate::ssa::ValueId;
 use crate::ssa_lower::LowerCtx;
 use torajs_wtf8::Wtf8;
@@ -43,7 +43,7 @@ impl<'a> LowerCtx<'a> {
     pub(super) fn guard_anylane_recv_face(&self, face_eid: ExprId, what: &str) {
         if let Expr::Closure { fn_name, .. } = self.ast.get_expr(face_eid)
             && let Some(ann) = self.closure_this_ann(fn_name)
-            && ann != "any"
+            && ann != kw::ANY
             && !self.ast.fnexpr_recv_fns.contains(fn_name)
         {
             panic!(
@@ -72,7 +72,7 @@ impl<'a> LowerCtx<'a> {
                 Expr::Closure { fn_name, .. } => {
                     matches!(
                         self.closure_this_ann(fn_name).as_deref(),
-                        None | Some("any")
+                        None | Some(kw::ANY)
                     )
                 }
                 Expr::ObjectLit { .. } => self.objlit_promotable(*feid),

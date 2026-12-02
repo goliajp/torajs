@@ -1,7 +1,7 @@
 //! Does a `let` initializer hand back the cell repr of a callable? The
 //! answer [`super::initial_let_ty`] re-reprs a FnSig-annotated slot by.
 
-use crate::ast::{Expr, ExprId};
+use crate::ast::{Expr, ExprId, type_ann::marker};
 use crate::ssa::Type;
 use crate::ssa_lower::LowerCtx;
 
@@ -56,7 +56,7 @@ fn shape_yields_cell(ctx: &LowerCtx, init: ExprId) -> bool {
     match ctx.ast.get_expr(init) {
         Expr::Closure { .. } => true,
         // the assertion has no runtime face (`const g: F = h!`)
-        Expr::As { expr, ty_ann } if ty_ann == "__nonnull__" => {
+        Expr::As { expr, ty_ann } if marker::is_nonnull(ty_ann) => {
             init_yields_closure_cell(ctx, *expr)
         }
         Expr::Null => true,

@@ -34,7 +34,7 @@
 //! spec). `None` lets the caller fall through when the callee isn't
 //! `Object.assign` or `args.is_empty()`.
 
-use crate::ast::{Expr, ExprId};
+use crate::ast::{Expr, ExprId, type_ann::kw};
 use crate::ssa::{InstKind, Operand, Type};
 use crate::ssa_lower::LowerCtx;
 
@@ -69,7 +69,7 @@ pub(crate) fn try_lower(
     // the layout slot cannot spell, or a key the layout lacks, goes
     // where the runtime's [[Set]] puts it
     if matches!(target_ty, Type::Obj(_))
-        && matches!(ctx.ast.get_expr(args[0]), Expr::As { ty_ann, .. } if ty_ann == "any")
+        && matches!(ctx.ast.get_expr(args[0]), Expr::As { ty_ann, .. } if ty_ann == kw::ANY)
     {
         target_op = ctx.box_to_any(target_op);
         target_ty = Type::Any;

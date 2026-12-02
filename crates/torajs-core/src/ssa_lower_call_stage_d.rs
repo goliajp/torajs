@@ -5,7 +5,7 @@
 //! an earlier arm shadows a later, more general one — so the stage
 //! moved here whole.
 
-use crate::ast::{Expr, ExprId};
+use crate::ast::{Expr, ExprId, type_ann::marker};
 use crate::ssa::Operand;
 use crate::ssa_lower::LowerCtx;
 
@@ -88,7 +88,7 @@ fn callable_value(
     args: &[ExprId],
 ) -> Option<Operand> {
     if let Expr::As { expr, ty_ann } = ctx.ast.get_expr(callee)
-        && ty_ann == "__nonnull__"
+        && marker::is_nonnull(ty_ann)
         && let Some(op) = nonnull_callee(ctx, eid, *expr, args)
     {
         return Some(op);
