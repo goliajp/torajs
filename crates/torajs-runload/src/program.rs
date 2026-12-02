@@ -1,7 +1,9 @@
 //! Placing the program: the `MH_EXECUTE` stream
 //! [`torajs_link::rtlinked_program`] linked for the program window is
-//! mapped there segment by segment, `__TEXT` into a `MAP_JIT` region,
-//! and its chained fixups are applied the way dyld applies them.
+//! mapped there segment by segment, writable, its chained fixups are
+//! applied the way dyld applies them, and only then does each segment
+//! get its own protection, so no page is ever writable and executable
+//! at once.
 
 use std::ffi::c_void;
 
@@ -94,33 +96,20 @@ fn commands(m: &[u8]) -> Result<Commands, LoadError> {
     Ok(out)
 }
 
-/// Map one segment and copy its file bytes. `__TEXT` goes into a
-/// `MAP_JIT` region, which `mmap` places only at a hint, so that part
-/// of the reservation is released first.
+/// Map one segment writable and copy its file bytes.
 unsafe fn map_segment(m: &[u8], at: u64, s: &Segment) -> Result<(), LoadError> {
     let addr = (at + s.vm_off) as *mut c_void;
-    let len = s.vm_size as usize;
-    let rw = sys::PROT_READ | sys::PROT_WRITE;
-    let p = if s.text {
-        // SAFETY: `map_program` checked the segment ends inside the program window, part
-        // of this run's reservation that nothing else maps into
-        unsafe { sys::munmap(addr, len) };
-        let flags = sys::MAP_PRIVATE | sys::MAP_ANON | sys::MAP_JIT;
-        // SAFETY: no MAP_FIXED, so nothing else is replaced; the address is checked below
-        unsafe { sys::mmap(addr, len, rw | sys::PROT_EXEC, flags, -1, 0) }
-    } else {
-        let flags = sys::MAP_PRIVATE | sys::MAP_ANON | sys::MAP_FIXED;
-        // SAFETY: MAP_FIXED over the program window only, as for the text above
-        unsafe { sys::mmap(addr, len, rw, flags, -1, 0) }
-    };
+    let prot = sys::PROT_READ | sys::PROT_WRITE;
+    let flags = sys::MAP_PRIVATE | sys::MAP_ANON | sys::MAP_FIXED;
+    // SAFETY: `map_program` checked the segment ends inside the program window, part
+    // of this run's reservation that nothing else maps into, so MAP_FIXED replaces
+    // only that
+    let p = unsafe { sys::mmap(addr, s.vm_size as usize, prot, flags, -1, 0) };
     if sys::failed(p) {
         return Err(LoadError::Os(
             "map program",
             std::io::Error::last_os_error(),
         ));
-    }
-    if p != addr {
-        return Err(LoadError::Misplaced("program text"));
     }
     let (off, n) = (s.file_off as usize, s.file_size as usize);
     let bytes = m.get(off..off + n).ok_or(bad("segment bytes"))?;
@@ -235,33 +224,20 @@ pub unsafe fn map_program(m: &[u8], at: &Placement) -> Result<u64, LoadError> {
         return Err(LoadError::TooLarge(end));
     }
     let base = at.program_at;
-    // this thread writes the MAP_JIT text until the protect below
-    // SAFETY: this only switches this thread's view of MAP_JIT pages to writable
-    unsafe { sys::pthread_jit_write_protect_np(0) };
-    let placed = cmds
-        .segments
-        .iter()
-        // SAFETY: every segment ends inside the window (checked above), which
-        // the caller reserved and leaves unused
-        .try_for_each(|s| unsafe { map_segment(m, base, s) })
-        .and_then(|()| match cmds.fixups {
-            Some((off, len)) => {
-                let blob = m.get(off..off + len).ok_or(bad("fixups"))?;
-                // SAFETY: every segment was mapped writable at `base` just
-                // before, and tr's own link puts chains only in those
-                unsafe { apply_fixups(blob, base) }
-            }
-            None => Ok(()),
-        });
-    // SAFETY: back to executable for this thread, whatever the placing returned
-    unsafe { sys::pthread_jit_write_protect_np(1) };
-    placed?;
+    for s in &cmds.segments {
+        // SAFETY: every segment ends inside the window (checked above), which the
+        // caller reserved and leaves unused
+        unsafe { map_segment(m, base, s) }?;
+    }
+    if let Some((off, len)) = cmds.fixups {
+        let blob = m.get(off..off + len).ok_or(bad("fixups"))?;
+        // SAFETY: every segment was mapped writable at `base` just before, and tr's own
+        // link puts chains only in those
+        unsafe { apply_fixups(blob, base) }?;
+    }
     for s in &cmds.segments {
         let addr = (base + s.vm_off) as *mut c_void;
-        if s.text {
-            // SAFETY: the text segment was mapped at `addr` for `vm_size` bytes above
-            unsafe { sys::sys_icache_invalidate(addr, s.vm_size as usize) };
-        } else if s.prot & sys::PROT_WRITE == 0
+        if s.prot & sys::PROT_WRITE == 0
             // SAFETY: the segment was mapped at `addr` for `vm_size` bytes above
             && unsafe { sys::mprotect(addr, s.vm_size as usize, s.prot) } != 0
         {
@@ -269,6 +245,11 @@ pub unsafe fn map_program(m: &[u8], at: &Placement) -> Result<u64, LoadError> {
                 "protect program",
                 std::io::Error::last_os_error(),
             ));
+        }
+        if s.text {
+            // SAFETY: the text segment is mapped at `addr` for `vm_size` bytes, and
+            // nothing has run from it yet
+            unsafe { sys::sys_icache_invalidate(addr, s.vm_size as usize) };
         }
     }
     Ok(base + cmds.entry_off)
