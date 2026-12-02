@@ -30,7 +30,7 @@
 use crate::ast::{Expr, ExprId};
 use crate::ssa::{InstKind, Operand, Type};
 use crate::ssa_lower::{LowerCtx, intern_arr_layout};
-use crate::ssa_lower_promise_repr_mark::promise_value_repr;
+use crate::ssa_lower_promise_repr_mark::{cell_owns_value, promise_value_repr};
 
 pub(crate) fn try_lower(
     ctx: &mut LowerCtx<'_>,
@@ -92,17 +92,17 @@ pub(crate) fn try_lower(
     // its value's repr, so a `.then` reached through an `any` receiver
     // boxes the value instead of refusing the cell; an array marks its
     // element kind for the same crossing.
-    let (is_heap, value_op) = match sync_ret_ty {
-        Type::Str => (true, Operand::Value(sync_v)),
+    let value_op = match sync_ret_ty {
+        Type::Str => Operand::Value(sync_v),
         Type::Arr(_) => {
             ctx.emit_arr_mark_kind(&Operand::Value(sync_v));
-            (true, Operand::Value(sync_v))
+            Operand::Value(sync_v)
         }
-        Type::Bool => (false, ctx.coerce_bool_to_i64(Operand::Value(sync_v))),
-        Type::Void => (false, Operand::ConstI64(0)),
+        Type::Bool => ctx.coerce_bool_to_i64(Operand::Value(sync_v)),
+        Type::Void => Operand::ConstI64(0),
         _ => unreachable!(),
     };
     let repr =
         promise_value_repr(&sync_ret_ty, false, false).expect("every fs promise value has a repr");
-    Some(ctx.emit_promise_alloc_fulfilled_repr(value_op, is_heap, repr))
+    Some(ctx.emit_promise_alloc_fulfilled_repr(value_op, cell_owns_value(Some(repr)), repr))
 }

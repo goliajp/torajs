@@ -108,6 +108,17 @@ pub(crate) fn promise_value_repr(arg_ty: &Type, stored_as_f64: bool, is_null: bo
     }
 }
 
+/// Does a cell stamped `repr` own a reference to its value — the
+/// `value_is_heap` flag a mint site passes its allocator? The runtime
+/// answers the same question off the stamp when it settles a cell
+/// itself (`torajs-promise` `then_box.rs`, `frame.rs`,
+/// `combinator_allsettled.rs`), and teardown and the await rejection
+/// exit read the flag back, so a stamp and its flag must never
+/// disagree. Must move in lockstep with those three sites.
+pub(crate) fn cell_owns_value(repr: Option<i64>) -> bool {
+    matches!(repr, Some(REPR_STR | REPR_HEAP | REPR_ANY))
+}
+
 impl LowerCtx<'_> {
     /// Append the `__torajs_promise_stamp_repr(p, repr)` call on the
     /// freshly-minted cell.
