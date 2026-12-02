@@ -121,13 +121,13 @@ pub(crate) fn lower_symbol_dispatch_pattern(
     ctx.cur_block = custom_blk;
     ctx.emit_throw_check(None);
     ctx.f.set_term(ctx.cur_block, Terminator::Br(after_blk));
-    // Step 4 — RegExpCreate(ToString(pattern), "") then the
+    // Step 4 — RegExpCreate(pattern, "") then the
     // per-method regex kernel, boxed to Any so both lanes agree at
     // the join.
     ctx.cur_block = coerce_blk;
     let arg_ty = ctx.operand_ty(&raw_arg);
     let pat_op =
-        crate::ssa_lower_call_coercion::emit_to_string(ctx, args[0], raw_arg, arg_ty, false);
+        crate::ssa_lower_regexp_pattern_str::emit_pattern_string(ctx, args[0], raw_arg, arg_ty);
     let flags_v = ctx.intern_string_literal(if kind == SymbolDispatchKind::MatchAll {
         "g"
     } else {
