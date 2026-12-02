@@ -17,8 +17,11 @@
 //! any lane into the callee. The decision is per element: a literal
 //! whose elements are all typed — even of different struct shapes
 //! (optional fields, another field order, a subclass first) — keeps
-//! the typed layout its annotation gives it.
+//! the typed layout its annotation gives it. An array of one of the
+//! heap types (`super::held_any::family::held_elem_array`) keeps it for
+//! the same reason: its slot would read the box as the type's pointer.
 
+use super::held_any::family::{held_elem_array, held_elem_layout};
 use crate::ast::type_ann::marker;
 use crate::ast::{Ast, Expr, ExprId};
 use crate::check::Type as T;
@@ -29,6 +32,14 @@ use std::collections::HashMap;
 /// one typed `any` (an `any` value, or an `as` cast of one), or a
 /// spread of an `any` / `any[]` source.
 pub(crate) fn has_dynamic_elem(lit: ExprId, ast: &Ast, types: &HashMap<ExprId, T>) -> bool {
+    dynamic_elem(lit, (ast, types), false)
+}
+
+/// [`has_dynamic_elem`] for a literal of promise elements (`promise`):
+/// an element that can only make a promise is not unknown, whatever the
+/// checker typed it (`super::any_promise_slot::makes_promise`), as for
+/// a promise binding.
+fn dynamic_elem(lit: ExprId, (ast, types): (&Ast, &HashMap<ExprId, T>), promise: bool) -> bool {
     let Expr::Array(els) = ast.get_expr(lit) else {
         return false;
     };
@@ -37,8 +48,24 @@ pub(crate) fn has_dynamic_elem(lit: ExprId, ast: &Ast, types: &HashMap<ExprId, T
         Expr::Spread { expr } => {
             matches!(types.get(expr), Some(t) if *t == T::Any || *t == any_arr)
         }
-        _ => types.get(&el) == Some(&T::Any),
+        _ => {
+            types.get(&el) == Some(&T::Any)
+                && !(promise && super::any_promise_slot::makes_promise(el, ast))
+        }
     })
+}
+
+/// Whether the array literal `lit` written where `ann` is expected keeps
+/// its `any[]`: `ann` is a [`held_elem_array`] and `lit` has an element
+/// of unknown type.
+pub(crate) fn held_elem_literal(
+    ann: &T,
+    lit: ExprId,
+    ast: &Ast,
+    types: &HashMap<ExprId, T>,
+) -> bool {
+    let promise = matches!(ann, T::Array(el) if matches!(**el, T::Promise(_)));
+    held_elem_array(ann) && dynamic_elem(lit, (ast, types), promise)
 }
 
 /// Whether `ann` is an array of a struct layout.
@@ -60,8 +87,9 @@ pub(crate) fn declared_face(checker: &crate::check::Checker, ast: &Ast, init: Ex
 }
 
 /// The checker type of a binding annotated `ann` — an array of a
-/// struct layout — whose initializer has an `any` element, or which
-/// a later assignment widened (`widened`); `None` keeps the annotation.
+/// struct layout or of a heap type ([`held_elem_array`]) — whose
+/// initializer has an `any` element, or which a later assignment
+/// widened (`widened`); `None` keeps the annotation.
 fn checker_face(
     ann: &T,
     init: ExprId,
@@ -69,7 +97,7 @@ fn checker_face(
     types: &HashMap<ExprId, T>,
     widened: bool,
 ) -> Option<T> {
-    (struct_elem_array(ann) && (widened || has_dynamic_elem(init, ast, types)))
+    ((held_elem_array(ann) && widened) || held_elem_literal(ann, init, ast, types))
         .then(|| T::Array(Box::new(T::Any)))
 }
 
@@ -136,10 +164,30 @@ pub(crate) fn holds_any(
         T::Nullable(t, _) => t,
         t => t,
     };
+    if super::held_any::family::heap_family(inner) {
+        let promise = matches!(inner, T::Promise(_));
+        return heap_held(promise, (ann, init), (ast, types), widened);
+    }
     matches!(
         inner,
         T::Struct(_) | T::ClassRef(_) | T::Function(..) | T::Array(_)
     ) && held_read(ann, init, (ast, types), widened)
+}
+
+/// [`held_read`] for a binding of a heap type (`super::held_any::family`);
+/// a promise one asks `super::any_promise_slot::holds`, which keeps a
+/// promise slot for an initializer that can only make a promise.
+fn heap_held(
+    promise: bool,
+    (ann, init): (Option<&str>, ExprId),
+    (ast, types): (&Ast, &HashMap<ExprId, T>),
+    widened: bool,
+) -> bool {
+    if !promise {
+        return held_read(ann, init, (ast, types), widened);
+    }
+    let read = held_read(ann, init, (ast, types), false);
+    super::any_promise_slot::holds(ann, init, (ast, types), (read, widened))
 }
 
 /// [`any_read`] or [`any_call`] into an annotated binding, or an `any`
@@ -206,6 +254,10 @@ pub(crate) fn value_repr(
     {
         return Some(Type::Any);
     }
+    if super::held_any::family::heap_slot(slot) {
+        let promise = *slot == Type::Promise;
+        return heap_held(promise, (ann, init), (ast, types), widened).then_some(Type::Any);
+    }
     if let Some(t) = super::any_scalar_slot::value_repr(slot, widened) {
         return Some(t);
     }
@@ -213,7 +265,8 @@ pub(crate) fn value_repr(
     if any_arr_cast(init, ast, types) || held_read(ann, init, (ast, types), widened) {
         return Some(Type::Any);
     }
-    (matches!(arr_layouts[id.0 as usize], Type::Obj(_))
-        && (widened || has_dynamic_elem(init, ast, types)))
-    .then(|| Type::Arr(crate::ssa_lower::intern_arr_layout(arr_layouts, Type::Any)))
+    let elem = &arr_layouts[id.0 as usize];
+    let promise = *elem == Type::Promise;
+    (held_elem_layout(elem) && (widened || dynamic_elem(init, (ast, types), promise)))
+        .then(|| Type::Arr(crate::ssa_lower::intern_arr_layout(arr_layouts, Type::Any)))
 }

@@ -131,6 +131,13 @@ pub(crate) fn check(
     if held_any && checker.scopes.len() == 1 {
         checker.held_any.globals.insert(name.to_string());
     }
+    let held_elem = held_any::family::held_elem_decl(checker, type_ann.as_deref(), &final_ty);
+    checker.held_any.elems |= held_elem.is_some();
+    if let Some(el) = &held_elem
+        && checker.scopes.len() == 1
+    {
+        (checker.held_any.elem_globals).insert(name.to_string(), el.clone());
+    }
     let held_decl =
         any_scalar_slot::held_decl(checker, ast, (type_ann.as_deref(), init), &final_ty);
     any_scalar_slot::note_held(checker, name, held_decl.as_ref());
@@ -172,6 +179,7 @@ pub(crate) fn check(
             union: const_literal(ast, mutable || is_stepped, type_ann, init),
             held_any,
             held_decl,
+            held_elem,
             ann: type_ann.clone(),
             decl: Some(crate::check::FnSlot::Let(init)),
             ..LocalInfo::plain(final_ty)

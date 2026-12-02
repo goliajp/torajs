@@ -43,6 +43,8 @@ fn an_update_through_an_assertion_steps_a_mutable_binding() {
     accepted("let o = { a: 1 };\n(o as any)++;\nconsole.log(o);\n");
     accepted("let g: string = \"5\";\nfunction f(): void { (g as any)++; }\nf();\n");
     accepted("let b: bigint = 1n;\n(b as any)++;\nconsole.log(b);\n");
+    // a heap-typed binding holds the stepped number as it is
+    accepted("let m: Map<string, number> = new Map();\n(m as any)++;\nconsole.log(m);\n");
     // an array binding an `any` value reaches holds that value, so its
     // slot takes the stepped number
     accepted("let xs: number[] = [1];\n(xs as any)++;\nconsole.log(xs);\n");
@@ -65,8 +67,7 @@ fn an_update_without_a_lane_stays_refused() {
         "function f(k: string): void {\n  const g = (): void => { (k as any)++; };\n",
         "  g();\n}\nf(\"1\");\n",
     ));
-    // annotations the widen marks but leaves holding their own type
-    refused("let m: Map<string, number> = new Map();\n(m as any)++;\nconsole.log(m);\n");
+    // an annotation the widen marks but leaves holding its own type
     refused("let s: string | null = \"3\";\n(s as any)++;\nconsole.log(s);\n");
 }
 

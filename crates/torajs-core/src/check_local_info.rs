@@ -73,6 +73,10 @@ pub(crate) struct LocalInfo {
     /// (`crate::check_stmt_let_decl::held_any::face`): the annotation
     /// of `const n: number = x_any`, and what `const t = n` infers.
     pub(crate) held_decl: Option<Type>,
+    /// The heap type an array binding typed `any[]` declares for its
+    /// elements, which its element reads keep for the TypeScript rules
+    /// (`crate::check_stmt_let_decl::held_any::family::held_elem_decl`).
+    pub(crate) held_elem: Option<Type>,
     /// The annotation the declaration wrote (`let x: T`, `p: T`), for
     /// a binding the program typed itself; `None` for one the compiler
     /// typed.
@@ -121,6 +125,7 @@ impl LocalInfo {
             union: UnionBinding::default(),
             held_any: false,
             held_decl: None,
+            held_elem: None,
             ann: None,
             decl: None,
             flow_declared: None,

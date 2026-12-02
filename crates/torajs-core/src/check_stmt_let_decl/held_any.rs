@@ -23,6 +23,7 @@ pub(crate) mod face_class;
 mod face_class_tests;
 #[cfg(test)]
 mod face_tests;
+pub(crate) mod family;
 
 use std::collections::{HashMap, HashSet};
 
@@ -38,7 +39,15 @@ pub(crate) struct HeldAny {
     /// rules read at another type (`super::any_scalar_slot::held_decl`),
     /// by that type
     pub(crate) scalar_globals: HashMap<String, Type>,
-    /// whether any `number` / `string` / `boolean` binding holds one
+    /// the top-level array bindings whose literal made them `any[]`, by
+    /// the heap type their annotation declares for the elements
+    /// (`family::held_elem_decl`)
+    pub(crate) elem_globals: HashMap<String, Type>,
+    /// whether any binding has such a declared element type
+    pub(crate) elems: bool,
+    /// whether any `number` / `string` / `boolean` binding holds one, or
+    /// any binding typed `any` reads at a heap type
+    /// (`super::any_scalar_slot::note_held`)
     pub(crate) scalars: bool,
     /// whether any binding of an object, a class or a function type
     /// holds one

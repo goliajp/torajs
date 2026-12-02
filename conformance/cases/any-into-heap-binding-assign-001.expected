@@ -1,0 +1,15 @@
+top object 1
+local object 1
+closure object [object Map]1
+top throws true
+local number undefined
+closure throws true
+top throws true
+local string undefined
+closure string ab1
+top throws true
+local throws true
+closure throws true
+top throws true
+local bigint undefined
+closure bigint 11n

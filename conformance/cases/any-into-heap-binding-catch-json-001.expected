@@ -1,0 +1,12 @@
+catch object 1
+catch number undefined
+catch string undefined
+json throws true
+json throws true
+json throws true
+json throws true
+mapget bigint 6n
+mapget throws true
+forof object true
+forof throws true
+forof throws true

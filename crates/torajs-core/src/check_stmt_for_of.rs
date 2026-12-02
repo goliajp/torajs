@@ -176,11 +176,19 @@ pub(crate) fn check(
     if face_elem {
         crate::check::face_slots::record_let_store(checker, elem_expr);
     }
+    // an element read that keeps a declared type for the TypeScript
+    // rules (`held_any::face`) gives it to the head, as to `const v = e`
+    let held_decl = (var_ty == Type::Any && var_type_ann.is_none())
+        .then(|| crate::check_stmt_let_decl::held_any::face::face(checker, ast, elem_expr))
+        .flatten()
+        .filter(|t| *t != Type::Any);
+    crate::check_stmt_let_decl::any_scalar_slot::note_held(checker, var_name, held_decl.as_ref());
     let _ = checker.declare(
         var_name.to_string(),
         LocalInfo {
             fn_slot: face_elem.then_some(FnSlot::Let(elem_expr)),
             decl: Some(FnSlot::Let(elem_expr)),
+            held_decl,
             ..LocalInfo::plain(var_ty)
         },
     );
