@@ -139,21 +139,15 @@ fn non_any_recv_admitted(ctx: &LowerCtx<'_>, callee: ExprId, obj: &ExprId, name:
     let any_elem_method = is_fn_surface
         && matches!(ctx.ast.get_expr(*obj), Expr::Index { obj: arr, .. }
             if crate::ssa_lower_index_any_method_call::obj_slot_elems_are_any(ctx, *arr));
-    // a binding the checker types as an object whose slot holds an
-    // any: an element of a class array the any world may write into
+    // a binding the checker types as an object or a heap family whose
+    // slot holds an any: an element of a class array the any world may write into
     // (`for (const p of ps)` over a `P[]` that escaped), which can
     // hold an instance of another class with methods of its own; read
     // straight off such an array (`ps[i].m()`) the same holds, and so
     // for an inner array read off one (`xss[i].push(v)`)
-    let object_in_any_slot = matches!(
-        ctx.expr_types.get(obj),
-        Some(
-            crate::check::Type::Struct(_)
-                | crate::check::Type::ClassRef(_)
-                | crate::check::Type::Array(_)
-        )
-    ) && (crate::ssa_lower_any_call::callee_slot_is_any(ctx, *obj)
-        || matches!(ctx.ast.get_expr(*obj), Expr::Index { obj: arr, .. }
+    let object_in_any_slot = ctx.expr_types.get(obj).is_some_and(boxed_in_any_slot)
+        && (crate::ssa_lower_any_call::callee_slot_is_any(ctx, *obj)
+            || matches!(ctx.ast.get_expr(*obj), Expr::Index { obj: arr, .. }
             if crate::ssa_lower_index_any_method_call::obj_slot_elems_are_any(ctx, *arr)));
     // an array or union receiver the lowering keeps in an any slot
     // (`xs: (string | number)[] | any[]`): no typed lane claims its
@@ -194,6 +188,16 @@ fn non_any_recv_admitted(ctx: &LowerCtx<'_>, callee: ExprId, obj: &ExprId, name:
         || detached_method
         || class_method_value
         || any_elem_method
+}
+
+/// The types whose binding or element the lowering may keep as a box,
+/// so that no typed lane holds the receiver: an object, a class, an
+/// array, and a heap family (`Map[]` widened to any elements reads a
+/// box where the checker says `Map`).
+fn boxed_in_any_slot(t: &crate::check::Type) -> bool {
+    use crate::check::Type;
+    matches!(t, Type::Struct(_) | Type::ClassRef(_) | Type::Array(_))
+        || crate::ssa_lower_recv_face::monomorphic_face(t).is_some()
 }
 
 fn inherited_method_read(ctx: &LowerCtx<'_>, obj: ExprId) -> bool {

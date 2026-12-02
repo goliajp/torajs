@@ -1,0 +1,16 @@
+map elem object
+map elem get 1
+map bound object
+map bound has true
+num elem number
+num elem throws true
+num bound number
+num bound throws true
+str elem string
+str elem throws true
+str bound string
+str bound throws true
+null elem object
+null elem throws true
+null bound object
+null bound throws true

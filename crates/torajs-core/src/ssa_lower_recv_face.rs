@@ -53,6 +53,15 @@ pub(crate) fn static_ty(ctx: &LowerCtx<'_>, obj: ExprId) -> Option<Type> {
     //
     // A local still wins where there is one: a fn-local binding
     // shadows the global and keeps its own type.
+    //
+    // An element of an array whose layout widened to `any` lowers to
+    // the box whatever the checker typed it: a typed lane would read a
+    // heap header off a NaN-box, so the any-receiver lane takes it.
+    if let Expr::Index { obj: arr, .. } = ctx.ast.get_expr(obj)
+        && crate::ssa_lower_index_any_method_call::obj_slot_elems_are_any(ctx, *arr)
+    {
+        return None;
+    }
     monomorphic_face(ctx.expr_types.get(&obj)?)
 }
 
