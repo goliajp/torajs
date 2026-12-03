@@ -27,10 +27,13 @@ use torajs_rc::{
 
 use crate::iter_any_get_method::callable_method;
 use crate::method_call_closure_dispatch::invoke_with_this;
-use crate::method_call_str::{reject_non_global_regex_search, str_method_switch};
+use crate::method_call_str::reject_non_global_regex_search;
 use crate::nanbox::{AnyValue, VALUE_UNDEFINED};
 use crate::nanbox_encode::__torajs_anyv_box_from_pair;
 use crate::regexp_protocol::string_side_mid;
+
+mod step2;
+pub(crate) use step2::str_method_step2;
 
 unsafe extern "C" {
     /// torajs-str — §6.1.5.1 well-known singleton table
@@ -228,60 +231,6 @@ unsafe fn builtin_protocol_try(
         );
         Some(1)
     }
-}
-
-/// Step 2 of every String.prototype method whose pattern argument
-/// may carry a user symbol method (split, match, matchAll, replace,
-/// replaceAll, search) for an any-typed string receiver, ahead of the
-/// method-id switch so the arms keep only their step-4 lanes. matchAll
-/// and replaceAll first reject a non-global RegExp (step 2.b). Answers
-/// the custom method's result (undefined with a throw pending when
-/// step 2.b or the custom method threw), else the method's own arm.
-/// The caller only gates on the method id, so both of its exits stay
-/// tail calls.
-///
-/// # Safety
-/// `s` is a live Str cell; `argv` addresses `argc` valid AnyValues.
-#[inline(never)]
-pub(crate) unsafe fn str_method_step2(
-    s: *mut u8,
-    mid: i64,
-    argv: *const u64,
-    argc: i64,
-) -> AnyValue {
-    // «S, replaceValue» / «S, limit» take two arguments, the others
-    // «S»; the callee reads `extra` only when told there are two
-    let (wk_idx, n) = match mid {
-        ANY_METHOD_SPLIT => (WK_SPLIT, 2),
-        ANY_METHOD_MATCH => (WK_MATCH, 1),
-        ANY_METHOD_MATCH_ALL => (WK_MATCH_ALL, 1),
-        ANY_METHOD_REPLACE | ANY_METHOD_REPLACE_ALL => (WK_REPLACE, 2),
-        // ANY_METHOD_SEARCH, the last id the caller lets through
-        _ => (WK_SEARCH, 1),
-    };
-    if unsafe { reject_non_global_regex_search(mid, argv, argc) } {
-        return VALUE_UNDEFINED;
-    }
-    let arg_at = |i: i64| {
-        if i < argc {
-            unsafe { *argv.add(i as usize) }
-        } else {
-            VALUE_UNDEFINED
-        }
-    };
-    let mut out: AnyValue = VALUE_UNDEFINED;
-    let n = if mid == ANY_METHOD_REPLACE_ALL {
-        n | ARGC_REPLACE_ALL
-    } else {
-        n
-    };
-    let hit = unsafe {
-        __torajs_any_str_symbol_try(s.cast(), arg_at(0), arg_at(1), n, wk_idx, &raw mut out)
-    };
-    if hit != 0 {
-        return out;
-    }
-    unsafe { str_method_switch(s, mid, argv, argc) }
 }
 
 /// Step 3.c's `Call(matcher, arg, «S[, extra]»)` over an
