@@ -164,7 +164,10 @@ pub fn write_data_const_payload(
 
 /// The relative vtable payload and the four `__DATA_CONST` table
 /// payloads of `layout`, the pointer tables' slots filled with their
-/// chain link values.
+/// chain link values. Inlined into the link with the two helpers kept
+/// out of line, so the link compiles to the same calls as when this
+/// assembly sat in its body.
+#[inline(always)]
 pub(crate) fn table_payloads(
     cfg: &LinkConfig<MachO>,
     layout: &ArchiveLayout,
@@ -183,6 +186,7 @@ pub(crate) fn table_payloads(
 /// `text_rebase_link_values` split into class_layouts | fn_name_table
 /// | class_name_table | baked_regex. The class_layouts count is the
 /// head computed by subtraction, so the split has one source of truth.
+#[inline(never)]
 fn text_rebase_regions(layout: &ArchiveLayout) -> [&[u64]; 4] {
     let total_text_rebase = layout.text_rebase_link_values.len();
     let fn_name_count = layout.fn_name_rebase_target_count;
