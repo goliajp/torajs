@@ -24,9 +24,11 @@
 //! - Apple dyld source `dyld3/Loader.cpp` walks segments with
 //!   `SG_READ_ONLY` and applies the post-fixup mprotect
 
+use crate::archive_link::ArchiveLayout;
 use crate::format::{MachO, ObjectFormat};
 use crate::link_config::LinkConfig;
 use crate::program_tables::{PointerTables, lay_pointer_tables};
+use crate::user_vtables_layout::build_user_vtables_payload;
 use torajs_macho::{VM_PROT_READ, VM_PROT_WRITE};
 use torajs_obj::SegmentCommand64;
 
@@ -158,6 +160,42 @@ pub fn write_data_const_payload(
     for p in payloads {
         buf.extend_from_slice(p);
     }
+}
+
+/// The relative vtable payload and the four `__DATA_CONST` table
+/// payloads of `layout`, the pointer tables' slots filled with their
+/// chain link values.
+pub(crate) fn table_payloads(
+    cfg: &LinkConfig<MachO>,
+    layout: &ArchiveLayout,
+) -> (Vec<u8>, [Vec<u8>; 4]) {
+    // r506 — relative vtable slots resolve straight off the fn vaddr
+    // table; no chain link value is involved.
+    let user_vtables_payload =
+        build_user_vtables_payload(&layout.user_vtables_layout, &layout.fn_vaddrs);
+    let data_const_payloads = layout
+        .data_const_layout
+        .tables
+        .payloads(&cfg.baked_regex_entries, text_rebase_regions(layout));
+    (user_vtables_payload, data_const_payloads)
+}
+
+/// `text_rebase_link_values` split into class_layouts | fn_name_table
+/// | class_name_table | baked_regex. The class_layouts count is the
+/// head computed by subtraction, so the split has one source of truth.
+fn text_rebase_regions(layout: &ArchiveLayout) -> [&[u64]; 4] {
+    let total_text_rebase = layout.text_rebase_link_values.len();
+    let fn_name_count = layout.fn_name_rebase_target_count;
+    let class_name_count = layout.class_name_rebase_target_count;
+    let baked_regex_count = layout.baked_regex_rebase_target_count;
+    let class_count = total_text_rebase
+        .checked_sub(fn_name_count + class_name_count + baked_regex_count)
+        .expect("text_rebase_link_values has fewer entries than the 3 fixed regions combined");
+    let (class_lv, rest) = layout.text_rebase_link_values.split_at(class_count);
+    let (fn_name_lv, rest) = rest.split_at(fn_name_count);
+    let (class_name_lv, baked_regex_lv) = rest.split_at(class_name_count);
+    debug_assert_eq!(baked_regex_lv.len(), baked_regex_count);
+    [class_lv, fn_name_lv, class_name_lv, baked_regex_lv]
 }
 
 #[cfg(test)]
