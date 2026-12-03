@@ -169,7 +169,7 @@ pub(crate) fn table_payloads(
     cfg: &LinkConfig<MachO>,
     layout: &ArchiveLayout,
 ) -> (Vec<u8>, [Vec<u8>; 4]) {
-    // r506 — relative vtable slots resolve straight off the fn vaddr
+    // relative vtable slots resolve straight off the fn vaddr
     // table; no chain link value is involved.
     let user_vtables_payload =
         build_user_vtables_payload(&layout.user_vtables_layout, &layout.fn_vaddrs);
