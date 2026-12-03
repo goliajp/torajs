@@ -38,12 +38,11 @@ pub(crate) fn is_nullable_ptr(ctx: &LowerCtx<'_>, arg_eid: ExprId, arg_ty: &Type
 
 /// A read that may hold its width's undefined cell although its type
 /// says otherwise: a seeded slot, or a typed `var` read through its flag
-/// before its declaration (`flag ? s : __undef_slot__string`).
+/// before its declaration (`flag ? s : <the string slot's undefined>`).
 fn may_hold_undef_cell(ctx: &LowerCtx<'_>, eid: ExprId) -> bool {
     crate::ssa_lower_toplevel_globals::var_seed::reads_seeded(ctx, eid)
         || matches!(ctx.ast.get_expr(eid), Expr::Ternary { else_branch, .. }
-            if matches!(ctx.ast.get_expr(*else_branch), Expr::Ident(n)
-                if n.strip_prefix(crate::ast::UNDEF_SLOT_MARKER) == Some("string")))
+            if matches!(ctx.ast.get_expr(*else_branch), Expr::UndefSlot(a) if a == "string"))
 }
 
 /// ToString for a pointer-shaped nullable — the shape

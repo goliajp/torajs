@@ -31,7 +31,8 @@ pub(crate) fn check(
     let ty = dispatch(checker, ast, eid, target, value)?;
     // a property or an element written through an assertion; a name's
     // value is checked where its slot is (`note_view_write`)
-    if ast.asserted_targets.contains_key(&target) && !matches!(ast.get_expr(target), Expr::Ident(_))
+    if ast.asserted_targets.contains_key(&target)
+        && !matches!(ast.get_expr(target), Expr::Ident(_) | Expr::UndefSlot(_))
     {
         let unions = checker.unions.types.get(&value);
         if let Some(v) = unions.or_else(|| checker.expr_types.get(&value)) {

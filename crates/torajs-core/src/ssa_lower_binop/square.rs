@@ -112,7 +112,7 @@ fn square_cmp_side(ctx: &LowerCtx<'_>, op: AstBinOp, left: ExprId, right: ExprId
     let is_square = |e: ExprId| {
         matches!(ctx.ast.get_expr(e), Expr::BinOp { op: AstBinOp::Mul, left: l, right: r }
             if matches!((ctx.ast.get_expr(*l), ctx.ast.get_expr(*r)),
-                (Expr::Ident(a), Expr::Ident(b)) if a == b))
+                (Expr::Ident(a), Expr::Ident(b)) | (Expr::UndefSlot(a), Expr::UndefSlot(b)) if a == b))
     };
     match (is_square(left), is_square(right)) {
         (true, false) => Some(true),

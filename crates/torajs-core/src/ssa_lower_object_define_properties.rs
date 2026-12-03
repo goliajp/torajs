@@ -65,7 +65,10 @@ pub(crate) fn try_lower_define_properties(
             // mutably, so we can't hold the AST borrow across the loop.
             let field_list: Vec<(PropKey, ExprId)> =
                 fields.iter().map(|(n, e)| (n.clone(), *e)).collect();
-            let obj_is_ident = matches!(ctx.ast.get_expr(args[0]), Expr::Ident(_));
+            let obj_is_ident = matches!(
+                ctx.ast.get_expr(args[0]),
+                Expr::Ident(_) | Expr::UndefSlot(_)
+            );
             for (name, desc_eid) in &field_list {
                 if obj_is_ident {
                     let _ = emit_define_one(ctx, args[0], DefineKey::Name(name), *desc_eid);

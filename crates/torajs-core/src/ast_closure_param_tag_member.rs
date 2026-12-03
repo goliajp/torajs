@@ -153,7 +153,7 @@ impl CallSites {
                         let shift = shifts.get(fn_name.as_str()).copied().unwrap_or(0);
                         Some((fn_name.clone(), shift))
                     }
-                    Expr::Ident(_) => (scopes.lifted_let(*v))
+                    Expr::Ident(_) | Expr::UndefSlot(_) => (scopes.lifted_let(*v))
                         .filter(|(n, _)| fn_params.contains_key(*n))
                         .map(|(n, shift)| (n.to_string(), shift)),
                     _ => None,

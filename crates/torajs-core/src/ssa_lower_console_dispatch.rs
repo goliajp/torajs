@@ -205,7 +205,7 @@ pub(crate) fn console_arg_is_borrow(ctx: &LowerCtx<'_>, arg_id: ExprId) -> bool 
     }
     let arg_id = crate::ssa_lower_return_borrow::peel_passthrough(ctx.ast, arg_id);
     match ctx.ast.get_expr(arg_id) {
-        Expr::Ident(_) | Expr::This => true,
+        Expr::Ident(_) | Expr::UndefSlot(_) | Expr::This => true,
         Expr::Member { .. } | Expr::OptChain { .. } | Expr::OptIndex { .. } => {
             !ctx.owned_member_reads.contains(&arg_id)
         }

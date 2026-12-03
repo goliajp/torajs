@@ -45,7 +45,7 @@ impl Flow<'_, '_> {
     /// in and the slot.
     pub(super) fn unknown_stat(&self, leaf: ExprId, dest: u32) {
         let kind = match self.ast.get_expr(leaf) {
-            Expr::Ident(_) => "name",
+            Expr::Ident(_) | Expr::UndefSlot(_) => "name",
             Expr::Member { .. } | Expr::OptChain { .. } => "member-read",
             Expr::Call { .. } | Expr::OptCall { .. } => "call",
             Expr::ArrowFn { .. } => "arrow",

@@ -265,6 +265,7 @@ fn prelude_insert_index(ast: &Ast) -> usize {
                 ast.get_expr(*e),
                 Expr::Call { callee, .. }
                     if matches!(ast.get_expr(*callee), Expr::Ident(n) if super::is_synthesized_dunder(ast, n))
+                        || matches!(ast.get_expr(*callee), Expr::UndefSlot(_))
             ),
             _ => true,
         })

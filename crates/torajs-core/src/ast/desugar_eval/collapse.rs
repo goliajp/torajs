@@ -20,7 +20,13 @@ pub(super) fn is_effect_free_decl(s: &Stmt, ast: &Ast) -> bool {
         // initializer at all — the most effect-free init there is.
         Stmt::LetDecl { init, .. } => matches!(
             ast.exprs.get(init.0 as usize),
-            Some(Expr::Uninit | Expr::Ident(_) | Expr::String(_) | Expr::Number(_))
+            Some(
+                Expr::Uninit
+                    | Expr::Ident(_)
+                    | Expr::UndefSlot(_)
+                    | Expr::String(_)
+                    | Expr::Number(_)
+            )
         ),
         Stmt::FnDecl { .. } => true,
         Stmt::Multi(list) => list.iter().all(|s| is_effect_free_decl(s, ast)),

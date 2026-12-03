@@ -44,7 +44,7 @@ pub(super) fn test_operand_idents(
     while let Some(r) = roots.pop() {
         let r = peel_as(exprs, r);
         match &exprs[r.0 as usize] {
-            Expr::Ident(_) => {
+            Expr::Ident(_) | Expr::UndefSlot(_) => {
                 out.insert(r);
             }
             Expr::BinOp {

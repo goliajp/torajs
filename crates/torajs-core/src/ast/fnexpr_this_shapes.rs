@@ -158,7 +158,10 @@ impl UseShapes {
                 .iter()
                 .filter_map(|e| match e {
                     Expr::Call { callee, .. }
-                        if matches!(&exprs[callee.0 as usize], Expr::Ident(_)) =>
+                        if matches!(
+                            &exprs[callee.0 as usize],
+                            Expr::Ident(_) | Expr::UndefSlot(_)
+                        ) =>
                     {
                         Some(*callee)
                     }
@@ -176,7 +179,8 @@ impl UseShapes {
                         if !matches!(name.as_str(), "call" | "apply" | "bind") =>
                     {
                         let obj = peel_as(exprs, *obj);
-                        matches!(&exprs[obj.0 as usize], Expr::Ident(_)).then_some(obj)
+                        matches!(&exprs[obj.0 as usize], Expr::Ident(_) | Expr::UndefSlot(_))
+                            .then_some(obj)
                     }
                     // An INDEX read joins (406-02: `C[10]` is how a
                     // numeric computed static is read back). The
@@ -188,7 +192,8 @@ impl UseShapes {
                     // channel every other admitted escape uses.
                     Expr::Index { obj, .. } | Expr::OptIndex { obj, .. } => {
                         let obj = peel_as(exprs, *obj);
-                        matches!(&exprs[obj.0 as usize], Expr::Ident(_)).then_some(obj)
+                        matches!(&exprs[obj.0 as usize], Expr::Ident(_) | Expr::UndefSlot(_))
+                            .then_some(obj)
                     }
                     _ => None,
                 })
@@ -277,9 +282,11 @@ fn assign_target_idents(exprs: &[Expr]) -> std::collections::HashSet<ExprId> {
     exprs
         .iter()
         .filter_map(|e| match e {
-            Expr::Assign { target, .. } => {
-                matches!(&exprs[target.0 as usize], Expr::Ident(_)).then_some(*target)
-            }
+            Expr::Assign { target, .. } => matches!(
+                &exprs[target.0 as usize],
+                Expr::Ident(_) | Expr::UndefSlot(_)
+            )
+            .then_some(*target),
             _ => None,
         })
         .collect()
@@ -327,7 +334,10 @@ fn inline_fnexpr_call_arg_idents(exprs: &[Expr]) -> std::collections::HashSet<Ex
         }
         for a in args {
             let inner = peel_as(exprs, *a);
-            if matches!(&exprs[inner.0 as usize], Expr::Ident(_)) {
+            if matches!(
+                &exprs[inner.0 as usize],
+                Expr::Ident(_) | Expr::UndefSlot(_)
+            ) {
                 out.insert(inner);
             }
         }

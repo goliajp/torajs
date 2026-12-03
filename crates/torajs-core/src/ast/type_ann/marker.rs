@@ -13,6 +13,12 @@ pub(crate) fn rest_inner(a: &str) -> Option<&str> {
     a.strip_prefix("__rest(")?.strip_suffix(')')
 }
 
+/// Does `a` open with the rest slot marker `__rest(`? A nullish
+/// wrapper is not looked through.
+pub(crate) fn is_rest(a: &str) -> bool {
+    a.starts_with("__rest(")
+}
+
 /// `__folded(inner)`: a callback return the spec converts to `inner`
 /// rather than requires.
 pub(crate) fn folded(inner: &str) -> String {
@@ -43,6 +49,7 @@ pub(crate) fn is_empty_inlobj(a: &str) -> bool {
 
 /// The member text of `__inlobj(f|g)`, still joined by `|`; no
 /// trimming.
+#[inline(always)]
 pub(crate) fn inlobj_body(a: &str) -> Option<&str> {
     a.strip_prefix("__inlobj(")?.strip_suffix(')')
 }
@@ -68,6 +75,12 @@ pub(crate) fn dict_body(a: &str) -> Option<&str> {
     a.strip_prefix("__dict(")?.strip_suffix(')')
 }
 
+/// Does `a` open with the dictionary marker `__dict(`? A nullish
+/// wrapper is not looked through.
+pub(crate) fn is_dict(a: &str) -> bool {
+    a.starts_with("__dict(")
+}
+
 /// `__typeof(path)`: a type query over the entity name `path`.
 pub(crate) fn type_query(path: &str) -> String {
     format!("{TYPE_QUERY}{path})")
@@ -80,6 +93,7 @@ pub(crate) fn env(caps: &[String]) -> String {
 }
 
 /// The capture list of `__env(a|b)`, still joined by `|`; no trimming.
+#[inline]
 pub(crate) fn env_caps(a: &str) -> Option<&str> {
     a.strip_prefix("__env(")?.strip_suffix(')')
 }
@@ -103,6 +117,7 @@ pub(crate) fn argvptr() -> String {
     ARGVPTR.to_string()
 }
 
+#[inline]
 pub(crate) fn is_argvptr(a: &str) -> bool {
     a == ARGVPTR
 }
@@ -132,6 +147,16 @@ mod tests {
         assert!(!is_union(" __union(number)"));
         assert!(!is_union("number|string"));
         assert_eq!(dict("string", "number"), "__dict(string|number)");
+        assert!(is_dict(&dict("string", "number")));
+        assert!(is_dict("__dict(string|number"));
+        assert!(!is_dict(" __dict(string|number)"));
+        assert!(!is_dict("__null(__dict(string|number))"));
+        assert!(!is_dict("__union(string|number)"));
+        assert!(is_rest(&rest("number[]")));
+        assert!(is_rest("__rest(T"));
+        assert!(!is_rest(" __rest(T)"));
+        assert!(!is_rest("__null(__rest(T))"));
+        assert!(!is_rest("__fn(__rest(T))->(void)"));
         assert_eq!(type_query("a.b"), "__typeof(a.b)");
         assert_eq!(env(&[]), "__env()");
         let caps = ["a".to_string(), "__this".to_string()];

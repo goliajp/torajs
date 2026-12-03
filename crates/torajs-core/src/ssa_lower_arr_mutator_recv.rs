@@ -175,7 +175,7 @@ pub(crate) fn wrapped_place(ast: &crate::ast::Ast, recv: ExprId) -> Option<ExprI
     }
     let place = matches!(
         ast.get_expr(tail),
-        Expr::Ident(_) | Expr::Member { .. } | Expr::Index { .. }
+        Expr::Ident(_) | Expr::UndefSlot(_) | Expr::Member { .. } | Expr::Index { .. }
     );
     (tail != recv && place).then_some(tail)
 }

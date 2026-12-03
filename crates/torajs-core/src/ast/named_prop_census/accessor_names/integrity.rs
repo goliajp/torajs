@@ -21,7 +21,9 @@ pub(super) fn named(ast: &Ast) -> bool {
         Expr::Member { name, .. } | Expr::OptChain { name, .. } => spelled(name),
         Expr::String(s) => s == FREEZE || s == DELETE_PROPERTY,
         // a binding's delete answers false and touches no property
-        Expr::Delete { expr } => !matches!(ast.get_expr(*expr), Expr::Ident(_)),
+        Expr::Delete { expr } => {
+            !matches!(ast.get_expr(*expr), Expr::Ident(_) | Expr::UndefSlot(_))
+        }
         _ => false,
     })
 }

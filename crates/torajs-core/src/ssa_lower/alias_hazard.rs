@@ -232,7 +232,7 @@ fn alias_root(ast: &Ast, init: ExprId) -> Option<Option<String>> {
     // a cast over an element or member read binds as that read does
     let leaf = crate::ssa_lower_return_borrow::peel_passthrough(ast, init);
     match ast.get_expr(init) {
-        Expr::Member { .. } | Expr::Index { .. } | Expr::Ident(_) => {}
+        Expr::Member { .. } | Expr::Index { .. } | Expr::Ident(_) | Expr::UndefSlot(_) => {}
         _ if matches!(ast.get_expr(leaf), Expr::Member { .. } | Expr::Index { .. }) => {}
         _ => return None,
     }

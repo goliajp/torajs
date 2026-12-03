@@ -261,6 +261,9 @@ impl DocTypes {
 fn same_slot(a: &Expr, b: &Expr) -> bool {
     match (a, b) {
         (Expr::Ident(x), Expr::Ident(y)) => x == y || x == "arguments",
+        (Expr::UndefSlot(x), Expr::UndefSlot(y)) => x == y,
+        (Expr::Ident(x), Expr::UndefSlot(_)) => x == "arguments",
+        (Expr::UndefSlot(_), Expr::Ident(_)) => false,
         (Expr::Call { callee: x, .. }, Expr::Call { callee: y, .. }) => x == y,
         _ => {
             discriminant(a) == discriminant(b)
@@ -269,8 +272,11 @@ fn same_slot(a: &Expr, b: &Expr) -> bool {
                     (
                         Expr::New { .. },
                         Expr::Call { .. } | Expr::NewDynamic { .. }
-                    ) | (Expr::This, Expr::Ident(_))
-                        | (Expr::ArrowFn { .. }, Expr::Ident(_) | Expr::Closure { .. })
+                    ) | (Expr::This, Expr::Ident(_) | Expr::UndefSlot(_))
+                        | (
+                            Expr::ArrowFn { .. },
+                            Expr::Ident(_) | Expr::UndefSlot(_) | Expr::Closure { .. }
+                        )
                 )
         }
     }
@@ -377,5 +383,24 @@ mod tests {
         assert!(same_slot(&call(3), &call(3)));
         assert!(!same_slot(&call(3), &call(4)));
         assert!(!same_slot(&id("a"), &call(3)));
+    }
+
+    /// A slot's own undefined, which a desugar puts where the parsed file
+    /// read a name, keeps the slot it took over.
+    #[test]
+    fn an_undefined_slot_keeps_the_slot_it_took_over() {
+        let id = |n: &str| Expr::Ident(n.to_string());
+        let slot = |a: &str| Expr::UndefSlot(a.to_string());
+        let arrow = Expr::ArrowFn {
+            params: Vec::new(),
+            return_type: None,
+            body: Vec::new(),
+        };
+        assert!(same_slot(&slot("number"), &slot("number")));
+        assert!(!same_slot(&slot("number"), &slot("string")));
+        assert!(same_slot(&id("arguments"), &slot("number")));
+        assert!(!same_slot(&slot("number"), &id("x")));
+        assert!(same_slot(&Expr::This, &slot("number")));
+        assert!(same_slot(&arrow, &slot("number")));
     }
 }

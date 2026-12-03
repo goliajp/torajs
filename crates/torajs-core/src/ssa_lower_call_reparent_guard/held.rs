@@ -47,6 +47,7 @@ pub(super) fn worth_holding(ctx: &LowerCtx<'_>, args: &[ExprId]) -> bool {
             matches!(
                 ctx.ast.get_expr(a),
                 Expr::Ident(_)
+                    | Expr::UndefSlot(_)
                     | Expr::String(_)
                     | Expr::Number(_)
                     | Expr::Bool(_)

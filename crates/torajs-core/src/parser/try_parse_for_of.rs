@@ -388,7 +388,7 @@ impl<'a> Parser<'a> {
         // its binding stays the owner. Else hoist into a fresh
         // `__forof_src_<id>` let so the body's repeated reads see a
         // stable name (and ssa_lower can look up its type).
-        let src_is_ident = matches!(self.ast.get_expr(src), Expr::Ident(_));
+        let src_is_ident = matches!(self.ast.get_expr(src), Expr::Ident(_) | Expr::UndefSlot(_));
         let src_ident_name = if src_is_ident {
             if let Expr::Ident(n) = self.ast.get_expr(src) {
                 n.clone()

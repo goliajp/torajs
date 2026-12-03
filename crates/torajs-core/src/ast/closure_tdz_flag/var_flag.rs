@@ -15,8 +15,8 @@
 //! Nothing writes it early: a function, closure or class body that
 //! reads it reads undefined until the declaration runs. Each such read
 //! becomes `flag ? x : u`, off a flag set right after the declaration,
-//! `u` the width's undefined: `__undef_slot__number` /
-//! `__undef_slot__string`, which keep the read typed, or `undefined`
+//! `u` the width's undefined: the `number` or `string` slot's own
+//! undefined (`Expr::UndefSlot`), which keeps the read typed, or `undefined`
 //! (a pointer-shaped read stays typed as its nullable form). Every
 //! other read keeps the plain slot.
 //!
@@ -54,7 +54,7 @@ use super::super::desugar_generators_tdz_flag::Site;
 use super::super::ns_tdz_flag::ns_var_flag;
 use super::super::source_dunder_idents::is_program_binding;
 use super::super::var_hoist::kept_inits;
-use super::super::{Ast, Expr, ExprId, Stmt, UNDEF_SLOT_MARKER, keeps_type_early};
+use super::super::{Ast, Expr, ExprId, Stmt, keeps_type_early};
 use super::flat_paths;
 use super::reach::first_runnable;
 use super::{at, at_mut};
@@ -82,11 +82,11 @@ impl Width {
     }
 
     /// How a read of this width spells undefined.
-    fn undefined(self) -> String {
+    fn undefined(self) -> Expr {
         match self {
-            Width::Num => format!("{UNDEF_SLOT_MARKER}number"),
-            Width::Str => format!("{UNDEF_SLOT_MARKER}string"),
-            Width::Bool | Width::Ptr => "undefined".to_string(),
+            Width::Num => Expr::UndefSlot(kw::NUMBER.to_string()),
+            Width::Str => Expr::UndefSlot(kw::STRING.to_string()),
+            Width::Bool | Width::Ptr => Expr::Ident("undefined".to_string()),
         }
     }
 }
@@ -142,7 +142,7 @@ pub(super) fn flag_vars(
                 // every body takes an F64 slot holding the sentinel as
                 // one that may be undefined, so no read needs the flag
                 Width::Num => {
-                    let head = ast.add_expr(Expr::Ident(width.undefined()));
+                    let head = ast.add_expr(width.undefined());
                     move_to_head(ast, stmts, &paths[j], head, &mut inserts);
                     for w in early.all_writes() {
                         if let Site::Incr { node, .. } = w {
@@ -152,7 +152,7 @@ pub(super) fn flag_vars(
                     continue;
                 }
                 Width::Str => {
-                    let head = ast.add_expr(Expr::Ident(width.undefined()));
+                    let head = ast.add_expr(width.undefined());
                     move_to_head(ast, stmts, &paths[j], head, &mut inserts);
                 }
                 Width::Bool => {
@@ -161,7 +161,7 @@ pub(super) fn flag_vars(
                 }
                 Width::Ptr => {
                     let head = match ann.as_deref() {
-                        Some(t) => ast.add_expr(Expr::Ident(format!("{UNDEF_SLOT_MARKER}{t}"))),
+                        Some(t) => ast.add_expr(Expr::UndefSlot(t.to_string())),
                         None => {
                             ast.type_only_inits.insert(init);
                             init

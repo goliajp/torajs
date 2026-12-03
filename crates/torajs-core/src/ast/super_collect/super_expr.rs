@@ -108,6 +108,7 @@ pub(super) fn collect_super_in_expr(ast: &Ast, eid: ExprId, out: &mut Vec<(ExprI
         Expr::This
         | Expr::NewTarget
         | Expr::Ident(_)
+        | Expr::UndefSlot(_)
         | Expr::String(_)
         | Expr::Number(_)
         | Expr::BigInt { .. }

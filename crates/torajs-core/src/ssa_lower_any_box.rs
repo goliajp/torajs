@@ -45,7 +45,7 @@ impl<'a> LowerCtx<'a> {
         let is_undef = self.expr_is_undef(eid);
         let val_ty = self.operand_ty(&val);
         // a pointer slot spells `undefined` as its sentinel cell (an
-        // optional parameter's padded `__undef_slot__T` default), which
+        // optional parameter's padded `Expr::UndefSlot` default), which
         // is the same value: it boxes as undefined, not as a heap cell
         if is_undef
             && (matches!(val_ty, Type::Ptr | Type::I64 | Type::Void)

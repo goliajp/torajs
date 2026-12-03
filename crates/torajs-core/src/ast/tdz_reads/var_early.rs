@@ -6,7 +6,7 @@
 //! The declaration is the list's own (the escape hatch keeps only a
 //! function body's or the script's own declarators), so the read is
 //! settled at compile time: it becomes the width's undefined spelling.
-//! A `number` reads the F64 sentinel (`__undef_slot__number`) and a
+//! A `number` reads the F64 sentinel (`Expr::UndefSlot`) and a
 //! `string` the string one, which keep the read's static type; every
 //! other width reads plain `undefined`.
 //!
@@ -19,7 +19,7 @@
 use std::collections::HashSet;
 
 use super::super::desugar_with::walk::{expr_children, stmt_children_ref, stmt_exprs};
-use super::super::{Ast, Expr, ExprId, Stmt, UNDEF_SLOT_MARKER};
+use super::super::{Ast, Expr, ExprId, Stmt};
 use super::{collect_bound_names, flatten};
 
 impl Ast {
@@ -50,7 +50,7 @@ pub(super) fn read_undefined(ast: &mut Ast) {
     if ast.var_typed_inits.is_empty() {
         return;
     }
-    let mut reads: Vec<(ExprId, String)> = Vec::new();
+    let mut reads: Vec<(ExprId, Expr)> = Vec::new();
     let mut written: Vec<ExprId> = Vec::new();
     let top = super::super::toplevel_stmts_flat(ast);
     early_reads(ast, &top, &mut reads, &mut written);
@@ -65,15 +65,15 @@ pub(super) fn read_undefined(ast: &mut Ast) {
         ast.var_typed_inits.remove(&init);
     }
     reads.retain(|(e, _)| !ast.module_foreign_reads.contains(e));
-    for (eid, spelling) in reads {
-        ast.exprs[eid.0 as usize] = Expr::Ident(spelling);
+    for (eid, undefined) in reads {
+        ast.exprs[eid.0 as usize] = undefined;
     }
 }
 
 fn early_reads(
     ast: &Ast,
     flat: &[&Stmt],
-    out: &mut Vec<(ExprId, String)>,
+    out: &mut Vec<(ExprId, Expr)>,
     written: &mut Vec<ExprId>,
 ) {
     for (j, s) in flat.iter().enumerate() {
@@ -108,11 +108,11 @@ fn early_reads(
             written.push(*init);
             continue;
         }
-        let spelling = match type_ann.as_deref() {
-            Some(t @ ("number" | "string")) => format!("{UNDEF_SLOT_MARKER}{t}"),
-            _ => "undefined".to_string(),
+        let undefined = match type_ann.as_deref() {
+            Some(t @ ("number" | "string")) => Expr::UndefSlot(t.to_string()),
+            _ => Expr::Ident("undefined".to_string()),
         };
-        out.extend(found.reads.into_iter().map(|e| (e, spelling.clone())));
+        out.extend(found.reads.into_iter().map(|e| (e, undefined.clone())));
     }
 }
 

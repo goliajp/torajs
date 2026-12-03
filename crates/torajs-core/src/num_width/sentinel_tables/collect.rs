@@ -106,7 +106,7 @@ pub(super) fn collect_undef_sentinel_params(
         let Expr::Call { callee, args } = a.ast.get_expr(crate::ast::ExprId(eid as u32)) else {
             continue;
         };
-        let Expr::Ident(_) = a.ast.get_expr(*callee) else {
+        let (Expr::Ident(_) | Expr::UndefSlot(_)) = a.ast.get_expr(*callee) else {
             super::super::sentinel_hof::collect_reduce_seed(a, t, *callee, args, &mut out);
             super::super::sentinel_hof::collect_hof_elem_params(a, t, *callee, args, &mut out);
             super::super::sentinel_hof::collect_promise_then_param(a, t, *callee, args, &mut out);

@@ -141,7 +141,12 @@ fn expr_taints(ast: &Ast, eid: ExprId, i: &str, xs: &str) -> bool {
         // bare `xs` in a value position escapes (call arg, store,
         // literal elem, method receiver via the Member arm below).
         Expr::Ident(n) => n == xs,
-        Expr::Number(_) | Expr::String(_) | Expr::Bool(_) | Expr::Null | Expr::This => false,
+        Expr::Number(_)
+        | Expr::String(_)
+        | Expr::Bool(_)
+        | Expr::Null
+        | Expr::This
+        | Expr::UndefSlot(_) => false,
         Expr::Index { obj, index } => {
             let obj_safe = matches!(ast.get_expr(*obj), Expr::Ident(n) if n == xs);
             (!obj_safe && expr_taints(ast, *obj, i, xs)) || expr_taints(ast, *index, i, xs)

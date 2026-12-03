@@ -17,7 +17,7 @@
 //! Modules without a promise chain (every bench case) synthesize
 //! nothing — zero artifact delta.
 
-use crate::ast::{Ast, Stmt};
+use crate::ast::{Ast, Stmt, type_ann::kw};
 use crate::num_width::{SlotKey, WidthTable};
 use crate::ssa::{self, FuncId, Module};
 use crate::ssa_lower::CLOSURE_CAP_BASE_OFF;
@@ -122,7 +122,7 @@ pub(crate) fn synthesize_promise_thunks(
             let names: Vec<&str> = user.iter().map(|p| p.name.as_str()).collect();
             let p_num = user
                 .first()
-                .is_none_or(|p0| matches!(p0.type_ann.as_deref(), None | Some("number")));
+                .is_none_or(|p0| matches!(p0.type_ann.as_deref(), None | Some(kw::NUMBER)));
             // Ret gate — the None branch means "annotation absent"
             // which the effective-ret-ty pass reads as Void when the
             // body doesn't value-return. Wrapping such a cb with an
@@ -132,7 +132,7 @@ pub(crate) fn synthesize_promise_thunks(
             // raw i64 garbage. So require the body actually produce a
             // return value when the ann says number-face-by-default.
             let r_num = match return_type.as_deref() {
-                Some("number") => true,
+                Some(kw::NUMBER) => true,
                 None => crate::ast::body_has_value_return(body),
                 _ => false,
             };

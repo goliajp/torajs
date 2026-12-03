@@ -61,7 +61,7 @@ fn wants(
             _ => continue,
         };
         let obj = store.recv;
-        if !matches!(ast.get_expr(obj), Expr::Ident(_)) {
+        if !matches!(ast.get_expr(obj), Expr::Ident(_) | Expr::UndefSlot(_)) {
             continue;
         }
         let Some(Type::Array(el)) = types.get(&obj) else {

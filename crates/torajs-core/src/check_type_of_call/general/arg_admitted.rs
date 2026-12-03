@@ -277,7 +277,9 @@ fn any_into_scalar_param(
         )
         && matches!(
             ast.get_expr(callee),
-            crate::ast::Expr::Ident(_) | crate::ast::Expr::Member { .. }
+            crate::ast::Expr::Ident(_)
+                | crate::ast::Expr::UndefSlot(_)
+                | crate::ast::Expr::Member { .. }
         )
 }
 

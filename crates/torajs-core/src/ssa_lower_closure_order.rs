@@ -292,6 +292,7 @@ fn closures_in_expr(ast: &Ast, eid: ExprId, out: &mut Vec<String>) {
         }
         Expr::Elision
         | Expr::Ident(_)
+        | Expr::UndefSlot(_)
         | Expr::String(_)
         | Expr::Number(_)
         | Expr::BigInt { .. }

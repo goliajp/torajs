@@ -145,7 +145,7 @@ pub(super) fn walk_param_defaults(
 ) {
     for d in params.iter().filter_map(|p| p.default) {
         // an optional `x?: T` slot's pad sentinel names no binding
-        if matches!(ast.get_expr(d), Expr::Ident(n) if n.starts_with(super::UNDEF_SLOT_MARKER)) {
+        if matches!(ast.get_expr(d), Expr::UndefSlot(_)) {
             continue;
         }
         walk_expr(ast, d, bound, out);

@@ -320,6 +320,7 @@ pub(crate) fn for_each_expr_child(ast: &Ast, eid: ExprId, mut f: impl FnMut(Expr
             f(*else_branch);
         }
         Expr::Ident(_)
+        | Expr::UndefSlot(_)
         | Expr::String(_)
         | Expr::Number(_)
         | Expr::BigInt { .. }

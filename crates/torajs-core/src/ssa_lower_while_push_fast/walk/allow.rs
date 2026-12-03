@@ -184,7 +184,7 @@ fn expr_ok(ctx: &LowerCtx<'_>, names: &Names<'_>, e: ExprId) -> bool {
     match ctx.ast.get_expr(e) {
         Expr::Number(_) | Expr::Bool(_) => true,
         // a read before its declaration raises (§9.1.1.1.6 GetBindingValue)
-        Expr::Ident(_) => !ctx.ast.tdz_reads.contains(&e),
+        Expr::Ident(_) | Expr::UndefSlot(_) => !ctx.ast.tdz_reads.contains(&e),
         Expr::BinOp { op, left, right } => {
             is_inert_binop(*op) && expr_ok(ctx, names, *left) && expr_ok(ctx, names, *right)
         }
@@ -209,7 +209,7 @@ fn sure_string(ctx: &LowerCtx<'_>, names: &Names<'_>, e: ExprId) -> bool {
 }
 
 pub(super) fn is_string_ident(ctx: &LowerCtx<'_>, e: ExprId) -> bool {
-    matches!(ctx.ast.get_expr(e), Expr::Ident(_))
+    matches!(ctx.ast.get_expr(e), Expr::Ident(_) | Expr::UndefSlot(_))
         && !ctx.ast.tdz_reads.contains(&e)
         && matches!(ctx.expr_types.get(&e), Some(CType::String))
 }

@@ -258,6 +258,7 @@ fn collect_closure_captures_in_expr(ast: &Ast, eid: ExprId, out: &mut ClosureSca
         // its closures in its OWN frame (every arrow this body
         // constructs has been lifted to `Closure` by lowering time).
         Expr::Ident(_)
+        | Expr::UndefSlot(_)
         | Expr::String(_)
         | Expr::Number(_)
         | Expr::Bool(_)

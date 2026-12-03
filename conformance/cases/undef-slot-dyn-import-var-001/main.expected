@@ -1,0 +1,4 @@
+after-call
+m head undefined true undefined true
+m tail number false number false
+ok number false number false

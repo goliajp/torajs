@@ -111,8 +111,7 @@ pub(crate) fn collect_fn_defaults(ast: &Ast) -> HashMap<String, Vec<Option<ExprI
 fn unspell_type_var_absents(ast: &Ast, type_params: &[String], defaults: &mut [Option<ExprId>]) {
     for d in defaults.iter_mut() {
         if let Some(e) = *d
-            && let Expr::Ident(n) = ast.get_expr(e)
-            && let Some(ann) = n.strip_prefix(super::UNDEF_SLOT_MARKER)
+            && let Expr::UndefSlot(ann) = ast.get_expr(e)
             && crate::ast_throw_info::obj_cast::names_type_param(ann, type_params)
         {
             *d = None;
@@ -134,7 +133,7 @@ fn is_undefined(ast: &Ast, d: ExprId) -> bool {
 ///
 /// Only a trailing run of pads that bind undefined drops out, an
 /// optional parameter's typed spelling included (`b?: string` pads
-/// `r.m()` with its `__undef_slot__` sentinel, which the any lane then
+/// `r.m()` with its `Expr::UndefSlot`, which the any lane then
 /// counted: `arguments.length` answered 2). A pad holding a call-site
 /// default VALUE has to stay inside the count: the callee rebinds an
 /// `any` slot at or past argc to `undefined`, and the boxed adapter
@@ -154,8 +153,8 @@ pub(crate) fn source_argc(ast: &Ast, call: ExprId, args: &[ExprId]) -> usize {
 /// per-type sentinel an optional parameter's implicit default spells
 /// for a pointer-shaped slot.
 pub(crate) fn binds_undefined(ast: &Ast, d: ExprId) -> bool {
-    matches!(ast.get_expr(d), Expr::Ident(n)
-        if n == "undefined" || n.starts_with(super::UNDEF_SLOT_MARKER))
+    matches!(ast.get_expr(d), Expr::Ident(n) if n == "undefined")
+        || matches!(ast.get_expr(d), Expr::UndefSlot(_))
 }
 
 /// The paddable slots of a user-param list: the fixed prefix, with a

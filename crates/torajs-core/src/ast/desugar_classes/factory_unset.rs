@@ -20,7 +20,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::ast::{Ast, Expr, ExprId, Param, PropKey, Stmt, UNDEF_SLOT_MARKER};
+use crate::ast::{Ast, Expr, ExprId, Param, PropKey, Stmt};
 
 const DEF_ARR: &str = "__def_arr_";
 
@@ -38,7 +38,7 @@ pub(crate) fn seed_written_fields_unset(ast: &mut Ast) {
         let mut dead_lets: HashSet<String> = HashSet::new();
         for (eid, ann) in seeds {
             retire(ast, eid, &mut dead_lets);
-            ast.exprs[eid.0 as usize] = Expr::Ident(format!("{UNDEF_SLOT_MARKER}{ann}"));
+            ast.exprs[eid.0 as usize] = Expr::UndefSlot(ann.to_string());
         }
         let mut dead_inits: Vec<ExprId> = Vec::new();
         if let Stmt::FnDecl { body, .. } = &mut ast.stmts[i] {

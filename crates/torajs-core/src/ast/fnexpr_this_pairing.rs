@@ -397,6 +397,7 @@ impl<'a> Pairing<'a> {
                 }
             }
             Expr::Elision
+            | Expr::UndefSlot(_)
             | Expr::String(_)
             | Expr::Number(_)
             | Expr::BigInt { .. }

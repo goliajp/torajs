@@ -67,7 +67,7 @@ fn assigns_closure(
         let mut work = vec![e];
         while let Some(e) = work.pop() {
             if let Expr::Assign { target, value } = ast.get_expr(e)
-                && matches!(ast.get_expr(*target), Expr::Ident(_))
+                && matches!(ast.get_expr(*target), Expr::Ident(_) | Expr::UndefSlot(_))
                 && scopes.decls_of(*target).any(|d| d == param)
                 && shaped(*value)
             {

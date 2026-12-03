@@ -27,8 +27,7 @@
 //! class rooted in an exotic builtin.
 
 use crate::ast::ExprId;
-use crate::ast::type_ann::nullish::strip_nullish;
-use crate::ast::type_ann::scan::compiler_spelled;
+use crate::ast::type_ann::{marker, nullish::strip_nullish, scan::compiler_spelled};
 use crate::ssa::{InstKind, Operand, StructId, Type};
 use crate::ssa_lower::LowerCtx;
 
@@ -60,7 +59,7 @@ impl LowerCtx<'_> {
     /// sound for an object later given accessors.
     pub(crate) fn written_ret_ann(&self) -> Option<String> {
         let ann = self.ret_ann.clone()?;
-        let inferred_shape = strip_nullish(&ann).trim().starts_with("__inlobj(")
+        let inferred_shape = marker::is_inlobj(strip_nullish(&ann).trim())
             && !self.scans.written_ret_fns.contains(self.f.name.as_str());
         let contextual = self.ast.contextual_ret_fns.contains(self.f.name.as_str());
         (!(contextual || inferred_shape)).then_some(ann)
@@ -280,7 +279,7 @@ impl LowerCtx<'_> {
             return false;
         };
         let base = strip_nullish(&elem).trim();
-        !(compiler_spelled(base) && !base.starts_with("__inlobj(")) && self.casts_into(sid, &elem)
+        !(compiler_spelled(base) && !marker::is_inlobj(base)) && self.casts_into(sid, &elem)
     }
 
     /// Whether a slot of layout `sid` annotated `ann` is cast
@@ -296,5 +295,5 @@ impl LowerCtx<'_> {
 /// written object type literal is spelled `__inlobj(fields)`.
 fn compiler_made(ann: &str) -> bool {
     let base = strip_nullish(ann).trim();
-    base == "__inlobj()" || (compiler_spelled(base) && !base.starts_with("__inlobj("))
+    marker::is_empty_inlobj(base) || (compiler_spelled(base) && !marker::is_inlobj(base))
 }

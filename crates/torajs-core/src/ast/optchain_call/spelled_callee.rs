@@ -53,7 +53,7 @@ pub fn distribute_spelled_callees(ast: &mut Ast) {
     let mut wanted = None;
     for i in 0..ast.exprs.len() {
         if let Expr::OptCall { callee, .. } = &ast.exprs[i] {
-            if let Expr::Ident(_) = ast.get_expr(*callee) {
+            if let Expr::Ident(_) | Expr::UndefSlot(_) = ast.get_expr(*callee) {
                 let callee = *callee;
                 let wanted = wanted.get_or_insert_with(|| receiver_names::Receivers::of(ast));
                 if wanted.names(ast, callee) {

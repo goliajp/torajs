@@ -107,7 +107,7 @@ pub(super) fn read_undefined(
     site: Site,
     name: &str,
     gate: &Gate<'_>,
-    undefined: &str,
+    undefined: &Expr,
 ) {
     let Site::Read(eid) = site else {
         return;
@@ -120,7 +120,7 @@ pub(super) fn read_undefined(
         right: ordinal,
     });
     let then_branch = ast.add_expr(Expr::Ident(name.to_string()));
-    let else_branch = ast.add_expr(Expr::Ident(undefined.to_string()));
+    let else_branch = ast.add_expr(undefined.clone());
     ast.exprs[eid.0 as usize] = Expr::Ternary {
         cond,
         then_branch,

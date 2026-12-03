@@ -285,6 +285,7 @@ impl Scan<'_> {
             Expr::This | Expr::NewTarget => {}
             Expr::Ident(_) if ident_read_raises(ast, eid) => self.direct = true,
             Expr::Ident(_)
+            | Expr::UndefSlot(_)
             | Expr::String(_)
             | Expr::Number(_)
             | Expr::BigInt { .. }

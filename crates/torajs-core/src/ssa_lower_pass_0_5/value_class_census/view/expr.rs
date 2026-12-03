@@ -121,7 +121,7 @@ impl Scan<'_, '_> {
             return false;
         }
         match self.prog.ast.get_expr(target) {
-            Expr::Ident(_) => true,
+            Expr::Ident(_) | Expr::UndefSlot(_) => true,
             Expr::Member { obj, name } => {
                 !self.h.holding_fields.contains(name.as_str()) && self.plain_member(*obj)
             }

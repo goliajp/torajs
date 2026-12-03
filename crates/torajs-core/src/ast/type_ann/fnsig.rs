@@ -71,6 +71,16 @@ pub(crate) fn bare_fn_params(a: &str) -> Option<&str> {
     a.strip_prefix("__fn(")
 }
 
+/// The text past an opening `__cls(` marker; `__fn(` does not answer.
+pub(crate) fn cls_params(a: &str) -> Option<&str> {
+    a.strip_prefix("__cls(")
+}
+
+/// The text past an opening `__mth(` marker.
+pub(crate) fn mth_params(a: &str) -> Option<&str> {
+    a.strip_prefix("__mth(")
+}
+
 /// The text past an opening `__fn(` or `__cls(` marker.
 pub(crate) fn call_params(a: &str) -> Option<&str> {
     a.strip_prefix("__fn(").or_else(|| a.strip_prefix("__cls("))
@@ -158,6 +168,14 @@ mod tests {
         assert_eq!(cls_as_bare_fn("__fn(number)->(any)"), None);
         assert_eq!(cls_as_bare_fn(" __cls()->(any)"), None);
         assert_eq!(cls_as_bare_fn("__null(__cls()->(any))"), None);
+        assert_eq!(cls_params("__cls(a|b)->(c)"), Some("a|b)->(c)"));
+        assert_eq!(cls_params("__fn()->(c)"), None);
+        assert_eq!(cls_params(" __cls()->(c)"), None);
+        assert_eq!(cls_params("__null(__cls()->(c))"), None);
+        assert_eq!(mth_params("__mth(a)->(c)"), Some("a)->(c)"));
+        assert_eq!(mth_params("__fn()->(c)"), None);
+        assert_eq!(mth_params(" __mth()->(c)"), None);
+        assert_eq!(mth_params("__null(__mth()->(c))"), None);
     }
 
     #[test]

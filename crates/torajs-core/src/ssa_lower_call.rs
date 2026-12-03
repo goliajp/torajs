@@ -81,8 +81,10 @@ pub(crate) fn dispatch(
     // value the object answers is then CALLED (RFC 20260911: `this.f
     // = …` in global code puts `f` there, and `f(4)` must call it —
     // returning the read alone handed back the function).
-    if matches!(ctx.ast.get_expr(callee), Expr::Ident(_))
-        && ctx.ast.undeclared_reads.contains_key(&callee)
+    if matches!(
+        ctx.ast.get_expr(callee),
+        Expr::Ident(_) | Expr::UndefSlot(_)
+    ) && ctx.ast.undeclared_reads.contains_key(&callee)
     {
         return crate::ssa_lower_any_call::lower(ctx, eid, callee, args);
     }

@@ -1,7 +1,7 @@
 //! An `any` value asserted into an object layout, cast where it
 //! meets a binding or a return of that layout.
 
-use crate::ast::ExprId;
+use crate::ast::{ExprId, type_ann::marker};
 use crate::ssa::{Operand, Type};
 
 impl crate::ssa_lower::LowerCtx<'_> {
@@ -27,7 +27,7 @@ impl crate::ssa_lower::LowerCtx<'_> {
         let crate::ast::Expr::As { expr, ty_ann } = self.ast.get_expr(init) else {
             return None;
         };
-        if ty_ann == "__nonnull__"
+        if marker::is_nonnull(ty_ann)
             || self.operand_ty(&op) != Type::Any
             || !matches!(self.expr_types.get(expr), Some(crate::check::Type::Any))
             || slot_ann.is_some_and(|a| a.trim() != ty_ann.trim())

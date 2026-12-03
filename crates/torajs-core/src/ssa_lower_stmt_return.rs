@@ -176,7 +176,7 @@ pub(crate) fn lower(ctx: &mut LowerCtx, maybe: Option<crate::ast::ExprId>) {
         .collect();
     let root_is_ident = maybe.is_some_and(|eid| {
         let eid = crate::ssa_lower_return_borrow::peel_passthrough(ctx.ast, eid);
-        matches!(ctx.ast.get_expr(eid), Expr::Ident(_))
+        matches!(ctx.ast.get_expr(eid), Expr::Ident(_) | Expr::UndefSlot(_))
     });
     let (ret_operand, tail_taken) =
         crate::ssa_lower_tail_call::lower_return_value(ctx, maybe, lower_return_value);

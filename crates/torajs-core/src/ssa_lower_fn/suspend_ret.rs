@@ -6,6 +6,7 @@
 
 use std::collections::HashMap;
 
+use crate::ast::type_ann::{array, kw};
 use crate::ast::{self, Ast, Expr, ExprId, GenericStructDecls, PropKey, Stmt};
 use crate::ssa::Type;
 use crate::ssa_lower::LowerCtx;
@@ -25,7 +26,7 @@ pub(crate) fn ret_ann(
         return (false, return_type.map(str::to_string));
     }
     if returns_thenable(ast, expr_types, fn_table, body) {
-        return (true, Some("any".to_string()));
+        return (true, Some(kw::any()));
     }
     (true, inner_ann(return_type))
 }
@@ -34,15 +35,10 @@ pub(crate) fn ret_ann(
 /// the body itself returns `T`.
 fn inner_ann(return_type: Option<&str>) -> Option<String> {
     let ann = return_type?;
-    Some(
-        match ann
-            .strip_prefix("Promise<")
-            .and_then(|r| r.strip_suffix('>'))
-        {
-            Some(inner) => inner.to_string(),
-            None => ann.to_string(),
-        },
-    )
+    Some(match array::generic_args(ann, "Promise") {
+        Some(inner) => inner.to_string(),
+        None => ann.to_string(),
+    })
 }
 
 /// The return slot's type for the annotation `ann`. A body suspending
@@ -93,7 +89,7 @@ pub(super) fn ret_slot_ty(
     );
     if suspend_body
         && ty == Type::I64
-        && ann == Some("number")
+        && ann == Some(kw::NUMBER)
         && widths.field_is_f64(&ret, "value")
     {
         Type::F64

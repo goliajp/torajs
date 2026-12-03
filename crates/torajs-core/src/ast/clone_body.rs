@@ -71,6 +71,7 @@ impl<'a> BodyCloner<'a> {
             Expr::Jsx(el) => Expr::Jsx(Box::new(el.map_exprs(|e| self.clone_expr(e)))),
             // Leaves — no child ExprId to rewrite.
             Expr::Ident(_)
+            | Expr::UndefSlot(_)
             | Expr::String(_)
             | Expr::Number(_)
             | Expr::BigInt { .. }

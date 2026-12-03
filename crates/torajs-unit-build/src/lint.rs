@@ -8,9 +8,7 @@
 //! padded into the program's own call sites), and an exported `const`
 //! is a data global the program can read.
 
-use torajs_core::ast::unit_marks::{
-    async_method, generator_method_fn, names_undefined, top_level_awaits,
-};
+use torajs_core::ast::unit_marks::{async_method, generator_method_fn, top_level_awaits};
 use torajs_core::ast::{
     Ast, ClassMethod, Expr, ExprId, Param, PropKey, StaticInit, Stmt, UnaryOp, Visibility,
 };
@@ -268,7 +266,8 @@ fn top_level_fns(ast: &Ast) -> impl Iterator<Item = (&str, bool)> {
 fn literal(ast: &Ast, e: ExprId) -> bool {
     match ast.get_expr(e) {
         Expr::Number(_) | Expr::String(_) | Expr::Bool(_) | Expr::Null => true,
-        Expr::Ident(n) => names_undefined(n),
+        Expr::Ident(n) => n == "undefined",
+        Expr::UndefSlot(_) => true,
         Expr::Unary {
             op: UnaryOp::Neg,
             expr,

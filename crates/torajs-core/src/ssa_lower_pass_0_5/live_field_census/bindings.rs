@@ -121,7 +121,7 @@ impl<'a> Calls<'a> {
         (retargets, fns): (&'a StdMap<ExprId, String>, &HashMap<&'a str, T>),
     ) {
         for (e, m) in retargets {
-            if matches!(ast.get_expr(*e), Expr::Ident(_))
+            if matches!(ast.get_expr(*e), Expr::Ident(_) | Expr::UndefSlot(_))
                 && !dead.contains(*e)
                 && fns.contains_key(m.as_str())
             {

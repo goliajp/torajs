@@ -46,7 +46,7 @@ pub(crate) mod undef_params;
 
 use std::collections::HashMap;
 
-use crate::ast::{self, Ast, ExprId, GenericStructDecls, PropKey, Stmt};
+use crate::ast::{self, Ast, ExprId, GenericStructDecls, PropKey, Stmt, type_ann::kw};
 use crate::ssa::{self, BakedRegexEntry, FuncId, Type, ValueId};
 use crate::ssa_lower::{CallRetargets, Intrinsics, LowerCtx};
 use crate::ssa_lower_parse_type::parse_type;
@@ -286,7 +286,7 @@ fn setup_fn_params(
         // its calls through the boxed dual entry exactly like a
         // rest-annotated one; the adapter is universal, so any other
         // inflowing closure behaves identically.
-        if p.type_ann.as_deref().is_some_and(|a| a.contains("__rest("))
+        if ast::type_ann::fnsig::has_rest(p.type_ann.as_deref().unwrap_or_default())
             || argv_boxed.is_some_and(|set| set.contains(&p.name))
         {
             variadic_locals.insert(p.name.clone());
@@ -343,7 +343,7 @@ fn promote_and_widen(
     struct_layouts: &mut Vec<Vec<(PropKey, Type)>>,
     fn_sigs: &mut crate::ssa::FnSigs,
 ) -> Type {
-    if ty == Type::I64 && type_ann == Some("number") && num_f64_slots.slot_is_f64(slot_key) {
+    if ty == Type::I64 && type_ann == Some(kw::NUMBER) && num_f64_slots.slot_is_f64(slot_key) {
         ty = Type::F64;
     }
     crate::ssa_lower_container_width::widen_container_ty(

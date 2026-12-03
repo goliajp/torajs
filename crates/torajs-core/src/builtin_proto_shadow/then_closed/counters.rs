@@ -122,7 +122,8 @@ fn counter_reads(ast: &Ast, s: &Stmt, writes: &HashMap<ExprId, Write>) -> Option
         Some(Write::Value(v)) => numeric(ast, *v, Some(name)),
         Some(Write::Unknown) => false,
     };
-    let idents = (sites.iter()).all(|e| matches!(ast.get_expr(*e), Expr::Ident(_)));
+    let idents =
+        (sites.iter()).all(|e| matches!(ast.get_expr(*e), Expr::Ident(_) | Expr::UndefSlot(_)));
     (idents && sites.iter().all(numeric_write)).then_some(sites)
 }
 
@@ -163,7 +164,7 @@ fn writes(ast: &Ast) -> HashMap<ExprId, Write> {
         match e {
             Expr::Assign { target, value } => {
                 let t = strip_as(ast, *target);
-                if matches!(ast.get_expr(t), Expr::Ident(_)) {
+                if matches!(ast.get_expr(t), Expr::Ident(_) | Expr::UndefSlot(_)) {
                     out.insert(t, Write::Value(*value));
                 }
             }
@@ -177,7 +178,10 @@ fn writes(ast: &Ast) -> HashMap<ExprId, Write> {
     // this pass runs last and overrides the default's own assignment
     for e in &ast.exprs {
         if let Expr::Assign { target, .. } = e
-            && !matches!(ast.get_expr(strip_as(ast, *target)), Expr::Ident(_))
+            && !matches!(
+                ast.get_expr(strip_as(ast, *target)),
+                Expr::Ident(_) | Expr::UndefSlot(_)
+            )
         {
             pattern_leaves(ast, *target, &mut out);
         }
@@ -189,7 +193,7 @@ fn writes(ast: &Ast) -> HashMap<ExprId, Write> {
 /// a leaf whose own operands are reads.
 fn pattern_leaves(ast: &Ast, target: ExprId, out: &mut HashMap<ExprId, Write>) {
     match ast.get_expr(target) {
-        Expr::Ident(_) => {
+        Expr::Ident(_) | Expr::UndefSlot(_) => {
             out.insert(target, Write::Unknown);
         }
         Expr::Array(items) => items.iter().for_each(|i| pattern_leaves(ast, *i, out)),

@@ -146,7 +146,7 @@ fn widen_ctor_scalars(c: &mut Checker, ast: &Ast, twin: &[Stmt], factory: &str) 
         .iter()
         .enumerate()
         .filter(|(i, a)| {
-            matches!(ast.get_expr(**a), Expr::Ident(_))
+            matches!(ast.get_expr(**a), Expr::Ident(_) | Expr::UndefSlot(_))
                 && matches!(ptys.get(*i), Some(Type::Number | Type::Boolean))
         })
         .map(|(i, _)| i)

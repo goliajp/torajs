@@ -152,7 +152,7 @@ fn owes_share(ctx: &LowerCtx<'_>, eid: ExprId, ty: Type) -> bool {
                     .unwrap_or(true)
                     || ctx.boxed_noncopy_lets.contains(name)
             }
-            Expr::Member { .. } | Expr::Index { .. } => true,
+            Expr::UndefSlot(_) | Expr::Member { .. } | Expr::Index { .. } => true,
             // Hoisted regex-literal singleton (fn-scope LICM) — the
             // field takes a share; see apply_borrow_rc_inc mirror.
             Expr::Regex { .. } => true,

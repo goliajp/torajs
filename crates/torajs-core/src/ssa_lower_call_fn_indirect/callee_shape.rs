@@ -1,7 +1,7 @@
 //! What shape a callee of [`super::try_lower`] has: a choice, an
 //! assertion, an element or a call of the face census.
 
-use crate::ast::{Expr, ExprId};
+use crate::ast::{Expr, ExprId, type_ann::marker};
 use crate::ssa::Operand;
 use crate::ssa_lower::LowerCtx;
 
@@ -27,7 +27,7 @@ pub(crate) fn rest_tail(ctx: &LowerCtx<'_>, e: ExprId) -> bool {
 /// The operand of a non-null assertion callee (`hs.at(i)!(x)`).
 pub(super) fn nonnull_inner(ctx: &LowerCtx<'_>, callee: ExprId) -> Option<ExprId> {
     match ctx.ast.get_expr(callee) {
-        Expr::As { expr, ty_ann } if ty_ann == "__nonnull__" => Some(*expr),
+        Expr::As { expr, ty_ann } if marker::is_nonnull(ty_ann) => Some(*expr),
         _ => None,
     }
 }

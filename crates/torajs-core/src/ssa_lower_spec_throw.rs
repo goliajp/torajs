@@ -83,6 +83,7 @@ pub(crate) fn try_emit_call(
             ctx.ast.get_expr(*obj),
             Expr::Ident(n) if crate::ast::free_vars_is_global_name(n)
         )
+        && !matches!(ctx.ast.get_expr(*obj), Expr::UndefSlot(_))
     {
         operands.push(*obj);
     }

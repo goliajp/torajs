@@ -55,7 +55,7 @@ struct Walk<'a> {
 pub(super) fn stores(ast: &Ast) -> HashMap<ExprId, Vec<Stored<'_>>> {
     let any_store = ast.exprs.iter().any(|e| {
         matches!(e, Expr::Assign { target, value }
-            if matches!(ast.get_expr(*target), Expr::Ident(_))
+            if matches!(ast.get_expr(*target), Expr::Ident(_) | Expr::UndefSlot(_))
                 && matches!(ast.get_expr(*value), Expr::Array(v) if !v.is_empty()))
     });
     if !any_store {

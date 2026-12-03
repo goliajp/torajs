@@ -98,7 +98,7 @@ fn collect_parser_marks(ast: &Ast, s: &Stmt, out: &mut HashSet<ExprId>) {
 
 fn collect_parser_marks_expr(ast: &Ast, eid: ExprId, out: &mut HashSet<ExprId>) {
     match ast.get_expr(eid) {
-        Expr::Ident(_) => {
+        Expr::Ident(_) | Expr::UndefSlot(_) => {
             if ast.tdz_reads.contains(&eid) {
                 out.insert(eid);
             }

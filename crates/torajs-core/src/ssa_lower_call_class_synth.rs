@@ -237,7 +237,7 @@ fn try_lower_is_constructor(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Option<O
     }
     let is_borrow = matches!(
         ctx.ast.get_expr(args[0]),
-        Expr::Ident(_) | Expr::Member { .. }
+        Expr::Ident(_) | Expr::UndefSlot(_) | Expr::Member { .. }
     );
     let raw = ctx.lower_expr(args[0]);
     let raw_ty = ctx.operand_ty(&raw);

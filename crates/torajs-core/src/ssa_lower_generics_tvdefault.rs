@@ -6,6 +6,7 @@
 //! concrete default expression for the substituted type, in place on
 //! the AST arena.
 
+use crate::ast::type_ann::{array, kw};
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 
 /// Walk a Stmt's expression graph and rewrite any `__tvdefault__<T>`
@@ -108,13 +109,13 @@ pub(crate) fn rewrite_tvdefault_in_stmt(ast: &mut Ast, s: &Stmt, subst: &[(Strin
 /// type argument `ann`.
 fn tvdefault_seed(ann: &str) -> Expr {
     match ann {
-        "number" | "i64" => Expr::Number(0.0),
+        kw::NUMBER | "i64" => Expr::Number(0.0),
         "f64" => Expr::Number(0.5), // forces fract() != 0 → ConstF64
-        "boolean" => Expr::Bool(false),
-        "string" => Expr::String(String::new().into()),
+        kw::BOOLEAN => Expr::Bool(false),
+        kw::STRING => Expr::String(String::new().into()),
         // any other type argument seeds as a field declared with that
         // type does (`number[]`, an object type)
-        _ if ann.ends_with("[]") => Expr::Ident(format!("{}{ann}", crate::ast::UNDEF_SLOT_MARKER)),
+        _ if array::suffix_array_elem(ann).is_some() => Expr::UndefSlot(ann.to_string()),
         _ => crate::ast::default_init_for_type(ann),
     }
 }
@@ -136,13 +137,10 @@ fn rewrite_tvdefault_in_expr(ast: &mut Ast, eid: ExprId, subst: &[(String, Strin
     // annotation, which may mention the class's type parameters
     // (`f: (x: T) => void`); the specialization's seed names the
     // instantiated one.
-    if let Expr::Ident(name) = ast.get_expr(eid)
-        && let Some(ann) = name.strip_prefix(crate::ast::UNDEF_SLOT_MARKER)
-    {
+    if let Expr::UndefSlot(ann) = ast.get_expr(eid) {
         let concrete = crate::ast::type_ann::subst::substitute_in_ann(ann, subst);
-        if concrete != ann {
-            let marker = format!("{}{concrete}", crate::ast::UNDEF_SLOT_MARKER);
-            ast.exprs[eid.0 as usize] = Expr::Ident(marker);
+        if concrete != *ann {
+            ast.exprs[eid.0 as usize] = Expr::UndefSlot(concrete);
         }
         return;
     }

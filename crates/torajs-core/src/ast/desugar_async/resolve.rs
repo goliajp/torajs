@@ -3,7 +3,6 @@
 //! its implicit tail completion settles with.
 
 use super::super::{Ast, Expr, ExprId, default_init_for_type};
-use super::UNDEF_SLOT_MARKER;
 use crate::ast::type_ann::kw;
 
 /// The value an async body's implicit tail completion settles with.
@@ -14,7 +13,7 @@ use crate::ast::type_ann::kw;
 /// which is a different value the awaiter cannot tell apart from a real
 /// one. Only the annotations that already spell undefined as their zero
 /// keep using it; every other width needs its own undefined sentinel,
-/// which the `__undef_slot__<T>` marker asks the SSA lowering to
+/// which [`Expr::UndefSlot`] asks the SSA lowering to
 /// materialize (`ssa_lower_ident`, alongside the one an ordinary
 /// function's fall-through path emits).
 pub(super) fn fallthrough_undefined_for(inner_ty: &str) -> Expr {
@@ -28,7 +27,7 @@ pub(super) fn fallthrough_undefined_for(inner_ty: &str) -> Expr {
         kw::NUMBER => Expr::Number(f64::from_bits(
             crate::ssa_lower_undef_f64_source::F64_UNDEF_SENTINEL_BITS,
         )),
-        _ => Expr::Ident(format!("{UNDEF_SLOT_MARKER}{inner_ty}")),
+        _ => Expr::UndefSlot(inner_ty.to_string()),
     }
 }
 

@@ -330,6 +330,7 @@ fn rename_in_expr(ast: &mut Ast, eid: ExprId, old: &str, new: &str) {
         // to do here beyond descending into both children.
         Expr::InstanceOf { expr, rhs } => Kids::Two(*expr, *rhs),
         Expr::Elision
+        | Expr::UndefSlot(_)
         | Expr::String(_)
         | Expr::Number(_)
         | Expr::BigInt { .. }

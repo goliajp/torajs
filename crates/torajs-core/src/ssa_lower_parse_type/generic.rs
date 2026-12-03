@@ -7,6 +7,7 @@
 use crate::ast::{GenericStructDecls, PropKey};
 use std::collections::HashMap;
 
+use crate::ast::type_ann::alias::alias_target;
 use crate::ast::type_ann::scan::split_top_pipe;
 use crate::ast::type_ann::subst::substitute_in_ann;
 use crate::ssa::Type;
@@ -70,8 +71,8 @@ pub(super) fn parse_generic(
         // uses single-field "__alias__" sentinel; resolve to the
         // substituted underlying type instead of synthesizing a
         // struct.
-        if fields.len() == 1 && fields[0].0 == "__alias__" {
-            let substituted = substitute_in_ann(&fields[0].1, &subst);
+        if let Some(target) = alias_target(&fields) {
+            let substituted = substitute_in_ann(target, &subst);
             return Some(parse_type(
                 Some(&substituted),
                 aliases,

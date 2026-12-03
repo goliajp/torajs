@@ -389,7 +389,7 @@ impl<'a> Flow<'a, '_> {
 
     fn expr(&mut self, e: ExprId) {
         match self.ast.get_expr(e) {
-            Expr::Ident(_) => {
+            Expr::Ident(_) | Expr::UndefSlot(_) => {
                 if self.named_body
                     && let Some(Target::Slot(s @ Slot::Let { f, .. })) = self.res.targets.get(&e)
                     && f.is_empty()
@@ -424,7 +424,7 @@ impl<'a> Flow<'a, '_> {
 
     fn assign(&mut self, target: ExprId, value: ExprId) {
         match self.ast.get_expr(target) {
-            Expr::Ident(_) => {
+            Expr::Ident(_) | Expr::UndefSlot(_) => {
                 if let Some(Target::Slot(s)) = self.res.targets.get(&target) {
                     let dest = self.dest_of(&s.clone());
                     self.flow_to(value, dest);
@@ -466,7 +466,9 @@ impl<'a> Flow<'a, '_> {
             return;
         }
         let through = match self.ast.get_expr(callee) {
-            Expr::Ident(_) => slot_of(&mut self.g, self.res.targets.get(&callee)),
+            Expr::Ident(_) | Expr::UndefSlot(_) => {
+                slot_of(&mut self.g, self.res.targets.get(&callee))
+            }
             Expr::Call { .. } | Expr::OptCall { .. } => {
                 match value(self.ast, self.res, &mut self.g, callee) {
                     Val::InSlot(s) => Some(s),

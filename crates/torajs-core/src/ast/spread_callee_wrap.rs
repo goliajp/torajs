@@ -335,10 +335,7 @@ mod tests {
     #[test]
     fn an_optional_slot_pad_does_not() {
         let mut ast = Ast::default();
-        let pad = ast.add_expr(Expr::Ident(format!(
-            "{}string[]",
-            crate::ast::UNDEF_SLOT_MARKER
-        )));
+        let pad = ast.add_expr(Expr::UndefSlot("string[]".into()));
         assert!(!needs_call_site_default(&ast, &[defaulted("x", Some(pad))]));
     }
 

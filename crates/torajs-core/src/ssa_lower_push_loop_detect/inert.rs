@@ -41,10 +41,16 @@ pub(crate) fn push_args_all_inert(ctx: &LowerCtx<'_>, s: &Stmt, names: &[String]
             // last statement. Bumping a local cannot look at the array
             // either, in either spelling.
             Expr::Assign { target, value } => {
-                matches!(ctx.ast.get_expr(*target), Expr::Ident(_)) && expr_is_inert(ctx, *value)
+                matches!(
+                    ctx.ast.get_expr(*target),
+                    Expr::Ident(_) | Expr::UndefSlot(_)
+                ) && expr_is_inert(ctx, *value)
             }
             Expr::PostIncr { target, .. } => {
-                matches!(ctx.ast.get_expr(*target), Expr::Ident(_))
+                matches!(
+                    ctx.ast.get_expr(*target),
+                    Expr::Ident(_) | Expr::UndefSlot(_)
+                )
             }
             _ => false,
         },
@@ -121,7 +127,7 @@ pub(crate) fn expr_is_inert(ctx: &LowerCtx<'_>, eid: ExprId) -> bool {
         return false;
     }
     match ctx.ast.get_expr(eid) {
-        Expr::Number(_) | Expr::Bool(_) | Expr::Ident(_) => true,
+        Expr::Number(_) | Expr::Bool(_) | Expr::Ident(_) | Expr::UndefSlot(_) => true,
         Expr::BinOp { op, left, right } => {
             is_inert_binop(*op) && expr_is_inert(ctx, *left) && expr_is_inert(ctx, *right)
         }

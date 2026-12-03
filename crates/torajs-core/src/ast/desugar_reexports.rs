@@ -1,7 +1,6 @@
 //! The desugar passes' entry points and the helpers other passes
 //! read from them, re-exported at `ast::` by a glob.
 
-pub(crate) use super::desugar_async::UNDEF_SLOT_MARKER;
 pub use super::desugar_async::desugar_async;
 pub use super::desugar_async_nested_fns::desugar_async_nested_fns;
 pub(crate) use super::desugar_async_sm::{stmt_has_await, stmt_suspends};

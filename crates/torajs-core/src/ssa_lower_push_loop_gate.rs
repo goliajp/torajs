@@ -26,10 +26,16 @@ pub(crate) fn push_args_cannot_call(ctx: &LowerCtx<'_>, s: &Stmt) -> bool {
         Stmt::Expr(eid) => match ctx.ast.get_expr(*eid) {
             Expr::Call { args, .. } => args.iter().all(|a| expr_cannot_call(ctx, *a)),
             Expr::Assign { target, value } => {
-                matches!(ctx.ast.get_expr(*target), Expr::Ident(_)) && expr_cannot_call(ctx, *value)
+                matches!(
+                    ctx.ast.get_expr(*target),
+                    Expr::Ident(_) | Expr::UndefSlot(_)
+                ) && expr_cannot_call(ctx, *value)
             }
             Expr::PostIncr { target, .. } => {
-                matches!(ctx.ast.get_expr(*target), Expr::Ident(_))
+                matches!(
+                    ctx.ast.get_expr(*target),
+                    Expr::Ident(_) | Expr::UndefSlot(_)
+                )
             }
             _ => false,
         },
@@ -70,7 +76,9 @@ pub(crate) fn expr_cannot_call(ctx: &LowerCtx<'_>, eid: ExprId) -> bool {
         )
     };
     match ctx.ast.get_expr(eid) {
-        Expr::Number(_) | Expr::Bool(_) | Expr::String(_) | Expr::Ident(_) => true,
+        Expr::Number(_) | Expr::Bool(_) | Expr::String(_) | Expr::Ident(_) | Expr::UndefSlot(_) => {
+            true
+        }
         Expr::BinOp { op, left, right } => {
             is_inert_binop(*op)
                 && primitive(*left)

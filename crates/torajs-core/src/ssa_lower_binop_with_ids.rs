@@ -143,6 +143,12 @@ impl<'a> LowerCtx<'a> {
                 right_id.map(|e| self.ast.get_expr(e)),
             ),
             (Some(Expr::Ident(l)), Some(Expr::Ident(r))) if l == r
+        ) || matches!(
+            (
+                left_id.map(|e| self.ast.get_expr(e)),
+                right_id.map(|e| self.ast.get_expr(e)),
+            ),
+            (Some(Expr::UndefSlot(l)), Some(Expr::UndefSlot(r))) if l == r
         )
     }
 }

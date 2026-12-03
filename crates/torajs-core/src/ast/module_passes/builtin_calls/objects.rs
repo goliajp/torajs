@@ -179,7 +179,8 @@ pub(super) fn module_aliases(ast: &Ast, builtin_exprs: &[Range<usize>]) -> HashS
     (ast.stmts.iter())
         .filter_map(|s| match s {
             Stmt::LetDecl { name, init, .. }
-                if held.contains(name) && matches!(ast.get_expr(*init), Expr::Ident(_)) =>
+                if held.contains(name)
+                    && matches!(ast.get_expr(*init), Expr::Ident(_) | Expr::UndefSlot(_)) =>
             {
                 Some(name.clone())
             }

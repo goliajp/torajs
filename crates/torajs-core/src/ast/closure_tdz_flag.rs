@@ -323,7 +323,8 @@ pub(super) fn expr_inert(ast: &Ast, eid: ExprId) -> bool {
             .iter()
             .all(|(k, e)| !k.lossy().starts_with("__") && expr_inert(ast, *e)),
         Expr::Assign { target, value } => {
-            matches!(ast.get_expr(*target), Expr::Ident(_)) && expr_inert(ast, *value)
+            matches!(ast.get_expr(*target), Expr::Ident(_) | Expr::UndefSlot(_))
+                && expr_inert(ast, *value)
         }
         _ => false,
     }

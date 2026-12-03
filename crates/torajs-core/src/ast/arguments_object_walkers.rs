@@ -300,7 +300,7 @@ pub(super) fn fn_meta_read_receivers(ast: &Ast) -> std::collections::HashSet<u32
         .filter_map(|e| match e {
             Expr::Member { obj, name }
                 if (name == "length" || name == "name")
-                    && matches!(ast.get_expr(*obj), Expr::Ident(_)) =>
+                    && matches!(ast.get_expr(*obj), Expr::Ident(_) | Expr::UndefSlot(_)) =>
             {
                 Some(obj.0)
             }

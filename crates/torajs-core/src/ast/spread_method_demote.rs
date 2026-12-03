@@ -310,10 +310,7 @@ mod tests {
         let mut ast = Ast::default();
         let undef = ast.add_expr(Expr::Ident("undefined".into()));
         let five = ast.add_expr(Expr::Number(5.0));
-        let pad = ast.add_expr(Expr::Ident(format!(
-            "{}string",
-            crate::ast::UNDEF_SLOT_MARKER
-        )));
+        let pad = ast.add_expr(Expr::UndefSlot("string".into()));
         assert!(is_undefined(&ast, undef));
         assert!(is_undefined(&ast, pad));
         assert!(!is_undefined(&ast, five));

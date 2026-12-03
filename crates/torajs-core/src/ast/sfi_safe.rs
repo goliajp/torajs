@@ -145,6 +145,7 @@ fn sfi_expr_x_safe(ast: &Ast, eid: ExprId, x_name: &str, shape: XShape<'_>) -> b
         Expr::Jsx(_) => false,
         Expr::Elision => true,
         Expr::Ident(n) => n != x_name,
+        Expr::UndefSlot(_) => true,
         Expr::Index { obj, index } => {
             if let Expr::Ident(n) = ast.get_expr(*obj)
                 && n == x_name

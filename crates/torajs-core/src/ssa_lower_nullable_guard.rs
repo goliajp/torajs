@@ -128,12 +128,10 @@ pub(crate) fn is_nullable_str_shape(ctx: &LowerCtx<'_>, eid: ExprId) -> bool {
         return true;
     }
     match ctx.ast.get_expr(eid) {
-        // The `__undef_slot__string` marker IS the sentinel, spelled at
+        Expr::Ident(n) => ctx.nullable_str_lets.contains(n),
+        // A `string` slot's own undefined IS the sentinel, spelled at
         // the source (a generator's completion value, rotation 640).
-        Expr::Ident(n) => {
-            ctx.nullable_str_lets.contains(n)
-                || n.strip_prefix(crate::ast::UNDEF_SLOT_MARKER) == Some("string")
-        }
+        Expr::UndefSlot(a) => a == "string",
         // 660 residual — a `string[]` element slot may hold the Str
         // sentinel (an OOB string-index read pushed/stored into the
         // array), so any Str-array index read routes the same as a

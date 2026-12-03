@@ -63,7 +63,7 @@ pub(super) fn slot_of(g: &mut Graph, t: Option<&Target>) -> Option<u32> {
 /// The function declaration `e` names, if it is a read of one.
 pub(super) fn named_fn<'a>(ast: &Ast, res: &'a Resolved, e: ExprId) -> Option<&'a str> {
     match (ast.get_expr(e), res.targets.get(&e)) {
-        (Expr::Ident(_), Some(Target::Fn(g))) => Some(g),
+        (Expr::Ident(_) | Expr::UndefSlot(_), Some(Target::Fn(g))) => Some(g),
         _ => None,
     }
 }
@@ -111,7 +111,7 @@ fn call_value(ast: &Ast, res: &Resolved, g: &mut Graph, callee: ExprId) -> Val {
         return Val::InSlot(g.slot(&Slot::Ret { f }));
     }
     match ast.get_expr(callee) {
-        Expr::Ident(_) | Expr::Call { .. } | Expr::OptCall { .. } => {
+        Expr::Ident(_) | Expr::UndefSlot(_) | Expr::Call { .. } | Expr::OptCall { .. } => {
             match value(ast, res, g, callee) {
                 Val::Named(f) => Val::InSlot(g.slot(&Slot::Ret { f })),
                 Val::InSlot(s) => Val::InSlot(g.proj(s, Proj::Ret)),

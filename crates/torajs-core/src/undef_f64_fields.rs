@@ -118,8 +118,8 @@ fn settle(ctx: &mut LowerCtx<'_>) {
         let fields = collect(ctx, crate::ssa_lower_undef_f64_source::is_undef_f64_source);
         // The Str sentinel's field set, collected by the same walk
         // against ITS predicate (rotation 640): a generator step's
-        // `value: string` completion is the `__undef_slot__string`
-        // marker, and `typeof step.value` answered "string" for it.
+        // `value: string` completion is the `string` slot's own
+        // undefined, and `typeof step.value` answered "string" for it.
         let mut str_fields = collect(ctx, crate::ssa_lower_nullable_guard::is_nullable_str_source);
         str_fields.extend(collect_any_nullish_writes(ctx));
         let mut lets = collect_assigned_idents(ctx);

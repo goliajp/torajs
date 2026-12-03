@@ -149,8 +149,10 @@ fn rewrite_stmt(s: &mut Stmt, ast: &mut Ast, in_fn: bool, home: bool, strict: &[
         // shape rewrites.
         if let Some(Expr::Assign { target, value }) = ast.exprs.get(eid.0 as usize) {
             let (target, value) = (*target, *value);
-            if matches!(ast.exprs.get(target.0 as usize), Some(Expr::Ident(_)))
-                && let Some((src, form)) = literal_eval_call(value, ast)
+            if matches!(
+                ast.exprs.get(target.0 as usize),
+                Some(Expr::Ident(_) | Expr::UndefSlot(_))
+            ) && let Some((src, form)) = literal_eval_call(value, ast)
             {
                 let sw = eval_strictness(form, value.0 as usize, strict);
                 let exprs_before = ast.exprs.len();

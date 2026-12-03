@@ -382,6 +382,7 @@ fn expr_walk(ast: &Ast, eid: ExprId, params: &[String], what: MutScan) -> bool {
         | Expr::Null
         | Expr::This
         | Expr::NewTarget
+        | Expr::UndefSlot(_)
         | Expr::Elision => false,
         Expr::BinOp { .. }
         | Expr::Unary { .. }

@@ -19,6 +19,7 @@ pub(crate) fn print_expr(ast: &Ast, id: ExprId, indent: usize) {
         }
         Expr::Elision => println!("{pad}Elision"),
         Expr::Ident(n) => println!("{pad}Ident({n:?})"),
+        Expr::UndefSlot(a) => println!("{pad}UndefSlot({a:?})"),
         Expr::String(s) => println!("{pad}String({s:?})"),
         Expr::Number(n) => println!("{pad}Number({n})"),
         Expr::BigInt { digits, radix } => println!("{pad}BigInt({digits}n, radix={radix})"),

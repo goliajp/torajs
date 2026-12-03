@@ -38,7 +38,7 @@ pub(crate) fn try_lower(
             // boxed temp is released after the kernel returns.
             let is_borrow = matches!(
                 ctx.ast.get_expr(args[0]),
-                Expr::Ident(_) | Expr::Member { .. }
+                Expr::Ident(_) | Expr::UndefSlot(_) | Expr::Member { .. }
             ) || ctx.is_held_regex_lit(args[0]);
             let b = ctx.box_owned_from_expr(args[0], raw, is_borrow);
             (b, Some(b))
@@ -86,7 +86,10 @@ pub(crate) fn try_lower(
             // TRANSFERS the temp's reference, released after the
             // call (same three-shape rule the NewDynamic lowering
             // follows).
-            let is_borrow = matches!(ctx.ast.get_expr(a), Expr::Ident(_) | Expr::Member { .. });
+            let is_borrow = matches!(
+                ctx.ast.get_expr(a),
+                Expr::Ident(_) | Expr::UndefSlot(_) | Expr::Member { .. }
+            );
             let b = ctx.box_owned_from_expr(a, raw, is_borrow);
             ops.push(b);
             boxed.push(Some(b));

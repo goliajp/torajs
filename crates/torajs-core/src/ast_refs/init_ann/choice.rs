@@ -94,7 +94,7 @@ fn unit_canon<'a>(ast: &'a Ast, e: ExprId, seen: &mut Vec<&'a str>) -> Option<St
             lifted_closure_fn_canon(ast, fn_name)
         }
         Expr::Closure { .. } => None,
-        Expr::Ident(_) => alias_canon(ast, e, seen),
+        Expr::Ident(_) | Expr::UndefSlot(_) => alias_canon(ast, e, seen),
         _ => choice_canon(ast, e, seen),
     }
 }
@@ -107,7 +107,7 @@ fn all_cells<'a>(ast: &'a Ast, e: ExprId, seen: &[&'a str]) -> bool {
     };
     arms.into_iter().all(|a| match ast.get_expr(a) {
         Expr::Closure { fn_name, .. } => !ast.fnexpr_recv_fns.contains(fn_name),
-        Expr::Ident(_) => alias_canon(ast, a, &mut seen.to_vec()).is_some(),
+        Expr::Ident(_) | Expr::UndefSlot(_) => alias_canon(ast, a, &mut seen.to_vec()).is_some(),
         _ => is_choice(ast, a) && all_cells(ast, a, seen),
     })
 }

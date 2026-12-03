@@ -29,6 +29,9 @@ impl<'p, 'a> Walk<'p, 'a> {
         {
             return Err(format!("a read of `{n}` that no view in scope binds"));
         }
+        if let (Cat::Elem, Expr::UndefSlot(_)) = (cat, x) {
+            return Err("a slot's own undefined read as an element".into());
+        }
         let ok = match cat {
             Cat::Bad => false,
             Cat::Elem => match x {
@@ -92,7 +95,7 @@ impl<'p, 'a> Walk<'p, 'a> {
     /// held in place would be left pointing into freed memory.
     fn rooted(&self, e: ExprId) -> bool {
         match self.prog.ast.get_expr(e) {
-            Expr::Ident(_) | Expr::This => true,
+            Expr::Ident(_) | Expr::UndefSlot(_) | Expr::This => true,
             Expr::Member { obj, .. } => {
                 matches!(self.cat(*obj), Some(Cat::Boxed(_))) && self.rooted(*obj)
             }
@@ -114,7 +117,7 @@ impl<'p, 'a> Walk<'p, 'a> {
     /// How an array or a container may be produced.
     fn shape_ok(&self, x: &Expr, cat: Cat) -> bool {
         match x {
-            Expr::Ident(_) => true,
+            Expr::Ident(_) | Expr::UndefSlot(_) => true,
             Expr::Assign { value, .. } => self.cat(*value) == Some(cat),
             Expr::Member { obj, name } => {
                 matches!(self.cat(*obj), Some(Cat::Boxed(i)) if self.h.containers[i].1.contains(&name.as_str()))
@@ -343,5 +346,70 @@ impl<'p, 'a> Walk<'p, 'a> {
             let want = wants.get(i).copied().flatten();
             self.expr(*a, Ctx::Arg { want });
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+
+    use crate::ast::{Ast, Expr};
+    use crate::ssa_lower_pass_0_5::arr_head_census::ExprMask;
+
+    use super::super::super::Candidate;
+    use super::super::super::program::{Cat, Holder, Program};
+    use super::super::{Ctx, Walk};
+
+    fn slot(ast: &mut Ast) -> crate::ast::ExprId {
+        ast.add_expr(Expr::UndefSlot("number".into()))
+    }
+
+    fn with_walk(ast: &Ast, f: impl FnOnce(&mut Walk<'_, '_>)) {
+        let types = HashMap::new();
+        let dead = ExprMask::new(ast);
+        let prog = Program::index(ast, &types, &dead);
+        let c = Candidate {
+            name: "C",
+            fields: Vec::new(),
+            arity: 0,
+            inits: Vec::new(),
+        };
+        let h = Holder::new(&prog, &c).unwrap();
+        let mut w = Walk {
+            prog: &prog,
+            h: &h,
+            watched: HashMap::new(),
+            visited: vec![false; ast.exprs.len()],
+            cur_fn: None,
+            cur_ret: None,
+            exempt: false,
+            err: None,
+            ident_reads: HashMap::new(),
+            view_reads: HashMap::new(),
+            scopes: Vec::new(),
+            blocks: Vec::new(),
+            parent: None,
+        };
+        f(&mut w);
+    }
+
+    /// A slot's undefined is no temporary array: an element read off it
+    /// is not refused for freeing what it reads.
+    #[test]
+    fn an_undefined_slot_is_rooted() {
+        let mut ast = Ast::default();
+        let s = slot(&mut ast);
+        with_walk(&ast, |w| assert!(w.rooted(s)));
+    }
+
+    /// A slot's undefined read as an element binds no view in scope.
+    #[test]
+    fn an_undefined_slot_read_as_an_element_is_refused() {
+        let mut ast = Ast::default();
+        let s = slot(&mut ast);
+        with_walk(&ast, |w| {
+            let x = w.prog.ast.get_expr(s);
+            assert!(w.allowed(s, x, Cat::Elem, &Ctx::Discard).is_err());
+        });
     }
 }

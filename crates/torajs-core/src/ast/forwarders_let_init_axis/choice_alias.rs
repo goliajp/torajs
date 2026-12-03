@@ -35,7 +35,7 @@ pub(crate) fn choice_alias_targets(ast: &Ast, fn_sigs: &FnSigSnapshot) -> HashSe
             let init_e = ast.get_expr(*init);
             let passes = matches!(
                 init_e,
-                Expr::Ident(_) | Expr::Sequence { .. } | Expr::As { .. }
+                Expr::Ident(_) | Expr::UndefSlot(_) | Expr::Sequence { .. } | Expr::As { .. }
             );
             if !*mutable && (passes || is_choice(init_e)) {
                 consts_anywhere.insert(name);

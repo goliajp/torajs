@@ -139,8 +139,10 @@ pub(crate) fn lower_global_init(
     let (init_val, converted) =
         if slot_ty == Type::Any && ctx.operand_ty(&init_val) != Type::Any && !converted {
             let e = ctx.ast.get_expr(init);
-            let is_borrow = matches!(e, Expr::Ident(_) | Expr::Member { .. } | Expr::Index { .. })
-                || ctx.is_held_regex_lit(init)
+            let is_borrow = matches!(
+                e,
+                Expr::Ident(_) | Expr::UndefSlot(_) | Expr::Member { .. } | Expr::Index { .. }
+            ) || ctx.is_held_regex_lit(init)
                 || ctx.join_is_borrow(init);
             (ctx.box_owned_from_expr(init, init_val, is_borrow), true)
         } else {

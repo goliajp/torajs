@@ -198,13 +198,6 @@ pub fn async_method(ast: &Ast, decl_id: u32, is_static: bool, member: &super::Pr
     ast.async_ssa.async_methods.contains(&key)
 }
 
-/// Whether the name `n` reads as `undefined`: the name itself, or the
-/// per-type sentinel the parser spells an optional parameter's absent
-/// value with.
-pub fn names_undefined(n: &str) -> bool {
-    n == "undefined" || n.starts_with(crate::ast::UNDEF_SLOT_MARKER)
-}
-
 /// The top-level function a generator method `member` of `class` is
 /// hoisted to.
 pub fn generator_method_fn(class: &str, member: &str) -> String {

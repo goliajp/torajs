@@ -184,7 +184,7 @@ pub(super) fn slot_value_idents(
 ) {
     let e = peel_as(exprs, e);
     match &exprs[e.0 as usize] {
-        Expr::Ident(_) => {
+        Expr::Ident(_) | Expr::UndefSlot(_) => {
             out.insert(e);
         }
         Expr::Ternary {

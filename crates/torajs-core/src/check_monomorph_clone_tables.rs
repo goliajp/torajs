@@ -94,7 +94,10 @@ pub(crate) fn carry_speculative(owned_ast: &mut Ast, id_map: &[(ExprId, ExprId)]
         let Expr::Call { callee, args } = owned_ast.get_expr(new) else {
             continue;
         };
-        if !matches!(owned_ast.get_expr(*callee), Expr::Ident(_)) {
+        if !matches!(
+            owned_ast.get_expr(*callee),
+            Expr::Ident(_) | Expr::UndefSlot(_)
+        ) {
             continue;
         }
         let Some((&recv, rest)) = args.split_first() else {

@@ -460,7 +460,7 @@ fn folds_to_literal(ast: &crate::ast::Ast, name: &str) -> bool {
     ast.stmts.iter().any(|s| {
         matches!(s, crate::ast::Stmt::LetDecl { name: n, init, mutable: false, type_ann, .. }
         if n == name
-            && type_ann.as_deref() != Some("any")
+            && type_ann.as_deref() != Some(crate::ast::type_ann::kw::ANY)
             && matches!(
                 ast.get_expr(*init),
                 crate::ast::Expr::Number(_) | crate::ast::Expr::Bool(_)

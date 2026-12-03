@@ -72,11 +72,11 @@ pub(crate) fn try_lower(
 
     let a_borrow = matches!(
         ctx.ast.get_expr(args[0]),
-        Expr::Ident(_) | Expr::Member { .. } | Expr::Index { .. }
+        Expr::Ident(_) | Expr::UndefSlot(_) | Expr::Member { .. } | Expr::Index { .. }
     ) || ctx.is_held_regex_lit(args[0]);
     let b_borrow = matches!(
         ctx.ast.get_expr(args[1]),
-        Expr::Ident(_) | Expr::Member { .. } | Expr::Index { .. }
+        Expr::Ident(_) | Expr::UndefSlot(_) | Expr::Member { .. } | Expr::Index { .. }
     ) || ctx.is_held_regex_lit(args[1]);
     let a_op = ctx.lower_expr(args[0]);
     let b_op = ctx.lower_expr(args[1]);
@@ -241,7 +241,7 @@ fn lower_single_arg(ctx: &mut LowerCtx<'_>, arg: ExprId) -> Operand {
     // nullish pair below.
     let a_borrow = matches!(
         ctx.ast.get_expr(arg),
-        Expr::Ident(_) | Expr::Member { .. } | Expr::Index { .. }
+        Expr::Ident(_) | Expr::UndefSlot(_) | Expr::Member { .. } | Expr::Index { .. }
     ) || ctx.is_held_regex_lit(arg);
     let a_op = ctx.lower_expr(arg);
     let a_ty = ctx.operand_ty(&a_op);

@@ -25,7 +25,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::ast::{Ast, Expr, ExprId, GenericStructDecls, PropKey, Stmt};
+use crate::ast::{Ast, Expr, ExprId, GenericStructDecls, PropKey, Stmt, type_ann::kw};
 use crate::ssa::Type;
 
 mod gate;
@@ -94,7 +94,7 @@ pub(crate) fn collect_toplevel_globals(
             // that store in a slot (reads may still fold the literal).
             if init_is_inline_literal
                 && !*mutable
-                && type_ann.as_deref() != Some("any")
+                && type_ann.as_deref() != Some(kw::ANY)
                 && !ns_live.contains(name)
                 && !ast.deferred_inits.contains_key(name)
             {

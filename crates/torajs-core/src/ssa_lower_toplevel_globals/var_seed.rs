@@ -13,7 +13,7 @@
 //! `boolean` `var` answers through its import's counter at the reads
 //! instead (`ns_tdz_flag::dyn_init`).
 
-use crate::ast::{Expr, ExprId};
+use crate::ast::{Expr, ExprId, type_ann::marker};
 use crate::ssa::{InstKind, Operand, Type};
 use crate::ssa_lower::LowerCtx;
 
@@ -119,7 +119,7 @@ pub(crate) fn asserted_layout_ann(
     let Expr::As { expr, ty_ann } = ast.get_expr(init) else {
         return None;
     };
-    (ty_ann != "__nonnull__"
+    (!marker::is_nonnull(ty_ann)
         && matches!(slot, Type::Obj(_) | Type::Arr(_))
         && matches!(expr_types.get(expr), Some(crate::check::Type::Any)))
     .then(|| ty_ann.clone())

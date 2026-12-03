@@ -606,8 +606,7 @@ mod tests {
     #[test]
     fn an_optional_sentinel_default_widens_and_is_respelled() {
         let mut ast = Ast::default();
-        let marker = format!("{}Fn", crate::ast::UNDEF_SLOT_MARKER);
-        let cb = dflt(p("cb", Some("Fn")), &mut ast, Expr::Ident(marker));
+        let cb = dflt(p("cb", Some("Fn")), &mut ast, Expr::UndefSlot("Fn".into()));
         let s = sigs(&[("a", vec![p("x", None)]), ("b", vec![p("x", None), cb])]);
         let mut plan = HashMap::new();
         let rows = vec!["a".to_string(), "b".to_string()];

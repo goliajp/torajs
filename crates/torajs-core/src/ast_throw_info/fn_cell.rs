@@ -89,7 +89,8 @@ impl Scan<'_> {
             | Expr::Number(_)
             | Expr::String(_)
             | Expr::Bool(_)
-            | Expr::Null => false,
+            | Expr::Null
+            | Expr::UndefSlot(_) => false,
             Expr::As { expr, .. } => self.unbound_fn(*expr),
             // the type first: most values are not functions
             Expr::Ident(n) => {

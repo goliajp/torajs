@@ -207,7 +207,9 @@ impl Parser<'_> {
     /// assignment-target check the two share.
     pub(super) fn reject_invalid_update_target(&self, target: ExprId) -> Result<(), String> {
         match self.ast.get_expr(target) {
-            Expr::Ident(_) | Expr::Member { .. } | Expr::Index { .. } => Ok(()),
+            Expr::Ident(_) | Expr::UndefSlot(_) | Expr::Member { .. } | Expr::Index { .. } => {
+                Ok(())
+            }
             _ => Err(format!(
                 "expression is not a valid update target at {} (ES §13.4.1)",
                 self.at()

@@ -13,7 +13,7 @@
 //! bound; the checker gate is the same, so a runtime array never
 //! reaches here).
 
-use crate::ast::{Expr, ExprId};
+use crate::ast::{Expr, ExprId, type_ann::marker};
 use crate::ssa::Operand;
 use crate::ssa_lower::LowerCtx;
 
@@ -46,7 +46,7 @@ pub(crate) fn try_lower(
     // ruled out the nullish members a `G | undefined` operand admits)
     let obj = match ctx.ast.get_expr(obj) {
         Expr::As { expr, ty_ann }
-            if ty_ann == "__nonnull__"
+            if marker::is_nonnull(ty_ann)
                 && matches!(
                     ctx.expr_types.get(expr).map(|t| t.non_nullish()),
                     Some(crate::check::Type::Function(..))
@@ -163,7 +163,7 @@ pub(crate) fn try_lower(
     // and this arm owns the shape outright. It runs BEFORE the
     // no-this drop below, because a member-held cell can be promoted
     // at runtime, and then the thisArg is not dead.
-    if matches!(ctx.ast.get_expr(obj), Expr::Ident(_))
+    if matches!(ctx.ast.get_expr(obj), Expr::Ident(_) | Expr::UndefSlot(_))
         && !ctx.ast.fnexpr_recv_fns.is_empty()
         && !ctx.call_retargets.contains_key(&eid)
         && let Some(op) = crate::ssa_lower_call_closure_local::try_lower_with_this(

@@ -221,6 +221,7 @@ fn expr_calls_out(eid: ExprId, ast: &Ast) -> bool {
     let rec = |id: &ExprId| expr_calls_out(*id, ast);
     match e {
         Expr::Ident(_)
+        | Expr::UndefSlot(_)
         | Expr::String(_)
         | Expr::Number(_)
         | Expr::BigInt { .. }

@@ -7,9 +7,9 @@
 //! field with its type's zero (`default_init_for_type`), so such a
 //! field read `0` / `""` where the language answers `undefined`. The
 //! seed takes the annotation's undefined sentinel instead
-//! (`UNDEF_SLOT_MARKER`): the F64 sentinel for a `number` slot, the
+//! (`Expr::UndefSlot`): the F64 sentinel for a `number` slot, the
 //! immortal undefined cell for a `string` one. The sentinel field
-//! censuses pick the seed up by name (`undef_f64_fields`), so the reads
+//! censuses pick the seed up by its shape (`undef_f64_fields`), so the reads
 //! of those fields tell `undefined` from a number or a string, and the
 //! slot keeps its type.
 //!
@@ -22,7 +22,7 @@ use crate::ast::type_ann::kw;
 use std::collections::{HashMap, HashSet};
 
 use crate::ast::fresh_this::{fresh_this_writes, mentions_this};
-use crate::ast::{Ast, Expr, ExprId, Param, PropKey, Stmt, UNDEF_SLOT_MARKER};
+use crate::ast::{Ast, Expr, ExprId, Param, PropKey, Stmt};
 
 pub(crate) fn seed_unwritten_fields_undefined(ast: &mut Ast) {
     let seeds: Vec<(ExprId, &'static str)> = {
@@ -86,7 +86,7 @@ pub(crate) fn seed_unwritten_fields_undefined(ast: &mut Ast) {
         out
     };
     for (e, ann) in seeds {
-        ast.exprs[e.0 as usize] = Expr::Ident(format!("{UNDEF_SLOT_MARKER}{ann}"));
+        ast.exprs[e.0 as usize] = Expr::UndefSlot(ann.to_string());
     }
 }
 

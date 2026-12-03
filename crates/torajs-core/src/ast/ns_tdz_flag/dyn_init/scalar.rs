@@ -33,7 +33,7 @@ use crate::ast::closure_tdz_flag::var_flag::{
 };
 use crate::ast::desugar_generators_tdz_flag::Site;
 use crate::ast::type_ann::kw;
-use crate::ast::{Ast, Expr, ExprId, Stmt, UNDEF_SLOT_MARKER};
+use crate::ast::{Ast, Expr, ExprId, Stmt};
 
 use super::flag_name::FlagNames;
 use super::guard::{self, Gate};
@@ -48,17 +48,17 @@ pub(super) enum Kind {
 }
 
 impl Kind {
-    fn undefined(self) -> String {
+    fn undefined(self) -> Expr {
         match self {
-            Kind::Num => format!("{UNDEF_SLOT_MARKER}number"),
-            Kind::Bool | Kind::Cell => "undefined".to_string(),
+            Kind::Num => Expr::UndefSlot(kw::NUMBER.to_string()),
+            Kind::Bool | Kind::Cell => Expr::Ident("undefined".to_string()),
         }
     }
 }
 
 /// How one scalar `var`'s sites say undefined.
 pub(super) enum Plan {
-    Counter(String),
+    Counter(Expr),
     Seeded,
     Flag(String),
     /// a flag only the namespace field's cell reads
@@ -119,7 +119,9 @@ pub(super) fn rewrite(ast: &mut Ast, plan: &Plan, site: Site, name: &str, gate: 
         (Plan::Counter(u), site) => guard::read_undefined(ast, site, name, gate, u),
         (Plan::Seeded, Site::Incr { node, .. }) => incr_from_sentinel(ast, node, name),
         (Plan::Seeded, _) | (Plan::Marked(_), Site::Read(_)) => {}
-        (Plan::Flag(flag), Site::Read(e)) => read_through(ast, e, flag, name, "undefined"),
+        (Plan::Flag(flag), Site::Read(e)) => {
+            read_through(ast, e, flag, name, &Expr::Ident("undefined".to_string()))
+        }
         (Plan::Flag(flag) | Plan::Marked(flag), Site::Write { assign, .. }) => {
             set_on_write(ast, assign, flag, name)
         }
@@ -161,7 +163,7 @@ pub(super) fn after_init(ast: &mut Ast, plan: &Plan) -> Option<Stmt> {
 pub(super) fn seed(ast: &mut Ast, stmts: &mut [Stmt], name: &str) {
     let init = ast.deferred_inits[name];
     let target = ast.add_expr(Expr::Ident(name.to_string()));
-    let value = ast.add_expr(Expr::Ident(format!("{UNDEF_SLOT_MARKER}number")));
+    let value = ast.add_expr(Expr::UndefSlot(kw::NUMBER.to_string()));
     let set = Stmt::Expr(ast.add_expr(Expr::Assign { target, value }));
     let placed = stmts
         .iter_mut()

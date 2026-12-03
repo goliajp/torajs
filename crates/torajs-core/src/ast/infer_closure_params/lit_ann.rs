@@ -130,6 +130,7 @@ pub(super) fn box_holders(ast: &Ast) -> HashSet<String> {
                 || matches!(
                     ast.get_expr(*init),
                     Expr::Ident(_)
+                        | Expr::UndefSlot(_)
                         | Expr::Member { .. }
                         | Expr::OptChain { .. }
                         | Expr::Index { .. }

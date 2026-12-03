@@ -260,10 +260,11 @@ fn minted_or_gen_receiver(
 ) -> bool {
     match ast.get_expr(obj) {
         Expr::Ident(n) => gen_instances.contains(n.as_str()) || n.starts_with("__"),
+        Expr::UndefSlot(_) => true,
         Expr::Member { obj, name } => {
             name.starts_with("__")
                 && match ast.get_expr(*obj) {
-                    Expr::This => true,
+                    Expr::This | Expr::UndefSlot(_) => true,
                     Expr::Ident(n) => n.starts_with("__"),
                     _ => false,
                 }

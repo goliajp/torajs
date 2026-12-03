@@ -230,6 +230,7 @@ pub(crate) fn lower(ctx: &mut LowerCtx, eid: ExprId) -> Operand {
             // binding Load). See [`crate::ssa_lower_ident::lower`].
             crate::ssa_lower_ident::lower(ctx, eid, name)
         }
+        Expr::UndefSlot(ann) => crate::ssa_lower_ident::lower_undef_slot(ctx, ann),
         Expr::Assign { target, value } => {
             // Ident / Member / Index target dispatch — see
             // [`crate::ssa_lower_assign::lower`].

@@ -49,7 +49,7 @@ pub(super) fn settle(ast: &Ast) -> Result<Round, Refused> {
 fn asks_a_round(ast: &Ast) -> bool {
     let targets = &ast.asserted_targets;
     let member = |t: &ExprId| matches!(ast.get_expr(*t), Expr::Member { .. });
-    let name = |t: &ExprId| matches!(ast.get_expr(*t), Expr::Ident(_));
+    let name = |t: &ExprId| matches!(ast.get_expr(*t), Expr::Ident(_) | Expr::UndefSlot(_));
     if targets.keys().any(name) {
         return true;
     }

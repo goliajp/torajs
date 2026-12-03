@@ -61,7 +61,7 @@ pub(super) fn any_boundary_return_idents(
         for s in stmts {
             if let Stmt::Return(Some(eid)) = s
                 && admits
-                && matches!(&exprs[eid.0 as usize], Expr::Ident(_))
+                && matches!(&exprs[eid.0 as usize], Expr::Ident(_) | Expr::UndefSlot(_))
             {
                 out.insert(*eid);
             }

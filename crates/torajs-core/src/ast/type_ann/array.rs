@@ -8,6 +8,7 @@ pub(crate) fn suffix_array(mut elem: String) -> String {
 }
 
 /// The element of `T[]`; `Array<T>` does not answer.
+#[inline]
 pub(crate) fn suffix_array_elem(a: &str) -> Option<&str> {
     a.strip_suffix("[]")
 }

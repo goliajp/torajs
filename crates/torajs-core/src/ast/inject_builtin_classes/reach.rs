@@ -140,7 +140,7 @@ fn machinery_receivers(ast: &Ast) -> HashSet<ExprId> {
                     out.insert(*obj);
                 }
             }
-            Expr::Ident(_) => {
+            Expr::Ident(_) | Expr::UndefSlot(_) => {
                 out.insert(id);
             }
             _ => {}

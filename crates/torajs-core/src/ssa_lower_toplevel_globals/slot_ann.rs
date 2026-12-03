@@ -4,6 +4,7 @@
 use std::collections::{HashMap, HashSet};
 
 use super::write_through::{binding_written_through, init_is_static_string_split};
+use crate::ast::type_ann::{fnsig, kw};
 use crate::ast::{Ast, Expr, ExprId, GenericStructDecls, PropKey};
 use crate::num_width::SlotKey;
 use crate::ssa::Type;
@@ -119,10 +120,10 @@ pub(super) fn slot_ty_from_ann(
         return any_cell_slot(&parsed, held, ast, expr_types, arr_layouts);
     }
     let parsed = match parsed {
-        t @ Type::FnSig(_) if !ann.contains("__rest(") && closure_shaped => {
+        t @ Type::FnSig(_) if !fnsig::has_rest(ann) && closure_shaped => {
             crate::ssa_lower_parse_fn_type::closure_repr(t)
         }
-        Type::Closure(sig) if ann.contains("__rest(") && closure_shaped => Type::Closure(sig),
+        Type::Closure(sig) if fnsig::has_rest(ann) && closure_shaped => Type::Closure(sig),
         // An ALIAS of a lifted-arrow binding carries the same env
         // cell the arrow itself mints, so it takes the same slot —
         // `const gb: (...xs: number[]) => number = ga` was "unknown
@@ -131,12 +132,12 @@ pub(super) fn slot_ty_from_ann(
         // types an UNannotated alias, so the annotated and the bare
         // form of the same line agree.
         Type::Closure(sig)
-            if ann.contains("__rest(")
+            if fnsig::has_rest(ann)
                 && crate::ast_refs::closure_alias_fn_canon(ast, peeled).is_some() =>
         {
             Type::Closure(sig)
         }
-        Type::Closure(_) if ann.contains("__rest(") => return None,
+        Type::Closure(_) if fnsig::has_rest(ann) => return None,
         // `const a: string[] = s.split(" ")` — the annotation spells
         // Arr<Str>, but the init the K.4 lane will store is what
         // `lower_split` answers for a statically-string separator:
@@ -169,7 +170,7 @@ pub(super) fn slot_ty_from_ann(
         t => t,
     };
     Some(
-        if ann == "number"
+        if ann == kw::NUMBER
             && parsed == Type::I64
             && num_f64_slots.slot_is_f64(&SlotKey::Global(name.to_string()))
         {

@@ -9,7 +9,7 @@
 //! a `number` slot unboxes (spec §7.1.4 ToNumber — exact round-trip
 //! for number-tagged boxes, which is the only well-typed case).
 
-use crate::ast::ExprId;
+use crate::ast::{ExprId, type_ann::kw};
 use crate::check_assignable::lit_pin::LitSite;
 use crate::ssa::{InstKind, Operand, Type};
 
@@ -32,7 +32,7 @@ impl crate::ssa_lower::LowerCtx<'_> {
         // 20260717-objlit-anylane-recv knife 2 widened it to every
         // literal, paired with the AST-side anylane predicate's (c)
         // leg so recv members get the `__this: any` shape.
-        if ty_ann == "any"
+        if ty_ann == kw::ANY
             && let crate::ast::Expr::ObjectLit { .. } = self.ast.get_expr(inner)
         {
             let dynobj = self.lower_dynobj_init(inner);
@@ -54,12 +54,12 @@ impl crate::ssa_lower::LowerCtx<'_> {
         let inner_op = self.lower_expr(inner);
         self.let_declared_obj_layout = None;
         let inner_ty = self.operand_ty(&inner_op);
-        if ty_ann != "any"
+        if ty_ann != kw::ANY
             && let Some(v) = self.nullish_cast(eid, inner, ty_ann, inner_op)
         {
             return v;
         }
-        if ty_ann == "any" {
+        if ty_ann == kw::ANY {
             let is_primitive = matches!(inner_ty, Type::I64 | Type::I32 | Type::F64 | Type::Bool);
             if is_primitive {
                 return self.box_to_any_from_expr(inner, inner_op);
@@ -122,14 +122,14 @@ impl crate::ssa_lower::LowerCtx<'_> {
         if inner_ty == Type::Any {
             use crate::ssa_lower_checked_cast::{Admits, CastScope, CastSlot};
             let target = match ty_ann {
-                "number" => Type::F64,
-                "string" => Type::Str,
-                "boolean" => Type::Bool,
+                kw::NUMBER => Type::F64,
+                kw::STRING => Type::Str,
+                kw::BOOLEAN => Type::Bool,
                 _ => Type::Void,
             };
             // a string or bigint face is a fresh value the binding
             // that takes it owns, not a view of the element it read
-            if matches!(ty_ann, "string" | "bigint") {
+            if matches!(ty_ann, kw::STRING | kw::BIGINT) {
                 self.owned_member_reads.insert(eid);
             }
             if let Some(v) = self.checked_cast(
@@ -141,14 +141,14 @@ impl crate::ssa_lower::LowerCtx<'_> {
             ) {
                 return v;
             }
-            if matches!(ty_ann, "number" | "string" | "boolean" | "bigint") {
+            if matches!(ty_ann, kw::NUMBER | kw::STRING | kw::BOOLEAN | kw::BIGINT) {
                 crate::boundary_census::note("C9", self.f.name.as_str(), Some(eid), ty_ann);
             }
             match ty_ann {
                 // a nullable number asserted `number` keeps an
                 // `undefined` it holds, in the F64 slot's own spelling
                 // of it, instead of turning it into NaN
-                "number" if self.holds_nullable_number(inner) => {
+                kw::NUMBER if self.holds_nullable_number(inner) => {
                     let v = self.f.append_inst(
                         self.cur_block,
                         InstKind::Call(self.intrinsics.any_to_f64_slot, vec![inner_op]),
@@ -157,11 +157,11 @@ impl crate::ssa_lower::LowerCtx<'_> {
                     );
                     return Operand::Value(v);
                 }
-                "number" => return self.coerce_any_to_number(inner_op, Type::F64),
+                kw::NUMBER => return self.coerce_any_to_number(inner_op, Type::F64),
                 // a cast is no ToString: `null` / `undefined` keep the
                 // Str slot's own spelling of them, as at a `string`
                 // let annotation (`ssa_lower_stmt_let_decl_convert`)
-                "string" => {
+                kw::STRING => {
                     let v = self.f.append_inst(
                         self.cur_block,
                         InstKind::Call(self.intrinsics.any_to_str_slot, vec![inner_op]),
@@ -170,8 +170,8 @@ impl crate::ssa_lower::LowerCtx<'_> {
                     );
                     return Operand::Value(v);
                 }
-                "boolean" => return self.coerce_to_bool(inner_op),
-                "bigint" => return self.coerce_any_to_bigint(inner_op),
+                kw::BOOLEAN => return self.coerce_to_bool(inner_op),
+                kw::BIGINT => return self.coerce_any_to_bigint(inner_op),
                 _ => {}
             }
             // The same materialization for the annotations that name

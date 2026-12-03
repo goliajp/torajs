@@ -252,7 +252,7 @@ fn callee(ctx: &LowerCtx<'_>, cb: ExprId) -> Callee {
         Expr::Ident(name) if !ctx.locals.contains_key(name) && ctx.fn_table.contains_key(name) => {
             std::slice::from_ref(name)
         }
-        Expr::Ident(_) => ctx.num_f64_slots.bound_closures(cb),
+        Expr::Ident(_) | Expr::UndefSlot(_) => ctx.num_f64_slots.bound_closures(cb),
         _ => &[],
     };
     Callee {

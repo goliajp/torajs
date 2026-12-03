@@ -22,7 +22,9 @@ enum Slot<'a> {
 /// `void`.
 pub(super) fn ret_face(checker: &mut Checker, ast: &Ast, eid: ExprId, callee: ExprId) -> Type {
     // only a binding or parameter slot is in the census
-    if checker.widen_ret_declared || !matches!(ast.get_expr(callee), Expr::Ident(_)) {
+    if checker.widen_ret_declared
+        || !matches!(ast.get_expr(callee), Expr::Ident(_) | Expr::UndefSlot(_))
+    {
         return Type::Undefined;
     }
     if checker.fn_slot_ret.stmt_call == Some(eid) {

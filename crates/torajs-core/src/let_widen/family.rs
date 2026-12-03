@@ -21,6 +21,9 @@ pub(super) enum Family {
     /// return type is namespace-determined and virtually never the
     /// init's class.
     NsCall(String, String),
+    /// A method called on a slot's own undefined (annotation, method):
+    /// one family per annotation, never a namespace's.
+    UndefSlotCall(String, String),
 }
 
 pub(super) fn classify(ast: &Ast, e: ExprId) -> Option<Family> {
@@ -38,6 +41,7 @@ pub(super) fn classify(ast: &Ast, e: ExprId) -> Option<Family> {
                 Expr::Ident(ns) if crate::ast::free_vars_is_global_name(ns) => {
                     Some(Family::NsCall(ns.clone(), name.clone()))
                 }
+                Expr::UndefSlot(ann) => Some(Family::UndefSlotCall(ann.clone(), name.clone())),
                 _ => None,
             },
             // The pre-pass runs on the post-desugar AST, where

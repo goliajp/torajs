@@ -24,6 +24,8 @@ impl<'a> Formatter<'a> {
             // comma-join renders `[0, , 2]`.
             Expr::Elision => {}
             Expr::Ident(n) => self.write(n),
+            // a slot's own undefined is the value `undefined`
+            Expr::UndefSlot(_) => self.write("undefined"),
             Expr::NewTarget => self.write("new.target"),
             Expr::Number(n) => self.fmt_number(eid, *n),
             Expr::BigInt { digits, radix } => {

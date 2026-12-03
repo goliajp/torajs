@@ -156,7 +156,7 @@ fn collect_alias_decls(
         match s {
             Stmt::LetDecl { name, init, .. } => {
                 let init = peel_as(exprs, *init);
-                if matches!(&exprs[init.0 as usize], Expr::Ident(_)) {
+                if matches!(&exprs[init.0 as usize], Expr::Ident(_) | Expr::UndefSlot(_)) {
                     out.push((init, name.clone()));
                 }
             }
@@ -165,7 +165,10 @@ fn collect_alias_decls(
                     && let Expr::Ident(name) = &exprs[target.0 as usize]
                 {
                     let value = peel_as(exprs, *value);
-                    if matches!(&exprs[value.0 as usize], Expr::Ident(_)) {
+                    if matches!(
+                        &exprs[value.0 as usize],
+                        Expr::Ident(_) | Expr::UndefSlot(_)
+                    ) {
                         out.push((value, name.clone()));
                         targets.insert(*target);
                     }

@@ -46,6 +46,12 @@ pub(crate) fn check_typeof(checker: &mut Checker, ast: &Ast, expr: ExprId) -> Re
     {
         return Err(type_only_value_error(c));
     }
+    // a slot's own undefined is the same short-circuit as a name with
+    // no binding: its type is recorded, and the answer is String
+    if let Expr::UndefSlot(_) = ast.get_expr(expr) {
+        let _ = checker.type_of(ast, expr);
+        return Ok(Type::String);
+    }
     // V3-18 m1.h.3 / m1.h.20 — short-circuit known-builtin Ident
     // and Member-on-known-namespace; the spec result is the literal
     // string regardless of resolver state.

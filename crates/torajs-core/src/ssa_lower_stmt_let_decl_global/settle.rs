@@ -86,7 +86,7 @@ fn settle_borrow_shape(
     init_val: Operand,
 ) {
     match ctx.ast.get_expr(init) {
-        Expr::Ident(_) => {
+        Expr::Ident(_) | Expr::UndefSlot(_) => {
             if !ident_alias_fits(ctx, name, slot_ty, got) {
                 panic!(
                     "ssa-lower: K.4 refcount global `{name}` requires a same-type alias init; `{got:?}` into `{slot_ty:?}` is not yet supported"
@@ -132,7 +132,7 @@ fn settle_passthrough_init(ctx: &mut LowerCtx, init: ExprId, init_val: Operand, 
         return false;
     }
     let borrow = match ctx.ast.get_expr(src) {
-        Expr::Ident(_) | Expr::Member { .. } | Expr::Index { .. } => {
+        Expr::Ident(_) | Expr::UndefSlot(_) | Expr::Member { .. } | Expr::Index { .. } => {
             !ctx.owned_member_reads.contains(&src) && !ctx.expr_transfers_ownership(src)
         }
         _ => ctx.join_is_borrow(src),

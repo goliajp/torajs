@@ -225,7 +225,7 @@ fn reach(
                     reach.tracker = true;
                     true
                 }
-                Expr::Ident(_) => uses.called_through(ast, site, &mut reach),
+                Expr::Ident(_) | Expr::UndefSlot(_) => uses.called_through(ast, site, &mut reach),
                 _ => false,
             };
         if !followed {

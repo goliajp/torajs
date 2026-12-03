@@ -76,7 +76,9 @@ pub(crate) fn check_post_incr(
         (Type::BigInt, Expr::Member { obj, name }) if redefinable(checker, ast, *obj, name) => {
             Ok(Type::Any)
         }
-        (Type::BigInt, Expr::Ident(_) | Expr::Member { .. }) => Ok(Type::BigInt),
+        (Type::BigInt, Expr::Ident(_) | Expr::UndefSlot(_) | Expr::Member { .. }) => {
+            Ok(Type::BigInt)
+        }
         (other, _) => Err(format!(
             "post-increment requires a number target, got {other:?}"
         )),

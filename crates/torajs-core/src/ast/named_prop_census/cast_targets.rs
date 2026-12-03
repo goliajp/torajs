@@ -291,7 +291,7 @@ impl<'a> Census<'a> {
     /// The type of the slot a store to `target` fills.
     fn slot_type(&self, target: ExprId) -> Option<Type> {
         match self.ast.get_expr(target) {
-            Expr::Ident(_) => self.expr_types.get(&target).cloned(),
+            Expr::Ident(_) | Expr::UndefSlot(_) => self.expr_types.get(&target).cloned(),
             Expr::Index { obj, .. } => match self.expr_types.get(obj) {
                 Some(Type::Array(t)) => Some((**t).clone()),
                 _ => None,

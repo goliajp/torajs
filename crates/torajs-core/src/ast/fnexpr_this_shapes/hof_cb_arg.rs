@@ -73,7 +73,10 @@ pub(super) fn hof_any_cb_arg_idents(
             continue;
         }
         let inner = peel_as(exprs, *expr);
-        if !matches!(&exprs[inner.0 as usize], Expr::Ident(_)) {
+        if !matches!(
+            &exprs[inner.0 as usize],
+            Expr::Ident(_) | Expr::UndefSlot(_)
+        ) {
             continue;
         }
         let obj = peel_as(exprs, *obj);

@@ -177,7 +177,7 @@ pub(super) fn count_refs_expr(ast: &Ast, eid: ExprId, refs: &mut HashMap<String,
                 count_refs_expr(ast, e, refs);
             }
         }
-        Expr::Elision => {}
+        Expr::Elision | Expr::UndefSlot(_) => {}
         Expr::Ident(name) => {
             *refs.entry(name.clone()).or_insert(0) += 1;
         }

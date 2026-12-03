@@ -88,13 +88,13 @@ pub(super) fn alias_edges(
 ) -> Vec<(ExprId, Vec<ExprId>)> {
     let mut edges: Vec<(ExprId, Vec<ExprId>)> = Vec::new();
     for init in decls.keys() {
-        if matches!(ast.get_expr(*init), Expr::Ident(_)) {
+        if matches!(ast.get_expr(*init), Expr::Ident(_) | Expr::UndefSlot(_)) {
             edges.push((*init, vec![*init]));
         }
     }
     for e in &ast.exprs {
         if let Expr::Assign { target, value } = e
-            && matches!(ast.get_expr(*value), Expr::Ident(_))
+            && matches!(ast.get_expr(*value), Expr::Ident(_) | Expr::UndefSlot(_))
             && let Some(to) = uses.get(target)
         {
             edges.push((*value, to.iter().copied().collect()));
