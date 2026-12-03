@@ -51,6 +51,8 @@ pub mod coff;
 mod dead_strip_config;
 mod dead_strip_cut;
 mod dead_strip_diag;
+mod dead_strip_dom;
+mod dead_strip_dom_tree;
 mod dead_strip_elide;
 mod dead_strip_elide_columns;
 mod dead_strip_elide_guard;

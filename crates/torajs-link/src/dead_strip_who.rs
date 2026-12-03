@@ -26,9 +26,7 @@ pub(crate) fn who_census<F>(
     r: &ReachResult<'_>,
     pats: &[String],
 ) -> Vec<(Node, Node)> {
-    let defined_in_user = extra_defined_syms.with_user_fns(&cfg.funcs);
     let mut edges: BTreeSet<(Node, Node)> = BTreeSet::new();
-    let mut scratch: BTreeSet<String> = BTreeSet::new();
     // Target set first — cheap membership test per resolved reloc.
     let mut targets: BTreeSet<Node> = BTreeSet::new();
     for (&key, m) in &r.members {
@@ -48,6 +46,27 @@ pub(crate) fn who_census<F>(
     if targets.is_empty() {
         return Vec::new();
     }
+    live_edges(cfg, merged, required, extra_defined_syms, r, |src, tgt| {
+        if targets.contains(&tgt) && src != tgt {
+            edges.insert((src, tgt));
+        }
+    });
+    edges.into_iter().collect()
+}
+
+/// Every edge out of a live atom of `r`: `(source, target)` for each
+/// reloc of a live atom whose target resolves, in member, section and
+/// reloc order. Shared by the who-census and the dominator report.
+pub(crate) fn live_edges<F>(
+    cfg: &LinkConfig<F>,
+    merged: &MergedArchives<'_>,
+    required: &RequiredMembers,
+    extra_defined_syms: &ExtraDefined,
+    r: &ReachResult<'_>,
+    mut each: impl FnMut(Node, Node),
+) {
+    let defined_in_user = extra_defined_syms.with_user_fns(&cfg.funcs);
+    let mut scratch: BTreeSet<String> = BTreeSet::new();
     for (&key, m) in &r.members {
         let member = &merged.member(key.0, key.1);
         for (si, sa) in m.sections().enumerate() {
@@ -80,13 +99,10 @@ pub(crate) fn who_census<F>(
                     &defined_in_user,
                     required,
                     &mut scratch,
-                ) && targets.contains(&tgt)
-                    && src != tgt
-                {
-                    edges.insert((src, tgt));
+                ) {
+                    each(src, tgt);
                 }
             }
         }
     }
-    edges.into_iter().collect()
 }

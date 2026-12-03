@@ -25,6 +25,7 @@ pub(crate) fn report<'a, F>(
     cache: &mut ReachCache<'a>,
 ) {
     let why = std::env::var("TORAJS_LINK_DEADSTRIP_WHY").ok();
+    let dom = crate::dead_strip_dom::wanted();
     // S2-5 pricing probes (see dead_strip_reach::ReachProbes): CUT
     // = live-but-stubbed what-if, CUT_IN = definition-absent
     // what-if. The report then shows the priced closure.
@@ -50,7 +51,8 @@ pub(crate) fn report<'a, F>(
         merged,
         required,
         extra_defined_syms,
-        why.is_some(),
+        // the dominator report reads the roots off the recorded edges
+        why.is_some() || dom,
         active.then_some(&probes),
         cache,
     ) {
@@ -87,6 +89,11 @@ pub(crate) fn report<'a, F>(
                         node_label(&r, *tgt)
                     );
                 }
+            }
+            if dom {
+                let dom =
+                    crate::dead_strip_dom::render(cfg, merged, required, extra_defined_syms, &r);
+                eprint!("{dom}");
             }
         }
         Err(e) => eprintln!("[deadstrip-diag] FAILED: {e}"),
