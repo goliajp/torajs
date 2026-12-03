@@ -378,4 +378,23 @@ mod tests {
         assert!(!same_slot(&call(3), &call(4)));
         assert!(!same_slot(&id("a"), &call(3)));
     }
+
+    /// A slot's own undefined, which a desugar puts where the parsed file
+    /// read a name, keeps the slot it took over.
+    #[test]
+    fn an_undefined_slot_keeps_the_slot_it_took_over() {
+        let id = |n: &str| Expr::Ident(n.to_string());
+        let slot = |a: &str| Expr::Ident(format!("{}{a}", crate::ast::UNDEF_SLOT_MARKER));
+        let arrow = Expr::ArrowFn {
+            params: Vec::new(),
+            return_type: None,
+            body: Vec::new(),
+        };
+        assert!(same_slot(&slot("number"), &slot("number")));
+        assert!(!same_slot(&slot("number"), &slot("string")));
+        assert!(same_slot(&id("arguments"), &slot("number")));
+        assert!(!same_slot(&slot("number"), &id("x")));
+        assert!(same_slot(&Expr::This, &slot("number")));
+        assert!(same_slot(&arrow, &slot("number")));
+    }
 }
