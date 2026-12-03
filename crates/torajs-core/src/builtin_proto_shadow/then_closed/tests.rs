@@ -251,3 +251,21 @@ fn a_reserved_namespace_reads_as_its_global() {
     // the tick queue's kernel only queues the callback it is handed
     assert_eq!(why("__torajs_next_tick(() => console.log(1));"), None);
 }
+
+#[test]
+fn a_dead_zone_raise_leaves_the_proof_closed() {
+    // a parameter default that reads a later parameter becomes a raise
+    let mut ast = ast_of(
+        "function f(a: number = b, b: number = 1): number { return a + b; }\n\
+         Promise.resolve(f()).then((v: number) => console.log(v));",
+    );
+    crate::ast::dflt_param_tdz::run(&mut ast);
+    let raise = crate::ast::dflt_param_tdz::TDZ_RAISE;
+    assert!(
+        ast.exprs
+            .iter()
+            .any(|e| matches!(e, Expr::Ident(n) if n == raise))
+    );
+    assert_eq!(then_opening(&ast, None).map(|o| o.why), None);
+    assert_eq!(why("__torajs_tdz_raise(\"x\"); Promise.resolve(1);"), None);
+}
