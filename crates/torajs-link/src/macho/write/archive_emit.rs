@@ -186,6 +186,9 @@ fn link_merged<'c>(
         &data_const_payloads,
     )?;
     t.tick("emit_binary");
+    if crate::link_map::wanted() {
+        crate::link_map::print(&bytes, &layout, &resolved, &merged);
+    }
     let addrs = names.iter().map(|n| effective_sym_table.vaddr(n)).collect();
     if release == Release::AtExit {
         std::mem::forget(effective_sym_table);

@@ -85,6 +85,7 @@ pub mod isa_relocs;
 pub mod isa_x86_64;
 pub mod layout_types;
 pub mod link_config;
+mod link_map;
 pub mod macho;
 pub(crate) mod member_data_rebase_layout;
 pub mod member_record;
