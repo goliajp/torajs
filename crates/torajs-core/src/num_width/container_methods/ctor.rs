@@ -198,7 +198,7 @@ impl Analysis<'_> {
 
     /// The element edge: the width one way, and the nested alias for
     /// the items that are containers themselves.
-    fn elem_edge(&mut self, src: SlotKeyId, ek: SlotKeyId) {
+    pub(in crate::num_width) fn elem_edge(&mut self, src: SlotKeyId, ek: SlotKeyId) {
         self.width_edge(src, ek);
         self.nested_unions.push((ek, src));
     }

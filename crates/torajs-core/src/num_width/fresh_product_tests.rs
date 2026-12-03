@@ -111,3 +111,21 @@ fn object_values_unbound_slice_read_agrees_with_the_bound_one() {
         vec![true, true]
     );
 }
+
+#[test]
+fn a_set_operation_product_holds_its_operands_widths() {
+    let src = "function u(x: number) { console.log(x); }\nfunction d(x: number) { console.log(x); }\nfunction i(x: number) { console.log(x); }\nconst a: Set<number> = new Set();\na.add(1);\nconst b: Set<number> = new Set();\nb.add(2.5);\na.union(b).forEach(u);\na.difference(b).forEach(d);\nconst c: Set<number> = new Set();\nc.add(3);\na.intersection(c).forEach(i);";
+    assert_eq!(
+        params_f64(src, &[("u", "x"), ("d", "x"), ("i", "x")]),
+        vec![true, false, false]
+    );
+}
+
+#[test]
+fn a_set_operation_on_an_unbound_set_holds_its_widths() {
+    let src = "function r(x: number) { console.log(x); }\nfunction g(x: number) { console.log(x); }\nfunction n(x: number) { console.log(x); }\nconst b: Set<number> = new Set();\nb.add(2);\nnew Set([1.5, 3]).union(b).forEach(r);\nb.union(new Set([0.5])).forEach(g);\nnew Set([1, 3]).union(new Set([4])).forEach(n);";
+    assert_eq!(
+        params_f64(src, &[("r", "x"), ("g", "x"), ("n", "x")]),
+        vec![true, true, false]
+    );
+}
