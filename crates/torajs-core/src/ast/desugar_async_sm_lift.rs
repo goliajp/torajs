@@ -283,3 +283,22 @@ fn replace(ast: &mut Ast, eid: ExprId, with: Expr, log: &mut LiftLog) {
     let old = std::mem::replace(&mut ast.exprs[eid.0 as usize], with);
     log.exprs.push((eid, old));
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A slot's undefined read ahead of an await is no binding a
+    /// resumed statement could see reassigned: it stays where it is.
+    #[test]
+    fn an_undefined_slot_ahead_of_an_await_is_not_hoisted() {
+        let mut ast = Ast::default();
+        let slot = Expr::Ident(format!("{}number", crate::ast::UNDEF_SLOT_MARKER));
+        let eid = ast.add_expr(slot.clone());
+        let mut prefix = Vec::new();
+        let mut log = LiftLog::default();
+        hoist(&mut ast, eid, &mut prefix, &HashSet::new(), &mut log);
+        assert!(prefix.is_empty());
+        assert_eq!(ast.get_expr(eid), &slot);
+    }
+}

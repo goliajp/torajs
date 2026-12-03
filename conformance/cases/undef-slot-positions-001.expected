@@ -1,0 +1,9 @@
+typeof undefined undefined
+template undefined|undefined
+cond u f
+arg undefined undefined
+lit 2 true true true
+cmp true true false
+nullish -1 dflt
+closure undefined/undefined
+after 7/z 7 z
