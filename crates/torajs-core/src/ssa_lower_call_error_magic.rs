@@ -1,7 +1,9 @@
-//! `__torajs_this_binding_throw(bound)` — the derived-ctor
-//! this-binding ReferenceError raiser (uninitialized / already bound),
-//! split from `ssa_lower_call_class_synth.rs` (its dispatch match
-//! routes here) to keep that file under the 500-line limit.
+//! The ReferenceError raisers the desugars plant:
+//! `__torajs_this_binding_throw(bound)` — the derived-ctor this-binding
+//! raiser (uninitialized / already bound) — and `__torajs_tdz_raise(name)`,
+//! the dead-zone raiser. Split from `ssa_lower_call_class_synth.rs` (its
+//! dispatch match routes here) to keep that file under the 500-line
+//! limit.
 
 use crate::ast::ExprId;
 use crate::ssa::{InstKind, Operand};
@@ -28,6 +30,22 @@ pub(crate) fn try_lower_this_binding_throw(
         cur_block,
         InstKind::Call(raiser, vec![Operand::ConstI64(i64::from(bound))]),
     );
+    ctx.emit_throw_check(None);
+    Some(Operand::ConstBool(false))
+}
+
+/// `__torajs_tdz_raise(<name>)` — a dead-zone reference a desugar
+/// rewrote: records the pending catchable ReferenceError through the
+/// same kernel a top-level dead-zone read calls; the emitted throw-check
+/// propagates it. The name is a string literal, or a string the program
+/// computes (a dynamic import's binding guard passes its parameter).
+pub(crate) fn try_lower_tdz_raise(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Option<Operand> {
+    let [arg] = args else { return None };
+    let name = ctx.lower_expr(*arg);
+    let cur_block = ctx.cur_block;
+    let raiser = ctx.intrinsics.throw_reference_error_tdz;
+    ctx.f
+        .append_void(cur_block, InstKind::Call(raiser, vec![name]));
     ctx.emit_throw_check(None);
     Some(Operand::ConstBool(false))
 }

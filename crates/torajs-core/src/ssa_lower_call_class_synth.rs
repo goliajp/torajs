@@ -146,6 +146,9 @@ pub(crate) fn try_lower(
         "__torajs_this_binding_throw" => {
             crate::ssa_lower_call_error_magic::try_lower_this_binding_throw(ctx, args)
         }
+        crate::ast::dflt_param_tdz::TDZ_RAISE => {
+            crate::ssa_lower_call_error_magic::try_lower_tdz_raise(ctx, args)
+        }
         // RFC 20260820-ctor-return-override — the §10.2.2 step 13
         // family lives in the `_ctorret` sibling.
         n if n.starts_with("__torajs_ctor_ret_") || n == crate::ast::new_target_param::REGISTER => {

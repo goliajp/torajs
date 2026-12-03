@@ -8,10 +8,10 @@
 //!   FnDecls so check.rs's global-fn machinery resolves them.
 //!   Non-capturing closures only; captures land in Phase B.
 //! - `desugar_dflt_param_tdz` — after `desugar_classes` (methods are
-//!   flat `__cm_` FnDecls, the `__new_*` error factories exist),
-//!   before `materialize_expr_defaults` (which would otherwise move
-//!   a bare self/later-param read into the body where it reads the
-//!   undefined-bound parameter instead of throwing) — §8.6.2.
+//!   flat `__cm_` FnDecls), before `materialize_expr_defaults`
+//!   (which would otherwise move a bare self/later-param read into
+//!   the body where it reads the undefined-bound parameter instead of
+//!   throwing) — §8.6.2.
 //! - `bind_this_param` — after `desugar_classes` (that pass turns
 //!   `this` into the name `__this`; this one gives plain functions
 //!   somewhere to bind it — RFC 20260726 blade 1).

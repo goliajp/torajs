@@ -302,6 +302,10 @@ pub(crate) fn try_type(name: &str) -> Option<Result<Type, String>> {
         "__torajs_this_binding_throw" => {
             Ok(Type::Function(vec![Type::Boolean], Box::new(Type::Boolean)))
         }
+        // the dead-zone raiser the desugars plant, handed the binding's name
+        crate::ast::dflt_param_tdz::TDZ_RAISE => {
+            Ok(Type::Function(vec![Type::String], Box::new(Type::Boolean)))
+        }
         n if subclass_magic_ty(n).is_some() => Ok(subclass_magic_ty(n).unwrap()),
         "__torajs_register_native_error" => {
             Ok(Type::Function(vec![Type::String], Box::new(Type::Void)))

@@ -79,7 +79,11 @@ pub(super) fn synthetic_kernel_raises(name: &str, args: &[ExprId]) -> bool {
     // `new` site) is judged never-throwing and the pending
     // throw is silently stranded.
     // So does an exotic subclass's `super(v)` kernel (the builtin ctor's checks).
-    if name == "__torajs_this_binding_throw" || name.contains("_subclass_super") {
+    // The dead-zone raiser always records one.
+    if name == "__torajs_this_binding_throw"
+        || name == crate::ast::dflt_param_tdz::TDZ_RAISE
+        || name.contains("_subclass_super")
+    {
         return true;
     }
     // §10.2.2 step 13.c:

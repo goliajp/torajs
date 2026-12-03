@@ -14,8 +14,15 @@
 //! pattern) to an immediately-invoked zero-param arrow that throws:
 //!
 //! ```text
-//! x = x   ⇒   x = (() => { throw new ReferenceError("...") })()
+//! x = x   ⇒   x = (() => { __torajs_tdz_raise("x"); throw false })()
 //! ```
+//!
+//! The raise goes through the runtime kernel, not the injected
+//! `ReferenceError` class: the class injection has already decided by
+//! the time this pass runs, and a program that cannot observe the
+//! instance never gets the class. The kernel builds an instance when
+//! the class is registered and a named string otherwise, and both
+//! report the same text.
 //!
 //! Every consumer of the default ExprId (call-site padding, spread
 //! expansion) picks the rewrite up for free, and a call that DOES
@@ -154,46 +161,54 @@ fn iife_roots(ast: &Ast, callee: ExprId, names: &HashSet<&str>) -> Option<Vec<Ex
     Some(roots)
 }
 
-/// Overwrite the default's arena slot with
-/// `(() : any => { throw __new_ReferenceError("...") })()`.
-///
-/// The factory call goes straight at the `desugar_classes`-synthesized
-/// `__new_ReferenceError` (the injected native-error class) — this
-/// pass runs after the `Expr::New`-rewriting passes, so a fresh `New`
-/// node would reach the checker unresolved.
+/// The runtime raiser the dead-zone rewrites call: it records the
+/// pending `ReferenceError` ("Cannot access '<name>' before
+/// initialization.") for the name it is handed. Lowered straight to
+/// `__torajs_throw_reference_error_tdz`, so no class has to exist.
+pub(crate) const TDZ_RAISE: &str = "__torajs_tdz_raise";
+
+/// Overwrite the default's arena slot with the throwing IIFE.
 fn rewrite_to_throw_iife(ast: &mut Ast, eid: ExprId, name: &str) {
     let call = tdz_throw_iife(ast, name, None, kw::ANY);
     ast.exprs[eid.0 as usize] = call;
 }
 
-/// The node itself: `((): <return_type> => { [<before>;] throw
-/// __new_ReferenceError("Cannot access '<name>' before initialization")
-/// })()`, returned rather than stored so the caller decides which slot
-/// it overwrites. `before` is an expression to evaluate ahead of the
-/// throw — the right-hand side of a dead-zone WRITE (§13.15.2 evaluates
-/// the value before PutValue raises). Shared with the machine-body
-/// dead zone (`desugar_generators_tdz`, RFC 20260915 item 2).
-/// `return_type` is `any` where the call stands for the binding's value,
-/// `never` where the caller keeps it off the value's type.
+/// `__torajs_tdz_raise("<name>")`, the raise as a call expression.
+pub(crate) fn tdz_raise_call(ast: &mut Ast, name: ExprId) -> ExprId {
+    let callee = ast.add_expr(Expr::Ident(TDZ_RAISE.to_string()));
+    ast.add_expr(Expr::Call {
+        callee,
+        args: vec![name],
+    })
+}
+
+/// The node itself: `((): <return_type> => { [<before>;]
+/// __torajs_tdz_raise("<name>"); throw false })()`, returned rather than
+/// stored so the caller decides which slot it overwrites. `before` is
+/// an expression to evaluate ahead of the raise — the right-hand side
+/// of a dead-zone WRITE (§13.15.2 evaluates the value before PutValue
+/// raises). Shared with the machine-body dead zone
+/// (`desugar_generators_tdz`). `return_type` is
+/// `any` where the call stands for the binding's value, `never` where
+/// the caller keeps it off the value's type. The raise leaves the
+/// pending throw that the call's throw check carries out; the trailing
+/// `throw` is never reached and only ends the body the way a raise
+/// ends it.
 pub(super) fn tdz_throw_iife(
     ast: &mut Ast,
     name: &str,
     before: Option<ExprId>,
     return_type: &str,
 ) -> Expr {
-    let msg = ast.add_expr(Expr::String(
-        format!("Cannot access '{name}' before initialization.").into(),
-    ));
-    let factory = ast.add_expr(Expr::Ident("__new_ReferenceError".to_string()));
-    let err = ast.add_expr(Expr::Call {
-        callee: factory,
-        args: vec![msg],
-    });
+    let name = ast.add_expr(Expr::String(name.into()));
+    let raise = tdz_raise_call(ast, name);
     let mut body = Vec::new();
     if let Some(b) = before {
         body.push(Stmt::Expr(b));
     }
-    body.push(Stmt::Throw(err));
+    body.push(Stmt::Expr(raise));
+    let unreached = ast.add_expr(Expr::Bool(false));
+    body.push(Stmt::Throw(unreached));
     let arrow = ast.add_expr(Expr::ArrowFn {
         params: vec![],
         return_type: Some(return_type.to_string()),

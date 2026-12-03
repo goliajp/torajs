@@ -19,7 +19,7 @@
 //!    for-of head already marked at parse time. Reaching one means
 //!    the declaration has not run, unconditionally, so the read is
 //!    replaced IN PLACE by the raise itself:
-//!    `(() : any => { throw __new_ReferenceError(...) })()`. A write
+//!    `(() : any => { __torajs_tdz_raise(...); throw false })()`. A write
 //!    target evaluates its right-hand side first, as §13.15.2 does.
 //!
 //! 2. **Closure reads** — a function value written BEFORE the
