@@ -417,8 +417,11 @@ pub(crate) use implicit_generics_infer::{
 pub(crate) use implicit_generics_value_return::body_has_value_return;
 pub use infer_closure_params::infer_anonymous_closure_params;
 pub use inject_array_from_async::inject_array_from_async;
+pub use inject_builtin_classes::{
+    ErrorClassVerdict, error_hierarchy, inject_builtin_classes, references_error_class,
+    unclaimed_error_class_references,
+};
 pub(crate) use inject_builtin_classes::{class_reaches_error, names_error_class};
-pub use inject_builtin_classes::{error_hierarchy, inject_builtin_classes};
 pub use inject_disposable_stack::inject_disposable_stack;
 pub use inject_promise_finally::inject_promise_finally;
 pub use injected_globals::inject_web_globals;

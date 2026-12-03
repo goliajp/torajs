@@ -908,6 +908,9 @@ pub struct Ast {
     /// USER `class MyErr extends Error` keeps its spec prototype
     /// shape (no own `name` / `message` — it inherits them).
     pub injected_error_classes: std::collections::HashSet<String>,
+    /// What `inject_builtin_classes` concluded when it decided, for the
+    /// checks run on the finished program.
+    pub error_class_verdict: super::ErrorClassVerdict,
     /// RFC 20260920-struct-user-proto K3 — every class the compiler
     /// injects to stand in for a spec intrinsic (the error family,
     /// `DisposableStack` / `AsyncDisposableStack`). §10.1.13's default
