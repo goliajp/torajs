@@ -24,10 +24,26 @@ pub(crate) fn member_face(c: &Checker, ast: &Ast, recv: &Type, name: &str) -> Op
         // an array's methods are checked by the typed call lanes, whose
         // callback rules no plain signature here states
         Type::Array(_) => (name == "length").then_some(Type::Number),
+        // so is a callback a family method takes (`m.forEach(f)`): the
+        // table spells its slot as a plain signature, which no callback
+        // of a narrower parameter list or type fits
         t if super::family::table_read(t) => {
-            crate::check_type_of_member::try_family_dispatch(t, name)?.ok()
+            match crate::check_type_of_member::try_family_dispatch(t, name)?.ok()? {
+                Type::Function(ps, _) if ps.iter().any(takes_callback) => None,
+                m => Some(m),
+            }
         }
         _ => None,
+    }
+}
+
+/// Whether parameter `p` takes a callback.
+fn takes_callback(p: &Type) -> bool {
+    match p {
+        Type::Function(..) => true,
+        Type::Nullable(t, _) | Type::Rest(t) => takes_callback(t),
+        Type::Union(ts) => ts.iter().any(takes_callback),
+        _ => false,
     }
 }
 
