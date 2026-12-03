@@ -35,7 +35,7 @@ impl Scan<'_, '_> {
             }
             Expr::Assign { target, value } => {
                 match ast.get_expr(*target) {
-                    Expr::Ident(_) => {}
+                    Expr::Ident(_) | Expr::UndefSlot(_) => {}
                     _ => visit_expr_children(ast, *target, &mut |c| self.expr(c)),
                 }
                 self.expr(*value);

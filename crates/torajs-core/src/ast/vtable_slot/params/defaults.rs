@@ -91,10 +91,7 @@ pub(super) fn root_default_fates(
 pub(super) fn respell_absent(ast: &mut Ast, params: &mut [Param]) {
     for p in params {
         let Some(d) = p.default else { continue };
-        let Expr::Ident(n) = ast.get_expr(d) else {
-            continue;
-        };
-        let Some(was) = n.strip_prefix(crate::ast::UNDEF_SLOT_MARKER) else {
+        let Expr::UndefSlot(was) = ast.get_expr(d) else {
             continue;
         };
         if p.type_ann.as_deref() == Some(was) {

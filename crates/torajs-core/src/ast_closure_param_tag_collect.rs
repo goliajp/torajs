@@ -166,7 +166,7 @@ fn cell_slot_let(
     (mutable && type_ann.is_some())
         || crate::ast_closure_param_tag_member::passthrough_leaves(ast, init)
             .iter()
-            .any(|&l| matches!(ast.get_expr(l), Expr::Ident(_)))
+            .any(|&l| matches!(ast.get_expr(l), Expr::Ident(_) | Expr::UndefSlot(_)))
 }
 
 /// `let x = <named-fn Ident>` aliases, by the alias's declaration:

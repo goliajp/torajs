@@ -35,7 +35,7 @@ pub(super) fn export_default_idents(
             } => Some(*e),
             _ => None,
         })
-        .filter(|e| matches!(&exprs[e.0 as usize], Expr::Ident(_)))
+        .filter(|e| matches!(&exprs[e.0 as usize], Expr::Ident(_) | Expr::UndefSlot(_)))
         .collect()
 }
 
@@ -63,7 +63,9 @@ pub(super) fn typeof_operand_idents(exprs: &[Expr]) -> std::collections::HashSet
     exprs
         .iter()
         .filter_map(|e| match e {
-            Expr::TypeOf { expr } if matches!(&exprs[expr.0 as usize], Expr::Ident(_)) => {
+            Expr::TypeOf { expr }
+                if matches!(&exprs[expr.0 as usize], Expr::Ident(_) | Expr::UndefSlot(_)) =>
+            {
                 Some(*expr)
             }
             _ => None,
@@ -93,7 +95,7 @@ pub(super) fn eq_operand_idents(exprs: &[Expr]) -> std::collections::HashSet<Exp
             _ => None,
         })
         .flatten()
-        .filter(|a| matches!(&exprs[a.0 as usize], Expr::Ident(_)))
+        .filter(|a| matches!(&exprs[a.0 as usize], Expr::Ident(_) | Expr::UndefSlot(_)))
         .collect()
 }
 
@@ -119,7 +121,7 @@ pub(super) fn instanceof_name_idents(exprs: &[Expr]) -> std::collections::HashSe
         .filter_map(|e| match e {
             Expr::InstanceOf { rhs, .. } => {
                 let r = super::fnexpr_this_names::peel_as(exprs, *rhs);
-                matches!(&exprs[r.0 as usize], Expr::Ident(_)).then_some(r)
+                matches!(&exprs[r.0 as usize], Expr::Ident(_) | Expr::UndefSlot(_)).then_some(r)
             }
             _ => None,
         })
@@ -188,6 +190,6 @@ pub(super) fn define_property_target_idents(exprs: &[Expr]) -> std::collections:
                 _ => Vec::new(),
             }
         })
-        .filter(|a| matches!(&exprs[a.0 as usize], Expr::Ident(_)))
+        .filter(|a| matches!(&exprs[a.0 as usize], Expr::Ident(_) | Expr::UndefSlot(_)))
         .collect()
 }

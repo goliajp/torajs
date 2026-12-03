@@ -239,10 +239,12 @@ impl<'a> LowerCtx<'a> {
     /// test262 then/capability-executor-called-twice: SIGSEGV calling
     /// through the freed cell).
     pub(crate) fn expr_minted_closure(&self, eid: ExprId, op: &Operand) -> bool {
-        matches!(
-            self.ast.get_expr(eid),
-            Expr::Ident(n) if !self.locals.contains_key(n) && !self.globals.contains_key(n)
-        ) && matches!(self.operand_ty(op), Type::Closure(_))
+        let unbound = match self.ast.get_expr(eid) {
+            Expr::Ident(n) => !self.locals.contains_key(n) && !self.globals.contains_key(n),
+            Expr::UndefSlot(_) => true,
+            _ => false,
+        };
+        unbound && matches!(self.operand_ty(op), Type::Closure(_))
     }
 
     /// Release the operand lowered from `eid` iff it is an

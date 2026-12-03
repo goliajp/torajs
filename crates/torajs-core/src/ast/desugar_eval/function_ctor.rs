@@ -348,6 +348,7 @@ fn expr_is_pure(eid: ExprId, ast: &Ast) -> bool {
         ast.exprs.get(eid.0 as usize),
         Some(
             Expr::Ident(_)
+                | Expr::UndefSlot(_)
                 | Expr::This
                 | Expr::String(_)
                 | Expr::Number(_)

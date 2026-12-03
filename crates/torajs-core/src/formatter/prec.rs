@@ -141,7 +141,7 @@ impl Formatter<'_> {
         fn member_only(f: &Formatter<'_>, e: ExprId) -> bool {
             match f.ast.get_expr(e) {
                 Expr::Member { obj, .. } | Expr::Index { obj, .. } => member_only(f, *obj),
-                Expr::Ident(_) | Expr::This | Expr::NewTarget => true,
+                Expr::Ident(_) | Expr::UndefSlot(_) | Expr::This | Expr::NewTarget => true,
                 _ => false,
             }
         }

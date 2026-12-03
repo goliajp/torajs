@@ -190,7 +190,12 @@ impl<'a> Scopes<'a> {
         }
         // a leaf has nothing under it to visit
         visit_expr_children(ast, e, &mut |c| match ast.get_expr(c) {
-            Expr::Ident(_) | Expr::Number(_) | Expr::String(_) | Expr::Bool(_) | Expr::Null => {
+            Expr::Ident(_)
+            | Expr::UndefSlot(_)
+            | Expr::Number(_)
+            | Expr::String(_)
+            | Expr::Bool(_)
+            | Expr::Null => {
                 if let Some(slot) = self.owners.get_mut(c.0 as usize) {
                     *slot = owner;
                 }

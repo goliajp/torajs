@@ -217,7 +217,7 @@ pub(crate) fn assert_guarded_writes(ast: &crate::ast::Ast) {
     for &w in ast.guarded_writes.keys() {
         assert!(
             matches!(ast.get_expr(w), Expr::Assign { target, .. }
-                if matches!(ast.get_expr(*target), Expr::Ident(_))),
+                if matches!(ast.get_expr(*target), Expr::Ident(_) | Expr::UndefSlot(_))),
             "ssa-lower: guarded write {w:?} is no longer an assignment to a name; \
              the pass that rewrote it must carry its `Ast::guarded_writes` entry"
         );

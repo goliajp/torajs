@@ -92,7 +92,7 @@ fn owned_rhs(ctx: &mut LowerCtx<'_>, rhs: ExprId) -> Operand {
 pub(crate) fn split(ctx: &mut LowerCtx<'_>, lhs: ExprId, rhs: ExprId) -> bool {
     let ast = ctx.ast;
     let asked = matches!(ast.get_expr(lhs), Expr::Member { obj, .. }
-            if matches!(ast.get_expr(*obj), Expr::Ident(_)))
+            if matches!(ast.get_expr(*obj), Expr::Ident(_) | Expr::UndefSlot(_)))
         && !matches!(ast.get_expr(rhs), Expr::Assign { .. })
         && ctx.binop.nullish_split.is_none();
     if asked {

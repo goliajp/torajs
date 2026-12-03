@@ -85,10 +85,8 @@ impl Scan<'_> {
                 if let Some(b) = self.nullish.get(n) {
                     f |= *b & !ruled_out;
                 }
-                if n.starts_with(crate::ast::UNDEF_SLOT_MARKER) {
-                    f |= UNDEF;
-                }
             }
+            Expr::UndefSlot(_) => f |= UNDEF,
             Expr::Index { obj, .. } | Expr::OptIndex { obj, .. } => {
                 if self.elem_read_can_miss(eid, *obj) {
                     f |= UNDEF;

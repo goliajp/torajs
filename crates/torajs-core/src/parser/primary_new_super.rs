@@ -217,7 +217,7 @@ impl<'a> Parser<'a> {
                     _ => unreachable!(),
                 };
                 let head = self.buffer_class_expr(stmt, &cls_name);
-                if matches!(self.ast.get_expr(head), Expr::Ident(_)) {
+                if matches!(self.ast.get_expr(head), Expr::Ident(_) | Expr::UndefSlot(_)) {
                     NewHead::Named(cls_name)
                 } else {
                     NewHead::Dynamic(head)

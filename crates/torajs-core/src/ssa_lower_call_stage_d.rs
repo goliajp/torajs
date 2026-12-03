@@ -115,7 +115,7 @@ fn nonnull_callee(
 ) -> Option<Operand> {
     use crate::ssa_lower_call_struct_method_dispatch as member;
     match ctx.ast.get_expr(inner) {
-        Expr::Ident(_) => {
+        Expr::Ident(_) | Expr::UndefSlot(_) => {
             crate::ssa_lower_call_closure_local::try_lower_with_this(ctx, eid, inner, args, None)
         }
         Expr::Member { obj, name } if member::field_sig::is_face_slot_field(ctx, *obj, name) => {

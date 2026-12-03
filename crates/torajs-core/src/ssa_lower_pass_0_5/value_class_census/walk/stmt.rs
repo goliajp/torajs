@@ -269,5 +269,6 @@ fn seed_value(e: &Expr) -> bool {
     matches!(
         e,
         Expr::Number(_) | Expr::Bool(_) | Expr::Null | Expr::Uninit | Expr::String(_)
-    ) || matches!(e, Expr::Ident(n) if n == "undefined" || n.starts_with("__undef_slot__"))
+    ) || matches!(e, Expr::Ident(n) if n == "undefined")
+        || matches!(e, Expr::UndefSlot(_))
 }

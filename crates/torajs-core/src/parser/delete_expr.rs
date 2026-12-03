@@ -76,7 +76,9 @@ impl Parser<'_> {
             // gate (`ast::triage_delete_bare_names`, rotation 372):
             // strict keeps the SyntaxError, sloppy resolves the
             // §13.5.1.2 answer statically. The node parses plain.
-            Expr::Ident(_) => Ok(self.ast.add_expr(Expr::Delete { expr: inner })),
+            Expr::Ident(_) | Expr::UndefSlot(_) => {
+                Ok(self.ast.add_expr(Expr::Delete { expr: inner }))
+            }
             // Deleting through `?.` is a real delete guarded by the
             // nullish check (§13.5.1.2 step 3) — routing it to the
             // true-lane would silently skip the deletion.

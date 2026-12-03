@@ -66,7 +66,7 @@ fn fn_field_ann(ast: &Ast, val: ExprId) -> Option<Option<String>> {
         Expr::Closure { fn_name, .. } => {
             lifted_closure_fn_canon(ast, fn_name).map(|c| crate::ast::retag_field_fn_ann(&c))
         }
-        Expr::Ident(_) => match closure_alias_fn_canon(ast, val) {
+        Expr::Ident(_) | Expr::UndefSlot(_) => match closure_alias_fn_canon(ast, val) {
             Some(canon) => Some(crate::ast::retag_field_fn_ann(&canon)),
             None => shape_field_ann(ast, val),
         },

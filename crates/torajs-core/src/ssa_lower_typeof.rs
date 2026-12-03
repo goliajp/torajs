@@ -71,9 +71,7 @@ pub(crate) fn lower(ctx: &mut LowerCtx<'_>, expr: ExprId) -> Operand {
     // unset field, an absent optional argument) names a binding that
     // exists and holds undefined: §13.5.3.1 answers from the value, and
     // the global object has no say in it.
-    if let Expr::Ident(name) = ctx.ast.get_expr(expr)
-        && name.starts_with(crate::ast::UNDEF_SLOT_MARKER)
-    {
+    if let Expr::UndefSlot(_) = ctx.ast.get_expr(expr) {
         return Operand::Value(ctx.intern_string_literal("undefined"));
     }
     // §8.1.1.1 before §13.5.3 — `typeof` is the one form that answers

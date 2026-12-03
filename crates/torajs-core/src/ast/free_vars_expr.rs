@@ -16,7 +16,7 @@ use super::{Ast, Expr, ExprId, JsxElement};
 pub(super) fn walk_expr(ast: &Ast, eid: ExprId, bound: &mut Bound<'_>, out: &mut dyn FreeSink) {
     match ast.get_expr(eid) {
         Expr::Jsx(el) => walk_jsx(ast, el, bound, out),
-        Expr::Elision => {}
+        Expr::Elision | Expr::UndefSlot(_) => {}
         Expr::Ident(name) => {
             if is_global_name(name) && !bound.rebound_globals.iter().any(|g| g == name) {
                 return;

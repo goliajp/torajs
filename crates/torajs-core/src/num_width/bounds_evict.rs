@@ -108,7 +108,7 @@ impl Census {
         let mut hooks = false;
         let mut math_opaque = false;
         let ident_of = |e: ExprId| match ast.get_expr(e) {
-            Expr::Ident(_) => Some(e),
+            Expr::Ident(_) | Expr::UndefSlot(_) => Some(e),
             _ => None,
         };
         // `Math` read through by name and nothing else; any other

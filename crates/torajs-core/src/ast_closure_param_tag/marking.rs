@@ -209,7 +209,7 @@ impl Marks {
                 // named-fn alias into an already-marked slot — see
                 // `fn_alias_lets`
                 if !self.marked.contains(&(fname.clone(), *idx))
-                    || !matches!(ast.get_expr(*arg), Expr::Ident(_))
+                    || !matches!(ast.get_expr(*arg), Expr::Ident(_) | Expr::UndefSlot(_))
                 {
                     continue;
                 }

@@ -74,7 +74,9 @@ fn pure_around_read(
 ) -> bool {
     match ctx.ast.get_expr(e) {
         Expr::Number(_) => true,
-        Expr::Ident(_) => matches!(ctx.expr_types.get(&e), Some(crate::check::Type::Number)),
+        Expr::Ident(_) | Expr::UndefSlot(_) => {
+            matches!(ctx.expr_types.get(&e), Some(crate::check::Type::Number))
+        }
         Expr::Index { obj, index } => {
             let on_recv = matches!(ctx.ast.get_expr(*obj), Expr::Ident(n) if n == recv);
             if !(always && on_recv && read.is_none()) {

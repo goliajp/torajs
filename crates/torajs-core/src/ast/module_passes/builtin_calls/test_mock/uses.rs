@@ -177,7 +177,9 @@ impl Uses {
             .collect();
         let mut seen = HashSet::new();
         sites.into_iter().all(|site| {
-            if !seen.insert(site) || !matches!(ast.get_expr(site), Expr::Ident(_)) {
+            if !seen.insert(site)
+                || !matches!(ast.get_expr(site), Expr::Ident(_) | Expr::UndefSlot(_))
+            {
                 return false;
             }
             let Some((m, name)) = self.member(ast, site) else {

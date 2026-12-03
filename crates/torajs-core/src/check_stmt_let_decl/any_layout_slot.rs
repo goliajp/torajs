@@ -84,7 +84,7 @@ fn any_cast(init: ExprId, ast: &Ast, types: &HashMap<ExprId, T>) -> bool {
 pub(super) fn any_read(init: ExprId, ast: &Ast, types: &HashMap<ExprId, T>) -> bool {
     types.get(&init) == Some(&T::Any)
         && match ast.get_expr(init) {
-            Expr::Ident(_) | Expr::Index { .. } | Expr::Ternary { .. } => true,
+            Expr::Ident(_) | Expr::UndefSlot(_) | Expr::Index { .. } | Expr::Ternary { .. } => true,
             Expr::Member { obj, .. } => {
                 ast.await_value_reads.contains(&init)
                     || !matches!(ast.get_expr(*obj), Expr::Call { .. })

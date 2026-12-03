@@ -145,6 +145,7 @@ pub(super) fn binding_written_through(ast: &Ast, name: &str) -> bool {
                 expr_writes(ast, *callee, x) || args.iter().any(|a| expr_writes(ast, *a, x))
             }
             Expr::Ident(_)
+            | Expr::UndefSlot(_)
             | Expr::Elision
             | Expr::This
             | Expr::NewTarget

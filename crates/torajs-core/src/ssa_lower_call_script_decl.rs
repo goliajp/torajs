@@ -60,7 +60,7 @@ pub(crate) fn try_lower(
             } else {
                 let is_borrow = matches!(
                     ctx.ast.get_expr(args[1]),
-                    Expr::Ident(_) | Expr::Member { .. }
+                    Expr::Ident(_) | Expr::UndefSlot(_) | Expr::Member { .. }
                 );
                 let b = ctx.box_owned_from_expr(args[1], raw, is_borrow);
                 (b, Some(b))

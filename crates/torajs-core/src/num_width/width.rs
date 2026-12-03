@@ -99,6 +99,12 @@ impl<'a> Analysis<'a> {
                 None if n == "NaN" || n == "Infinity" => W::F64,
                 None => self.unresolved_read(n, scope),
             },
+            // `undefined` in a `number` slot's own spelling (a
+            // generator's completion value, an async tail): only an f64
+            // slot has the sentinel bits for it, an integer one reads
+            // back 0
+            Expr::UndefSlot(a) if a == kw::NUMBER => W::F64,
+            Expr::UndefSlot(_) => W::NotNum,
             Expr::BinOp { op, left, right } => self.width_of_binop(*op, *left, *right, scope),
             Expr::Unary { op, expr } => match op {
                 UnaryOp::Neg => {

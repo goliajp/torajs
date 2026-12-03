@@ -47,7 +47,7 @@ fn closure_shape(
     match ast.get_expr(eid) {
         Expr::Closure { .. } => true,
         // a binding a slot read initializes holds what the slot held
-        Expr::Ident(_) => {
+        Expr::Ident(_) | Expr::UndefSlot(_) => {
             let (cells, scopes) = held;
             scopes.decls_of(eid).any(|d| cells.contains(&d))
                 || (slot_reads && scopes.slot_read(eid))

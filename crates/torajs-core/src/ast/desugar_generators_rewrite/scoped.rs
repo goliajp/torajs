@@ -47,7 +47,8 @@ pub(super) fn rewrite_class(ast: &mut Ast, s: &Stmt, pset: &ParamMap, visited: &
     let Stmt::ClassDecl { parent, .. } = s else {
         return;
     };
-    let bare_parent = parent.filter(|p| matches!(ast.get_expr(*p), Expr::Ident(_)));
+    let bare_parent =
+        parent.filter(|p| matches!(ast.get_expr(*p), Expr::Ident(_) | Expr::UndefSlot(_)));
     let mut refs = scoped_refs(ast, &[], std::slice::from_ref(s), &names(pset));
     refs.retain(|r| Some(r.site) != bare_parent);
     rewrite_refs(ast, &refs, pset, visited);

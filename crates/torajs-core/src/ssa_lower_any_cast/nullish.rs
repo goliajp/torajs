@@ -17,8 +17,8 @@ pub(crate) enum NullishValue {
 
 impl crate::ssa_lower::LowerCtx<'_> {
     /// `e` is the value `undefined` or `null`: by the checker's type, or
-    /// the global `undefined` spelled out. A call typed `Void` and the
-    /// `__undef_slot__` marker are not included: their lowered operand
+    /// the global `undefined` spelled out. A call typed `Void` and a
+    /// slot's own undefined are not included: their lowered operand
     /// is already shaped for the slot they stand in.
     pub(crate) fn nullish_value(&self, e: ExprId) -> Option<NullishValue> {
         match self.expr_types.get(&e) {

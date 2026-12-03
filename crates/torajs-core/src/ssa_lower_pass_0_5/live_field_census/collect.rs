@@ -60,7 +60,7 @@ impl<'a> Census<'a> {
             } => {
                 let member = |x: &ExprId| {
                     matches!(self.ast.get_expr(*x),
-                        Expr::Member { obj, .. } if matches!(self.ast.get_expr(*obj), Expr::Ident(_)))
+                        Expr::Member { obj, .. } if matches!(self.ast.get_expr(*obj), Expr::Ident(_) | Expr::UndefSlot(_)))
                 };
                 self.disc_test |= member(left) || member(right);
             }

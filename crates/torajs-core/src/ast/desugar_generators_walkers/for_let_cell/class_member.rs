@@ -218,7 +218,7 @@ fn in_list(ast: &mut Ast, list: &mut [Stmt], renames: &Renames, bound: &[String]
 fn in_class(ast: &mut Ast, s: &Stmt, renames: &Renames) {
     let names: Vec<String> = renames.keys().cloned().collect();
     for r in scoped_refs(ast, &[], std::slice::from_ref(s), &names) {
-        if let Expr::Ident(_) = ast.get_expr(r.site) {
+        if let Expr::Ident(_) | Expr::UndefSlot(_) = ast.get_expr(r.site) {
             ast.exprs[r.site.0 as usize] = Expr::Ident(renames[&r.name].clone());
         }
     }

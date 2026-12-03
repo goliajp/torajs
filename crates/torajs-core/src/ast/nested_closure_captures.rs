@@ -41,6 +41,7 @@ pub(crate) fn collect<'a>(ast: &'a Ast, eid: ExprId, out: &mut Vec<&'a str>) {
             out.extend(captures.iter().map(|c| c.as_str()));
         }
         Expr::Ident(_)
+        | Expr::UndefSlot(_)
         | Expr::String(_)
         | Expr::Number(_)
         | Expr::BigInt { .. }

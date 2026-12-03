@@ -117,7 +117,7 @@ fn const_index_of_name(ast: &Ast, e: &Expr) -> Option<f64> {
         return None;
     };
     match (ast.get_expr(*obj), ast.get_expr(*index)) {
-        (Expr::Ident(_), Expr::Number(n)) => Some(*n),
+        (Expr::Ident(_) | Expr::UndefSlot(_), Expr::Number(n)) => Some(*n),
         _ => None,
     }
 }

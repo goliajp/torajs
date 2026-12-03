@@ -210,7 +210,7 @@ fn applied<'a>(ast: &'a Ast, m: &str, list: Option<ExprId>) -> Items<'a> {
 /// also handed another value may hold any function by the time it is
 /// called, so every argument counts as stored then (`push`).
 fn method<'a>(ast: &'a Ast, e: ExprId, uses: &mut Uses<'_>) -> Option<&'a str> {
-    if !matches!(ast.get_expr(e), Expr::Ident(_)) {
+    if !matches!(ast.get_expr(e), Expr::Ident(_) | Expr::UndefSlot(_)) {
         return borrowed(ast, ast.get_expr(e));
     }
     if !uses.any_borrowed() {

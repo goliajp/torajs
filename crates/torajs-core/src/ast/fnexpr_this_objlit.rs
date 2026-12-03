@@ -60,7 +60,10 @@ pub(super) fn objlit_field_idents(exprs: &[Expr]) -> std::collections::HashSet<E
         };
         for (_, v) in fields {
             let inner = peel_as(exprs, *v);
-            if matches!(&exprs[inner.0 as usize], Expr::Ident(_)) {
+            if matches!(
+                &exprs[inner.0 as usize],
+                Expr::Ident(_) | Expr::UndefSlot(_)
+            ) {
                 out.insert(inner);
             }
         }

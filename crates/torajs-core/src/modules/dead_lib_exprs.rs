@@ -230,6 +230,7 @@ fn mark_expr(ast: &Ast, eid: ExprId, live: &mut [bool]) {
             }
         }
         Expr::Ident(_)
+        | Expr::UndefSlot(_)
         | Expr::String(_)
         | Expr::Number(_)
         | Expr::BigInt { .. }

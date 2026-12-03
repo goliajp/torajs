@@ -29,6 +29,9 @@ impl<'p, 'a> Walk<'p, 'a> {
         {
             return Err(format!("a read of `{n}` that no view in scope binds"));
         }
+        if let (Cat::Elem, Expr::UndefSlot(_)) = (cat, x) {
+            return Err("a slot's own undefined read as an element".into());
+        }
         let ok = match cat {
             Cat::Bad => false,
             Cat::Elem => match x {
@@ -92,7 +95,7 @@ impl<'p, 'a> Walk<'p, 'a> {
     /// held in place would be left pointing into freed memory.
     fn rooted(&self, e: ExprId) -> bool {
         match self.prog.ast.get_expr(e) {
-            Expr::Ident(_) | Expr::This => true,
+            Expr::Ident(_) | Expr::UndefSlot(_) | Expr::This => true,
             Expr::Member { obj, .. } => {
                 matches!(self.cat(*obj), Some(Cat::Boxed(_))) && self.rooted(*obj)
             }
@@ -114,7 +117,7 @@ impl<'p, 'a> Walk<'p, 'a> {
     /// How an array or a container may be produced.
     fn shape_ok(&self, x: &Expr, cat: Cat) -> bool {
         match x {
-            Expr::Ident(_) => true,
+            Expr::Ident(_) | Expr::UndefSlot(_) => true,
             Expr::Assign { value, .. } => self.cat(*value) == Some(cat),
             Expr::Member { obj, name } => {
                 matches!(self.cat(*obj), Some(Cat::Boxed(i)) if self.h.containers[i].1.contains(&name.as_str()))
@@ -358,10 +361,7 @@ mod tests {
     use super::super::{Ctx, Walk};
 
     fn slot(ast: &mut Ast) -> crate::ast::ExprId {
-        ast.add_expr(Expr::Ident(format!(
-            "{}number",
-            crate::ast::UNDEF_SLOT_MARKER
-        )))
+        ast.add_expr(Expr::UndefSlot("number".into()))
     }
 
     fn with_walk(ast: &Ast, f: impl FnOnce(&mut Walk<'_, '_>)) {

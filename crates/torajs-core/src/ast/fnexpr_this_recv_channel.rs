@@ -82,11 +82,11 @@ pub(super) fn receiver_honoring_arg_idents(exprs: &[Expr]) -> std::collections::
     let mut out: std::collections::HashSet<ExprId> = exprs
         .iter()
         .filter_map(|e| match e {
-            Expr::Call { callee, args } if receiver_honoring_callee(exprs, *callee) => Some(
-                args.iter()
-                    .copied()
-                    .filter(|a| matches!(&exprs[a.0 as usize], Expr::Ident(_))),
-            ),
+            Expr::Call { callee, args } if receiver_honoring_callee(exprs, *callee) => {
+                Some(args.iter().copied().filter(|a| {
+                    matches!(&exprs[a.0 as usize], Expr::Ident(_) | Expr::UndefSlot(_))
+                }))
+            }
             _ => None,
         })
         .flatten()
@@ -97,7 +97,12 @@ pub(super) fn receiver_honoring_arg_idents(exprs: &[Expr]) -> std::collections::
     // `this`, which shifts argv on FLAG_CLOSURE_RECV_FIRST — and its
     // boxed dual entry carries real argc/argv for the arguments face.
     out.extend(exprs.iter().filter_map(|e| match e {
-        Expr::NewDynamic { callee, .. } if matches!(&exprs[callee.0 as usize], Expr::Ident(_)) => {
+        Expr::NewDynamic { callee, .. }
+            if matches!(
+                &exprs[callee.0 as usize],
+                Expr::Ident(_) | Expr::UndefSlot(_)
+            ) =>
+        {
             Some(*callee)
         }
         _ => None,

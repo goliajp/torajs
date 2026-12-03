@@ -96,7 +96,7 @@ pub(super) fn fn_slot_values(ast: &Ast, allow: &dyn Fn(&Guarded) -> bool) -> Slo
     let mut fn_lets: HashSet<String> = HashSet::new();
     // slot value → the slot it is stored in
     let mut slots: HashMap<ExprId, (String, Option<Guarded>)> = HashMap::new();
-    let ident = |e: ExprId| matches!(ast.get_expr(e), Expr::Ident(_));
+    let ident = |e: ExprId| matches!(ast.get_expr(e), Expr::Ident(_) | Expr::UndefSlot(_));
     crate::ast::walk_stmts(&ast.stmts, &mut |s| match s {
         Stmt::FnDecl {
             name, params: ps, ..

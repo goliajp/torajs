@@ -26,12 +26,6 @@ use crate::ast::type_ann::{array, kw};
 use resolve::{build_async_resolve, fallthrough_undefined_for};
 use returns::{body_ends_in_return, rewrite_returns_for_async};
 
-/// Prefix of the marker ident an async body's fall-through tail carries,
-/// suffixed with the declared inner type (`__undef_slot__number`). The
-/// checker types it as that annotation and the SSA lowering materializes
-/// that width's undefined sentinel — see [`fallthrough_undefined_for`].
-pub(crate) const UNDEF_SLOT_MARKER: &str = "__undef_slot__";
-
 pub fn desugar_async(ast: &mut Ast) {
     rewrite_async_fn_value_exprs(ast);
     if ast.async_fns.is_empty() {

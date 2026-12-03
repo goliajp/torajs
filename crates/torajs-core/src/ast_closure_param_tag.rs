@@ -171,7 +171,7 @@ fn mark_closure_lets(
 ) -> bool {
     let holds_cell = |e: ExprId, cells: &HashSet<DeclId>| match ast.get_expr(e) {
         Expr::Call { callee, .. } => shape::callee_marked(ast, scopes, *callee, ret_marked),
-        Expr::Ident(_) => scopes.decls_of(e).any(|d| cells.contains(&d)),
+        Expr::Ident(_) | Expr::UndefSlot(_) => scopes.decls_of(e).any(|d| cells.contains(&d)),
         _ => false,
     };
     let mut gained: Vec<DeclId> = Vec::new();
@@ -186,7 +186,7 @@ fn mark_closure_lets(
     }
     for e in &ast.exprs {
         if let Expr::Assign { target, value } = e
-            && matches!(ast.get_expr(*target), Expr::Ident(_))
+            && matches!(ast.get_expr(*target), Expr::Ident(_) | Expr::UndefSlot(_))
             && holds_cell(*value, cells)
         {
             gained.extend(scopes.decls_of(*target));

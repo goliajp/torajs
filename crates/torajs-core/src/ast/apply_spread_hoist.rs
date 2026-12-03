@@ -168,8 +168,9 @@ fn find_hoist_target(
         // The callee evaluates before the args — it must be
         // effect-free for the hoist to move ahead of it.
         match ast.get_expr(*callee) {
-            Expr::Ident(_) => {}
-            Expr::Member { obj, .. } if matches!(ast.get_expr(*obj), Expr::Ident(_)) => {}
+            Expr::Ident(_) | Expr::UndefSlot(_) => {}
+            Expr::Member { obj, .. }
+                if matches!(ast.get_expr(*obj), Expr::Ident(_) | Expr::UndefSlot(_)) => {}
             _ => return None,
         }
         let (&last, prefix) = args.split_last()?;
@@ -198,6 +199,11 @@ fn find_hoist_target(
 fn is_effect_free(ast: &Ast, eid: ExprId) -> bool {
     matches!(
         ast.get_expr(eid),
-        Expr::Ident(_) | Expr::Number(_) | Expr::String(_) | Expr::Bool(_) | Expr::Null
+        Expr::Ident(_)
+            | Expr::UndefSlot(_)
+            | Expr::Number(_)
+            | Expr::String(_)
+            | Expr::Bool(_)
+            | Expr::Null
     )
 }

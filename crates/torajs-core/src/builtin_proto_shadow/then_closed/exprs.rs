@@ -64,6 +64,7 @@ pub(super) fn expr_opening(
         | Expr::Ternary { .. }
         | Expr::Sequence { .. }
         | Expr::Elision
+        | Expr::UndefSlot(_)
         | Expr::TypeOf { .. }
         | Expr::Delete { .. }
         | Expr::InstanceOf { .. }

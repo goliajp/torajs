@@ -182,8 +182,10 @@ impl<'a> Builder<'a> {
         if matches!(node, Expr::Call { .. } | Expr::Assign { .. }) {
             self.site.insert(e, scope);
         }
-        if matches!(node, Expr::Closure { .. } | Expr::Ident(_))
-            && let Some(name) = lifted_closure_name(self.ast, e)
+        if matches!(
+            node,
+            Expr::Closure { .. } | Expr::Ident(_) | Expr::UndefSlot(_)
+        ) && let Some(name) = lifted_closure_name(self.ast, e)
         {
             self.closure_site.entry(name).or_insert(scope);
         }

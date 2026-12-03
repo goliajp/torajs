@@ -16,6 +16,7 @@ use crate::ssa_lower_deep_clone::deep_clone_stmt;
 fn clone_leaf(e: &Expr) -> Expr {
     match e {
         Expr::Ident(n) => Expr::Ident(n.clone()),
+        Expr::UndefSlot(a) => Expr::UndefSlot(a.clone()),
         Expr::String(s) => Expr::String(s.clone()),
         Expr::Number(n) => Expr::Number(*n),
         Expr::BigInt { digits, radix } => Expr::BigInt {

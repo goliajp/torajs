@@ -42,7 +42,10 @@ impl<'a> Analysis<'a> {
                     return Some(self.keys.ret(&f));
                 }
                 if self.retargets.contains_key(&eid)
-                    || matches!(self.ast.get_expr(*callee), Expr::Ident(_))
+                    || matches!(
+                        self.ast.get_expr(*callee),
+                        Expr::Ident(_) | Expr::UndefSlot(_)
+                    )
                 {
                     // Fn-valued binding (a parameter or local may
                     // shadow a declaration's name) or unknown global —

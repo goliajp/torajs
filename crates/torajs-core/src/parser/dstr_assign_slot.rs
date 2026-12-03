@@ -138,7 +138,7 @@ impl<'a> Parser<'a> {
         }
         let is_simple = matches!(
             self.ast.get_expr(target),
-            Expr::Ident(_) | Expr::Member { .. } | Expr::Index { .. }
+            Expr::Ident(_) | Expr::UndefSlot(_) | Expr::Member { .. } | Expr::Index { .. }
         );
         if is_simple {
             let assign = self.ast.add_expr(Expr::Assign {

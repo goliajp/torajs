@@ -72,7 +72,7 @@ pub(crate) fn hof_elem_cb_param_seeds(
         // arrow-bound let's user params sit behind `__env` / `__this`
         let (cb_fn, shift) = match ast.get_expr(cb) {
             Expr::Closure { fn_name, .. } => (fn_name.as_str(), 0),
-            Expr::Ident(_) => match scopes.named_fn(cb) {
+            Expr::Ident(_) | Expr::UndefSlot(_) => match scopes.named_fn(cb) {
                 Some(named) => named,
                 None => continue,
             },

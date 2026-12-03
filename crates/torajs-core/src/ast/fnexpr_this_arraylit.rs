@@ -83,7 +83,10 @@ pub(super) fn arraylit_elem_idents(exprs: &[Expr]) -> std::collections::HashSet<
         let Expr::Array(elems) = e else { continue };
         for el in elems {
             let inner = peel_as(exprs, *el);
-            if matches!(&exprs[inner.0 as usize], Expr::Ident(_)) {
+            if matches!(
+                &exprs[inner.0 as usize],
+                Expr::Ident(_) | Expr::UndefSlot(_)
+            ) {
                 out.insert(inner);
             }
         }

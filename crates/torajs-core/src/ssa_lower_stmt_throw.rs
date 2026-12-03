@@ -155,8 +155,10 @@ pub(crate) fn lower(ctx: &mut LowerCtx, eid: ExprId) {
             // the sentinel through their runtime static gates, and
             // the live side needs them exactly as before.
             _ if crate::ssa_lower_nullable_guard::holds_undef_cell(ctx, src_eid, v_ty) => {
-                let needs_retain = matches!(ctx.ast.get_expr(src_eid), Expr::Ident(_))
-                    || !ctx.expr_transfers_ownership(src_eid);
+                let needs_retain = matches!(
+                    ctx.ast.get_expr(src_eid),
+                    Expr::Ident(_) | Expr::UndefSlot(_)
+                ) || !ctx.expr_transfers_ownership(src_eid);
                 if needs_retain {
                     ctx.emit_rc_inc(v);
                 }
@@ -168,8 +170,10 @@ pub(crate) fn lower(ctx: &mut LowerCtx, eid: ExprId) {
                 // over — a binding (owned or borrowed), a member or
                 // element read — is a borrow the slot must not keep
                 // bare; a call / `new` / literal result transfers.
-                let needs_retain = matches!(ctx.ast.get_expr(src_eid), Expr::Ident(_))
-                    || !ctx.expr_transfers_ownership(src_eid);
+                let needs_retain = matches!(
+                    ctx.ast.get_expr(src_eid),
+                    Expr::Ident(_) | Expr::UndefSlot(_)
+                ) || !ctx.expr_transfers_ownership(src_eid);
                 if needs_retain {
                     ctx.emit_rc_inc(v);
                 }

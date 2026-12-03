@@ -270,6 +270,7 @@ fn rrp_expr_safe(ast: &Ast, eid: ExprId, x_name: &str) -> bool {
         // reach the dynamic layer, so only the two positions handled
         // by their own arms below get to say otherwise.
         Expr::Ident(n) => n != x_name,
+        Expr::UndefSlot(_) => true,
         Expr::Member { obj, name } => {
             if is_bare_x(ast, *obj, x_name) {
                 // `.index` / `.input` / `.groups` / `.indices` read the

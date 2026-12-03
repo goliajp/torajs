@@ -241,7 +241,9 @@ fn join_live(a: &Type, b: &Type) -> Option<Type> {
 /// `x` exactly as `x !== null` and `while (x)` do.
 pub(crate) fn guard_operand(ast: &Ast, e: ExprId) -> &Expr {
     match ast.get_expr(e) {
-        Expr::Assign { target, .. } if matches!(ast.get_expr(*target), Expr::Ident(_)) => {
+        Expr::Assign { target, .. }
+            if matches!(ast.get_expr(*target), Expr::Ident(_) | Expr::UndefSlot(_)) =>
+        {
             ast.get_expr(*target)
         }
         other => other,

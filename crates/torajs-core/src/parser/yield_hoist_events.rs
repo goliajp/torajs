@@ -77,6 +77,7 @@ fn expr_events(ast: &Ast, eid: ExprId, evs: &mut Vec<Ev>) {
         | Expr::Elision
         | Expr::This
         | Expr::NewTarget
+        | Expr::UndefSlot(_)
         | Expr::Closure { .. } => {}
         Expr::BinOp { left, right, .. }
         | Expr::Sequence { left, right }

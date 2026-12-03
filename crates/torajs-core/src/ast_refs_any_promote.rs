@@ -221,7 +221,7 @@ fn slot_safe(ast: &Ast, e: ExprId, hops: u8) -> bool {
         // variadic exclusion. A name the shape table answers for
         // (a primitive alias) still admits through the fall-back —
         // this arm only widens.
-        Expr::Ident(_) => {
+        Expr::Ident(_) | Expr::UndefSlot(_) => {
             crate::ast_refs::closure_alias_fn_canon(ast, e).is_some_and(|c| !fnsig::has_rest(&c))
                 || crate::ast_refs::infer_toplevel_slot_shape(ast, e).is_some()
                 || names_heap_literal(ast, e, hops)

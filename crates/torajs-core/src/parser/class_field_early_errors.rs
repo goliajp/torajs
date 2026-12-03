@@ -129,6 +129,7 @@ fn expr_contains_inner(
             .into_iter()
             .any(|e| expr_contains_inner(ast, e, sym, hit)),
         Expr::Ident(_)
+        | Expr::UndefSlot(_)
         | Expr::NewTarget
         | Expr::String(_)
         | Expr::Number(_)

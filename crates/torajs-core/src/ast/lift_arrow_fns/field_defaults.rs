@@ -37,8 +37,7 @@ pub(crate) fn default_init_for_field(
 ) -> ExprId {
     if array::suffix_array_elem(fty).is_some() {
         if seen.is_empty() && !is_likely_typevar(fty.trim_end_matches("[]")) {
-            let undef = format!("{}{fty}", crate::ast::UNDEF_SLOT_MARKER);
-            return ast.add_expr(Expr::Ident(undef));
+            return ast.add_expr(Expr::UndefSlot(fty.to_string()));
         }
         let local = format!("__def_arr_{parent_cname}_{}", mangle_key(parent_fname));
         let arr_lit = ast.add_expr(Expr::Array(Vec::new()));
@@ -152,7 +151,7 @@ pub(crate) fn default_init_for_type(ann: &str) -> Expr {
         // TypeVar (short all-uppercase T/U/K/V…) — monomorphizer-resolved marker.
         _ if is_likely_typevar(ann) => Expr::Ident(format!("__tvdefault__{ann}")),
         // Every type: the annotation's own undefined sentinel,
-        // asked for by the marker [`crate::ast::UNDEF_SLOT_MARKER`]
+        // asked for by [`Expr::UndefSlot`]
         // that an async body's fall-through tail already uses. It
         // types as the annotation rather than as `Type::Undefined`,
         // which is the whole requirement here — the seed literal has
@@ -181,7 +180,7 @@ pub(crate) fn default_init_for_type(ann: &str) -> Expr {
         // read-only page. The repr is picked by the slot's own type
         // now — see [`crate::ssa_lower_ident`] — so a function type
         // seeds like every other type.
-        _ => Expr::Ident(format!("{}{ann}", crate::ast::UNDEF_SLOT_MARKER)),
+        _ => Expr::UndefSlot(ann.to_string()),
     }
 }
 

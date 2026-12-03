@@ -151,8 +151,10 @@ pub(crate) fn lower_accessor_face(ctx: &mut LowerCtx, eid: ExprId, is_get: bool)
     // at rc 0 — the property write invoked freed memory). A fresh
     // `Expr::Closure` face already arrives owned (mint / canonical
     // cell +1), so only the Ident shape takes the extra stake.
-    if matches!(ctx.ast.get_expr(eid), crate::ast::Expr::Ident(_))
-        && matches!(ctx.operand_ty(&op), Type::Closure(_))
+    if matches!(
+        ctx.ast.get_expr(eid),
+        crate::ast::Expr::Ident(_) | crate::ast::Expr::UndefSlot(_)
+    ) && matches!(ctx.operand_ty(&op), Type::Closure(_))
     {
         ctx.emit_rc_inc(op);
     }

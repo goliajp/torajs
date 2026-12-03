@@ -82,7 +82,7 @@ pub(super) fn any_param_arg_idents(
             // slot to, and that argument has not been made for a join.
             if p.type_ann.as_deref().is_some_and(kw::is_any) {
                 super::fnexpr_this_names::slot_value_idents(exprs, *a, &mut out);
-            } else if matches!(&exprs[a.0 as usize], Expr::Ident(_))
+            } else if matches!(&exprs[a.0 as usize], Expr::Ident(_) | Expr::UndefSlot(_))
                 && p.type_ann.as_deref().is_some_and(|ann| {
                     type_params.iter().any(|t| t == ann) && safe_generics.contains(p.name.as_str())
                 })

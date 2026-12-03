@@ -42,7 +42,7 @@ pub(crate) fn check_opt_member_call(
     while let Expr::As { expr, .. } = ast.get_expr(e) {
         e = *expr;
     }
-    if matches!(ast.get_expr(e), Expr::Ident(_)) {
+    if matches!(ast.get_expr(e), Expr::Ident(_) | Expr::UndefSlot(_)) {
         return super::check(checker, ast, eid, &callee, args);
     }
     crate::check_type_of_misc::check_opt_call(checker, ast, eid, callee, args)

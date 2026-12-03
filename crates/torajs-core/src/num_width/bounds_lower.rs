@@ -258,6 +258,7 @@ fn nonneg_int(ast: &Ast, eid: ExprId) -> bool {
 fn expr_steps(ast: &Ast, eid: ExprId, i: &str, seen: &mut HashSet<ExprId>) -> bool {
     match ast.get_expr(eid) {
         Expr::Ident(_)
+        | Expr::UndefSlot(_)
         | Expr::Number(_)
         | Expr::String(_)
         | Expr::Bool(_)
@@ -273,7 +274,7 @@ fn expr_steps(ast: &Ast, eid: ExprId, i: &str, seen: &mut HashSet<ExprId>) -> bo
                     false
                 }
             }
-            Expr::Ident(_) => expr_steps(ast, *value, i, seen),
+            Expr::Ident(_) | Expr::UndefSlot(_) => expr_steps(ast, *value, i, seen),
             _ => expr_steps(ast, *target, i, seen) && expr_steps(ast, *value, i, seen),
         },
         Expr::PostIncr { target, is_inc, .. } => match ast.get_expr(*target) {
@@ -285,7 +286,7 @@ fn expr_steps(ast: &Ast, eid: ExprId, i: &str, seen: &mut HashSet<ExprId>) -> bo
                     false
                 }
             }
-            Expr::Ident(_) => true,
+            Expr::Ident(_) | Expr::UndefSlot(_) => true,
             _ => expr_steps(ast, *target, i, seen),
         },
         Expr::BinOp { left, right, .. }

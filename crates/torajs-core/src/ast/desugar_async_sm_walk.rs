@@ -19,6 +19,7 @@ pub(crate) fn visit_expr_children(ast: &Ast, eid: ExprId, f: &mut impl FnMut(Exp
             }
         }
         Expr::Ident(_)
+        | Expr::UndefSlot(_)
         | Expr::String(_)
         | Expr::Number(_)
         | Expr::BigInt { .. }

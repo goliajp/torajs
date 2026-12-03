@@ -282,7 +282,7 @@ impl<'a> Scan<'a> {
     fn classify(&mut self, id: ExprId, e: &'a Expr) {
         let (ast, cands) = (self.ast, self.candidates);
         match e {
-            Expr::Ident(_) => {
+            Expr::Ident(_) | Expr::UndefSlot(_) => {
                 if let Some(c) = candidate(ast, cands, id) {
                     self.reads.push((id, c));
                 }

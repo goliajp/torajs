@@ -286,7 +286,7 @@ impl crate::ssa_lower::LowerCtx<'_> {
         // owner still holds the ref).
         let src_is_borrow = matches!(
             self.ast.get_expr(self.peel_as_wrappers(*src_id)),
-            Expr::Ident(_) | Expr::Member { .. } | Expr::Index { .. }
+            Expr::Ident(_) | Expr::UndefSlot(_) | Expr::Member { .. } | Expr::Index { .. }
         );
         if !src_is_borrow {
             self.emit_drop_value(src_op, Type::Promise);

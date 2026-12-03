@@ -74,8 +74,7 @@ pub(crate) fn collect_escape_obj_let_names_in_stmt(ast: &Ast, s: &Stmt, out: &mu
             // `let y = X` (or `= cond ? X : Z` etc.) — y aliases
             // every value-flow source; all involved bindings marked.
             let mut sources = HashSet::new();
-            collect_value_flow_idents(ast, *init, &mut sources);
-            if !sources.is_empty() {
+            if collect_value_flow_idents(ast, *init, &mut sources) {
                 out.insert(name.clone());
                 out.extend(sources);
             }

@@ -160,6 +160,7 @@ pub(super) fn expr_can_throw(ast: &Ast, eid: ExprId) -> bool {
         Expr::Nullish { lhs, rhs } => expr_can_throw(ast, *lhs) || expr_can_throw(ast, *rhs),
         Expr::ArrowFn { .. } | Expr::Closure { .. } => false, // declaration only
         Expr::Ident(_)
+        | Expr::UndefSlot(_)
         | Expr::String(_)
         | Expr::Number(_)
         | Expr::BigInt { .. }

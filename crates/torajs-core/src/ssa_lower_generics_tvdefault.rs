@@ -115,9 +115,7 @@ fn tvdefault_seed(ann: &str) -> Expr {
         kw::STRING => Expr::String(String::new().into()),
         // any other type argument seeds as a field declared with that
         // type does (`number[]`, an object type)
-        _ if array::suffix_array_elem(ann).is_some() => {
-            Expr::Ident(format!("{}{ann}", crate::ast::UNDEF_SLOT_MARKER))
-        }
+        _ if array::suffix_array_elem(ann).is_some() => Expr::UndefSlot(ann.to_string()),
         _ => crate::ast::default_init_for_type(ann),
     }
 }
@@ -139,13 +137,10 @@ fn rewrite_tvdefault_in_expr(ast: &mut Ast, eid: ExprId, subst: &[(String, Strin
     // annotation, which may mention the class's type parameters
     // (`f: (x: T) => void`); the specialization's seed names the
     // instantiated one.
-    if let Expr::Ident(name) = ast.get_expr(eid)
-        && let Some(ann) = name.strip_prefix(crate::ast::UNDEF_SLOT_MARKER)
-    {
+    if let Expr::UndefSlot(ann) = ast.get_expr(eid) {
         let concrete = crate::ast::type_ann::subst::substitute_in_ann(ann, subst);
-        if concrete != ann {
-            let marker = format!("{}{concrete}", crate::ast::UNDEF_SLOT_MARKER);
-            ast.exprs[eid.0 as usize] = Expr::Ident(marker);
+        if concrete != *ann {
+            ast.exprs[eid.0 as usize] = Expr::UndefSlot(concrete);
         }
         return;
     }

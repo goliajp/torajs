@@ -104,6 +104,7 @@ pub(crate) fn runs_in_callee(ast: &Ast, e: ExprId, reads: &CalleeReads) -> bool 
         (Expr::NewTarget, _) => reads.own_frame,
         (Expr::Delete { expr }, _) => rec(*expr),
         (Expr::Ident(n), _) => !matches!(reads.outer, Outer::None) || named(n),
+        (Expr::UndefSlot(_), _) => !matches!(reads.outer, Outer::None),
         (Expr::ArrowFn { params, body, .. }, LiteralForm::Arrow { global_fns }) => {
             matches!(reads.outer, Outer::All)
                 || (free_vars_of_literal(ast, e, params, body, global_fns).iter()).all(|v| named(v))

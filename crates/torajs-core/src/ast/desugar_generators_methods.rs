@@ -263,8 +263,8 @@ pub(super) fn sent_slot_ann(yield_ty: &str) -> String {
 /// exhausted generator (`{value: undefined, done: true}`, §27.5.1.2 —
 /// and so the result of `yield*` over it), spelled the way the step's
 /// `value: <yield_ty>` slot holds it WITHOUT widening the slot: the
-/// plain ident for an `any`-shaped slot, otherwise the
-/// `__undef_slot__<T>` marker, which types as `T` and lowers to that
+/// plain ident for an `any`-shaped slot, otherwise the slot's own
+/// undefined ([`Expr::UndefSlot`]), which types as `T` and lowers to that
 /// width's own `undefined` — the F64 sentinel bits for `number` (the
 /// spelling a `number[]` read past the end answers), the per-type
 /// sentinel cell for a pointer-shaped `T`. The yield path is untouched
@@ -278,14 +278,14 @@ pub(super) fn completion_undefined(yield_ty: &str) -> Expr {
     if crate::ast::type_ann::absent::slot_is_any(inner) {
         return Expr::Ident("undefined".into());
     }
-    Expr::Ident(format!("{}{inner}", crate::ast::UNDEF_SLOT_MARKER))
+    Expr::UndefSlot(inner.to_string())
 }
 
 /// The value a bare `next()` sends, spelled the way [`sent_slot_ann`]'s
 /// slot holds it — the rule `parser::param_optional_default` fixes for
 /// `p?: T`: the plain ident for a slot that materializes as `any`
 /// (the any lane, and a `number` / `boolean` `T | undefined`), the
-/// `__undef_slot__<T>` marker for a pointer-shaped one, which asks the
+/// slot's own undefined for a pointer-shaped one, which asks the
 /// SSA lowering for that type's sentinel cell. Every lane whose slot
 /// is `any`-shaped spells the same ident, so `apply_default_args`' by-
 /// name table keeps one `next` entry across them — the constraint RFC
@@ -299,7 +299,7 @@ pub(super) fn yield_arg_undefined(yield_ty: &str) -> Expr {
     {
         return Expr::Ident("undefined".into());
     }
-    Expr::Ident(format!("{}{inner}", crate::ast::UNDEF_SLOT_MARKER))
+    Expr::UndefSlot(inner.to_string())
 }
 
 /// Build the `Generator.prototype.next(arg)` method. Prepends a

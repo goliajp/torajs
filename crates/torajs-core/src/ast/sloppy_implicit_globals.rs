@@ -342,7 +342,7 @@ impl Walk<'_> {
             // under them is not a read that got there first. Anything
             // nested under them still is.
             Expr::TypeOf { expr } | Expr::Delete { expr } => {
-                if !matches!(ast.get_expr(*expr), Expr::Ident(_)) {
+                if !matches!(ast.get_expr(*expr), Expr::Ident(_) | Expr::UndefSlot(_)) {
                     self.walk_expr(ast, *expr);
                 }
             }

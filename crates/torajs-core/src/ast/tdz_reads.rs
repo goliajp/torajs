@@ -288,7 +288,7 @@ fn mark_expr(
             Expr::Ident(name) if wanted_mut.contains(name.as_str()) => {
                 out.insert(*target);
             }
-            Expr::Ident(_) => {}
+            Expr::Ident(_) | Expr::UndefSlot(_) => {}
             _ => mark_expr(ast, *target, wanted, wanted_mut, out),
         }
         mark_expr(ast, *value, wanted, wanted_mut, out);

@@ -63,11 +63,11 @@ pub(in crate::ast) fn read_through(
     eid: ExprId,
     flag: &str,
     name: &str,
-    undefined: &str,
+    undefined: &Expr,
 ) {
     let cond = ast.add_expr(Expr::Ident(flag.to_string()));
     let then_branch = ast.add_expr(Expr::Ident(name.to_string()));
-    let else_branch = ast.add_expr(Expr::Ident(undefined.to_string()));
+    let else_branch = ast.add_expr(undefined.clone());
     ast.exprs[eid.0 as usize] = Expr::Ternary {
         cond,
         then_branch,

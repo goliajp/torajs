@@ -283,6 +283,7 @@ impl Walker<'_> {
                 }
             }
             Expr::Ident(_)
+            | Expr::UndefSlot(_)
             | Expr::String(_)
             | Expr::Number(_)
             | Expr::BigInt { .. }

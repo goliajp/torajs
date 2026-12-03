@@ -181,6 +181,7 @@ fn expr_writes(ast: &Ast, eid: ExprId, q: &Query<'_>) -> bool {
                     .any(|a| is_bare(ast, *a, x) || expr_writes(ast, *a, q))
         }
         Expr::Ident(_)
+        | Expr::UndefSlot(_)
         | Expr::Elision
         | Expr::This
         | Expr::NewTarget

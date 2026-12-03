@@ -179,7 +179,7 @@ pub(super) fn collect_call_apply_face(
     // without the cast worked.
     let obj = super::fnexpr_this_names::peel_as(exprs, obj);
     collect_face(stmts, exprs, obj, fn_expr_exprs, patches);
-    if matches!(&exprs[obj.0 as usize], Expr::Ident(_)) {
+    if matches!(&exprs[obj.0 as usize], Expr::Ident(_) | Expr::UndefSlot(_)) {
         collect_ident_face(exprs, obj, ident_cands);
         call_faces.insert(obj);
     }

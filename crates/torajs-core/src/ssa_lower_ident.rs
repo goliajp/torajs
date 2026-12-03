@@ -89,9 +89,6 @@ pub(crate) fn lower(ctx: &mut LowerCtx<'_>, eid: crate::ast::ExprId, name: &str)
         if let Some(op) = try_proto_sentinel(ctx, name) {
             return op;
         }
-        if let Some(op) = try_async_tail_undefined(ctx, name) {
-            return op;
-        }
         if let Some(op) = try_global_value_const(name) {
             return op;
         }
@@ -244,7 +241,9 @@ fn try_ns_object_ident(ctx: &mut LowerCtx<'_>, name: &str) -> Option<Operand> {
 /// exactly one property deeper.
 pub(crate) fn read_raises(ast: &crate::ast::Ast, eid: crate::ast::ExprId) -> bool {
     match ast.get_expr(eid) {
-        Expr::Ident(_) => ast.undeclared_reads.contains_key(&eid) || ast.tdz_reads.contains(&eid),
+        Expr::Ident(_) | Expr::UndefSlot(_) => {
+            ast.undeclared_reads.contains_key(&eid) || ast.tdz_reads.contains(&eid)
+        }
         Expr::Member { obj, .. }
         | Expr::OptChain { obj, .. }
         | Expr::Index { obj, .. }
@@ -282,9 +281,10 @@ pub(crate) fn emit_tdz_raise(ctx: &mut LowerCtx<'_>, eid: crate::ast::ExprId, na
     ctx.emit_throw_check(None);
 }
 
-/// The `__undef_slot__<T>` marker `desugar_async` plants where an async
-/// body runs off its end: ES §10.2.1.4 step 11 settles that path with
-/// `undefined`, and this materializes the way width `T` spells it —
+/// A slot's own undefined ([`Expr::UndefSlot`]), such as the one
+/// `desugar_async` plants where an async body runs off its end: ES
+/// §10.2.1.4 step 11 settles that path with `undefined`, and this
+/// materializes the way width `T` spells it —
 /// the same choice [`crate::ssa_lower_fn`] makes for an ordinary
 /// function's fall-through path, so the two agree on what an awaiter
 /// will see.
@@ -292,8 +292,11 @@ pub(crate) fn emit_tdz_raise(ctx: &mut LowerCtx<'_>, eid: crate::ast::ExprId, na
 /// A width with no sentinel of its own (`boolean`, plain I64) keeps the
 /// type's zero, which is what the tail carried before any of this — no
 /// worse, and there is no bit pattern there to do better with.
-fn try_async_tail_undefined(ctx: &mut LowerCtx<'_>, name: &str) -> Option<Operand> {
-    let ann = name.strip_prefix(crate::ast::UNDEF_SLOT_MARKER)?;
+pub(crate) fn lower_undef_slot(ctx: &mut LowerCtx<'_>, ann: &str) -> Operand {
+    slot_undefined(ctx, ann).unwrap_or_else(|| panic!("ssa-lower: no undefined for a `{ann}` slot"))
+}
+
+fn slot_undefined(ctx: &mut LowerCtx<'_>, ann: &str) -> Option<Operand> {
     // `number` reads back as I64 here — the width is only widened where
     // the promise's value slot is built — but the sentinel IS the reason
     // to be wide, so ask for it by annotation rather than by resolved

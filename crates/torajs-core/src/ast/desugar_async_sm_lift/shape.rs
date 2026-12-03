@@ -21,6 +21,7 @@ pub(super) fn shape(ast: &Ast, eid: ExprId) -> Shape {
     match ast.get_expr(eid) {
         Expr::Jsx(el) => Shape::Ordered(el.child_exprs()),
         Expr::Ident(_)
+        | Expr::UndefSlot(_)
         | Expr::String(_)
         | Expr::Number(_)
         | Expr::BigInt { .. }
@@ -104,7 +105,7 @@ pub(super) fn shape(ast: &Ast, eid: ExprId) -> Shape {
         // / index target's parts hoist like operands; a bare name
         // resolves to the same binding either way.
         Expr::Assign { target, value } => match ast.get_expr(*target) {
-            Expr::Ident(_) => Shape::Ordered(vec![*value]),
+            Expr::Ident(_) | Expr::UndefSlot(_) => Shape::Ordered(vec![*value]),
             Expr::Member { obj, .. } => Shape::Ordered(vec![*obj, *value]),
             Expr::Index { obj, index } => Shape::Ordered(vec![*obj, *index, *value]),
             // a destructuring pattern reads its references only after

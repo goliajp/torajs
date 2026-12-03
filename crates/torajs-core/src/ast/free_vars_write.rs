@@ -32,7 +32,7 @@ pub(crate) fn stores_own_value_outside(ast: &Ast, decl: &Stmt) -> bool {
 }
 
 fn reads_bound(ast: &Ast, e: ExprId, free: &HashMap<ExprId, String>) -> bool {
-    (matches!(ast.get_expr(e), Expr::Ident(_)) && !free.contains_key(&e))
+    (matches!(ast.get_expr(e), Expr::Ident(_) | Expr::UndefSlot(_)) && !free.contains_key(&e))
         || walk::expr_children(ast, e)
             .into_iter()
             .any(|c| reads_bound(ast, c, free))

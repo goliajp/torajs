@@ -65,7 +65,9 @@ pub(super) fn box_class(
     let marker = format!("{stem}__ref");
     for site in sites {
         match ast.get_expr(site).clone() {
-            Expr::Ident(_) => ast.exprs[site.0 as usize] = Expr::Ident(marker.clone()),
+            Expr::Ident(_) | Expr::UndefSlot(_) => {
+                ast.exprs[site.0 as usize] = Expr::Ident(marker.clone())
+            }
             // the class as a value, as the lift constructs a lifted
             // class anyway
             Expr::New { args, .. } => {

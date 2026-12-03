@@ -230,7 +230,8 @@ fn hoist(
         | Expr::ArrowFn { .. }
         | Expr::This
         | Expr::NewTarget
-        | Expr::Elision => {}
+        | Expr::Elision
+        | Expr::UndefSlot(_) => {}
         Expr::Ident(n)
             if n.starts_with("__")
                 || n == "undefined"
@@ -293,7 +294,7 @@ mod tests {
     #[test]
     fn an_undefined_slot_ahead_of_an_await_is_not_hoisted() {
         let mut ast = Ast::default();
-        let slot = Expr::Ident(format!("{}number", crate::ast::UNDEF_SLOT_MARKER));
+        let slot = Expr::UndefSlot("number".into());
         let eid = ast.add_expr(slot.clone());
         let mut prefix = Vec::new();
         let mut log = LiftLog::default();

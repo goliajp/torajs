@@ -16,7 +16,7 @@ pub(super) fn sourced(
 ) -> bool {
     let within = |v: &ExprId| match ast.get_expr(*v) {
         Expr::Array(_) => true,
-        Expr::Ident(_) => uses.get(v).is_some_and(|d| d.is_subset(held)),
+        Expr::Ident(_) | Expr::UndefSlot(_) => uses.get(v).is_some_and(|d| d.is_subset(held)),
         _ => false,
     };
     if !held.iter().all(within) {
@@ -92,7 +92,7 @@ fn reads_from(
     e: ExprId,
 ) -> bool {
     match ast.get_expr(e) {
-        Expr::Ident(_) => uses.get(&e).is_some_and(|d| !d.is_disjoint(from)),
+        Expr::Ident(_) | Expr::UndefSlot(_) => uses.get(&e).is_some_and(|d| !d.is_disjoint(from)),
         Expr::Call { callee, .. } => match ast.get_expr(*callee) {
             Expr::Member { obj, .. } => reads_from(ast, uses, from, *obj),
             _ => false,

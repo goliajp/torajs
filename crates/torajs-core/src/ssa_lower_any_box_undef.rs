@@ -107,8 +107,7 @@ impl<'a> LowerCtx<'a> {
             Some(crate::check::Type::Undefined | crate::check::Type::Void)
         ) || (matches!(self.ast.get_expr(eid), Expr::Ident(n) if n == "undefined")
             && !self.locals.contains_key("undefined"))
-            || matches!(self.ast.get_expr(eid), Expr::Ident(n)
-                if n.starts_with(crate::ast::UNDEF_SLOT_MARKER))
+            || matches!(self.ast.get_expr(eid), Expr::UndefSlot(_))
     }
 
     /// The `(tag, value)` a store into an any-lane slot takes for the

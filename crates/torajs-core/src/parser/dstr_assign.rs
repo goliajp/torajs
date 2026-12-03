@@ -81,7 +81,7 @@ impl<'a> Parser<'a> {
             let (t, v) = (*target, *value);
             match self.ast.get_expr(t) {
                 Expr::Array(_) | Expr::ObjectLit { .. } => saw_pattern = true,
-                Expr::Ident(_) => {}
+                Expr::Ident(_) | Expr::UndefSlot(_) => {}
                 _ => return Ok(None),
             }
             links.push(t);

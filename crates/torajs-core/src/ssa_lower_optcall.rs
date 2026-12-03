@@ -69,7 +69,10 @@ pub(crate) fn try_lower_member(
         return None;
     }
     // the class-method rewrite left the method's name: nothing to test
-    if matches!(ctx.ast.get_expr(callee), crate::ast::Expr::Ident(_)) {
+    if matches!(
+        ctx.ast.get_expr(callee),
+        crate::ast::Expr::Ident(_) | crate::ast::Expr::UndefSlot(_)
+    ) {
         return None;
     }
     let mut member = callee;

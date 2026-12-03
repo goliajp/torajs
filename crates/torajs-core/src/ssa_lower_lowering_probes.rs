@@ -150,7 +150,7 @@ impl<'a> LowerCtx<'a> {
         }
         !matches!(
             self.ast.get_expr(eid),
-            Expr::Ident(_) | Expr::This | Expr::String(_)
+            Expr::Ident(_) | Expr::UndefSlot(_) | Expr::This | Expr::String(_)
         )
     }
 

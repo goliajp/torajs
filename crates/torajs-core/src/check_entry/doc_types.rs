@@ -261,6 +261,9 @@ impl DocTypes {
 fn same_slot(a: &Expr, b: &Expr) -> bool {
     match (a, b) {
         (Expr::Ident(x), Expr::Ident(y)) => x == y || x == "arguments",
+        (Expr::UndefSlot(x), Expr::UndefSlot(y)) => x == y,
+        (Expr::Ident(x), Expr::UndefSlot(_)) => x == "arguments",
+        (Expr::UndefSlot(_), Expr::Ident(_)) => false,
         (Expr::Call { callee: x, .. }, Expr::Call { callee: y, .. }) => x == y,
         _ => {
             discriminant(a) == discriminant(b)
@@ -269,8 +272,11 @@ fn same_slot(a: &Expr, b: &Expr) -> bool {
                     (
                         Expr::New { .. },
                         Expr::Call { .. } | Expr::NewDynamic { .. }
-                    ) | (Expr::This, Expr::Ident(_))
-                        | (Expr::ArrowFn { .. }, Expr::Ident(_) | Expr::Closure { .. })
+                    ) | (Expr::This, Expr::Ident(_) | Expr::UndefSlot(_))
+                        | (
+                            Expr::ArrowFn { .. },
+                            Expr::Ident(_) | Expr::UndefSlot(_) | Expr::Closure { .. }
+                        )
                 )
         }
     }
@@ -384,7 +390,7 @@ mod tests {
     #[test]
     fn an_undefined_slot_keeps_the_slot_it_took_over() {
         let id = |n: &str| Expr::Ident(n.to_string());
-        let slot = |a: &str| Expr::Ident(format!("{}{a}", crate::ast::UNDEF_SLOT_MARKER));
+        let slot = |a: &str| Expr::UndefSlot(a.to_string());
         let arrow = Expr::ArrowFn {
             params: Vec::new(),
             return_type: None,

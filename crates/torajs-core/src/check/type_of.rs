@@ -61,6 +61,17 @@ impl Checker {
                 // [`crate::check_type_of_ident::check`].
                 crate::check_type_of_ident::check(self, ast, eid, name)
             }
+            // A slot's own undefined stands where a value of the slot's
+            // type is expected, and the lowering gives it that width's
+            // undefined, so it types as the annotation it carries rather
+            // than as `Type::Undefined`.
+            Expr::UndefSlot(ann) => crate::check_type_ann::resolve_type_ann_full(
+                ann,
+                &self.aliases,
+                &[],
+                &self.generic_alias_decls,
+            )
+            .ok_or_else(|| format!("unresolvable async tail type `{ann}`")),
             Expr::Member { obj, name } => {
                 // rotation 233 — a parser-minted `await e` read
                 // (`Ast::await_value_reads`) dispatches by TYPE per

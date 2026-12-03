@@ -46,33 +46,33 @@ use crate::ast::{Ast, Expr, ExprId, Stmt};
 /// (missing it is a false-negative = wrong-offset fast-path read).
 /// Shared with the 11-A2-a obj-escape visitor — same hole there is
 /// a stack-use-after-free.
-pub(crate) fn collect_value_flow_idents(ast: &Ast, eid: ExprId, out: &mut HashSet<String>) {
+///
+/// Answers whether the value can come from a binding or from a slot's
+/// own undefined: a `let` or an assignment taking such a value is
+/// marked along with its sources, though the undefined names none.
+pub(crate) fn collect_value_flow_idents(ast: &Ast, eid: ExprId, out: &mut HashSet<String>) -> bool {
     match ast.get_expr(eid) {
         Expr::Ident(n) => {
             out.insert(n.clone());
+            true
         }
+        Expr::UndefSlot(_) => true,
         Expr::Ternary {
             then_branch,
             else_branch,
             ..
         } => {
-            collect_value_flow_idents(ast, *then_branch, out);
-            collect_value_flow_idents(ast, *else_branch, out);
+            let then_flows = collect_value_flow_idents(ast, *then_branch, out);
+            collect_value_flow_idents(ast, *else_branch, out) || then_flows
         }
         Expr::Nullish { lhs, rhs } => {
-            collect_value_flow_idents(ast, *lhs, out);
-            collect_value_flow_idents(ast, *rhs, out);
+            let lhs_flows = collect_value_flow_idents(ast, *lhs, out);
+            collect_value_flow_idents(ast, *rhs, out) || lhs_flows
         }
-        Expr::Sequence { right, .. } => {
-            collect_value_flow_idents(ast, *right, out);
-        }
-        Expr::As { expr, .. } => {
-            collect_value_flow_idents(ast, *expr, out);
-        }
-        Expr::Assign { value, .. } => {
-            collect_value_flow_idents(ast, *value, out);
-        }
-        _ => {}
+        Expr::Sequence { right: e, .. }
+        | Expr::As { expr: e, .. }
+        | Expr::Assign { value: e, .. } => collect_value_flow_idents(ast, *e, out),
+        _ => false,
     }
 }
 
@@ -91,8 +91,7 @@ pub(crate) fn collect_deque_arr_names_in_stmt(ast: &Ast, s: &Stmt, out: &mut Has
             // `let y = xs` (or `= cond ? xs : zs` etc.) — y aliases
             // every value-flow source; all involved bindings marked.
             let mut sources = HashSet::new();
-            collect_value_flow_idents(ast, *init, &mut sources);
-            if !sources.is_empty() {
+            if collect_value_flow_idents(ast, *init, &mut sources) {
                 out.insert(name.clone());
                 out.extend(sources);
             }
@@ -226,8 +225,7 @@ fn collect_deque_arr_names_in_expr(ast: &Ast, eid: ExprId, out: &mut HashSet<Str
                 }
                 Expr::Ident(name) => {
                     let mut sources = HashSet::new();
-                    collect_value_flow_idents(ast, *value, &mut sources);
-                    if !sources.is_empty() {
+                    if collect_value_flow_idents(ast, *value, &mut sources) {
                         out.insert(name.clone());
                         out.extend(sources);
                     }

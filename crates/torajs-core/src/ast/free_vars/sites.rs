@@ -95,7 +95,8 @@ pub(crate) fn foreign_ref_sites(
             let Some(site) = site else { return };
             if self.globals.contains(name) {
                 self.out.1.push(site);
-            } else if self.names.contains(name) && matches!(self.ast.get_expr(site), Expr::Ident(_))
+            } else if self.names.contains(name)
+                && matches!(self.ast.get_expr(site), Expr::Ident(_) | Expr::UndefSlot(_))
             {
                 self.out.0.push(site);
             }

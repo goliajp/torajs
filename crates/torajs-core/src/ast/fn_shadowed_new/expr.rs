@@ -101,6 +101,7 @@ impl Census<'_> {
                 self.expr(*else_branch);
             }
             Expr::Ident(_)
+            | Expr::UndefSlot(_)
             | Expr::String(_)
             | Expr::Number(_)
             | Expr::BigInt { .. }

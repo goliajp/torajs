@@ -20,6 +20,12 @@ pub struct ExprId(pub u32);
 #[derive(PartialEq, Debug, Clone)]
 pub enum Expr {
     Ident(String),
+    /// The undefined a slot typed by the annotation holds: a `var` read
+    /// ahead of its declaration, a field no constructor wrote, an absent
+    /// optional argument, an async body's fall-through. The checker types
+    /// it as the annotation and the lowering materializes that width's
+    /// undefined, where a plain `undefined` would widen the slot.
+    UndefSlot(String),
     String(torajs_wtf8::Wtf8Buf),
     Number(f64),
     /// T-25 — BigInt literal. Carries the digits + radix exactly

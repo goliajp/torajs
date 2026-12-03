@@ -51,7 +51,7 @@ pub(crate) fn wrap_named_fn_values(
                 .into_iter()
                 .flat_map(|a| passthrough_leaves(ast, *a));
             for arg in leaves {
-                if let Expr::Ident(_) = ast.get_expr(arg)
+                if let Expr::Ident(_) | Expr::UndefSlot(_) = ast.get_expr(arg)
                     && let Some(g) = fn_itself(arg)
                 {
                     wrap_sites.push((arg, g));
@@ -67,7 +67,7 @@ pub(crate) fn wrap_named_fn_values(
             continue;
         }
         for r in rets.iter().flat_map(|r| passthrough_leaves(ast, *r)) {
-            if let Expr::Ident(_) = ast.get_expr(r)
+            if let Expr::Ident(_) | Expr::UndefSlot(_) = ast.get_expr(r)
                 && let Some(g) = fn_itself(r)
             {
                 wrap_sites.push((r, g));

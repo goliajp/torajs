@@ -39,8 +39,8 @@ impl<'a> Parser<'a> {
 /// absent — the parser's `x?: T` rule, as a free function so a desugar
 /// minting an optional parameter (the async wrapper, RFC 20260805
 /// blade 1) spells the same value the parser would: the plain
-/// `undefined` where the slot materializes as Any, the per-type
-/// `__undef_slot__T` sentinel where it is pointer-shaped.
+/// `undefined` where the slot materializes as Any, the slot's own
+/// undefined ([`Expr::UndefSlot`]) where it is pointer-shaped.
 pub(crate) fn implicit_optional_default(ast: &mut Ast, type_ann: Option<&str>) -> ExprId {
     let Some(ann) = type_ann else {
         return ast.add_expr(Expr::Ident("undefined".into()));
@@ -54,8 +54,5 @@ pub(crate) fn implicit_optional_default(ast: &mut Ast, type_ann: Option<&str>) -
     {
         return ast.add_expr(Expr::Ident("undefined".into()));
     }
-    ast.add_expr(Expr::Ident(format!(
-        "{}{inner}",
-        crate::ast::UNDEF_SLOT_MARKER
-    )))
+    ast.add_expr(Expr::UndefSlot(inner.to_string()))
 }

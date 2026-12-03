@@ -157,9 +157,11 @@ fn holds_fn(ast: &Ast, fn_sigs: &FnSigSnapshot, n: &str, depth: u8) -> bool {
         return true;
     }
     match ast.get_expr(init) {
-        Expr::Ternary { .. } | Expr::Sequence { .. } | Expr::Ident(_) | Expr::Closure { .. } => {
-            Leaves::default().split(ast, fn_sigs, init, depth)
-        }
+        Expr::Ternary { .. }
+        | Expr::Sequence { .. }
+        | Expr::Ident(_)
+        | Expr::UndefSlot(_)
+        | Expr::Closure { .. } => Leaves::default().split(ast, fn_sigs, init, depth),
         _ => false,
     }
 }

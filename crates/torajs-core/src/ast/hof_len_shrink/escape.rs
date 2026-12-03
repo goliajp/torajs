@@ -77,7 +77,7 @@ pub(super) fn note_non_escaping_children(ast: &Ast, e: &Expr, based: &mut HashSe
             based.insert(callee.0);
         }
         Expr::Assign { target, .. } | Expr::PostIncr { target, .. } => {
-            if matches!(ast.get_expr(*target), Expr::Ident(_)) {
+            if matches!(ast.get_expr(*target), Expr::Ident(_) | Expr::UndefSlot(_)) {
                 based.insert(target.0);
             }
         }
