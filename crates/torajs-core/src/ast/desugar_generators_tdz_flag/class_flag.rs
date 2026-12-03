@@ -29,7 +29,6 @@ const FLAG_PREFIX: &str = "__tlacls";
 pub(crate) fn is_class_guard_name(n: &str) -> bool {
     n.starts_with(FLAG_PREFIX)
         || n == crate::ast::dflt_param_tdz::TDZ_RAISE
-        || n == "__new_ReferenceError"
         || n == "__new_TypeError"
 }
 
