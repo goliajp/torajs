@@ -47,7 +47,21 @@ use super::{Ast, Expr, ExprId, Param, Stmt};
 use crate::ast::type_ann::kw;
 use std::collections::HashSet;
 
+#[cfg(test)]
+mod tests;
+
 pub(crate) fn run(ast: &mut Ast) {
+    walk(ast);
+}
+
+/// The pass, answering how many parameter lists it read. A program
+/// whose parse met no `= <expr>` parameter default has nothing to
+/// rewrite and is not walked.
+fn walk(ast: &mut Ast) -> usize {
+    if !ast.has_param_default {
+        return 0;
+    }
+    let mut lists = 0;
     let mut hits: Vec<Hit> = Vec::new();
     // Async functions take the rewrite too. §15.8.4 step 3 wants a
     // param-initializer throw as a REJECTION of the returned promise,
@@ -60,15 +74,27 @@ pub(crate) fn run(ast: &mut Ast) {
     // the body ran: the 18 `dflt-params-ref-{self,later}` async cases
     // (642-07). Async generators were never skipped — their §15.6.2
     // param throw is synchronous, which the pad gives for free.
-    for s in &ast.stmts {
-        if let Stmt::FnDecl { params, .. } = s {
-            collect_param_hits(ast, params, &mut hits);
+    // A function declaration nested in a function body, a block, a
+    // method or an arrow body is still in place here (`desugar_nested_fns`
+    // lifts it later), so every statement list is walked, into each
+    // declaration's own body. A default is taken once whichever way the
+    // walk reaches its function.
+    let mut seen = HashSet::new();
+    let mut todo: Vec<&Stmt> = ast.stmts.iter().collect();
+    for e in &ast.exprs {
+        if let Expr::ArrowFn { params, body, .. } = e {
+            lists += 1;
+            collect_param_hits(ast, params, &mut seen, &mut hits);
+            todo.extend(body);
         }
     }
-    for e in &ast.exprs {
-        if let Expr::ArrowFn { params, .. } = e {
-            collect_param_hits(ast, params, &mut hits);
+    while let Some(s) = todo.pop() {
+        if let Stmt::FnDecl { params, body, .. } = s {
+            lists += 1;
+            collect_param_hits(ast, params, &mut seen, &mut hits);
+            todo.extend(body);
         }
+        todo.extend(stmt_children_ref(s));
     }
     for hit in hits {
         match hit {
@@ -80,6 +106,7 @@ pub(crate) fn run(ast: &mut Ast) {
             }
         }
     }
+    lists
 }
 
 /// A reference a default reaches while the binding is uninitialized:
@@ -90,12 +117,21 @@ enum Hit {
 }
 
 /// Every reference in a default to its own parameter or a later
-/// sibling that the default itself evaluates.
-fn collect_param_hits(ast: &Ast, params: &[Param], hits: &mut Vec<Hit>) {
+/// sibling that the default itself evaluates. A default already in
+/// `taken` was collected through another path to the same function.
+fn collect_param_hits(
+    ast: &Ast,
+    params: &[Param],
+    taken: &mut HashSet<ExprId>,
+    hits: &mut Vec<Hit>,
+) {
     for (i, p) in params.iter().enumerate() {
         let Some(d) = p.default else {
             continue;
         };
+        if !taken.insert(d) {
+            continue;
+        }
         let names: HashSet<&str> = params[i..].iter().map(|q| q.name.as_str()).collect();
         let named = |t: ExprId| match ast.get_expr(t) {
             Expr::Ident(n) if names.contains(n.as_str()) => Some(n.clone()),

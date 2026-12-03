@@ -1714,6 +1714,9 @@ pub struct Ast {
     /// try/catch inside a function body — the parser is the one
     /// place every statement passes through exactly once.
     pub has_try_or_throw: bool,
+    /// The parser met a parameter written with an `= <expr>` default,
+    /// at any nesting depth; the default-parameter TDZ pass walks only then.
+    pub has_param_default: bool,
     /// RFC 20260814 — the `Ident` occurrences `desugar_with` minted as
     /// the FALL-THROUGH arm of a guarded read (`has ? w.n : n`). That
     /// arm runs only when the object does not carry the name, and then
