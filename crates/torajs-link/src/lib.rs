@@ -57,6 +57,7 @@ mod dead_strip_elide_guard;
 mod dead_strip_elide_judge;
 mod dead_strip_elide_patch;
 mod dead_strip_elide_work;
+mod dead_strip_live_dump;
 mod dead_strip_reach;
 mod dead_strip_reach_build;
 mod dead_strip_reach_cache;
