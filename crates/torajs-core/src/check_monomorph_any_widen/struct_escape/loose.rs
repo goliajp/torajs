@@ -110,7 +110,7 @@ fn typed_callees(ast: &Ast) -> HashSet<ExprId> {
 /// types of closure `fn_name`? A wider declared parameter
 /// (`(s: any) => number` over `(s: string) => …`) lets a typed call
 /// hand the closure what its slot cannot hold.
-fn same_face(c: &Checker, ann: &str, fn_name: &str) -> bool {
+pub(super) fn same_face(c: &Checker, ann: &str, fn_name: &str) -> bool {
     let declared =
         crate::check_type_ann::resolve_type_ann_full(ann, &c.aliases, &[], &c.generic_alias_decls);
     match (declared, c.globals.get(fn_name)) {

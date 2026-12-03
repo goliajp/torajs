@@ -12,10 +12,12 @@
 //! the run that follows gives it the twin pair whose adapter hands a
 //! fn-typed slot's argument to the all-`any` twin.
 //!
-//! A declaration handed by name to a `.then` / `.catch` over a
-//! `Promise<any>` (`FaceSlots::then_bare`) gets its shell the same way:
-//! the reaction finds the shell's adapter by the declaration's address
-//! and hands a value its parameter lane cannot hold to the twin.
+//! A declaration read as a value anywhere its function object may be
+//! called other than through its typed face (`decl_reads`) gets its
+//! shell the same way. That covers one handed by name to a `.then` /
+//! `.catch` over a `Promise<any>` (`FaceSlots::then_bare`): the reaction
+//! finds the shell's adapter by the declaration's address and hands a
+//! value its parameter lane cannot hold to the twin.
 
 use std::collections::HashSet;
 
@@ -23,14 +25,21 @@ use super::named_cb::{declared, mint_shell, wrappable};
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 use crate::check::{Checker, Type};
 
-/// Mint the shell of every declaration a recorded face may hold.
+/// Mint the shell of every declaration a recorded face may hold, and of
+/// every declaration whose function object may be called other than
+/// through its typed face.
 pub(super) fn mint_shells(c: &mut Checker, ast: &mut Ast) {
     let mut names = face_names(c, ast);
-    let mut handed: Vec<&String> = c.face_slots.then_bare.values().collect();
-    handed.sort_unstable();
-    for f in handed {
-        if !names.contains(f) {
-            names.push(f.clone());
+    let loose = super::decl_reads::loose_decls(c, ast);
+    // the reaction table finds the twin of each `then_bare` handler by
+    // its declaration's address, so each one must be loose
+    debug_assert!(
+        (c.face_slots.then_bare.values()).all(|f| loose.contains(f)),
+        "a then_bare handler is not loose"
+    );
+    for f in loose {
+        if !names.contains(&f) {
+            names.push(f);
         }
     }
     for name in names {

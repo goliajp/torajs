@@ -137,7 +137,7 @@ pub(super) fn wrappable(c: &Checker, ast: &Ast, name: &str) -> bool {
 /// capturing `name`; a nested function's parameter, a catch or loop
 /// variable, a `var` or a top-level redeclaration is refused for the
 /// whole name.
-fn shadowed_at(ast: &Ast, name: &str, site: ExprId) -> bool {
+pub(super) fn shadowed_at(ast: &Ast, name: &str, site: ExprId) -> bool {
     use crate::ast::namedfn_rebound_scope as scope;
     scope::rebound_beyond_blocks(&ast.stmts, name)
         || scope::block_scoped_expr_ids(ast, name).contains(&site)

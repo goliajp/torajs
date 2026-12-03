@@ -66,6 +66,7 @@ mod boxed_reach;
 mod class_lossy;
 pub(super) use class_lossy::receivers;
 pub(super) mod closure;
+mod decl_reads;
 pub(crate) mod escaped_cb;
 mod factory;
 mod generic_shell;

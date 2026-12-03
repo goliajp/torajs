@@ -46,6 +46,12 @@ pub(crate) fn check(
         // (hoist pre-typing under an incomplete scope) that NOW
         // resolves is a legal forward reference — self-heal the mark.
         checker.undeclared_reads.remove(&eid);
+        if let Some(crate::check_local_info::FnSlot::Let(init)) = &info.decl
+            && let Some(held) = checker.face_slots.const_fn_inits.get(init)
+        {
+            let decl = held.decl.clone();
+            checker.face_slots.fn_reads.insert(eid, decl);
+        }
         if let Some(lit) = info.union.literal {
             return Ok(lit);
         }
@@ -57,6 +63,9 @@ pub(crate) fn check(
     if let Some(ty) = checker.globals.get(name) {
         let ty = ty.clone();
         checker.undeclared_reads.remove(&eid);
+        if matches!(ty, Type::Function(..)) {
+            checker.face_slots.fn_reads.insert(eid, name.to_string());
+        }
         let held = checker.held_any.globals.contains(name);
         let scalar = checker.held_any.scalar_globals.get(name).cloned();
         note_scalar(checker, eid, scalar);
