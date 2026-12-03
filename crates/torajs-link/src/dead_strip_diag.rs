@@ -16,7 +16,10 @@ use crate::link_config::LinkConfig;
 /// Entry point — called (env-gated) by
 /// `compute_archive_layout_with_merged` after the member closure.
 /// Diagnostic only: internal failures print one warning line and
-/// return, they never fail the link.
+/// return, they never fail the link. Kept out of line so the layout
+/// code that calls it compiles the same whatever the report does.
+#[cold]
+#[inline(never)]
 pub(crate) fn report<'a, F>(
     cfg: &LinkConfig<F>,
     merged: &MergedArchives<'a>,
