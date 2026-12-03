@@ -9,6 +9,7 @@ use super::{Analysis, Scope};
 use crate::ast::{Expr, ExprId};
 
 mod arg_params;
+mod ctor;
 mod facts;
 
 use facts::answers_undef_sentinel;
@@ -149,7 +150,9 @@ impl<'a> Analysis<'a> {
         if self.namespace_call_effects(eid, obj, &name, args, scope) {
             return;
         }
-        let Some(recv) = self.container_key_of(obj, scope) else {
+        let Some(recv) =
+            (self.container_key_of(obj, scope)).or_else(|| self.fresh_collection_key(obj, scope))
+        else {
             return;
         };
         if matches!(name.as_str(), "then" | "catch" | "finally") {
