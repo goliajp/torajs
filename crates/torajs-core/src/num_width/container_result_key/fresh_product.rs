@@ -1,15 +1,26 @@
-//! The result keys of member calls whose product is a fresh array:
-//! builtin products (`s.split(sep)`, `Object.keys`) and `flat` /
-//! `flatMap`.
+//! The result keys of member calls whose product is a fresh container:
+//! builtin products (`s.split(sep)`, `Object.keys`, a Set operation)
+//! and `flat` / `flatMap`.
 
+use super::super::magnitude::f64_flow;
 use super::super::{Analysis, Scope, SlotKeyId};
 use crate::ast::Expr;
 use crate::ast::ExprId;
+use crate::check::Type;
+
+/// The Set methods that answer a new Set (§24.2.4).
+fn is_set_op(name: &str) -> bool {
+    matches!(
+        name,
+        "union" | "intersection" | "difference" | "symmetricDifference"
+    )
+}
 
 impl<'a> Analysis<'a> {
-    /// The product point of a builtin that builds a fresh array out of
-    /// something that is not one: `s.split(sep)` on a string, and
-    /// `Object.keys` / `getOwnPropertyNames` / `values`. Without a key
+    /// The product point of a builtin that builds a fresh container out
+    /// of something that is not one: `s.split(sep)` on a string,
+    /// `Object.keys` / `getOwnPropertyNames` / `values`, and a Set
+    /// operation (`set_op_elems`). Without a key
     /// nothing joined the product to the bindings that hold it, so a
     /// class reaching an `any` slot left them narrow.
     pub(super) fn fresh_builtin_product_key(
@@ -25,7 +36,50 @@ impl<'a> Analysis<'a> {
         }
         let anon = self.keys.anon(eid.0);
         self.mark_containerish(anon);
+        if is_set_op(name) {
+            self.set_op_elems(anon, obj, name, args, scope);
+        }
         Some(anon)
+    }
+
+    /// §24.2.4 — a Set operation's product holds members of the
+    /// receiver and, but for `difference`, of the argument, whose
+    /// members it reads through `keys()`: a Set's elements, a Map's
+    /// keys. Unwired, the product's elements stay at the integer
+    /// default whatever the operands hold.
+    fn set_op_elems(
+        &mut self,
+        anon: SlotKeyId,
+        obj: ExprId,
+        name: &str,
+        args: &[ExprId],
+        scope: &Scope,
+    ) {
+        let aek = self.keys.elem(anon);
+        let mut srcs = vec![];
+        // a receiver or argument no binding holds (`new Set([…]).union(b)`)
+        // is keyed the way a method call on it is
+        let recv =
+            (self.container_key_of(obj, scope)).or_else(|| self.fresh_collection_key(obj, scope));
+        srcs.push(recv.map(|rk| self.keys.elem(rk)));
+        if name != "difference"
+            && let Some(&a0) = args.first()
+        {
+            let types = self.expr_types;
+            let ak =
+                (self.container_key_of(a0, scope)).or_else(|| self.fresh_collection_key(a0, scope));
+            srcs.push(match (types.get(&a0), ak) {
+                (Some(Type::Set), Some(k)) => Some(self.keys.elem(k)),
+                (Some(Type::Map(..)), Some(k)) => Some(self.keys.field(k, "__key")),
+                _ => None,
+            });
+        }
+        for src in srcs {
+            match src {
+                Some(src) => self.elem_edge(src, aek),
+                None => self.add_container_constraint(aek, f64_flow()),
+            }
+        }
     }
 
     /// The gate of [`Self::fresh_builtin_product_key`], shared with the
@@ -44,6 +98,10 @@ impl<'a> Analysis<'a> {
             Expr::Ident(ns) if ns == "Object" && self.resolve(ns, scope).is_none() => {
                 matches!(name, "keys" | "getOwnPropertyNames" | "values")
             }
+            _ if is_set_op(name) => {
+                (!self.any_class_owns_method(name) || self.demoted.contains_key(&eid))
+                    && matches!(self.expr_types.get(&obj), Some(Type::Set))
+            }
             _ => {
                 name == "split"
                     && (!self.any_class_owns_method("split") || self.demoted.contains_key(&eid))
@@ -55,7 +113,6 @@ impl<'a> Analysis<'a> {
 
     /// Whether the checker types `e` as a string, a literal one included.
     fn is_string_typed(&self, e: ExprId) -> bool {
-        use crate::check::Type;
         match self.expr_types.get(&e) {
             Some(Type::String) => true,
             Some(Type::Literal(l)) => l.base() == Type::String,

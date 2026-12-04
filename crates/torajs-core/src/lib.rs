@@ -647,6 +647,7 @@ pub(crate) mod ssa_lower_rc_emit;
 mod ssa_lower_recv_face;
 pub(crate) mod ssa_lower_regex_bake;
 pub(crate) mod ssa_lower_regex_lit_owner;
+mod ssa_lower_regexp_pattern_str;
 pub(crate) mod ssa_lower_relative_index;
 pub(crate) mod ssa_lower_resolve_callee;
 pub(crate) mod ssa_lower_return_borrow;

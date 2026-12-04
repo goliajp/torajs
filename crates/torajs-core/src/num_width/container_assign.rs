@@ -82,10 +82,7 @@ impl<'a> Analysis<'a> {
         a: ExprId,
         scope: &Scope,
     ) {
-        if matches!(
-            name,
-            "push" | "unshift" | "fill" | "splice" | "toSpliced" | "with"
-        ) {
+        if super::container_methods::writes_array_elems(name) {
             self.any_elem_escape(obj, recv, a);
         }
         if matches!(name, "push" | "unshift")

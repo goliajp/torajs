@@ -54,11 +54,10 @@ unsafe fn split_lim(limit_av: AnyValue) -> i64 {
     n.trunc().rem_euclid(4294967296.0) as i64
 }
 
-/// §22.1.3.23 steps 4-9 for the any-receiver lane with a present
-/// limit argument — lim's ToUint32 runs BEFORE any separator
-/// coercion (step 4 precedes steps 5-7: lim == 0 answers `[]`
-/// without ToString-ing the separator, which the
-/// separator-override-tostring test262 family pins), then the split
+/// §22.1.3.23 steps 3-9 for the any-receiver lane with a present
+/// limit argument — lim's ToUint32 (step 3) runs BEFORE the
+/// separator's ToString (step 4), and lim == 0 answers `[]` only
+/// after that ToString (step 5), whose throw wins; then the split
 /// product truncates to its first `lim` tokens. A RegExp separator's
 /// `@@split` collector stops at lim per RegExpSplit steps 13-19, so
 /// prefix-truncating the full product is observationally equal.
@@ -73,6 +72,14 @@ pub(super) unsafe fn split_any_with_limit(s: *mut u8, sep_av: u64, limit_av: u64
             return VALUE_UNDEFINED;
         }
         if lim == 0 {
+            // ToString(undefined) observes nothing, and a RegExp cell
+            // here is split by its own kernel, which reads no ToString
+            if !is_undefined(sep_av) && regexp_cell(sep_av).is_none() {
+                __torajs_str_drop(__torajs_anyv_to_str(sep_av));
+                if __torajs_throw_check() != 0 {
+                    return VALUE_UNDEFINED;
+                }
+            }
             return __torajs_anyv_box_pointer(__torajs_arr_alloc_any(0) as *mut c_void);
         }
         let full = split_with_any_sep(s, sep_av);

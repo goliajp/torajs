@@ -5,7 +5,7 @@ use crate::ssa::{self, BinOp, IPred, InstKind, Operand, Type};
 
 use super::BoxedEntryIntrinsics;
 use super::fit_tag::{FitTag, heap_tag, scalar_tags};
-use super::unbox::BoxedCoerceIntrinsics;
+use super::unbox::{BoxedCoerceIds, BoxedCoerceIntrinsics};
 
 /// What a lossy slot's test reads besides its loaded argument.
 pub(super) enum On {
@@ -55,20 +55,38 @@ pub(super) fn slot_probe(
     ty: Type,
     dflt: Option<&super::DfltLit>,
 ) -> Probe {
-    let (ids, slot) = (&coerce.ids, coerce.slots[i]);
-    let rest = coerce.rest && i + 1 == coerce.slots.len();
-    let probe = |test, on, miss_at| Probe {
-        test,
-        on,
-        miss: Miss::At(miss_at),
-        passes_cell: false,
-    };
+    // the typed body takes the argument only where this test passed
+    crate::boundary_census::note_ty("FT", f.name.as_str(), None, ty);
+    let slot = coerce.slots[i];
     if let Some(tags) = scalar_tags(ty, dflt, slot.undef_misses) {
         return Probe {
+            test: intr.any_unbox_tag,
+            on: On::Arg(Vec::new()),
             miss: Miss::Outside(tags),
-            ..probe(intr.any_unbox_tag, On::Arg(Vec::new()), 0)
+            passes_cell: false,
         };
     }
+    let rest = coerce.rest && i + 1 == coerce.slots.len();
+    let (test, on) = cell_test(f, entry, &coerce.ids, slot, rest, ty);
+    Probe {
+        test,
+        on,
+        miss: Miss::At(0),
+        passes_cell: slot.fit.is_some(),
+    }
+}
+
+/// The kernel and operands of a slot's test that is not a scalar tag
+/// set: a struct or array-of-structs layout, a typed rest, an array
+/// block, a heap family or a string.
+fn cell_test(
+    f: &mut ssa::Function,
+    entry: ssa::BlockId,
+    ids: &BoxedCoerceIds,
+    slot: super::fit_tag::SlotTest,
+    rest: bool,
+    ty: Type,
+) -> (crate::ssa::Kernel, On) {
     match (slot.fit, slot.shape) {
         (Some(FitTag { tag, depth, kin }), _) => {
             let mut on = vec![Operand::ConstI64(tag as i64)];
@@ -79,24 +97,16 @@ pub(super) fn slot_probe(
             } else {
                 ids.arr_fits
             };
-            Probe {
-                passes_cell: true,
-                ..probe(test, On::Arg(on), 0)
-            }
+            (test, On::Arg(on))
         }
-        (None, Some(shape)) if rest => probe(ids.rest_fits, On::Rest(shape), 0),
-        (None, Some(shape)) => probe(
-            ids.arr_cell,
-            On::Arg(vec![Operand::ConstI64(shape as i64)]),
-            0,
-        ),
+        (None, Some(shape)) if rest => (ids.rest_fits, On::Rest(shape)),
+        (None, Some(shape)) => (ids.arr_cell, On::Arg(vec![Operand::ConstI64(shape as i64)])),
         _ => match heap_tag(ty) {
-            Some(tag) => probe(
+            Some(tag) => (
                 ids.cell_fits.expect("declared with such a slot"),
                 On::Arg(vec![Operand::ConstI64(tag as i64)]),
-                0,
             ),
-            None => probe(ids.str_fits, On::Arg(Vec::new()), 0),
+            None => (ids.str_fits, On::Arg(Vec::new())),
         },
     }
 }

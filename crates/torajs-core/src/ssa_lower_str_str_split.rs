@@ -53,7 +53,7 @@ pub(crate) fn lower_split(
     if args
         .first()
         .is_some_and(|a| matches!(ctx.expr_types.get(a), Some(crate::check::Type::Any)))
-        && crate::check_type_of_call_string_match::any_pattern_may_carry_matcher(ctx.ast, args[0])
+        && ctx.scans.proto_shadow.carries_matcher(ctx.ast, args[0])
     {
         return crate::ssa_lower_call_str_match_custom::lower_split_any_pattern(ctx, argv);
     }

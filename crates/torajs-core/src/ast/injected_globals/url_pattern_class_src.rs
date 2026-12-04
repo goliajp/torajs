@@ -60,7 +60,7 @@ function __URLPattern_result(c: __URLPattern_Component, input: string): any {
   if (m === null) {
     return null;
   }
-  const groups: any = {};
+  const groups: { [k: string]: string | undefined } = {};
   for (let i = 1; i <= c.names.length; i++) {
     groups[c.names[i - 1]] = m[i];
   }

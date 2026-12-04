@@ -16,6 +16,7 @@ use cells::{any_cell, fn_cell, same_cell};
 use named::named_or;
 
 mod cells;
+mod integral;
 mod named;
 
 /// `(any, site) -> f64`: a number, or the slot's undefined sentinel.
@@ -225,7 +226,11 @@ pub(super) fn convert(
             };
             let n = call(ctx, f, vec![got, site], Type::F64);
             if field_ty == Type::I64 {
-                ctx.coerce_to_i64(n)
+                let int = ctx.coerce_to_i64(n);
+                if integral::checked() {
+                    integral::assert_round_trip(ctx, n, int, name);
+                }
+                int
             } else {
                 n
             }

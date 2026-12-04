@@ -41,7 +41,7 @@ mod container;
 mod container_assign;
 mod container_callbacks;
 mod container_lookup;
-mod container_methods;
+pub(crate) mod container_methods;
 mod container_namespace;
 mod container_promise;
 mod container_result_key;

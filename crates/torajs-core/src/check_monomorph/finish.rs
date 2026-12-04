@@ -73,14 +73,7 @@ pub(crate) fn finish(
         let appended = mono_decls.len();
         owned_ast.stmts.append(&mut mono_decls);
         carry_async_ssa(&mut owned_ast, cache);
-        super::any_fn_param::unpad_moved_defaults(
-            c,
-            &mut owned_ast,
-            generics,
-            cache,
-            &call_retargets,
-        );
-        super::any_fn_param::unpad_widened_defaults(c, &mut owned_ast, &call_retargets);
+        unpad_defaults(c, &mut owned_ast, generics, cache, &call_retargets);
         let widths = hand_over(c, &mut owned_ast, &call_retargets);
         let minted = escaped_cb::mint_escaped_callback_twins(
             c,
@@ -111,10 +104,24 @@ pub(crate) fn finish(
                 generic_fn_names,
                 widths,
                 specs,
+                exec_written: c.proto_shadow.exec_written(),
             };
         }
         mono_decls = hold_apart(&mut owned_ast, appended, mono_decls);
     }
+}
+
+/// Both default-unpadding passes over the any-widened clones, moved
+/// defaults first.
+fn unpad_defaults(
+    c: &mut Checker,
+    owned_ast: &mut Ast,
+    generics: &Generics,
+    cache: &HashMap<(String, Vec<String>), String>,
+    call_retargets: &HashMap<ExprId, String>,
+) {
+    super::any_fn_param::unpad_moved_defaults(c, owned_ast, generics, cache, call_retargets);
+    super::any_fn_param::unpad_widened_defaults(c, owned_ast, call_retargets);
 }
 
 /// The fixpoint runs on with the `appended` earlier specializations

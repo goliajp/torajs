@@ -149,12 +149,9 @@ unsafe extern "C" {
     fn __torajs_value_drop_heap(p: *mut c_void);
 }
 
-/// RFC 20260716 刀 8 — ES §22.1.3.{11,12,13} match/search/matchAll
-/// coerce a non-RegExp argument via `RegExpCreate(ToString(arg),
-/// flags)`. Owns the temporary RegExp cell; the caller is
-/// expected to `__torajs_regex_drop` it after the underlying
-/// kernel call returns. Match/search pass `""`; matchAll passes
-/// `"g"` per spec step 4.c.
+/// §22.1.3.{11,12,13}: match / search / matchAll coerce a non-RegExp
+/// argument via `RegExpCreate(arg, flags)` (`""`, or `"g"` for matchAll)
+/// into a temporary cell the caller drops after the kernel returns.
 #[inline(never)]
 unsafe fn coerce_regexp(av: AnyValue, flag_bytes: &[u8]) -> Option<*mut c_void> {
     // SAFETY: caller invariant on `av` (valid AnyValue bit pattern)
@@ -167,10 +164,15 @@ unsafe fn coerce_regexp(av: AnyValue, flag_bytes: &[u8]) -> Option<*mut c_void> 
         // for identity (caller-owned vs coerced-owned) via a flag.
         return Some(p as *mut c_void);
     }
-    // ToString(arg) + flags Str, both freshly owned rc=1.
+    // ToString(arg) + flags Str, both freshly owned rc=1; an undefined
+    // pattern is the empty one (RegExpInitialize step 1), not "undefined".
     // SAFETY: `__torajs_anyv_to_str` returns a valid Str heap; the
     // flags alloc reads `flag_bytes` in-bounds via the passed len.
-    let pat = unsafe { __torajs_anyv_to_str(av) as *const c_void };
+    let pat = if is_undefined(av) {
+        unsafe { __torajs_str_alloc(b"".as_ptr(), 0) as *const c_void }
+    } else {
+        unsafe { __torajs_anyv_to_str(av) as *const c_void }
+    };
     // ToString threw: its placeholder must not become a pattern.
     if unsafe { __torajs_throw_check() } != 0 {
         unsafe { __torajs_str_drop(pat as *mut c_void) };
@@ -185,11 +187,8 @@ unsafe fn coerce_regexp(av: AnyValue, flag_bytes: &[u8]) -> Option<*mut c_void> 
     Some(re)
 }
 
-/// RFC 20260716 刀 8 — sibling drop that only releases when the
-/// pointer was coerced (i.e. did not come from a caller-owned
-/// RegExp cell). Returns `None` when [`regexp_cell`] would have
-/// returned `Some`, matching the discriminator [`coerce_regexp`]
-/// used to decide whether to mint or reuse.
+/// Releases `re` only when [`coerce_regexp`] minted it, i.e. when
+/// `orig` is no RegExp cell (the same discriminator it used).
 unsafe fn regexp_drop_if_coerced(orig: AnyValue, re: *mut c_void) {
     // SAFETY: as above (regexp_cell contract propagates).
     if unsafe { regexp_cell(orig) }.is_none() {
@@ -221,13 +220,11 @@ pub(crate) unsafe fn str_method(s: *mut u8, mid: i64, argv: *const u64, argc: i6
 /// delegate here: step 2 belongs to the String.prototype method, so
 /// `RegExp.prototype[@@match].call(re, s)` must not hand the call to
 /// an own `re[@@match]`.
+///
+/// # Safety
+/// `s` is a live Str cell; `argv` addresses `argc` valid AnyValues.
 #[inline(never)]
-pub(crate) unsafe fn str_method_switch(
-    s: *mut u8,
-    mid: i64,
-    argv: *const u64,
-    argc: i64,
-) -> AnyValue {
+pub unsafe fn str_method_switch(s: *mut u8, mid: i64, argv: *const u64, argc: i64) -> AnyValue {
     let arg_at = |i: i64| -> u64 {
         if i < argc {
             unsafe { *argv.add(i as usize) }

@@ -180,6 +180,7 @@ impl Checker {
             union: outer.union.clone(),
             held_any: outer.held_any,
             held_decl: outer.held_decl.clone(),
+            held_elem: outer.held_elem.clone(),
             ann: outer.ann.clone(),
             decl: outer.decl.clone(),
             null_declared: outer.null_declared.clone(),

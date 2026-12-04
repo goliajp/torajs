@@ -112,10 +112,10 @@ fn lower_once(
         declare_intrinsic_batches(&mut module, &mut fn_table, ast);
 
     // Pass 0.5: type aliases, the two-phase TypeDecl resolution, the class tag table and the
-    // may-throw fixed point. The interner state Pass 1 / 2 thread through (aliases,
-    // arr_layouts, fn_sigs, struct_layouts, class tags, the may_throw set, ...) comes back in
-    // `Pass05`; struct_layouts is taken off `module`, everything else is fresh.
+    // may-throw fixed point. The interner state Pass 1 / 2 thread through (aliases, arr_layouts,
+    // fn_sigs, struct_layouts, class tags, the may_throw set, ...) comes back in `Pass05`.
     let mut scans = crate::ssa_lower_ctx_state::ModuleScans::of(ast, expr_types);
+    scans.proto_shadow.carry_checked_exec(mono.exec_written);
     let pass05 = ssa_lower_pass_0_5::run(expr_types, &mut module, mono, (held, &scans));
     let aliases = pass05.aliases;
     let mut arr_layouts = pass05.arr_layouts;

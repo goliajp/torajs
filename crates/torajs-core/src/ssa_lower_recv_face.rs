@@ -14,12 +14,12 @@
 //! comes back out of `any`.
 //!
 //! Answering it in one place also made the second half visible.
-//! A lane dispatches on the operand `lower_expr` produces, and for
-//! a cast off an `any` source that operand used to stay a NaN-box:
-//! the lane would have read a Map header off a boxed word. That is
-//! fixed where it belongs, in `lower_as_cast` — the typed tier
-//! materializes the face an annotation names, which it already did
-//! for the primitives.
+//! A lane dispatches on the operand `lower_expr` produces. A cast
+//! off an `any` value types `any` in the checker and stays the box
+//! (the value need not be the asserted kind), so it takes the any
+//! receiver lanes and never reaches here; a cast off a value the
+//! checker knows (a union riding the any lane) materializes the face
+//! in `lower_as_cast`.
 //!
 //! Only the shapes that name ONE heap layout are resolved here.
 //! `Array<T>` and function types need an interned element type or
@@ -53,6 +53,15 @@ pub(crate) fn static_ty(ctx: &LowerCtx<'_>, obj: ExprId) -> Option<Type> {
     //
     // A local still wins where there is one: a fn-local binding
     // shadows the global and keeps its own type.
+    //
+    // An element of an array whose layout widened to `any` lowers to
+    // the box whatever the checker typed it: a typed lane would read a
+    // heap header off a NaN-box, so the any-receiver lane takes it.
+    if let Expr::Index { obj: arr, .. } = ctx.ast.get_expr(obj)
+        && crate::ssa_lower_index_any_method_call::obj_slot_elems_are_any(ctx, *arr)
+    {
+        return None;
+    }
     monomorphic_face(ctx.expr_types.get(&obj)?)
 }
 

@@ -1,0 +1,7 @@
+Map(1) {
+  1: 2,
+} object
+7 string
+10n bigint
+5 number
+end

@@ -19,10 +19,33 @@ impl ShadowSet {
     /// Does a checker run that answered `types` need another run with
     /// [`Self::exec_written`] set? Only when no write named `exec` set
     /// it already, some computed-key write may land on a RegExp, and
-    /// some String method call with a RegExp argument still took the
-    /// typed lane.
-    pub(crate) fn needs_typed_exec_run(&self, ast: &Ast, types: &HashMap<ExprId, Type>) -> bool {
-        !self.exec_written && typed_regexp_arg_call(ast, types) && computed_regexp_write(ast, types)
+    /// some String method call's pattern, or some `test` / `exec`
+    /// call's receiver, may be a RegExp that call would hand to a
+    /// native kernel.
+    ///
+    /// `values` is the checker's `unions.types`: a dictionary receiver
+    /// travels as `any` in `types`, and its value type is kept there.
+    pub(crate) fn needs_typed_exec_run(
+        &self,
+        ast: &Ast,
+        (types, held): (&HashMap<ExprId, Type>, &HashMap<ExprId, Type>),
+        values: &HashMap<ExprId, Type>,
+    ) -> bool {
+        !self.exec_written
+            && (typed_regexp_arg_call(ast, (types, held)) || typed_regexp_recv_call(ast, types))
+            && computed_regexp_write(ast, types, values)
+    }
+
+    /// Whether the mark is set, for the lowering's own scan of the
+    /// module, which cannot see what a run seeded.
+    pub(crate) fn exec_written(&self) -> bool {
+        self.exec_written
+    }
+
+    /// The lowering's side of [`Self::carry_exec_written`]: the mark the
+    /// checker's last run held.
+    pub(crate) fn carry_checked_exec(&mut self, written: bool) {
+        self.exec_written |= written;
     }
 
     /// Carry the run-to-run seed: a set `prev` marked written stays so.
@@ -36,8 +59,14 @@ impl ShadowSet {
     }
 }
 
-/// A `s.<method>(re, …)` whose callee the run did not stand down.
-fn typed_regexp_arg_call(ast: &Ast, types: &HashMap<ExprId, Type>) -> bool {
+/// A `s.<method>(re, …)` whose callee the run did not stand down, `re`
+/// typed RegExp, typed `any`, or a read of a binding declared RegExp
+/// that holds an `any` value (`held`, the checker's `held_any.reads`):
+/// the any-pattern lanes ask the same mark (`ShadowSet::carries_matcher`).
+fn typed_regexp_arg_call(
+    ast: &Ast,
+    (types, held): (&HashMap<ExprId, Type>, &HashMap<ExprId, Type>),
+) -> bool {
     ast.exprs.iter().any(|e| {
         let (Expr::Call { callee, args } | Expr::OptCall { callee, args }) = e else {
             return false;
@@ -46,15 +75,39 @@ fn typed_regexp_arg_call(ast: &Ast, types: &HashMap<ExprId, Type>) -> bool {
             name.as_str(),
             "match" | "matchAll" | "replace" | "replaceAll" | "search" | "split"
         )) && !matches!(types.get(callee), Some(Type::Any))
-            && args
-                .first()
-                .is_some_and(|a| matches!(types.get(a), Some(Type::RegExp)))
+            && args.first().is_some_and(|a| {
+                matches!(types.get(a), Some(Type::RegExp | Type::Any))
+                    || held.get(a) == Some(&Type::RegExp)
+            })
+    })
+}
+
+/// A `re.test(s)` / `re.exec(s)` whose callee the run did not stand
+/// down, `re` typed RegExp: §22.2.6.16 test calls an own `exec`
+/// through RegExpExec, and `re.exec` is a read of it, which the typed
+/// kernel calls skip (`ShadowSet::shadows`).
+fn typed_regexp_recv_call(ast: &Ast, types: &HashMap<ExprId, Type>) -> bool {
+    ast.exprs.iter().any(|e| {
+        let (Expr::Call { callee, .. } | Expr::OptCall { callee, .. }) = e else {
+            return false;
+        };
+        matches!(ast.get_expr(*callee), Expr::Member { obj, name }
+            if matches!(name.as_str(), "test" | "exec")
+                && types.get(obj) == Some(&Type::RegExp))
+            && !matches!(types.get(callee), Some(Type::Any))
     })
 }
 
 /// A store or update `o[k]` whose receiver may hold a RegExp under a
-/// key that may be a string or a symbol. An untyped operand counts.
-fn computed_regexp_write(ast: &Ast, types: &HashMap<ExprId, Type>) -> bool {
+/// key that may be a string or a symbol. An untyped operand counts. A
+/// receiver typed as a dictionary is judged by that type, not by the
+/// `any` it travels as; a foreign value that reached a dictionary
+/// binding through `any` unchecked is that binding's own boundary.
+fn computed_regexp_write(
+    ast: &Ast,
+    types: &HashMap<ExprId, Type>,
+    values: &HashMap<ExprId, Type>,
+) -> bool {
     ast.exprs.iter().any(|e| {
         let target = match e {
             Expr::Assign { target, .. } | Expr::PostIncr { target, .. } => *target,
@@ -63,7 +116,11 @@ fn computed_regexp_write(ast: &Ast, types: &HashMap<ExprId, Type>) -> bool {
         let Expr::Index { obj, index } = ast.get_expr(target) else {
             return false;
         };
-        types.get(obj).is_none_or(|t| may_hold_regexp(ast, t))
+        let recv = match values.get(obj) {
+            Some(d @ Type::Dict(..)) => Some(d),
+            _ => types.get(obj),
+        };
+        recv.is_none_or(|t| may_hold_regexp(ast, t))
             && types.get(index).is_none_or(|t| !is_numeric(t))
     })
 }
@@ -90,14 +147,23 @@ fn regexp_heir(ast: &Ast, name: &str) -> bool {
     false
 }
 
-/// Whether a value of type `t` may be a RegExp: anything but a
-/// primitive or a builtin that is not one, and a class instance only
-/// of a class with RegExp on its heritage chain. A struct type names
-/// no class, so it counts when some class of the program extends
-/// RegExp.
+/// Whether a value of type `t` may be a RegExp, decided per variant:
+/// a RegExp, an untyped value, a type parameter not yet substituted,
+/// and a union or nullable with such a member may be one; a class
+/// instance only of a class with RegExp on its heritage chain. A
+/// struct type names no class, so it counts when some class of the
+/// program extends RegExp. A dictionary is a dictionary-layout heap
+/// object, and a RegExp is not assignable to an index-signature type.
 pub(crate) fn may_hold_regexp(ast: &Ast, t: &Type) -> bool {
     match t {
-        Type::Number
+        Type::RegExp | Type::Any | Type::TypeVar(_) => true,
+        // a global namespace or host object stand-in: none is a RegExp
+        // instance today, but the set is open-ended, so it stays a maybe
+        Type::Object(_) => true,
+        // never a value's type: only the last parameter of a function type
+        Type::Rest(_) => false,
+        Type::Dict(..)
+        | Type::Number
         | Type::String
         | Type::Boolean
         | Type::BigInt
@@ -122,7 +188,6 @@ pub(crate) fn may_hold_regexp(ast: &Ast, t: &Type) -> bool {
         Type::Struct(_) => ast.builtin_class_parents.values().any(|p| p == "RegExp"),
         Type::Nullable(inner, _) => may_hold_regexp(ast, inner),
         Type::Union(members) => members.iter().any(|m| may_hold_regexp(ast, m)),
-        _ => true,
     }
 }
 

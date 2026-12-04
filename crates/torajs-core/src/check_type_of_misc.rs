@@ -315,7 +315,7 @@ pub(crate) fn check_sequence(
 pub(crate) fn check_as(
     checker: &mut Checker,
     ast: &Ast,
-    expr: ExprId,
+    (eid, expr): (ExprId, ExprId),
     ty_ann: &str,
 ) -> Result<Type, String> {
     let inner_ty = type_of_ann(checker, ast, expr, ty_ann)?;
@@ -356,5 +356,5 @@ pub(crate) fn check_as(
     if fn_face_unknown {
         return Ok(Type::Any);
     }
-    Ok(target)
+    Ok(checker.held_cast((eid, expr), target))
 }

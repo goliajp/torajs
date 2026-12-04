@@ -230,7 +230,7 @@ impl ShadowSet {
     /// %RegExp.prototype% or to some object's `exec`, or a protocol
     /// symbol hook — the facts behind the runtime's touched bit and
     /// own-property test, which a typed call never consults.
-    fn regexp_protocol_touched(&self) -> bool {
+    pub(crate) fn regexp_protocol_touched(&self) -> bool {
         self.all
             || self.exec_written
             || self.families.contains("RegExp")
@@ -323,8 +323,14 @@ impl ShadowSet {
     /// `Object` counts for every receiver: every builtin prototype ends
     /// its own [[Prototype]] chain at `Object.prototype`, so a patch
     /// there is reachable from an array, a string and a number alike.
+    ///
+    /// A RegExp's `test` and `exec` also stand down under
+    /// [`Self::exec_written`]: §22.2.6.16 test calls the receiver's
+    /// `exec` through §22.2.7.1 RegExpExec, and `re.exec(s)` is a
+    /// property read the kernel call skips.
     pub(crate) fn shadows(&self, family: Family, method: &str) -> bool {
-        Self::MEASURED_FAMILIES.contains(&family) && self.reaches(family, method)
+        (Self::MEASURED_FAMILIES.contains(&family) && self.reaches(family, method))
+            || (family == "RegExp" && matches!(method, "test" | "exec") && self.exec_written)
     }
 
     /// Does a write this module performs reach `family`'s `method`?

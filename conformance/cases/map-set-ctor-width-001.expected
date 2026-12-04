@@ -1,0 +1,37 @@
+lit 11 number
+lit 3.5 number
+arrow 11
+arrow 3.5
+fresh-set 4
+fresh-set 0.5
+fresh-map 11 2.5
+fresh-map 3.5 3
+untyped 11
+untyped 1.25
+pairs-var 11 2
+pairs-var 3.5 3
+arr-var 4
+arr-var 0.5
+map-copy 3.5 3.5
+set-copy 5
+set-copy 1.75
+values 11
+values 3.5
+keys 2.5
+map-entries 1.5 2.5
+set-entries 1.25 1.25
+arr-entries 8 1
+arr-entries 8.5 2
+arr-values 9
+arr-values 9.5
+gen 2
+gen 2.25
+spread 11 2
+spread 4.5 4
+of 2.5 11
+set-of 5
+set-of 1.75
+ints 11 2
+ints 21 3
+int-set 6
+int-set 7

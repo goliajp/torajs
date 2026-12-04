@@ -99,7 +99,7 @@ pub(crate) fn note_held(checker: &mut Checker, name: &str, held: Option<&T>) {
     let Some(t) = held else {
         return;
     };
-    if matches!(t, T::Number | T::String | T::Boolean) {
+    if matches!(t, T::Number | T::String | T::Boolean) || super::held_any::family::heap_family(t) {
         checker.held_any.scalars = true;
     }
     if checker.scopes.len() == 1 {

@@ -55,14 +55,12 @@ use crate::check_type_of_call_generic_ident::rederived_ret::rederived_ret;
 use crate::ssa_lower_generics_monomorph::{Generics, collect_generics, substitute_in_stmt};
 pub(crate) use seed::{seed_records, spec_params_env};
 
-/// Monomorphization products carried to the lowerer through
-/// `CheckArtifacts`. `mono_ast` is the owned post-restore AST with
-/// every specialization FnDecl appended; `call_retargets` maps each
-/// generic call's ExprId (top-level AND inside specialization
-/// bodies) to its mono fn name — plus each VALUE-escaping init
-/// Ident's ExprId to its `$$anywv` clone (L3b ③; the ident lowering
-/// reads the same map); `generic_fn_names` are the original
-/// generic decls lower pass-1 must skip.
+/// Monomorphization products carried to the lowerer through `CheckArtifacts`. `mono_ast`
+/// is the owned post-restore AST with every specialization FnDecl appended; `call_retargets`
+/// maps each generic call's ExprId (top-level AND inside specialization bodies) to its mono
+/// fn name — plus each VALUE-escaping init Ident's ExprId to its `$$anywv` clone (the
+/// ident lowering reads the same map); `generic_fn_names` are the original generic decls
+/// lower pass-1 must skip.
 pub struct MonoOutput {
     pub mono_ast: Ast,
     pub call_retargets: HashMap<ExprId, String>,
@@ -71,6 +69,8 @@ pub struct MonoOutput {
     pub(crate) widths: crate::num_width::WidthTable,
     /// The clones `mono_ast` holds and the specializations it reaches.
     pub(crate) specs: spans::SpecSpans,
+    /// The checker's exec mark (`ShadowSet::exec_written`), which a run may have seeded.
+    pub(crate) exec_written: bool,
 }
 
 /// Worklist item: mono cache key (name + lowered arg anns) plus the

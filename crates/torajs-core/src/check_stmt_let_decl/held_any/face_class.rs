@@ -19,15 +19,31 @@ use super::face::face;
 /// The type member `name` of a value of the declared type `recv` has
 /// for the TypeScript rules; `None` when it has none to tell.
 pub(crate) fn member_face(c: &Checker, ast: &Ast, recv: &Type, name: &str) -> Option<Type> {
-    match recv {
+    match super::face::heap_value(recv) {
         Type::ClassRef(cls) => class_member(c, ast, cls, name),
         // an array's methods are checked by the typed call lanes, whose
         // callback rules no plain signature here states
         Type::Array(_) => (name == "length").then_some(Type::Number),
-        Type::Number | Type::String | Type::Boolean | Type::Function(..) => {
-            crate::check_type_of_member::try_family_dispatch(recv, name)?.ok()
+        // so is a callback a family method takes (`m.forEach(f)`): the
+        // table spells its slot as a plain signature, which no callback
+        // of a narrower parameter list or type fits
+        t if super::family::table_read(t) => {
+            match crate::check_type_of_member::try_family_dispatch(t, name)?.ok()? {
+                Type::Function(ps, _) if ps.iter().any(takes_callback) => None,
+                m => Some(m),
+            }
         }
         _ => None,
+    }
+}
+
+/// Whether parameter `p` takes a callback.
+fn takes_callback(p: &Type) -> bool {
+    match p {
+        Type::Function(..) => true,
+        Type::Nullable(t, _) | Type::Rest(t) => takes_callback(t),
+        Type::Union(ts) => ts.iter().any(takes_callback),
+        _ => false,
     }
 }
 

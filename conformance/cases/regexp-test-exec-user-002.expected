@@ -1,0 +1,5 @@
+number result threw true
+undefined result threw true
+true 3 false 0
+exec call threw true
+exec throw passes true

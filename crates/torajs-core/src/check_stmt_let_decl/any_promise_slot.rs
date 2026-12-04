@@ -71,3 +71,40 @@ pub(crate) fn checker_face(
     (widened && matches!(ann, T::Promise(i) if typed_lane(i)) && untyped_init(init, ast, types))
         .then(|| T::Promise(Box::new(T::Any)))
 }
+
+/// Whether a promise binding annotated `ann` holds the box `init` hands
+/// it (`super::held_any::family`): its initializer reads or answers an
+/// `any` value (`read`), or a later assignment stores one (`widened`,
+/// apart from the mark [`takes_any`] adds). An initializer that can
+/// only make a promise keeps the promise slot and the `Promise<any>`
+/// face, whatever the checker typed it.
+pub(crate) fn holds(
+    ann: Option<&str>,
+    init: ExprId,
+    (ast, types): (&Ast, &HashMap<ExprId, T>),
+    (read, widened): (bool, bool),
+) -> bool {
+    let faced = ann.is_some_and(|a| takes_any(a, init, ast, types));
+    !makes_promise(init, ast) && (read || (widened && !faced))
+}
+
+/// Whether `init` can only produce a promise: `new Promise(executor)`,
+/// which the desugar made a call of an executor helper, or the
+/// `promise` of `Promise.withResolvers()` (§27.2.4.8).
+pub(super) fn makes_promise(init: ExprId, ast: &Ast) -> bool {
+    use crate::ast_desugar_builtin_new::promise::context::executor_helper;
+    match ast.get_expr(init) {
+        Expr::Call { callee, .. } => {
+            matches!(ast.get_expr(*callee), Expr::Ident(n) if executor_helper(n).is_some())
+        }
+        Expr::Member { obj, name } if name == "promise" => match ast.get_expr(*obj) {
+            Expr::Call { callee, .. } => matches!(
+                ast.get_expr(*callee),
+                Expr::Member { obj: ns, name: m } if m == "withResolvers"
+                    && matches!(ast.get_expr(*ns), Expr::Ident(p) if p == "Promise")
+            ),
+            _ => false,
+        },
+        _ => false,
+    }
+}

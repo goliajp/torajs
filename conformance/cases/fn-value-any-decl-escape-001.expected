@@ -1,0 +1,19 @@
+f 7 string
+1
+f Map(1) {
+  1: 2,
+} object
+1
+f 7 string
+1
+f 7 string
+1
+g true boolean
+2
+g 7 string
+2
+f 10n bigint
+1
+f 5 number
+g 6 number
+3

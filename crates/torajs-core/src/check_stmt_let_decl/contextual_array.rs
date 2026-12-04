@@ -33,11 +33,10 @@ pub(crate) fn apply_contextual_array_ann(
     ann: &Type,
 ) {
     // an `any` element stays what it is: a struct slot would read its
-    // box at the declared offsets, so the literal keeps the dynamic
-    // layout its inference chose (`any_layout_slot`)
-    if any_layout_slot::struct_elem_array(ann)
-        && any_layout_slot::has_dynamic_elem(eid, ast, &checker.expr_types)
-    {
+    // box at the declared offsets, a heap type's slot as its pointer, so
+    // the literal keeps the dynamic layout its inference chose
+    // (`any_layout_slot`)
+    if any_layout_slot::held_elem_literal(ann, eid, ast, &checker.expr_types) {
         return;
     }
     apply_contextual_array_ann_store(checker, ast, eid, ann);

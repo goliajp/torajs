@@ -1,5 +1,5 @@
-//! §22.2.6.8 `RegExp.prototype[@@match]` and §22.2.6.12
-//! `RegExp.prototype[@@search]`.
+//! §22.2.6.8 `RegExp.prototype[@@match]`, §22.2.6.12
+//! `RegExp.prototype[@@search]` and §22.2.6.16 `RegExp.prototype.test`.
 
 use core::ffi::c_void;
 
@@ -101,5 +101,18 @@ pub(crate) unsafe fn symbol_search(rx: AnyValue, string: AnyValue) -> AnyValue {
             return box_int32(-1);
         }
         get(result.get(), b"index").map_or(ABRUPT, Owned::take)
+    }
+}
+
+/// §22.2.6.16 steps 3-5: the receiver's own `exec` decides, through
+/// RegExpExec; `lastIndex` is touched only by what that runs.
+pub(crate) unsafe fn test(rx: AnyValue, string: AnyValue) -> AnyValue {
+    unsafe {
+        let Some(s) = to_string(string) else {
+            return ABRUPT;
+        };
+        regexp_exec(rx, &s).map_or(ABRUPT, |m| {
+            torajs_anyvalue::nanbox::box_bool(!is_null(m.get()))
+        })
     }
 }

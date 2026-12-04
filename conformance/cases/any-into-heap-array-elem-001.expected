@@ -1,0 +1,342 @@
+bigint lit 1 undefined true
+bigint held 1 undefined true
+bigint spread 1 undefined true
+bigint for-of undefined true
+bigint lit 1 object true
+bigint held 1 object true
+bigint spread 1 object true
+bigint for-of object true
+bigint lit 1 number true
+bigint held 1 number true
+bigint spread 1 number true
+bigint for-of number true
+bigint lit 1 string true
+bigint held 1 string true
+bigint spread 1 string true
+bigint for-of string true
+bigint lit 1 object true
+bigint held 1 object true
+bigint spread 1 object true
+bigint for-of object true
+bigint lit 1 object true
+bigint held 1 object true
+bigint spread 1 object true
+bigint for-of object true
+bigint lit 1 bigint true
+bigint held 1 bigint true
+bigint spread 1 bigint true
+bigint for-of bigint true
+map lit 1 undefined true
+map held 1 undefined true
+map spread 1 undefined true
+map for-of undefined true
+map lit 1 object true
+map held 1 object true
+map spread 1 object true
+map for-of object true
+map lit 1 number true
+map held 1 number true
+map spread 1 number true
+map for-of number true
+map lit 1 string true
+map held 1 string true
+map spread 1 string true
+map for-of string true
+map lit 1 object true
+map held 1 object true
+map spread 1 object true
+map for-of object true
+map lit 1 object true
+map held 1 object true
+map spread 1 object true
+map for-of object true
+map lit 1 object true
+map held 1 object true
+map spread 1 object true
+map for-of object true
+set lit 1 undefined true
+set held 1 undefined true
+set spread 1 undefined true
+set for-of undefined true
+set lit 1 object true
+set held 1 object true
+set spread 1 object true
+set for-of object true
+set lit 1 number true
+set held 1 number true
+set spread 1 number true
+set for-of number true
+set lit 1 string true
+set held 1 string true
+set spread 1 string true
+set for-of string true
+set lit 1 object true
+set held 1 object true
+set spread 1 object true
+set for-of object true
+set lit 1 object true
+set held 1 object true
+set spread 1 object true
+set for-of object true
+set lit 1 object true
+set held 1 object true
+set spread 1 object true
+set for-of object true
+wmap lit 1 undefined true
+wmap held 1 undefined true
+wmap spread 1 undefined true
+wmap for-of undefined true
+wmap lit 1 object true
+wmap held 1 object true
+wmap spread 1 object true
+wmap for-of object true
+wmap lit 1 number true
+wmap held 1 number true
+wmap spread 1 number true
+wmap for-of number true
+wmap lit 1 string true
+wmap held 1 string true
+wmap spread 1 string true
+wmap for-of string true
+wmap lit 1 object true
+wmap held 1 object true
+wmap spread 1 object true
+wmap for-of object true
+wmap lit 1 object true
+wmap held 1 object true
+wmap spread 1 object true
+wmap for-of object true
+wmap lit 1 object true
+wmap held 1 object true
+wmap spread 1 object true
+wmap for-of object true
+wset lit 1 undefined true
+wset held 1 undefined true
+wset spread 1 undefined true
+wset for-of undefined true
+wset lit 1 object true
+wset held 1 object true
+wset spread 1 object true
+wset for-of object true
+wset lit 1 number true
+wset held 1 number true
+wset spread 1 number true
+wset for-of number true
+wset lit 1 string true
+wset held 1 string true
+wset spread 1 string true
+wset for-of string true
+wset lit 1 object true
+wset held 1 object true
+wset spread 1 object true
+wset for-of object true
+wset lit 1 object true
+wset held 1 object true
+wset spread 1 object true
+wset for-of object true
+wset lit 1 object true
+wset held 1 object true
+wset spread 1 object true
+wset for-of object true
+wref lit 1 undefined true
+wref held 1 undefined true
+wref spread 1 undefined true
+wref for-of undefined true
+wref lit 1 object true
+wref held 1 object true
+wref spread 1 object true
+wref for-of object true
+wref lit 1 number true
+wref held 1 number true
+wref spread 1 number true
+wref for-of number true
+wref lit 1 string true
+wref held 1 string true
+wref spread 1 string true
+wref for-of string true
+wref lit 1 object true
+wref held 1 object true
+wref spread 1 object true
+wref for-of object true
+wref lit 1 object true
+wref held 1 object true
+wref spread 1 object true
+wref for-of object true
+wref lit 1 object true
+wref held 1 object true
+wref spread 1 object true
+wref for-of object true
+date lit 1 undefined true
+date held 1 undefined true
+date spread 1 undefined true
+date for-of undefined true
+date lit 1 object true
+date held 1 object true
+date spread 1 object true
+date for-of object true
+date lit 1 number true
+date held 1 number true
+date spread 1 number true
+date for-of number true
+date lit 1 string true
+date held 1 string true
+date spread 1 string true
+date for-of string true
+date lit 1 object true
+date held 1 object true
+date spread 1 object true
+date for-of object true
+date lit 1 object true
+date held 1 object true
+date spread 1 object true
+date for-of object true
+date lit 1 object true
+date held 1 object true
+date spread 1 object true
+date for-of object true
+re lit 1 undefined true
+re held 1 undefined true
+re spread 1 undefined true
+re for-of undefined true
+re lit 1 object true
+re held 1 object true
+re spread 1 object true
+re for-of object true
+re lit 1 number true
+re held 1 number true
+re spread 1 number true
+re for-of number true
+re lit 1 string true
+re held 1 string true
+re spread 1 string true
+re for-of string true
+re lit 1 object true
+re held 1 object true
+re spread 1 object true
+re for-of object true
+re lit 1 object true
+re held 1 object true
+re spread 1 object true
+re for-of object true
+re lit 1 object true
+re held 1 object true
+re spread 1 object true
+re for-of object true
+prom lit 1 undefined true
+prom held 1 undefined true
+prom spread 1 undefined true
+prom for-of undefined true
+prom lit 1 object true
+prom held 1 object true
+prom spread 1 object true
+prom for-of object true
+prom lit 1 number true
+prom held 1 number true
+prom spread 1 number true
+prom for-of number true
+prom lit 1 string true
+prom held 1 string true
+prom spread 1 string true
+prom for-of string true
+prom lit 1 object true
+prom held 1 object true
+prom spread 1 object true
+prom for-of object true
+prom lit 1 object true
+prom held 1 object true
+prom spread 1 object true
+prom for-of object true
+prom lit 1 object true
+prom held 1 object true
+prom spread 1 object true
+prom for-of object true
+sym lit 1 undefined true
+sym held 1 undefined true
+sym spread 1 undefined true
+sym for-of undefined true
+sym lit 1 object true
+sym held 1 object true
+sym spread 1 object true
+sym for-of object true
+sym lit 1 number true
+sym held 1 number true
+sym spread 1 number true
+sym for-of number true
+sym lit 1 string true
+sym held 1 string true
+sym spread 1 string true
+sym for-of string true
+sym lit 1 object true
+sym held 1 object true
+sym spread 1 object true
+sym for-of object true
+sym lit 1 object true
+sym held 1 object true
+sym spread 1 object true
+sym for-of object true
+sym lit 1 symbol true
+sym held 1 symbol true
+sym spread 1 symbol true
+sym for-of symbol true
+resp lit 1 undefined true
+resp held 1 undefined true
+resp spread 1 undefined true
+resp for-of undefined true
+resp lit 1 object true
+resp held 1 object true
+resp spread 1 object true
+resp for-of object true
+resp lit 1 number true
+resp held 1 number true
+resp spread 1 number true
+resp for-of number true
+resp lit 1 string true
+resp held 1 string true
+resp spread 1 string true
+resp for-of string true
+resp lit 1 object true
+resp held 1 object true
+resp spread 1 object true
+resp for-of object true
+resp lit 1 object true
+resp held 1 object true
+resp spread 1 object true
+resp for-of object true
+resp lit 1 object true
+resp held 1 object true
+resp spread 1 object true
+resp for-of object true
+bigint top lit 1 undefined true
+bigint top held 1 undefined true
+bigint fn reads top 1 undefined true
+map top lit 1 object true
+map top held 1 object true
+map fn reads top 1 object true
+set top lit 1 number true
+set top held 1 number true
+set fn reads top 1 number true
+wmap top lit 1 string true
+wmap top held 1 string true
+wmap fn reads top 1 string true
+wset top lit 1 object true
+wset top held 1 object true
+wset fn reads top 1 object true
+wref top lit 1 undefined true
+wref top held 1 undefined true
+wref fn reads top 1 undefined true
+date top lit 1 object true
+date top held 1 object true
+date fn reads top 1 object true
+re top lit 1 number true
+re top held 1 number true
+re fn reads top 1 number true
+prom top lit 1 string true
+prom top held 1 string true
+prom fn reads top 1 string true
+sym top lit 1 object true
+sym top held 1 object true
+sym fn reads top 1 object true
+resp top lit 1 undefined true
+resp top held 1 undefined true
+resp fn reads top 1 undefined true
+made promise 1 true

@@ -174,7 +174,7 @@ fn split_defers_to_user_splitter(ctx: &LowerCtx<'_>, method: &str, args: &[ExprI
         && args
             .first()
             .is_some_and(|a| matches!(ctx.expr_types.get(a), Some(crate::check::Type::Any)))
-        && crate::check_type_of_call_string_match::any_pattern_may_carry_matcher(ctx.ast, args[0])
+        && ctx.scans.proto_shadow.carries_matcher(ctx.ast, args[0])
 }
 
 /// The `lastIndexOf` position slot: `ToNumber(pos)` is NaN → +∞,

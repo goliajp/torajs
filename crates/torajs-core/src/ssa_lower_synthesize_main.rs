@@ -60,10 +60,7 @@ pub(crate) fn synthesize_main(
     let mut f = top_level_fn(body, unit);
     let entry = f.add_block();
     let mut new_strings: Vec<ssa::StringLiteral> = Vec::new();
-    let mut scans = crate::ssa_lower_ctx_state::ModuleScans::of(env.ast, env.expr_types);
-    scans.frame_result_reprs = frame_result_reprs;
-    scans.receiver_rerouted = outer.receiver_rerouted.clone();
-    scans.process_end = (env.fn_table.get(crate::modules::load_builtin::PROCESS_END)).copied();
+    let scans = main_scans(&env, frame_result_reprs, outer);
     let holds = {
         let target = MainTarget {
             f: &mut f,
@@ -102,6 +99,22 @@ pub(crate) fn synthesize_main(
     // rewritten, so it keeps every hold
     let holds = if wrapper.is_some() { Vec::new() } else { holds };
     (f, wrapper, new_strings, holds)
+}
+
+/// The top level's `ModuleScans`: fresh over the AST, with the
+/// module's `frame_result_reprs` and what `outer` already holds of
+/// rerouted receivers and written exec.
+fn main_scans(
+    env: &MainEnv<'_>,
+    frame_result_reprs: HashMap<FuncId, i64>,
+    outer: &crate::ssa_lower_ctx_state::ModuleScans,
+) -> crate::ssa_lower_ctx_state::ModuleScans {
+    let mut scans = crate::ssa_lower_ctx_state::ModuleScans::of(env.ast, env.expr_types);
+    scans.frame_result_reprs = frame_result_reprs;
+    scans.receiver_rerouted = outer.receiver_rerouted.clone();
+    scans.proto_shadow.carry_exec_written(&outer.proto_shadow);
+    scans.process_end = (env.fn_table.get(crate::modules::load_builtin::PROCESS_END)).copied();
+    scans
 }
 
 /// The function the top level lowers into: the module body when it

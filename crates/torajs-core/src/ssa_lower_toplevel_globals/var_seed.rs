@@ -125,6 +125,23 @@ pub(crate) fn asserted_layout_ann(
     .then(|| ty_ann.clone())
 }
 
+/// Whether the top-level binding's slot `slot`, a heap type, holds the
+/// box its initializer `init` asserts out of `any` (`u as Map<K, V>`):
+/// the checker typed the assertion `any` (`Checker::held_cast`), so
+/// the binding holds whatever `u` holds, as the same declaration with
+/// that annotation does (`any_layout_slot::value_repr`).
+pub(crate) fn asserted_holds_box(
+    ast: &crate::ast::Ast,
+    expr_types: &std::collections::HashMap<ExprId, crate::check::Type>,
+    init: ExprId,
+    slot: Type,
+) -> bool {
+    let any = Some(&crate::check::Type::Any);
+    crate::check_stmt_let_decl::held_any::family::heap_slot(&slot)
+        && expr_types.get(&init) == any
+        && matches!(ast.get_expr(init), Expr::As { expr, .. } if expr_types.get(expr) == any)
+}
+
 /// Whether such a binding's slot holds the `any` box rather than the
 /// layout. A copy into the layout would detach the binding from writes
 /// through the value's other holders (`raw.v = 9` is visible through

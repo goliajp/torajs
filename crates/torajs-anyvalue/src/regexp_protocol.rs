@@ -16,7 +16,7 @@ unsafe extern "C" {
 }
 
 /// %RegExp.prototype%'s builtin-prototype tag.
-const REGEXP_PROTO_TAG: i64 = torajs_rc::builtin_proto::REGEXP_PROTO_TAG as i64;
+pub(crate) const REGEXP_PROTO_TAG: i64 = torajs_rc::builtin_proto::REGEXP_PROTO_TAG as i64;
 
 /// The RegExp String Iterator's helper kind (`iter_helper` kinds run
 /// 0-8); torajs-rc's `iter_proto` mirrors it to name the prototype.
@@ -71,6 +71,19 @@ pub unsafe fn shadowed(rx: AnyValue, key: *const c_void) -> bool {
 /// reserved no-such bit pattern, which no completion value can carry.
 pub const KERNEL_LANE: AnyValue = crate::method_call::ANY_METHOD_NO_SUCH;
 
+/// The String side of the protocol seam: a String method's step 2 found
+/// %RegExp.prototype%'s builtin under its symbol on the pattern `recv`,
+/// with `argv` = «S, extra». The seam then answers the String method's
+/// kernel itself where the kernels are exact, never [`KERNEL_LANE`].
+/// Low 16 bits: the String method id (replace and replaceAll run apart
+/// kernels); the next 16: the protocol method id of the builtin found.
+pub const STRING_SIDE: i64 = 1 << 32;
+
+/// The seam's `mid` operand for [`STRING_SIDE`].
+pub const fn string_side_mid(string_mid: i64, protocol_mid: i64) -> i64 {
+    STRING_SIDE | (protocol_mid << 16) | string_mid
+}
+
 /// A RegExp String Iterator step's "no value" answer through the
 /// dispatch arm — the reserved no-such bit pattern, which no yielded
 /// value can carry.
@@ -106,9 +119,11 @@ pub(crate) unsafe fn regexp_string_iter_step(ptr: *mut c_void, out: *mut AnyValu
 /// a receiver it was not read from (`.call`, an own or inherited
 /// property holding the cell, a symbol-keyed call): `None` unless it is
 /// one of %RegExp.prototype%'s @@match / @@matchAll / @@replace /
-/// @@search / @@split. Those share their ids with the String methods
-/// they delegate to, so the receiver's own dispatch arm would answer
-/// the String method; they go to the RegExp arm instead, whatever the
+/// @@search / @@split, or `test`. The first five share their ids with
+/// the String methods they delegate to, so the receiver's own dispatch
+/// arm would answer the String method, and §22.2.6.16 test asks only
+/// for an Object whose `exec` it calls; they go to the RegExp arm
+/// instead, whatever the
 /// receiver, and the call stays behind that seam, which a program
 /// with no RegExp value stubs: a RegExp `this` runs its own method,
 /// any other value the protocol seam (step 2's TypeError for a
@@ -125,7 +140,9 @@ pub(crate) unsafe fn foreign_this_call(
     argv: *const u64,
     argc: i64,
 ) -> Option<AnyValue> {
-    if fam != REGEXP_PROTO_TAG || !crate::method_value::regexp_protocol_mid(mid) {
+    if fam != REGEXP_PROTO_TAG
+        || !(crate::method_value::regexp_protocol_mid(mid) || mid == torajs_rc::ANY_METHOD_TEST)
+    {
         return None;
     }
     Some(unsafe {

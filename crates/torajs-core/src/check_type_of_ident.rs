@@ -46,6 +46,12 @@ pub(crate) fn check(
         // (hoist pre-typing under an incomplete scope) that NOW
         // resolves is a legal forward reference — self-heal the mark.
         checker.undeclared_reads.remove(&eid);
+        if let Some(crate::check_local_info::FnSlot::Let(init)) = &info.decl
+            && let Some(held) = checker.face_slots.const_fn_inits.get(init)
+        {
+            let decl = held.decl.clone();
+            checker.face_slots.fn_reads.insert(eid, decl);
+        }
         if let Some(lit) = info.union.literal {
             return Ok(lit);
         }
@@ -57,6 +63,9 @@ pub(crate) fn check(
     if let Some(ty) = checker.globals.get(name) {
         let ty = ty.clone();
         checker.undeclared_reads.remove(&eid);
+        if matches!(ty, Type::Function(..)) {
+            checker.face_slots.fn_reads.insert(eid, name.to_string());
+        }
         let held = checker.held_any.globals.contains(name);
         let scalar = checker.held_any.scalar_globals.get(name).cloned();
         note_scalar(checker, eid, scalar);
@@ -210,7 +219,8 @@ pub(crate) fn check(
 /// to the closure's, and §13.3.2 / §13.3.6 read them off the value the
 /// binding holds, which need not be an instance of the class or a
 /// function. An array binding's slot is the box itself, so a member or
-/// an element read through it takes the any lanes too.
+/// an element read through it takes the any lanes too, and so does one
+/// of a heap type (`held_any::family`), whose value need not be one.
 fn held_face(
     checker: &mut Checker,
     ast: &crate::ast::Ast,
@@ -218,16 +228,21 @@ fn held_face(
     held: bool,
     ty: Type,
 ) -> Type {
-    let by_name = match &ty {
-        Type::Nullable(t, _) => {
-            matches!(**t, Type::ClassRef(_) | Type::Function(..) | Type::Array(_))
-        }
-        t => matches!(t, Type::ClassRef(_) | Type::Function(..) | Type::Array(_)),
+    let inner = match &ty {
+        Type::Nullable(t, _) => t,
+        t => t,
     };
+    let by_name = matches!(
+        inner,
+        Type::ClassRef(_) | Type::Function(..) | Type::Array(_)
+    ) || crate::check_stmt_let_decl::held_any::family::heap_family(inner);
     if held && (by_name || !checker.held_any.is_receiver(ast, eid)) {
         checker.held_any.reads.insert(eid, ty);
         Type::Any
     } else {
+        if held {
+            checker.held_any.shape_receivers.insert(eid);
+        }
         ty
     }
 }

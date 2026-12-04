@@ -116,7 +116,11 @@ fn fixpoint_with(
         // a computed-key write that may give a RegExp an own `exec`
         // stands the typed String regex calls down, which only the
         // run's types can tell from an array store
-        let exec = c.proto_shadow.needs_typed_exec_run(ast, &c.expr_types);
+        let exec = (c.proto_shadow).needs_typed_exec_run(
+            ast,
+            (&c.expr_types, &c.held_any.reads),
+            &c.unions.types,
+        );
         // an await of an object typed by a `then` closure proof that an
         // `as` cast of this run's types does not clear
         let then = c.proto_shadow.needs_typed_then_run(ast, &c.expr_types);
@@ -174,6 +178,7 @@ fn carried(mut c: Checker, mut next: Checker, found: HashSet<ExprId>) -> Checker
     // so are the reads of the `.then` / `.catch` handler arguments
     next.face_slots.then_bare.clear();
     next.face_slots.then_local.clear();
+    next.face_slots.fn_reads.clear();
     next.face_mismatch_lets = std::mem::take(&mut c.face_mismatch_lets);
     next.face_mismatch_params = std::mem::take(&mut c.face_mismatch_params);
     next.narrows.capture_kept = kept;

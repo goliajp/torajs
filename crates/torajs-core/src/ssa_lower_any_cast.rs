@@ -119,7 +119,7 @@ impl crate::ssa_lower::LowerCtx<'_> {
         // layout). Same helpers as the call-lane arg_conv contract;
         // string / bigint mint an owned value the consuming lane
         // releases like any other owned temp.
-        if inner_ty == Type::Any {
+        if inner_ty == Type::Any && !self.cast_holds_box(eid, inner) {
             use crate::ssa_lower_checked_cast::{Admits, CastScope, CastSlot};
             let target = match ty_ann {
                 kw::NUMBER => Type::F64,
@@ -177,13 +177,13 @@ impl crate::ssa_lower::LowerCtx<'_> {
             // The same materialization for the annotations that name
             // ONE heap layout — `Map<K, V>`, `Set<T>`, `Date`,
             // `RegExp`, the weak collections, the iterator cells, a
-            // `Promise<T>`. Without it a cast out of `any` stayed a
-            // NaN-box while the checker had already answered the
-            // annotated type, so every typed lane that dispatches on
-            // the operand — a Map method call, a `const m: Map<…> =
-            // o.m as Map<…>` binding — either declined the receiver
-            // it was written for or would have read a header off a
-            // boxed word.
+            // `Promise<T>` — when the operand rides the any lane with
+            // a type the checker knows (a union of such layouts): the
+            // checker answers the annotated type, and every typed lane
+            // that dispatches on the operand reads the cell. An `any`
+            // operand asserted to one keeps the box instead
+            // (`cast_holds_box`): the value need not be one, and the
+            // assertion converts nothing.
             //
             // The decode BORROWS (`any_cell_ptr` materializes
             // nothing), so ownership still follows the inner
@@ -224,6 +224,16 @@ impl crate::ssa_lower::LowerCtx<'_> {
             .f
             .append_inst(self.cur_block, InstKind::IntToPtr(word), face, None);
         Operand::Value(cell)
+    }
+
+    /// Whether the checker typed the assertion `eid` of the `any` value
+    /// `inner` as `any`: one to a heap type holds the box
+    /// (`Checker::held_cast`), and so does one whose function face reads
+    /// `any`. Such an assertion converts nothing, and the box is the
+    /// inner expression's own.
+    fn cast_holds_box(&self, eid: ExprId, inner: ExprId) -> bool {
+        let any = Some(&crate::check::Type::Any);
+        self.expr_types.get(&eid) == any && self.expr_types.get(&inner) == any
     }
 
     /// An object read through another object type (an interface) and

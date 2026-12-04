@@ -47,12 +47,12 @@ pub(super) fn seed_receiver_arms(
         return true;
     }
     // An arrow at an element position of `push` / `unshift` /
-    // `fill` / `with` / `splice` is stored, not called — the
+    // `fill` / `with` / `splice` / `toSpliced` is stored, not called — the
     // receiver's element type is its type, the same contextual
     // typing a literal element already gets, in either spelling of
     // the array type.
     if let Some(elem_ann) = super::super::infer_closure_lets::array_elem_ann(ann)
-        && apply_stored_elem_arm(ast, name, elem_ann, closure_args, updates)
+        && apply_stored_elem_arm(ast, (name, args), elem_ann, closure_args, updates)
     {
         return true;
     }

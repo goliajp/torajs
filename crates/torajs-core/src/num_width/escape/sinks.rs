@@ -108,9 +108,8 @@ impl Analysis<'_> {
     /// arguments is checked as `Map<any, any>`, so what is stored into
     /// it escapes; the Map's own class keeps its lane.
     ///
-    /// The entries the constructor is handed (§24.1.1.1, §24.2.2.1) are
-    /// the ones the holder then holds: a Set's elements, a Map's `[k,
-    /// v]` pair elements, join the holder's element class.
+    /// The entries the constructor is handed are the ones the holder
+    /// then holds (`ctor_entries`).
     pub(in super::super) fn seed_new_face(
         &mut self,
         dst: SlotKeyId,
@@ -142,15 +141,7 @@ impl Analysis<'_> {
         } else if bare && class_name == "Map" {
             self.escape_only_seeds.push(self.keys.elem(dst));
         }
-        if let Some(&a0) = args.first()
-            && let Some(ak) = self.container_key_of(a0, scope)
-        {
-            let mut entries = self.keys.elem(ak);
-            if matches!(class_name.as_str(), "Map" | "WeakMap") {
-                entries = self.keys.elem(entries);
-            }
-            self.nested_unions.push((self.keys.elem(dst), entries));
-        }
+        self.ctor_entries(dst, class_name, args, scope);
     }
 
     /// Seed the dictionary faces the walk met, now that the classes are

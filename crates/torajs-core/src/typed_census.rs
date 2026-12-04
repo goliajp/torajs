@@ -44,6 +44,7 @@ use std::collections::HashSet;
 
 use crate::ast::{Ast, ExprId};
 use crate::check::{Checker, Severity, Type};
+use crate::check_stmt_let_decl::held_any;
 
 /// 一次编译的类型面三分计数。
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -60,6 +61,15 @@ pub(crate) struct TypedCensus {
     /// signature / `Record`): the value type checks the writes, the
     /// value rides the any lane. Scored like `union`, counted apart.
     pub(crate) dict: u64,
+    /// Expressions with a declared type whose value comes from `any`:
+    /// the checker types them `any` but keeps the declared type for the
+    /// TypeScript rules (`held_any::face::face`), or keeps it on an
+    /// object-shape receiver the lowering still reads by name. Scored,
+    /// not typed: no typed code reads them.
+    pub(crate) held: u64,
+    /// The part of `held` that the checker types at their declared
+    /// object shape (receivers of a member access), counted typed before.
+    pub(crate) held_recv: u64,
     /// Error 级 diagnostic 条数(见模块 doc 第 2 条,**不是**表达式数)。
     pub(crate) refused: u64,
 }
@@ -78,7 +88,7 @@ impl TypedCensus {
 
     /// Every typed expression, all three buckets.
     pub(crate) fn scored(&self) -> u64 {
-        self.typed + self.any + self.union + self.dict
+        self.typed + self.any + self.union + self.dict + self.held
     }
 
     /// One machine-readable line for the census collection scripts;
@@ -92,11 +102,13 @@ impl TypedCensus {
             None => "none".to_string(),
         };
         format!(
-            "torajs-typed-census: typed={} any={} union={} dict={} refused={} scored={} typed_ratio={}",
+            "torajs-typed-census: typed={} any={} union={} dict={} held={} held_recv={} refused={} scored={} typed_ratio={}",
             self.typed,
             self.any,
             self.union,
             self.dict,
+            self.held,
+            self.held_recv,
             self.refused,
             self.scored(),
             ratio,
@@ -106,7 +118,7 @@ impl TypedCensus {
 
 impl Checker {
     /// 数出本次编译的三分计数,`skip` 里的表达式不计(孪生体 body)。
-    pub(crate) fn typed_census(&self, skip: &HashSet<ExprId>) -> TypedCensus {
+    pub(crate) fn typed_census(&self, ast: &Ast, skip: &HashSet<ExprId>) -> TypedCensus {
         let mut census = TypedCensus::default();
         for (eid, ty) in &self.expr_types {
             if skip.contains(eid) {
@@ -121,7 +133,13 @@ impl Checker {
                     _ => census.union += 1,
                 }
             } else if matches!(ty, Type::Any) {
-                census.any += 1;
+                match held_any::face::face(self, ast, *eid) {
+                    Some(_) => census.held += 1,
+                    None => census.any += 1,
+                }
+            } else if self.held_any.shape_receivers.contains(eid) {
+                census.held += 1;
+                census.held_recv += 1;
             } else {
                 census.typed += 1;
             }
@@ -155,7 +173,7 @@ impl Checker {
             return None;
         }
         let skip = crate::ast::twin_body_exprs(ast);
-        let mut line = self.typed_census(&skip).report_line();
+        let mut line = self.typed_census(ast, &skip).report_line();
         if mode == "any" {
             line.push_str(&self.any_sites(ast, &skip));
         }
@@ -172,6 +190,7 @@ impl Checker {
                 !skip.contains(eid)
                     && matches!(ty, Type::Any)
                     && !self.unions.types.contains_key(eid)
+                    && held_any::face::face(self, ast, **eid).is_none()
             })
             .map(|(eid, _)| {
                 let (start, end) = enclosing_span(ast, &parents, *eid);
@@ -251,6 +270,8 @@ mod tests {
             any: 1,
             union: 0,
             dict: 0,
+            held: 0,
+            held_recv: 0,
             refused: 7,
         };
         assert_eq!(census.typed_ratio(), Some(0.75));
@@ -266,6 +287,8 @@ mod tests {
             any: 5,
             union: 0,
             dict: 0,
+            held: 0,
+            held_recv: 0,
             refused: 0,
         };
         assert_eq!(census.typed_ratio(), Some(0.0));
@@ -279,11 +302,32 @@ mod tests {
             any: 1,
             union: 1,
             dict: 1,
+            held: 0,
+            held_recv: 0,
             refused: 0,
         };
         assert_eq!(census.typed_ratio(), Some(0.4));
         let line = census.report_line();
         assert!(line.contains("any=1 union=1 dict=1"));
         assert!(line.contains("scored=5"));
+    }
+
+    #[test]
+    fn held_bucket_is_scored_but_not_typed() {
+        let census = TypedCensus {
+            typed: 3,
+            any: 0,
+            union: 0,
+            dict: 0,
+            held: 1,
+            held_recv: 1,
+            refused: 0,
+        };
+        assert_eq!(census.typed_ratio(), Some(0.75));
+        assert!(
+            census
+                .report_line()
+                .contains("dict=0 held=1 held_recv=1 refused=0 scored=4")
+        );
     }
 }

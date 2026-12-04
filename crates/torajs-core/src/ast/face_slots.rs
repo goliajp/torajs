@@ -67,6 +67,12 @@ pub struct FaceSlots {
     /// that shares its name with a top-level function. Filled afresh by
     /// every run of the checker.
     pub then_local: HashSet<ExprId>,
+    /// The identifier reads of a function-typed name: one no local
+    /// binding answered, with the name (a top-level declaration, or a
+    /// top-level binding), and one of a local immutable `const h = f`,
+    /// with the declaration it holds. Filled afresh by every run of the
+    /// checker.
+    pub fn_reads: HashMap<ExprId, String>,
 }
 
 /// The declared function an immutable `const n = f` binding holds, as

@@ -256,7 +256,7 @@ fn classify_lanes(ctx: &LowerCtx<'_>, args: &[ExprId], name: &str) -> Lanes {
                 ctx.expr_types.get(&a),
             )
         })
-        && crate::check_type_of_call_string_match::any_pattern_may_carry_matcher(ctx.ast, args[0]);
+        && ctx.scans.proto_shadow.carries_matcher(ctx.ast, args[0]);
     // Does the program contain evidence that a symbol face may have
     // been rewritten on this value? Every one of the new `any`-slot
     // lanes below decides "this is a RegExp, so step 2 hands off to
@@ -270,8 +270,7 @@ fn classify_lanes(ctx: &LowerCtx<'_>, args: &[ExprId], name: &str) -> Lanes {
     // answer is this static one, and with evidence present the whole
     // family keeps its old route rather than guessing. Same predicate
     // `replace_symbol_lane` uses, read the other way round.
-    let symbol_face_may_be_rewritten =
-        crate::check_type_of_call_string_match::any_pattern_may_carry_matcher(ctx.ast, args[0]);
+    let symbol_face_may_be_rewritten = ctx.scans.proto_shadow.carries_matcher(ctx.ast, args[0]);
     // The same `any` slot on the replace family. §22.1.3.19 step 2
     // hands a RegExp searchValue to its own `@@replace`; the typed
     // lane instead ToString'd it and searched for its source text, so

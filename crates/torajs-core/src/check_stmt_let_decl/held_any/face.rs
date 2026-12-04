@@ -13,6 +13,7 @@
 //! (`super::declared_face`).
 
 use super::face_class::member_face;
+use super::held_heap::heap_base;
 use crate::ast::{Ast, BinOp, Expr, ExprId, UnaryOp};
 use crate::check::{Checker, DiagPush, Type};
 
@@ -36,9 +37,15 @@ pub(crate) fn face(c: &Checker, ast: &Ast, eid: ExprId) -> Option<Type> {
     match ast.get_expr(eid) {
         Expr::BinOp { op, left, right } => binary(c, ast, *op, (*left, *right)),
         Expr::Unary {
-            op: UnaryOp::Neg | UnaryOp::Plus | UnaryOp::BitNot,
+            op: op @ (UnaryOp::Neg | UnaryOp::Plus | UnaryOp::BitNot),
             expr,
-        } => face(c, ast, *expr).map(|_| Type::Number),
+        } => face(c, ast, *expr).map(|t| match (op, t) {
+            (UnaryOp::Neg | UnaryOp::BitNot, Type::BigInt) => Type::BigInt,
+            _ => Type::Number,
+        }),
+        Expr::Member { obj, .. } if ast.await_value_reads.contains(&eid) => {
+            super::family::settled(face(c, ast, *obj)?)
+        }
         Expr::Member { obj, name } => member_face(c, ast, &face(c, ast, *obj)?, name),
         Expr::Index { obj, index } => match face(c, ast, *obj)? {
             Type::Array(el) if c.expr_types.get(index) == Some(&Type::Number) => Some(*el),
@@ -62,6 +69,15 @@ pub(crate) fn face(c: &Checker, ast: &Ast, eid: ExprId) -> Option<Type> {
     }
 }
 
+/// A nullable heap type's member is read off the value it holds when it
+/// holds one: the receiver's narrowing is the checker's, not the face's.
+pub(super) fn heap_value(t: &Type) -> &Type {
+    match t {
+        Type::Nullable(t, _) if super::family::heap_family(t) => t,
+        t => t,
+    }
+}
+
 /// Both operands' types, when at least one of them has a [`face`].
 fn sides(c: &Checker, ast: &Ast, (l, r): (ExprId, ExprId)) -> Option<(Type, Type)> {
     let (fl, fr) = (face(c, ast, l), face(c, ast, r));
@@ -79,8 +95,11 @@ fn sides(c: &Checker, ast: &Ast, (l, r): (ExprId, ExprId)) -> Option<(Type, Type
 fn binary(c: &Checker, ast: &Ast, op: BinOp, operands: (ExprId, ExprId)) -> Option<Type> {
     let (l, r) = sides(c, ast, operands)?;
     let numbers = l == Type::Number && r == Type::Number;
+    // a bigint pair stays in the BigInt domain, except `>>>` (§6.1.6.2.11)
+    let bigints = (l == Type::BigInt && r == Type::BigInt).then_some(Type::BigInt);
     match op {
         BinOp::Add if l == Type::String || r == Type::String => Some(Type::String),
+        BinOp::UShr => numbers.then_some(Type::Number),
         BinOp::Add
         | BinOp::Sub
         | BinOp::Mul
@@ -91,8 +110,7 @@ fn binary(c: &Checker, ast: &Ast, op: BinOp, operands: (ExprId, ExprId)) -> Opti
         | BinOp::BitOr
         | BinOp::BitXor
         | BinOp::Shl
-        | BinOp::Shr
-        | BinOp::UShr => numbers.then_some(Type::Number),
+        | BinOp::Shr => numbers.then_some(Type::Number).or(bigints),
         _ => None,
     }
 }
@@ -135,6 +153,7 @@ pub(crate) fn check_receiver(
 ) -> Result<(), String> {
     let f = match face(c, ast, obj) {
         Some(f @ (Type::Number | Type::String | Type::Boolean)) => f,
+        Some(f) if super::family::heap_family(&f) => f,
         Some(f) => {
             let read = (obj, name);
             return super::face_class::check_receiver(c, ast, read, &f, lenient_missing);
@@ -144,7 +163,7 @@ pub(crate) fn check_receiver(
     let shadowed = !c.proto_shadow.is_empty()
         && crate::builtin_proto_shadow::family_of(&f)
             .is_some_and(|family| c.proto_shadow.shadows(family, name));
-    if name == "value" || shadowed {
+    if (name == "value" && !super::family::heap_family(&f)) || shadowed {
         return Ok(());
     }
     match crate::check_type_of_member::try_family_dispatch(&f, name) {
@@ -164,9 +183,11 @@ pub(crate) fn check_receiver(
     }
 }
 
-/// [`check_receiver`] for a method call `callee` on a binding, whose
-/// routes may answer from the callee's syntax without reading the
-/// member: the receiver is typed here first, which records its face.
+/// [`check_receiver`] for a method call `callee` on a binding, or on
+/// what a method call through a heap-typed one answers
+/// (`d.getTime().toUpperCase()`), whose routes may answer from the
+/// callee's syntax without reading the member: the receiver is typed
+/// here first, which records its face.
 pub(crate) fn check_method_receiver(
     c: &mut Checker,
     ast: &Ast,
@@ -175,15 +196,16 @@ pub(crate) fn check_method_receiver(
     let Expr::Member { obj, name } = ast.get_expr(callee) else {
         return Ok(());
     };
-    let Expr::Ident(n) = ast.get_expr(*obj) else {
-        return Ok(());
+    let held = match ast.get_expr(*obj) {
+        Expr::Ident(n) if c.held_any.scalars && names_held(c, n) => true,
+        Expr::Call { callee: m, .. } => {
+            matches!(ast.get_expr(*m), Expr::Member { obj: o, .. } if heap_base(c, ast, *o))
+        }
+        _ => heap_base(c, ast, *obj),
     };
-    if !c.held_any.scalars || !names_held(c, n) {
-        return Ok(());
-    }
     // as the `patched_method` route does, a receiver this cannot type
     // is left to the route that reads the member
-    if !matches!(c.type_of(ast, *obj), Ok(Type::Any)) {
+    if !held || !matches!(c.type_of(ast, *obj), Ok(Type::Any)) {
         return Ok(());
     }
     check_receiver(c, ast, (*obj, name), false)

@@ -1,0 +1,26 @@
+f Map(1) {
+  1: 2,
+} object
+7
+f 10n bigint
+7
+f 7 string
+7
+b 7 string
+8
+s Map(1) {
+  1: 2,
+} object
+9
+f Map(1) {
+  1: 2,
+} object
+7
+f 7 string
+7
+f 7 string
+7
+h 7 string
+10
+f 41 number
+7

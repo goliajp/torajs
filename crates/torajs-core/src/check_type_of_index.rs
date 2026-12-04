@@ -93,13 +93,17 @@ pub(crate) fn check(
         // Struct([(\"v\", Number)])" on a program every engine runs.
         // The mirror of the same question one level out (an element
         // of a `Promise<T>[]` is as much a promise as a binding is).
-        Type::Array(_) => match &raw_obj_ty {
-            Type::Array(raw_elem) => Ok((**raw_elem).clone()),
-            _ => match obj_ty {
-                Type::Array(elem) => Ok(*elem),
+        Type::Array(_) => {
+            let elem = match (&raw_obj_ty, obj_ty) {
+                (Type::Array(raw_elem), _) => (**raw_elem).clone(),
+                (_, Type::Array(elem)) => *elem,
                 _ => unreachable!("matched Array above"),
-            },
-        },
+            };
+            if elem == Type::Any {
+                checker.note_held_elem_read(ast, (eid, obj));
+            }
+            Ok(elem)
+        }
         // Chunk 753 — struct receiver + dynamic index (the literal
         // form resolved through the member checker above): runtime
         // property lookup over the struct's layout table via the

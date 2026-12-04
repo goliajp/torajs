@@ -9,10 +9,12 @@ use super::{Analysis, Scope};
 use crate::ast::{Expr, ExprId};
 
 mod arg_params;
+mod ctor;
 mod facts;
 
 use facts::answers_undef_sentinel;
 pub(super) use facts::{in_number_domain, written_args};
+pub(crate) use facts::{writes_array_elems, written_positions};
 
 /// Member methods with dedicated wiring in this file — the F5
 /// struct-field-fn arg edges must not double-wire them.
@@ -149,7 +151,9 @@ impl<'a> Analysis<'a> {
         if self.namespace_call_effects(eid, obj, &name, args, scope) {
             return;
         }
-        let Some(recv) = self.container_key_of(obj, scope) else {
+        let Some(recv) =
+            (self.container_key_of(obj, scope)).or_else(|| self.fresh_collection_key(obj, scope))
+        else {
             return;
         };
         if matches!(name.as_str(), "then" | "catch" | "finally") {

@@ -2,11 +2,14 @@
 //! some object an own `exec`, which RegExpExec (§22.2.7.1) calls in
 //! place of the builtin matcher.
 
+use std::cell::OnceCell;
+
 use crate::ssa::id_hash::HashSet;
 
 use super::ShadowSet;
 use super::scan::str_literal;
 use crate::ast::{Ast, Expr, ExprId};
+use crate::ssa_lower_member_symbol_wellknown::WELL_KNOWN_SYMBOL_NAMES;
 
 /// Any write, delete or definition of a property named `exec`,
 /// whatever object it lands on, and any `__proto__` write (see
@@ -30,6 +33,7 @@ pub(super) fn note_exec_writes(
         Expr::Index { index, .. } => str_literal(ast, *index).as_deref() == Some(key),
         _ => false,
     };
+    let symbol_global = OnceCell::new();
     let written = assign_targets
         .iter()
         .chain(delete_targets)
@@ -37,7 +41,7 @@ pub(super) fn note_exec_writes(
         || assign_targets.iter().any(|e| names(e, "__proto__"))
         || ast.exprs.iter().any(|e| match e {
             Expr::Call { callee, args } | Expr::OptCall { callee, args } => {
-                reflective_exec_write(ast, *callee, args)
+                reflective_exec_write(ast, *callee, args, &symbol_global)
             }
             _ => false,
         })
@@ -96,13 +100,19 @@ fn static_read(ast: &Ast, e: ExprId) -> Option<(&'static str, Option<String>)> {
 
 /// Whether `Object.defineProperty / defineProperties / assign` or
 /// `Reflect.defineProperty / set` called with `args` may define `exec`.
-fn reflective_exec_write(ast: &Ast, callee: ExprId, args: &[ExprId]) -> bool {
+/// `symbol_global` caches [`symbol_is_global`] for the program.
+fn reflective_exec_write(
+    ast: &Ast,
+    callee: ExprId,
+    args: &[ExprId],
+    symbol_global: &OnceCell<bool>,
+) -> bool {
     let Some((ns, Some(name))) = static_read(ast, callee) else {
         return false;
     };
     let key_may_be_exec = |i: usize| {
         args.get(i)
-            .is_some_and(|&k| str_literal(ast, k).is_none_or(|k| k == "exec"))
+            .is_some_and(|&k| key_may_be_exec(ast, k, symbol_global))
     };
     match (ns, name.as_str()) {
         ("Object" | "Reflect", "defineProperty") | ("Reflect", "set") => key_may_be_exec(1),
@@ -115,6 +125,33 @@ fn reflective_exec_write(ast: &Ast, callee: ExprId, args: &[ExprId]) -> bool {
         }
         _ => false,
     }
+}
+
+/// Whether the property key `k` may be the string `exec`, judged by
+/// the key alone: a string literal other than `exec`, a number literal
+/// and a well-known symbol read off the global `Symbol` cannot be. The
+/// well-known symbols are non-writable, non-configurable properties of
+/// the Symbol constructor holding symbols (§20.4.2), so the read counts
+/// only when no declaration, parameter or import in the program binds
+/// `Symbol` and nothing assigns it.
+fn key_may_be_exec(ast: &Ast, k: ExprId, symbol_global: &OnceCell<bool>) -> bool {
+    match ast.get_expr(k) {
+        Expr::String(_) => str_literal(ast, k).is_some_and(|k| k == "exec"),
+        Expr::Number(_) => false,
+        Expr::Member { obj, name } => {
+            !(matches!(ast.get_expr(*obj), Expr::Ident(n) if n == "Symbol")
+                && WELL_KNOWN_SYMBOL_NAMES.contains(&name.as_str())
+                && *symbol_global.get_or_init(|| symbol_is_global(ast)))
+        }
+        _ => true,
+    }
+}
+
+/// No binding in the program shadows `Symbol` and no write replaces it.
+fn symbol_is_global(ast: &Ast) -> bool {
+    let mut written = false;
+    super::hooks::written_globals(ast, |n, _| written |= n == "Symbol");
+    !written && !crate::ast::globalthis_member::binds_anywhere(ast, "Symbol")
 }
 
 /// Whether a writing `Object` / `Reflect` static can be called through

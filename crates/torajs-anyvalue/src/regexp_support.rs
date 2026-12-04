@@ -13,6 +13,7 @@ pub use crate::member_get_symbol::symbol_key_get;
 pub use crate::member_set::__torajs_any_member_set;
 pub use crate::method_call::method_no_such;
 pub use crate::method_call_closure_dispatch::__torajs_any_call_with_this;
+pub use crate::method_call_str::str_method_switch;
 pub use crate::method_support_proto::proto_own_has;
 pub use crate::method_value::builtin_method_mid;
 pub use crate::method_value::ctor::ctor_cell_peek;
@@ -27,8 +28,8 @@ pub use crate::nanbox_ffi::{
 pub use crate::payload_rc_inc;
 pub use crate::regexp_proto_accessors::regexp_accessor_call;
 pub use crate::regexp_protocol::{
-    ITER_STEP_DONE, KERNEL_LANE, REGEXP_STRING_ITER_KIND, is_regexp_string_iter, regexp_cell,
-    shadowed,
+    ITER_STEP_DONE, KERNEL_LANE, REGEXP_STRING_ITER_KIND, STRING_SIDE, is_regexp_string_iter,
+    regexp_cell, shadowed,
 };
 pub use crate::struct_probe::{__torajs_any_accessor_get, ANY_ACCESSOR_TAG};
 pub use crate::to_object::__torajs_any_to_object;

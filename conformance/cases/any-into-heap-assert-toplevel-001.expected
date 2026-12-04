@@ -1,0 +1,10 @@
+top undefined fallback number undefined 1
+top string object 0 bigint 8n number
+top number 5 number bigint
+fn undefined fallback number undefined 1 1
+get true
+1000
+fn object 0 bigint 14n number
+add true
+fn number 5 number bigint
+await 5
