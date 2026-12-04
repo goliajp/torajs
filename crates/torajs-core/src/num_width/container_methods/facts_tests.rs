@@ -1,4 +1,4 @@
-use super::{writes_array_elems, written_args};
+use super::{stores, writes_array_elems, written_args};
 use crate::ast::{Ast, ExprId};
 use crate::num_width::{SlotKey, analyze};
 use crate::{lexer, parser};
@@ -202,4 +202,41 @@ fn an_array_written_an_escaped_element_by_any_method_escapes() {
         assert!(escapes(n), "{n}");
     }
     assert!(!escapes("b0") && !escapes("b1"));
+}
+
+#[test]
+fn only_with_and_to_spliced_store_into_a_product() {
+    for name in ["push", "unshift", "fill", "splice", "set", "add"] {
+        assert!(stores(name).is_some_and(|s| s.in_place), "{name}");
+    }
+    for name in ["toSpliced", "with"] {
+        assert!(stores(name).is_some_and(|s| !s.in_place), "{name}");
+    }
+    for name in ["copyWithin", "concat", "map", "at"] {
+        assert!(stores(name).is_none(), "{name}");
+    }
+}
+
+/// A fn-typed parameter stored by any row of the table is stored into
+/// the heap, so its callers hand it a closure cell.
+#[test]
+fn a_parameter_stored_by_any_row_seeds_the_store_sink() {
+    let calls = [
+        "xs.splice(0, 0, f)",
+        "xs.fill(f, 1)",
+        "xs.push(f)",
+        "xs.unshift(f)",
+        "xs.with(0, f)",
+        "xs.toSpliced(0, 0, f)",
+    ];
+    for call in calls {
+        let src = format!(
+            "type F = (n: number) => number;\nfunction put(xs: F[], f: F) {{\n  {call};\n}}\nfunction dbl(n: number) {{\n  return n * 2;\n}}\nconst xs: F[] = [(n) => n + 1];\nput(xs, dbl);\nconsole.log(xs.length, xs.map((g) => g(5)).join(\",\"));\n"
+        );
+        let tokens = lexer::tokenize(&src).expect("lex");
+        let ast = parser::parse(&src, &tokens).expect("parse");
+        let params = HashMap::from([("put".to_string(), vec![(1, "f".to_string())])]);
+        let seeds = crate::ast_closure_param_tag_axes::store_sink_param_seeds(&ast, &params);
+        assert!(seeds.contains(&("put".to_string(), 1)), "{call}");
+    }
 }
