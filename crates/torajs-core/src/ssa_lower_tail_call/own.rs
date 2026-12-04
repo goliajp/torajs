@@ -158,6 +158,7 @@ fn retarget_adapter(
         return None;
     }
     let env = *f.params.first()?;
+    let runtime = |o: ssa::FnOrigin| o.is_kernel() || o.is_rt_body();
     let mut calls = Vec::new();
     for (at, inst) in block.insts.iter().enumerate() {
         match &inst.kind {
@@ -170,10 +171,8 @@ fn retarget_adapter(
                 }
                 calls.push(at);
             }
-            InstKind::Call(callee, _)
-                if module.funcs[callee.0 as usize]
-                    .name
-                    .starts_with("__torajs_") => {}
+            // a runtime callee runs no user code
+            InstKind::Call(callee, _) if runtime(module.funcs[callee.0 as usize].origin) => {}
             InstKind::Call(..)
             | InstKind::CallIndirect(..)
             | InstKind::FnAddr(_)
