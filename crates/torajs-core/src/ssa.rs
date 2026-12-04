@@ -42,7 +42,10 @@ pub use torajs_abi::nanbox::{DOUBLE_ENCODE_OFFSET, TAG_TYPE_NUMBER};
 
 pub use arr_layouts::ArrLayouts;
 pub use call_hold::{CallHold, CallHolds, HoldGuard};
-pub use call_target::{CallTarget, FnOrigin, IndirectTag, Kernel, RtBody};
+pub(crate) use call_target::Ask;
+pub use call_target::{
+    CallGroup, CallTarget, Called, Callee, FnOrigin, IndirectTag, Kernel, RtBody,
+};
 pub use consts::{
     ANY_SLOT_TAG_HEAP, DEFAULT_NAN_BITS, HEADER_FLAGS_COLLECTOR, HEADER_WORD_ARR_ANY,
     HEADER_WORD_ARR_ANY_HOLEY, RUNTIME_SYMBOLS, TAIL_ARGV_SYM, TAIL_COPY_PREFIX,

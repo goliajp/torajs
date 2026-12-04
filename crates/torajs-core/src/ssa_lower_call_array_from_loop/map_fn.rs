@@ -40,20 +40,28 @@ impl MapFn {
                 ctx, &self.val, self.ty, call_args, sig_skip, 2,
             );
         }
-        let r = match self.known_fid {
-            Some(fid) => ctx.call_fn_value_devirt(fid, self.val, self.ty, call_args, sig_skip, 2),
-            None => crate::ssa_lower_call_recv_gate::call_hof_cb(
-                ctx,
-                self.val,
-                self.ty,
-                call_args,
-                self.this_arg.as_ref(),
-                2,
-            ),
-        };
         // §23.1.2.1 IfAbruptCloseIterator: a throwing mapping function
         // ends the walk (the argv-face conversion checks on its own)
-        ctx.emit_throw_check(self.known_fid);
-        r
+        match self.known_fid {
+            Some(fid) => {
+                let devirt =
+                    ctx.call_fn_value_devirt(fid, self.val, self.ty, call_args, sig_skip, 2);
+                let (r, group) = devirt;
+                ctx.check_pending(group, None);
+                r
+            }
+            None => {
+                let (r, group) = crate::ssa_lower_call_recv_gate::call_hof_cb(
+                    ctx,
+                    self.val,
+                    self.ty,
+                    call_args,
+                    self.this_arg.as_ref(),
+                    2,
+                );
+                ctx.check_always(group, None);
+                r
+            }
+        }
     }
 }

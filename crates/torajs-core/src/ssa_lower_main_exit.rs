@@ -18,7 +18,9 @@
 //! Runtime semantics live in
 //! `torajs-promise::unhandled::__torajs_main_exit_code`.
 
-use crate::ssa::{BlockId, FuncId, IPred, InstKind, Module, Operand, Terminator, Type, ValueId};
+use crate::ssa::{
+    BlockId, CallGroup, FuncId, IPred, InstKind, Kernel, Module, Operand, Terminator, Type, ValueId,
+};
 use crate::ssa_lower::{LowerCtx, declare_intrinsic};
 
 const MAIN_EXIT_CODE_SYM: &str = "__torajs_main_exit_code";
@@ -101,8 +103,9 @@ pub(crate) fn emit_exit(ctx: &mut LowerCtx, exit_code: crate::ssa::ValueId) {
 /// (`__torajs_uncaught_end`), through the checkpoint the first queued
 /// job installed, so nothing is linked or run for a program that
 /// queues none. Under the teardown the locals drop after the jobs ran
-/// and before the report.
-pub(crate) fn emit_uncaught_end(ctx: &mut LowerCtx) {
+/// and before the report. Answers the kernel called first, which takes
+/// the pending throw.
+pub(crate) fn emit_uncaught_end(ctx: &mut LowerCtx) -> Kernel {
     if crate::ssa_lower_teardown::on() {
         let run_jobs = ctx
             .fn_table
@@ -112,14 +115,25 @@ pub(crate) fn emit_uncaught_end(ctx: &mut LowerCtx) {
         ctx.f.append_void(b, InstKind::call(run_jobs, vec![]));
         crate::ssa_lower_teardown::emit_local_drops(ctx);
         emit_uncaught_exit(ctx);
-        return;
+        return run_jobs;
     }
-    emit_leave(
-        ctx,
-        ctx.fn_table
-            .kernel(UNCAUGHT_END_SYM)
-            .expect("declared with its kernel"),
-    );
+    let end = ctx
+        .fn_table
+        .kernel(UNCAUGHT_END_SYM)
+        .expect("declared with its kernel");
+    emit_leave(ctx, end);
+    end
+}
+
+/// A throw that escaped `main`: `emit_uncaught_process_end`, whose
+/// call of the end's listeners leaves a throw to the kernel
+/// [`emit_uncaught_end`] calls next.
+pub(crate) fn emit_uncaught(ctx: &mut LowerCtx) {
+    let listeners = emit_uncaught_process_end(ctx);
+    let taker = emit_uncaught_end(ctx);
+    if let Some(g) = listeners {
+        g.taken_by(taker);
+    }
 }
 
 /// The throw check after the program end's drain: a job that threw
@@ -177,17 +191,15 @@ fn emit_leave(ctx: &mut LowerCtx, fid: crate::ssa::Kernel) {
 /// the top-level locals drop, as a listener may read them; the
 /// [`emit_uncaught_end`] after it is reached only when a listener
 /// throws, and in every program without that end.
-pub(crate) fn emit_uncaught_process_end(ctx: &mut LowerCtx) {
-    let Some(end) = ctx.scans.process_end else {
-        return;
-    };
+fn emit_uncaught_process_end(ctx: &mut LowerCtx) -> Option<CallGroup> {
+    let end = ctx.scans.process_end?;
     let report = ctx
         .fn_table
         .kernel(crate::ssa_lower_call_class_synth::procx::UNCAUGHT_REPORT)
         .expect("declared with its kernel");
     ctx.f
         .append_void(ctx.cur_block, InstKind::call(report, vec![]));
-    emit_process_end(ctx, end, Operand::ConstI32(1));
+    Some(emit_process_end(ctx, end, Operand::ConstI32(1)))
 }
 
 /// Ahead of the queue drain at the program's end, in a program with the
@@ -218,11 +230,8 @@ pub(crate) fn emit_before_exit(ctx: &mut LowerCtx, head: BlockId, code: Operand)
     let cb = ctx.cur_block;
     ctx.f.set_term(cb, cond_br(ok, emit, done));
     ctx.cur_block = emit;
-    ctx.f.append_void(
-        emit,
-        InstKind::Call(crate::ssa::CallTarget::transitional(before), vec![]),
-    );
-    ctx.emit_throw_check(None);
+    let called = ctx.call_user(before, vec![], None);
+    ctx.check_always(called.group, None);
     let cb = ctx.cur_block;
     let n = ctx
         .f
@@ -243,8 +252,9 @@ fn cond_br(cond: ValueId, then_blk: BlockId, else_blk: BlockId) -> Terminator {
 }
 
 /// Call the end `end` with the exit code `code`, an I32, widened to the
-/// width the end's one `number` parameter took.
-pub(crate) fn emit_process_end(ctx: &mut LowerCtx, end: FuncId, code: Operand) {
+/// width the end's one `number` parameter took. Answers the call's
+/// group.
+pub(crate) fn emit_process_end(ctx: &mut LowerCtx, end: FuncId, code: Operand) -> CallGroup {
     let sig = ctx.fn_sig_ids[&end];
     let param = ctx.fn_sigs[sig.0 as usize].0[0];
     let cb = ctx.cur_block;
@@ -258,10 +268,7 @@ pub(crate) fn emit_process_end(ctx: &mut LowerCtx, end: FuncId, code: Operand) {
         }
         _ => Operand::Value(wide),
     };
-    ctx.f.append_void(
-        cb,
-        InstKind::Call(crate::ssa::CallTarget::transitional(end), vec![arg]),
-    );
+    ctx.f.call_user(cb, end, vec![arg], None).group
 }
 
 /// r505 (A12) — release the class object / prototype cells at exit

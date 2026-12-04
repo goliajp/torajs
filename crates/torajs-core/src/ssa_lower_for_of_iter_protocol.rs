@@ -75,12 +75,9 @@ fn emit_next_call(
     } else {
         Vec::new()
     };
-    let step_val = ctx.f.append_inst(
-        ctx.cur_block,
-        InstKind::Call(crate::ssa::CallTarget::transitional(next_fid), next_argv),
-        next_call_ty,
-        None,
-    );
+    let (step_val, group) = ctx
+        .call_user(next_fid, next_argv, Some(next_call_ty))
+        .split();
     for (op, ty) in coerce_owned {
         ctx.emit_drop_value(op, ty);
     }
@@ -89,7 +86,7 @@ fn emit_next_call(
     // an aborted fn returns the throw sentinel, so reading `.done` off it
     // is a wild deref: `for (const v of gen)` over a generator that throws
     // on its first step was a SIGSEGV.
-    ctx.emit_throw_check(None);
+    ctx.check_always(group, None);
     debug_assert!(next_call_ty == step_ret_ty);
     step_val
 }
@@ -161,16 +158,13 @@ pub(crate) fn lower_for_of_iter_protocol(
             "ssa-lower: for-of protocol on class `{src_class}` — `[Symbol.iterator]()` must return a class instance, got {iter_ret_ty:?}"
         );
     };
-    let iter_val = ctx.f.append_inst(
-        ctx.cur_block,
-        InstKind::Call(crate::ssa::CallTarget::transitional(iter_fid), vec![src_op]),
-        iter_ret_ty,
-        None,
-    );
+    let (iter_val, group) = ctx
+        .call_user(iter_fid, vec![src_op], Some(iter_ret_ty))
+        .split();
     // `[Symbol.iterator]()` is user code and can throw; what an aborted
     // fn answers is a sentinel, not an iterator (see the `next()` check
     // below).
-    ctx.emit_throw_check(None);
+    ctx.check_always(group, None);
 
     let plan = resolve_iter_plan(ctx, iter_sid, src_class);
     let IterPlan {

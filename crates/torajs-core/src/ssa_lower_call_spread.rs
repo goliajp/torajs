@@ -167,7 +167,6 @@ fn try_lower_headless_argv_spread(
         return None;
     }
     let target = *ctx.fn_table.get(&name)?;
-    let call_target = crate::ssa::CallTarget::transitional(target);
     let arr_any_id = intern_arr_layout(ctx.arr_layouts, Type::Any);
     let args_arr = build_args_arr(ctx, args);
     // The list's own iteration may have thrown (§7.4.5 — a generator
@@ -185,20 +184,9 @@ fn try_lower_headless_argv_spread(
     let argv = ctx.emit_arr_data_ptr(args_arr);
     let ret_ty = ctx.f_ret_type_hint(target);
     let call_args = vec![Operand::Value(argc), argv];
-    let result = if ret_ty == Type::Void {
-        ctx.f
-            .append_void(ctx.cur_block, InstKind::Call(call_target, call_args));
-        Operand::ConstPtrNull
-    } else {
-        Operand::Value(ctx.f.append_inst(
-            ctx.cur_block,
-            InstKind::Call(call_target, call_args),
-            ret_ty,
-            None,
-        ))
-    };
+    let (result, group) = ctx.call_user_as(target, call_args, ret_ty);
     ctx.emit_drop_value(args_arr, Type::Arr(arr_any_id));
-    ctx.emit_throw_check(Some(target));
+    ctx.check_pending(group, None);
     Some(result)
 }
 

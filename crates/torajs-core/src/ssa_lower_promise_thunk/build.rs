@@ -64,13 +64,14 @@ pub(super) fn build_thunk(
         call_inner_closure(&mut f, fn_sigs, entry, inner, v_in, (p_ty, r_ty))
     } else {
         let callee_sig = crate::ssa_lower::intern_fn_sig(fn_sigs, vec![p_ty], r_ty);
-        let call = InstKind::CallIndirect(
-            crate::ssa::IndirectTag::transitional_user(),
-            callee_sig,
-            Operand::Value(inner),
-            vec![v_in],
-        );
-        (entry, f.append_inst(entry, call, r_ty, None))
+        let callee = (callee_sig, Operand::Value(inner));
+        let unknown = crate::ssa::Callee::Unknown;
+        // the thunk hands the answer, and a throw, to the reaction job
+        let (v, group) = f
+            .call_user_indirect(entry, callee, vec![v_in], Some(r_ty), unknown)
+            .split();
+        group.forwarded();
+        (entry, v)
     };
     let out = if r {
         f.append_inst(
@@ -141,12 +142,11 @@ fn call_inner_closure(
         let tys = [vec![Type::Ptr, Type::I64], user_tys].concat();
         let sig = crate::ssa_lower::intern_fn_sig(fn_sigs, tys, r_ty);
         let args = [vec![cell, Operand::ConstI64(1)], user_args].concat();
-        let v = f.append_inst(
-            blk,
-            InstKind::CallIndirect(crate::ssa::IndirectTag::transitional_user(), sig, fnp, args),
-            r_ty,
-            None,
-        );
+        let unknown = crate::ssa::Callee::Unknown;
+        let (v, group) = f
+            .call_user_indirect(blk, (sig, fnp), args, Some(r_ty), unknown)
+            .split();
+        group.forwarded();
         f.append_void(
             blk,
             InstKind::Store(Operand::Value(v), Operand::Value(out), 0),

@@ -104,20 +104,13 @@ pub(crate) fn synthesize_env_trace(
         } else {
             (entry, raw, entry)
         };
-        f.append_void(
-            at,
-            InstKind::CallIndirect(
-                crate::ssa::IndirectTag::transitional_rt(),
-                visit_sig,
-                Operand::Value(visit_pid),
-                vec![
-                    Operand::ConstI64(i as i64),
-                    Operand::Value(child_v),
-                    Operand::Value(slot_addr_v),
-                    Operand::Value(ctx_pid),
-                ],
-            ),
-        );
+        let visit = vec![
+            Operand::ConstI64(i as i64),
+            Operand::Value(child_v),
+            Operand::Value(slot_addr_v),
+            Operand::Value(ctx_pid),
+        ];
+        f.call_rt_indirect(at, (visit_sig, Operand::Value(visit_pid)), visit, None);
         if at != join {
             f.set_term(at, Terminator::Br(join));
             entry = join;

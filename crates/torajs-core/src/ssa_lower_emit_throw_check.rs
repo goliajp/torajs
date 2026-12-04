@@ -7,10 +7,9 @@
 //!   a call; if non-zero, branch to the innermost active try-block's
 //!   catch (via `try_stack`) or — if no try is active in this fn —
 //!   emit drops + ret a sentinel so the caller's own throw_check picks
-//!   it up. Skips entirely for runtime intrinsics (they never throw)
-//!   and for verified-non-throwing user fns (M4.3.b — fib40 / gcd /
-//!   mandelbrot etc., recovering the M4.1 5% slowdown for programs
-//!   that never touch try/throw). For `main`, the escaped-throw path
+//!   it up. Whether a check follows a call of the user's side is up
+//!   to the consuming entries in `ssa_lower::throw_calls`. For `main`,
+//!   the escaped-throw path
 //!   routes through `__torajs_uncaught_end` to run the queued jobs,
 //!   report the pending throw to stderr + exit 1 (bug-327 C2.5).
 //!
@@ -23,7 +22,9 @@ mod path;
 mod temp_drop;
 
 use crate::ast::ExprId;
-use crate::ssa::{FuncId, IPred, InstKind, Operand, THROW_ACTIVE_SYM, Terminator, Type, ValueId};
+use std::convert::Infallible;
+
+use crate::ssa::{IPred, InstKind, Operand, THROW_ACTIVE_SYM, Terminator, Type, ValueId};
 use crate::ssa_lower::LowerCtx;
 use crate::ssa_lower_temp_scratch::ThrowTemp;
 
@@ -55,10 +56,12 @@ impl<'a> LowerCtx<'a> {
     /// load the throw_active flag; if non-zero, branch to the innermost
     /// active try-block's catch (via `try_stack`) or — if no try is
     /// active in this fn — emit drops + ret a sentinel so the caller's
-    /// own throw_check picks it up. Skips entirely for runtime intrinsics
-    /// (they never throw).
-    pub(crate) fn emit_throw_check(&mut self, target: Option<FuncId>) {
-        self.emit_throw_check_inner(target, None);
+    /// own throw_check picks it up. A check after a call of the user's
+    /// side goes through a consuming entry (`check_pending`,
+    /// `check_always`), so no callee can be named here.
+    pub(crate) fn emit_throw_check(&mut self, target: Option<Infallible>) {
+        let None = target;
+        self.emit_throw_check_inner(None);
     }
 
     /// [`Self::emit_throw_check`] for calls whose OWNED result is
@@ -71,27 +74,15 @@ impl<'a> LowerCtx<'a> {
     /// caught throw without this.
     pub(crate) fn emit_throw_check_owned(
         &mut self,
-        target: Option<FuncId>,
+        target: Option<Infallible>,
         owned: Operand,
         ty: Type,
     ) {
-        self.emit_throw_check_inner(target, Some((owned, ty)));
+        let None = target;
+        self.emit_throw_check_inner(Some((owned, ty)));
     }
 
-    fn emit_throw_check_inner(&mut self, target: Option<FuncId>, owned: Option<(Operand, Type)>) {
-        if let Some(fid) = target {
-            if self.is_intrinsic(fid) {
-                return;
-            }
-            // M4.3.b — skip the check entirely if the callee is a
-            // verified-non-throwing user fn. fib40 / popcount / gcd /
-            // mandelbrot etc. all live here, so the M4.1 5% slowdown
-            // is gone for any program that doesn't use try/throw at
-            // all (or whose hot fns provably can't reach a throw).
-            if !self.may_throw_fns.contains(&self.f_name_of(fid)) {
-                return;
-            }
-        }
+    pub(crate) fn emit_throw_check_inner(&mut self, owned: Option<(Operand, Type)>) {
         let active = self.emit_throw_active_load();
         let cmp = self.f.append_inst(
             self.cur_block,

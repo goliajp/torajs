@@ -2,6 +2,11 @@
 
 use super::{FnName, FnTable, FuncId, Function, Module, Type};
 
+mod entries;
+
+pub(crate) use entries::Ask;
+pub use entries::{CallGroup, Called, Callee};
+
 /// What kind of function a module entry is. Only the place that makes
 /// a runtime kernel, a runtime body or an open-slot declaration can say
 /// so; every other function is the user's, the default.
@@ -173,12 +178,6 @@ impl CallTarget {
         CallTarget(fid)
     }
 
-    /// A user-side callee named while the call sites move to their
-    /// entry points.
-    pub(crate) fn transitional(fid: FuncId) -> CallTarget {
-        CallTarget(fid)
-    }
-
     pub fn fid(&self) -> FuncId {
         self.0
     }
@@ -187,12 +186,6 @@ impl CallTarget {
     /// are renumbered; it stays the same callee.
     pub(super) fn renumber(&mut self, f: impl FnOnce(&mut FuncId)) {
         f(&mut self.0);
-    }
-
-    /// Points an existing user-side call at another function, while
-    /// the call sites move to their entry points.
-    pub(crate) fn transitional_retarget(&mut self, fid: FuncId) {
-        self.0 = fid;
     }
 }
 
@@ -237,18 +230,6 @@ impl IndirectTag {
     /// codegen, hand-built modules and tests.
     pub fn post_settle() -> IndirectTag {
         IndirectTag(Tag::PostSettle)
-    }
-
-    /// An indirect call of a user value, while the call sites move to
-    /// their entry points.
-    pub(crate) fn transitional_user() -> IndirectTag {
-        IndirectTag(Tag::User)
-    }
-
-    /// An indirect call of the runtime machinery's own function, while
-    /// the call sites move to their entry points.
-    pub(crate) fn transitional_rt() -> IndirectTag {
-        IndirectTag(Tag::Rt)
     }
 
     pub fn is_user(&self) -> bool {

@@ -109,12 +109,10 @@ pub(crate) fn declare(ast: &Ast, module: &mut Module, fn_table: &mut crate::ssa:
 pub(crate) fn emit_body_call(ctx: &mut LowerCtx<'_>, body: FuncId) {
     let calls = ModuleCalls::of(ctx);
     let b = ctx.cur_block;
-    ctx.f.append_void(
-        b,
-        InstKind::Call(crate::ssa::CallTarget::transitional(body), Vec::new()),
-    );
+    let called = ctx.f.call_user(b, body, Vec::new(), None);
     ctx.f
         .append_void(b, InstKind::call(calls.body_end, Vec::new()));
+    called.group.taken_by(calls.body_end);
 }
 
 #[cfg(test)]

@@ -169,19 +169,17 @@ pub(super) fn emit_twin_reroute(
     // instance body (boxed as a heap cell, null on the this-free
     // path) or nothing at all for a static body.
     let answer = if recv_slot || rr.same_face {
-        f.append_inst(
-            reroute,
-            InstKind::Call(
-                crate::ssa::CallTarget::transitional(rr.adapter),
-                vec![
-                    Operand::Value(env),
-                    Operand::Value(argv),
-                    Operand::Value(argc),
-                ],
-            ),
-            Type::Any,
-            None,
-        )
+        let argv = vec![
+            Operand::Value(env),
+            Operand::Value(argv),
+            Operand::Value(argc),
+        ];
+        // the twin's entry answers to whoever entered this one
+        let (v, group) = f
+            .call_user(reroute, rr.adapter, argv, Some(Type::Any))
+            .split();
+        group.forwarded();
+        v
     } else {
         let recv = if feeds_env {
             let bits = f.append_inst(

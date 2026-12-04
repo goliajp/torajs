@@ -151,16 +151,16 @@ fn retarget_adapter(
     copy: FuncId,
 ) -> Option<ssa::Function> {
     let mut f = module.funcs[adapter.0 as usize].clone();
-    let [block] = f.blocks.as_mut_slice() else {
+    let [block] = f.blocks.as_slice() else {
         return None;
     };
     if !matches!(block.term, Terminator::Ret(_)) {
         return None;
     }
     let env = *f.params.first()?;
-    let mut calls = 0;
-    for inst in &mut block.insts {
-        match &mut inst.kind {
+    let mut calls = Vec::new();
+    for (at, inst) in block.insts.iter().enumerate() {
+        match &inst.kind {
             InstKind::Call(callee, args) if callee.fid() == body => {
                 let argv_face = args.iter().any(|a| {
                     matches!(a, Operand::Value(v) if *v != env && f.values[v.0 as usize].ty == Type::Ptr)
@@ -168,8 +168,7 @@ fn retarget_adapter(
                 if argv_face {
                     return None;
                 }
-                callee.transitional_retarget(copy);
-                calls += 1;
+                calls.push(at);
             }
             InstKind::Call(callee, _)
                 if module.funcs[callee.0 as usize]
@@ -182,9 +181,10 @@ fn retarget_adapter(
             _ => {}
         }
     }
-    if calls != 1 {
+    let [at] = calls[..] else {
         return None;
-    }
+    };
+    f.retarget_call(ssa::BlockId(0), at, copy);
     f.name = format!(
         "{}entry_{}",
         ssa::TAIL_COPY_PREFIX,

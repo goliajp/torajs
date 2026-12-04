@@ -163,15 +163,7 @@ fn frame_trace(name: &str, calls: &FrameCalls, traced: &[u32]) -> ssa::Function 
         let child = f.append_inst(b, InstKind::Load(Type::Ptr, args[0], off), Type::Ptr, None);
         let idx = Operand::ConstI64((off / 8) as i64);
         let visit = vec![idx, Operand::Value(child), Operand::Value(addr), args[2]];
-        f.append_void(
-            b,
-            InstKind::CallIndirect(
-                crate::ssa::IndirectTag::transitional_rt(),
-                calls.visit_sig,
-                args[1],
-                visit,
-            ),
-        );
+        f.call_rt_indirect(b, (calls.visit_sig, args[1]), visit, None);
     }
     f.set_term(b, ssa::Terminator::Ret(None));
     crate::ssa::RtBody::mark(&mut f);

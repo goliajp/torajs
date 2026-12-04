@@ -162,10 +162,10 @@ pub(crate) fn build_wrapper(
     }
     // the caller's reference; the frame keeps its own
     crate::ssa_lower_rc_emit::emit_rc_inc_in_fn(&mut f, b, res, Type::Promise);
-    f.append_void(
-        b,
-        InstKind::Call(crate::ssa::CallTarget::transitional(shape.resume), vec![fr]),
-    );
+    // a throw in the body settles the result promise
+    f.call_user(b, shape.resume, vec![fr], None)
+        .group
+        .settles_inside();
     f.set_term(b, Terminator::Ret(Some(res)));
     f
 }

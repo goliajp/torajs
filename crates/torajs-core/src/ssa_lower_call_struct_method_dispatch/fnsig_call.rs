@@ -49,34 +49,13 @@ pub(super) fn emit_fnsig_call(
         ctx, &params, args, &mut argv,
     );
     crate::ssa_lower_call_terminal::pad_undef_tail(ctx, &params, pad_n, &mut argv);
-    let result = if ret_ty == Type::Void {
-        ctx.f.append_void(
-            ctx.cur_block,
-            InstKind::CallIndirect(
-                crate::ssa::IndirectTag::transitional_user(),
-                sig_id,
-                Operand::Value(fn_ptr),
-                argv,
-            ),
-        );
-        Operand::ConstPtrNull
-    } else {
-        let v = ctx.f.append_inst(
-            ctx.cur_block,
-            InstKind::CallIndirect(
-                crate::ssa::IndirectTag::transitional_user(),
-                sig_id,
-                Operand::Value(fn_ptr),
-                argv,
-            ),
-            ret_ty,
-            None,
-        );
-        Operand::Value(v)
-    };
+    let ret = (ret_ty != Type::Void).then_some(ret_ty);
+    let callee = (sig_id, Operand::Value(fn_ptr));
+    let called = ctx.call_user_indirect(callee, argv, ret, crate::ssa::Callee::Unknown);
+    let result = called.value.map_or(Operand::ConstPtrNull, Operand::Value);
     // bug-327 C2.5 — indirect targets are unknown statically;
     // propagate a pending throw the same way direct user-fn calls do.
-    ctx.emit_throw_check(None);
+    ctx.check_always(called.group, None);
     for (op, ty) in coerce_owned {
         ctx.emit_drop_value(op, ty);
     }

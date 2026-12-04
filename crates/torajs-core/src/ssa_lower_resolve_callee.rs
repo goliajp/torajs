@@ -25,11 +25,34 @@
 
 use crate::ast::{Expr, ExprId};
 use crate::modules::load_builtin::is_process;
-use crate::ssa::CallTarget;
+use crate::ssa::{FuncId, Kernel};
 use crate::ssa_lower::LowerCtx;
 
+/// The function a direct call names: a runtime kernel, or a function
+/// of the user's side that only a call entry calls.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Resolved {
+    Kernel(Kernel),
+    User(FuncId),
+}
+
+impl Resolved {
+    pub(crate) fn fid(self) -> FuncId {
+        match self {
+            Resolved::Kernel(k) => k.fid(),
+            Resolved::User(f) => f,
+        }
+    }
+}
+
+impl From<Kernel> for Resolved {
+    fn from(k: Kernel) -> Resolved {
+        Resolved::Kernel(k)
+    }
+}
+
 impl<'a> LowerCtx<'a> {
-    pub(crate) fn resolve_callee(&self, eid: ExprId) -> CallTarget {
+    pub(crate) fn resolve_callee(&self, eid: ExprId) -> Resolved {
         match self.ast.get_expr(eid) {
             Expr::Ident(name) => {
                 // Resolve direct fn calls: callee Ident matches a global
@@ -38,7 +61,7 @@ impl<'a> LowerCtx<'a> {
                 match self.fn_table.get(name) {
                     Some(f) => match self.fn_table.kernel(name) {
                         Some(k) => k.into(),
-                        None => CallTarget::transitional(*f),
+                        None => Resolved::User(*f),
                     },
                     None => panic!("ssa-lower: unknown function `{name}`"),
                 }

@@ -153,27 +153,23 @@ pub(crate) fn emit_call(
     // through an open class, the declaration the module binds at its end
     let open = slot.open.as_deref().filter(|_| suffix.is_empty());
     if let Some(d) = open.and_then(|c| vd::decl(ctx, c, &slot.name, sig)) {
-        let v = vd::call(ctx, d, argv, ret_ty);
-        ctx.emit_throw_check(None);
+        let (v, group) = vd::call(ctx, d, argv, ret_ty);
+        ctx.check_always(group, None);
         return Operand::Value(v);
     }
     let miss = face_miss(&slot.name);
-    let v = crate::ssa_lower_call_vtable_dispatch::emit_vtable_call(
+    let vtable = crate::ssa_lower_call_vtable_dispatch::slot_names;
+    let names = vtable(ctx, recv, &slot.name, suffix, &slot.owners);
+    let bodies = ctx.slot_of(&names);
+    let (v, group) = crate::ssa_lower_call_vtable_dispatch::emit_vtable_call(
         ctx,
         (slot.idx, sig),
         ret_ty,
-        argv,
+        (argv, bodies),
         miss,
     );
-    if crate::ssa_lower_call_vtable_dispatch::slot_may_throw(
-        ctx,
-        recv,
-        &slot.name,
-        suffix,
-        &slot.owners,
-    ) {
-        ctx.emit_throw_check(None);
-    }
+    let asks = crate::ssa_lower::throw_calls::ask_names(&names);
+    ctx.check_pending(group.asking(asks), None);
     v
 }
 

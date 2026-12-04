@@ -70,12 +70,8 @@ pub(crate) fn try_lower_setter_call(
             accessor_slot::emit_call(ctx, slot, obj, fid, &hit.fn_name, args);
             return;
         }
-        let cur_block = ctx.cur_block;
-        ctx.f.append_void(
-            cur_block,
-            InstKind::Call(crate::ssa::CallTarget::transitional(fid), args),
-        );
-        ctx.emit_throw_check(Some(fid));
+        let called = ctx.call_user(fid, args, None);
+        ctx.check_pending(called.group, None);
     };
     if crate::ssa_lower_call_reparent_guard::accessor_guarded(ctx) {
         // RFC 20260920-struct-user-proto K4 — a re-parented instance, or

@@ -37,6 +37,7 @@ mod raise_class_check;
 #[cfg(debug_assertions)]
 mod scalar_slot_check;
 pub mod shell_request;
+pub(crate) mod throw_calls;
 
 use crate::ast::{Ast, ExprId};
 use crate::check::CheckArtifacts;

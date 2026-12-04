@@ -184,13 +184,14 @@ fn trampoline(module: &mut Module, idx: u32, m: &str, sig: SigId, n: usize) -> F
     );
     let at = InstKind::BinOp(BinOp::Add, Operand::Value(vt), Operand::Value(rel));
     let fn_ptr = f.append_inst(b, at, Type::Ptr, None);
-    let call = InstKind::CallIndirect(
-        crate::ssa::IndirectTag::transitional_user(),
-        sig,
-        Operand::Value(fn_ptr),
-        argv,
-    );
-    let r = f.append_inst(b, call, ret, None);
+    // the body bound to the declaration answers, and throws, to the
+    // declaration's caller
+    let callee = (sig, Operand::Value(fn_ptr));
+    let unknown = crate::ssa::Callee::Unknown;
+    let (r, group) = f
+        .call_user_indirect(b, callee, argv, Some(ret), unknown)
+        .split();
+    group.forwarded();
     let r = (ret != Type::Void).then_some(Operand::Value(r));
     f.set_term(b, Terminator::Ret(r));
     module.add_function(f)

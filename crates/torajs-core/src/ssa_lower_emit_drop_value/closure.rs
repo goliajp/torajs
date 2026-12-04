@@ -140,14 +140,10 @@ fn emit_drop_fn_call(ctx: &mut LowerCtx, val: Operand, after: BlockId) {
         None,
     );
     let drop_void_sig = intern_fn_sig(ctx.fn_sigs, vec![Type::Ptr], Type::Void);
-    ctx.f.append_void(
-        ctx.cur_block,
-        InstKind::CallIndirect(
-            crate::ssa::IndirectTag::transitional_rt(),
-            drop_void_sig,
-            Operand::Value(drop_fn_ptr),
-            vec![val],
-        ),
+    ctx.call_rt_indirect(
+        (drop_void_sig, Operand::Value(drop_fn_ptr)),
+        vec![val],
+        None,
     );
     ctx.f.set_term(ctx.cur_block, Terminator::Br(after));
 }

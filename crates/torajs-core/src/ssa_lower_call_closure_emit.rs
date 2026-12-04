@@ -15,7 +15,7 @@
 //! byte-identical.
 
 use crate::ast::{ExprId, source_argc};
-use crate::ssa::{InstKind, Operand, Type};
+use crate::ssa::{Callee, InstKind, Operand, Type};
 use crate::ssa_lower::{CLOSURE_FN_ADDR_OFF, LowerCtx, intern_fn_sig};
 
 /// Call-site `this` for a closure callee's leading `__this` slot.
@@ -157,33 +157,12 @@ pub(crate) fn emit_closure_callee_with_this(
     crate::ssa_lower_call_terminal::pad_trailing_undef(ctx, eid, &user_params, &mut argv);
     // Chunk 569 — args SHARE: no consume (the historical consume
     // orphaned live-binding stakes); owned temps release after.
-    let result = if !recv_gated {
+    let callee = (env_first_sig, Operand::Value(fn_ptr));
+    let (result, group) = if !recv_gated {
         // Static receiver slot (Expr / Undef) — single-path emit.
-        if ret_ty == Type::Void {
-            ctx.f.append_void(
-                ctx.cur_block,
-                InstKind::CallIndirect(
-                    crate::ssa::IndirectTag::transitional_user(),
-                    env_first_sig,
-                    Operand::Value(fn_ptr),
-                    argv,
-                ),
-            );
-            None
-        } else {
-            let v = ctx.f.append_inst(
-                ctx.cur_block,
-                InstKind::CallIndirect(
-                    crate::ssa::IndirectTag::transitional_user(),
-                    env_first_sig,
-                    Operand::Value(fn_ptr),
-                    argv,
-                ),
-                ret_ty,
-                None,
-            );
-            Some(Operand::Value(v))
-        }
+        let ret = (ret_ty != Type::Void).then_some(ret_ty);
+        let called = ctx.call_user_indirect(callee, argv, ret, Callee::Unknown);
+        (called.value.map(Operand::Value), called.group)
     } else {
         // Receiverless — the runtime FLAG_CLOSURE_RECV_FIRST gate.
         crate::ssa_lower_call_recv_gate::emit_indirect_call_recv_gated(
@@ -199,6 +178,6 @@ pub(crate) fn emit_closure_callee_with_this(
             ret_ty,
         )
     };
-    temps.check_and_release(ctx);
+    temps.check_and_release(ctx, group);
     result.unwrap_or(Operand::ConstPtrNull)
 }

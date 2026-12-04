@@ -72,34 +72,35 @@ pub(crate) fn applies(ctx: &LowerCtx<'_>, argv: &[Operand], ret_ty: Type, miss: 
 
 /// The call `typed` on a receiver `recv` that is a cell, and `miss`
 /// on one that is not, joined in `ret_ty`. The miss checks its own
-/// throws; the typed call keeps the checks its caller emits after the
-/// join.
+/// throws; the typed call's group goes back to the caller, whose check
+/// follows the join.
 pub(crate) fn split(
     ctx: &mut LowerCtx<'_>,
     (recv, argv): (Operand, &[Operand]),
     ret_ty: Type,
     miss: &Miss,
-    typed: impl FnOnce(&mut LowerCtx<'_>) -> Operand,
-) -> Operand {
+    typed: impl FnOnce(&mut LowerCtx<'_>) -> (Operand, crate::ssa::CallGroup),
+) -> (Operand, crate::ssa::CallGroup) {
     let slot = (ret_ty != Type::Void).then(|| ctx.alloca_in_entry(ret_ty, None));
     let (hit_blk, miss_blk, join) = (ctx.f.add_block(), ctx.f.add_block(), ctx.f.add_block());
     let bits = emit_bits(ctx, &recv);
     let cell = emit_is_cell(ctx, bits);
     branch(ctx, cell, hit_blk, miss_blk);
     ctx.cur_block = hit_blk;
-    let v = typed(ctx);
+    let (v, group) = typed(ctx);
     store_and_join(ctx, slot, v, join);
     ctx.cur_block = miss_blk;
     let v = emit_miss(ctx, recv, argv, ret_ty, miss);
     store_and_join(ctx, slot, v, join);
     ctx.cur_block = join;
-    match slot {
+    let v = match slot {
         Some(s) => {
             let load = InstKind::Load(ret_ty, Operand::Value(s), 0);
             Operand::Value(ctx.f.append_inst(join, load, ret_ty, None))
         }
         None => Operand::ConstPtrNull,
-    }
+    };
+    (v, group)
 }
 
 fn store_and_join(

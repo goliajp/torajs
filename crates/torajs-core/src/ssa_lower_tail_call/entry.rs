@@ -34,18 +34,8 @@ pub(super) fn resolve_entry(
         None,
     );
     let resolve = crate::ssa_lower::intern_fn_sig(ctx.fn_sigs, params, Type::Ptr);
-    let entry = ctx.f.append_inst(
-        ctx.cur_block,
-        InstKind::CallIndirect(
-            crate::ssa::IndirectTag::transitional_rt(),
-            resolve,
-            Operand::Value(resolver),
-            args,
-        ),
-        Type::Ptr,
-        None,
-    );
-    Operand::Value(entry)
+    let entry = ctx.call_rt_indirect((resolve, Operand::Value(resolver)), args, Some(Type::Ptr));
+    Operand::Value(entry.expect("made with a result type"))
 }
 
 /// The addresses the owned-copy resolvers take: the function the site

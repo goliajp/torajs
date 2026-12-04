@@ -175,7 +175,7 @@ pub(crate) fn emit_walk_call(ctx: &mut LowerCtx<'_>, cb: ExprId, w: &WalkCall, s
         let r = crate::ssa_lower_call_arr_ho_loop::emit_argv_face_call(
             ctx, &w.fn_val, w.fn_ty, cb_args, sig_skip, 3,
         );
-        ctx.emit_throw_check(w.known_fid);
+        ctx.check_kernel_for(w.known_fid);
         crate::ssa_lower_call_arr_ho_loop::release_discarded(ctx, r);
         return;
     }
@@ -191,13 +191,24 @@ pub(crate) fn emit_walk_call(ctx: &mut LowerCtx<'_>, cb: ExprId, w: &WalkCall, s
     // a fn-typed parameter meets a box: the boxed entry hands the call
     // to the all-`any` twin
     let r = match w.known_fid {
-        _ if w.boxed_fn => crate::ssa_lower_call_arr_ho_loop::emit_argv_face_call(
-            ctx, &fn_val, fn_ty, cb_args, sig_skip, 3,
-        ),
-        Some(fid) => ctx.call_fn_value_devirt(fid, fn_val, fn_ty, cb_args, sig_skip, 3),
-        None => call_hof_cb(ctx, fn_val, fn_ty, cb_args, w.this_arg.as_ref(), 3),
+        _ if w.boxed_fn => {
+            let r = crate::ssa_lower_call_arr_ho_loop::emit_argv_face_call(
+                ctx, &fn_val, fn_ty, cb_args, sig_skip, 3,
+            );
+            ctx.check_kernel_for(w.known_fid);
+            r
+        }
+        Some(fid) => {
+            let (r, group) = ctx.call_fn_value_devirt(fid, fn_val, fn_ty, cb_args, sig_skip, 3);
+            ctx.check_pending(group, None);
+            r
+        }
+        None => {
+            let (r, group) = call_hof_cb(ctx, fn_val, fn_ty, cb_args, w.this_arg.as_ref(), 3);
+            ctx.check_always(group, None);
+            r
+        }
     };
-    ctx.emit_throw_check(w.known_fid);
     crate::ssa_lower_call_arr_ho_loop::release_discarded(ctx, r);
 }
 

@@ -212,7 +212,7 @@ impl<'a> LowerCtx<'a> {
         args: Vec<Operand>,
         sig_skip: usize,
         spec_argc: i64,
-    ) -> ValueId {
+    ) -> (ValueId, crate::ssa::CallGroup) {
         let (args, drops) = self.materialize_call_args(fn_ty, args, sig_skip);
         let ret = self.call_fn_value_raw(fn_val, fn_ty, args, sig_skip, spec_argc, None);
         for (d, ty) in drops {
@@ -241,7 +241,7 @@ impl<'a> LowerCtx<'a> {
         args: Vec<Operand>,
         sig_skip: usize,
         spec_argc: i64,
-    ) -> ValueId {
+    ) -> (ValueId, crate::ssa::CallGroup) {
         let (args, drops) = self.materialize_call_args(fn_ty, args, sig_skip);
         let ret_ty = match fn_ty {
             Type::Closure(sig_id) | Type::FnSig(sig_id) => self.fn_sigs[sig_id.0 as usize].1,
@@ -261,12 +261,7 @@ impl<'a> LowerCtx<'a> {
             _ => unreachable!(),
         };
         let _ = &mut argv;
-        let ret = self.f.append_inst(
-            self.cur_block,
-            InstKind::Call(crate::ssa::CallTarget::transitional(known_fid), argv),
-            ret_ty,
-            None,
-        );
+        let ret = self.call_user(known_fid, argv, Some(ret_ty)).split();
         for (d, ty) in drops {
             self.emit_drop_value(d, ty);
         }
@@ -281,7 +276,7 @@ impl<'a> LowerCtx<'a> {
         sig_skip: usize,
         spec_argc: i64,
         gate: Option<(Operand, Operand)>,
-    ) -> ValueId {
+    ) -> (ValueId, crate::ssa::CallGroup) {
         match fn_ty {
             Type::Closure(user_sig_id) => {
                 let env_ptr = match fn_val {
@@ -329,17 +324,10 @@ impl<'a> LowerCtx<'a> {
                     _ => unreachable!("fnsig value is SSA"),
                 };
                 let ret_ty = self.fn_sigs[sig_id.0 as usize].1;
-                self.f.append_inst(
-                    self.cur_block,
-                    InstKind::CallIndirect(
-                        crate::ssa::IndirectTag::transitional_user(),
-                        sig_id,
-                        Operand::Value(fn_ptr_val),
-                        args,
-                    ),
-                    ret_ty,
-                    None,
-                )
+                let callee = (sig_id, Operand::Value(fn_ptr_val));
+                let unknown = crate::ssa::Callee::Unknown;
+                self.call_user_indirect(callee, args, Some(ret_ty), unknown)
+                    .split()
             }
             other => panic!("ssa-lower: call_fn_value: expected Closure or FnSig, got {other:?}"),
         }

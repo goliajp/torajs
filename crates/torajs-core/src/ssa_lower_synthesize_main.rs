@@ -212,8 +212,8 @@ fn drain_and_exit(ctx: &mut LowerCtx<'_>, exit_code: Option<ssa::Kernel>) {
     if let (Some(head), Some(end)) = (drain, ctx.scans.process_end) {
         let code = crate::ssa::Operand::Value(exit_code);
         crate::ssa_lower_main_exit::emit_before_exit(ctx, head, code);
-        crate::ssa_lower_main_exit::emit_process_end(ctx, end, code);
-        ctx.emit_throw_check(None);
+        let group = crate::ssa_lower_main_exit::emit_process_end(ctx, end, code);
+        ctx.check_always(group, None);
     }
     crate::ssa_lower_teardown::emit_main_teardown(ctx);
     crate::ssa_lower_main_exit::emit_exit(ctx, exit_code);

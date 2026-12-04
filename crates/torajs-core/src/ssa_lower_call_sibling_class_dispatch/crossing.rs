@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 
 use crate::ast::method_owner_is_in_chain as at_or_below;
 use crate::check_assignable::class_crossing::held;
-use crate::ssa::{FuncId, IPred, InstKind, Operand, Terminator, Type, ValueId};
+use crate::ssa::{Ask, CallGroup, FuncId, IPred, InstKind, Operand, Terminator, Type, ValueId};
 use crate::ssa_lower::LowerCtx;
 
 /// How a call of `m` through a receiver of static class `N` reaches the
@@ -137,26 +137,22 @@ fn spelled(method: &str) -> bool {
 
 /// The direct call of `fid` (`fn_name`) with `argv`, switched on the
 /// class tag when the plan lists rows; answers the call's value and
-/// whether a body it may reach can throw.
+/// the group of the calls.
 pub(super) fn call(
     ctx: &mut LowerCtx<'_>,
     plan: Option<Plan>,
     (fn_name, fid): (&str, FuncId),
     (argv, own): (Vec<Operand>, Option<Own<'_>>),
     ret_ty: Type,
-) -> (ValueId, bool) {
+) -> (ValueId, CallGroup) {
     let Some(Plan::Rows(rows)) = plan else {
-        let v = ctx.f.append_inst(
-            ctx.cur_block,
-            InstKind::Call(crate::ssa::CallTarget::transitional(fid), argv),
-            ret_ty,
-            None,
-        );
-        return (v, ctx.may_throw_fns.contains(fn_name));
+        let (v, group) = ctx.call_user(fid, argv, Some(ret_ty)).split();
+        return (v, group.asking(vec![Ask::Name(fn_name.to_string())]));
     };
-    let throws = std::iter::once(fn_name)
+    let asks = std::iter::once(fn_name)
         .chain(rows.iter().map(|r| r.0.as_str()))
-        .any(|f| ctx.may_throw_fns.contains(f));
+        .map(|n| Ask::Name(n.to_string()))
+        .collect();
     // each row's body binds its own default where the call left one out
     let argvs: Vec<Vec<Operand>> = (rows.iter())
         .map(|(b, ..)| {
@@ -167,7 +163,8 @@ pub(super) fn call(
             v
         })
         .collect();
-    (emit_rows(ctx, &rows, fid, (argv, argvs), ret_ty), throws)
+    let (v, group) = emit_rows(ctx, &rows, fid, (argv, argvs), ret_ty);
+    (v, group.asking(asks))
 }
 
 /// The positions a call leaves to each body's default, and where in its
@@ -175,17 +172,19 @@ pub(super) fn call(
 pub(super) type Own<'a> = (&'a super::own_defaults::Fill, (usize, &'a [Type]));
 
 /// The call of `fid` with `argv`, switched on the receiver's class tag
-/// (`argv[0]`) to each row's body for the tags it lists.
+/// (`argv[0]`) to each row's body for the tags it lists, with the group
+/// of every row's call.
 pub(crate) fn emit_rows(
     ctx: &mut LowerCtx<'_>,
     rows: &[(String, FuncId, Vec<u32>)],
     fid: FuncId,
     (argv, argvs): (Vec<Operand>, Vec<Vec<Operand>>),
     ret_ty: Type,
-) -> ValueId {
+) -> (ValueId, CallGroup) {
     let tag = crate::ssa_lower::load_obj_class_tag(ctx, argv[0]);
     let slot = (ret_ty != Type::Void).then(|| ctx.alloca_in_entry(ret_ty, Some("__cross_r")));
     let join = ctx.f.add_block();
+    let mut groups = None;
     for ((_, f, tags), row_argv) in rows.iter().zip(argvs) {
         let hit = ctx.f.add_block();
         for t in tags {
@@ -207,12 +206,14 @@ pub(crate) fn emit_rows(
         }
         let rest = ctx.cur_block;
         ctx.cur_block = hit;
-        call_into(ctx, *f, row_argv, ret_ty, (slot, join));
+        let (_, g) = call_into(ctx, *f, row_argv, ret_ty, (slot, join));
+        groups = CallGroup::join(groups, Some(g));
         ctx.cur_block = rest;
     }
-    let v = call_into(ctx, fid, argv, ret_ty, (slot, join));
+    let (v, g) = call_into(ctx, fid, argv, ret_ty, (slot, join));
+    let group = CallGroup::join(groups, Some(g)).expect("the fallback call is one");
     ctx.cur_block = join;
-    match slot {
+    let v = match slot {
         Some(s) => ctx.f.append_inst(
             join,
             InstKind::Load(ret_ty, Operand::Value(s), 0),
@@ -220,7 +221,8 @@ pub(crate) fn emit_rows(
             None,
         ),
         None => v,
-    }
+    };
+    (v, group)
 }
 
 /// Call `f`, keep its answer in `slot`, and go on at `join`.
@@ -230,18 +232,13 @@ fn call_into(
     argv: Vec<Operand>,
     ret_ty: Type,
     (slot, join): (Option<ValueId>, crate::ssa::BlockId),
-) -> ValueId {
+) -> (ValueId, CallGroup) {
     let cb = ctx.cur_block;
-    let v = ctx.f.append_inst(
-        cb,
-        InstKind::Call(crate::ssa::CallTarget::transitional(f), argv),
-        ret_ty,
-        None,
-    );
+    let (v, group) = ctx.call_user(f, argv, Some(ret_ty)).split();
     if let Some(s) = slot {
         let store = InstKind::Store(Operand::Value(v), Operand::Value(s), 0);
         ctx.f.append_void(cb, store);
     }
     ctx.f.set_term(cb, Terminator::Br(join));
-    v
+    (v, group)
 }

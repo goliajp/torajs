@@ -136,14 +136,14 @@ pub(crate) fn emit_nonintegral_typed_read(
 /// The throw check after a typed lane's keyed read. A getter on the
 /// property may throw, as may the `valueOf` the `number[]` lane's
 /// ToNumber runs, and neither answer may reach the slot. Where no
-/// such property can run code (`ProgramFacts::nonint_reads_run_code`
+/// such property can run code (`Predicted::keyed_reads_run_code`
 /// false) the read cannot raise, and the throw analysis told every
 /// caller of this fn so: a check here would only lead to a throw
 /// path its callers never test. The seam's reject stub, which
 /// records a TypeError when the link judgment missed a writer, then
 /// surfaces at the next check instead of at this read.
 fn check_keyed_read(ctx: &mut LowerCtx<'_>) {
-    if ctx.proofs.nonint_reads_run_code() {
+    if ctx.may_throw_fns.keyed_reads_run_code() {
         ctx.emit_throw_check(None);
     }
 }

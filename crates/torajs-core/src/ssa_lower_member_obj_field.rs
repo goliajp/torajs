@@ -19,7 +19,7 @@
 //!   class from the struct's sid via the aliases table (same
 //!   idiom as the Phase I.1 method-dispatch path); on hit, emit
 //!   a Call to the getter and propagate any throw via
-//!   `emit_throw_check(Some(fid))`. Bypasses the struct-layout
+//!   `check_pending`. Bypasses the struct-layout
 //!   field lookup (the accessor name is not a real field).
 //! - **Struct-field-layout fallback** — walk
 //!   `struct_layouts[sid]` for a field matching `name`, compute
@@ -214,14 +214,8 @@ fn try_accessor_getter(
         if let Some(slot) = &slot {
             return accessor_slot::emit_call(ctx, slot, obj, fid, &hit.fn_name, args);
         }
-        let cur_block = ctx.cur_block;
-        let v = ctx.f.append_inst(
-            cur_block,
-            InstKind::Call(crate::ssa::CallTarget::transitional(fid), args),
-            ret_ty,
-            None,
-        );
-        ctx.emit_throw_check(Some(fid));
+        let (v, group) = ctx.call_user(fid, args, Some(ret_ty)).split();
+        ctx.check_pending(group, None);
         Operand::Value(v)
     };
     let mut holds = crate::ssa_lower::call_hold::Holds::default();

@@ -33,7 +33,7 @@ pub(crate) struct Pass05 {
     pub arr_layouts: crate::ssa::ArrLayouts,
     pub baked_regex_buf: Vec<BakedRegexEntry>,
     pub fn_sigs: crate::ssa::FnSigs,
-    pub may_throw: HashSet<String>,
+    pub may_throw: crate::ssa_lower::throw_calls::Predicted,
     pub facts: crate::ssa_lower::proofs::ProgramFactsRc,
     pub generic_struct_decls: GenericStructDecls,
     pub struct_layouts: Vec<Vec<(PropKey, Type)>>,
@@ -77,7 +77,8 @@ pub(crate) fn run(
         &live,
         (&throws, &cross),
     );
-    let (may_throw, nonint_reads_run_code) = (throws.may_throw, throws.props_run_code);
+    let may_throw =
+        crate::ssa_lower::throw_calls::Predicted::new(throws.may_throw, throws.props_run_code);
     let arr_head_pinned =
         arr_head_census::program_pins_arr_head(ast, expr_types, &dead_twins, ctor_runs_code);
     let mut value_class_names =
@@ -102,7 +103,6 @@ pub(crate) fn run(
         facts: std::rc::Rc::new(crate::ssa_lower::proofs::ProgramFacts {
             arr_head_pinned,
             live,
-            nonint_reads_run_code,
             value_classes: value_inits.keys().copied().collect(),
             value_inits,
             twins_unreachable: !dead_twins.is_empty(),

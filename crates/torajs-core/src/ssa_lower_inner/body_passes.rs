@@ -40,7 +40,7 @@ pub(crate) fn run(
     closure_captures: &mut HashMap<String, Vec<(String, Type, bool, bool)>>,
     closure_capture_facts: &mut HashMap<String, crate::ssa_lower_closure_order::CaptureFacts>,
     call_retargets: &HashMap<ExprId, String>,
-    may_throw: &std::collections::HashSet<String>,
+    may_throw: &crate::ssa_lower::throw_calls::Predicted,
     facts: &crate::ssa_lower::proofs::ProgramFactsRc,
     class_name_to_tag: &HashMap<String, u32>,
     anon_stamp_pool: &crate::ssa_lower_anon_stamp::AnonStampPoolCell,

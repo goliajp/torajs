@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
 /// The program's may-throw set, as pass 0.5 settles it.
-fn may_throw(src: &str) -> HashSet<String> {
+fn may_throw(src: &str) -> crate::ssa_lower::throw_calls::Predicted {
     let tokens = crate::lexer::tokenize(src).expect("lexes");
     let mut ast = crate::parser::parse(src, &tokens).expect("parses");
     crate::ast::desugar_classes(&mut ast);
@@ -29,7 +29,7 @@ fn plain(ty: &str, key: &str) -> String {
 }
 
 fn raises(prelude: &str, body: &str, f: &str) -> bool {
-    may_throw(&format!("{prelude}{body}")).contains(f)
+    may_throw(&format!("{prelude}{body}")).holds(f)
 }
 
 #[test]

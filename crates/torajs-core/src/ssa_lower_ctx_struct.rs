@@ -132,7 +132,7 @@ pub(crate) struct LowerCtx<'a> {
     /// `emit_throw_check` skips the check after a call to a callee
     /// whose name isn't in this set; intrinsics + verified-pure
     /// user fns are exempt. Recovers the per-call cost M4.1 paid.
-    pub(crate) may_throw_fns: &'a std::collections::HashSet<String>,
+    pub(crate) may_throw_fns: &'a crate::ssa_lower::throw_calls::Predicted,
     /// review #0001 fix — innermost-active finally block whose body
     /// should run before the enclosing fn's `return` actually fires.
     /// `Stmt::Return` inside a try-with-finally pushes its value into

@@ -54,13 +54,18 @@ impl ArgTemps {
         self.owned.push((eid, raw));
     }
 
-    /// The post-call sequence: throw-check with every arg and coerce
-    /// temp parked, then unpark and release them on the normal path.
-    pub(crate) fn check_and_release(mut self, ctx: &mut LowerCtx<'_>) {
+    /// The post-call sequence: the check after `group`'s calls, which
+    /// always stays, with every arg and coerce temp parked, then unpark
+    /// and release them on the normal path.
+    pub(crate) fn check_and_release(
+        mut self,
+        ctx: &mut LowerCtx<'_>,
+        group: crate::ssa::CallGroup,
+    ) {
         for (op, ty) in &self.coerce {
             self.parked.push(ctx.push_throw_temp(*op, *ty));
         }
-        ctx.emit_throw_check(None);
+        ctx.check_always(group, None);
         for t in self.parked {
             ctx.pop_throw_temp(t);
         }

@@ -28,7 +28,7 @@ pub(crate) struct MainEnv<'a> {
     pub(crate) closure_capture_facts:
         &'a mut HashMap<String, crate::ssa_lower_closure_order::CaptureFacts>,
     pub(crate) call_retargets: &'a CallRetargets,
-    pub(crate) may_throw_fns: &'a HashSet<String>,
+    pub(crate) may_throw_fns: &'a crate::ssa_lower::throw_calls::Predicted,
     pub(crate) facts: &'a crate::ssa_lower::proofs::ProgramFactsRc,
     pub(crate) class_name_to_tag: &'a HashMap<String, u32>,
     pub(crate) anon_stamp_pool: &'a crate::ssa_lower_anon_stamp::AnonStampPoolCell,

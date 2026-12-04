@@ -274,50 +274,34 @@ fn finish_closure_call(ctx: &mut LowerCtx<'_>, site: ClosureCallSite) -> Operand
         recv_gate,
         ..
     } = site;
-    let result = match recv_gate {
+    let (result, group) = match recv_gate {
         // 398-06 — runtime-fact receiver: gate on the closure header,
         // seeding the METHOD RECEIVER (§13.3.6.2) on the taken arm.
-        Some((cell, recv_op)) => crate::ssa_lower_call_recv_gate::emit_indirect_call_recv_gated(
-            ctx,
-            &cell,
-            fn_ptr,
-            env_first_sig,
-            argv,
-            crate::ssa_lower_call_recv_gate::RecvSeed::BoxOf(recv_op),
-            ret_ty,
-        )
-        .unwrap_or(Operand::ConstPtrNull),
+        Some((cell, recv_op)) => {
+            let (v, group) = crate::ssa_lower_call_recv_gate::emit_indirect_call_recv_gated(
+                ctx,
+                &cell,
+                fn_ptr,
+                env_first_sig,
+                argv,
+                crate::ssa_lower_call_recv_gate::RecvSeed::BoxOf(recv_op),
+                ret_ty,
+            );
+            (v.unwrap_or(Operand::ConstPtrNull), group)
+        }
         None => {
-            if ret_ty == Type::Void {
-                ctx.f.append_void(
-                    ctx.cur_block,
-                    InstKind::CallIndirect(
-                        crate::ssa::IndirectTag::transitional_user(),
-                        env_first_sig,
-                        fn_ptr,
-                        argv,
-                    ),
-                );
-                Operand::ConstPtrNull
-            } else {
-                let v = ctx.f.append_inst(
-                    ctx.cur_block,
-                    InstKind::CallIndirect(
-                        crate::ssa::IndirectTag::transitional_user(),
-                        env_first_sig,
-                        fn_ptr,
-                        argv,
-                    ),
-                    ret_ty,
-                    None,
-                );
-                Operand::Value(v)
-            }
+            let ret = (ret_ty != Type::Void).then_some(ret_ty);
+            let unknown = crate::ssa::Callee::Unknown;
+            let called = ctx.call_user_indirect((env_first_sig, fn_ptr), argv, ret, unknown);
+            (
+                called.value.map_or(Operand::ConstPtrNull, Operand::Value),
+                called.group,
+            )
         }
     };
     // bug-327 C2.5 — indirect targets are unknown statically;
     // propagate a pending throw the same way direct user-fn calls do.
-    ctx.emit_throw_check(None);
+    ctx.check_always(group, None);
     result
 }
 

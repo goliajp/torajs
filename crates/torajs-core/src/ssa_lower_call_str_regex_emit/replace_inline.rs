@@ -386,14 +386,9 @@ fn emit_walk(
         argv.push(start);
         argv.push(Operand::Value(iv));
     }
-    let ret = ctx.f.append_inst(
-        ctx.cur_block,
-        InstKind::Call(crate::ssa::CallTarget::transitional(plan.fid), argv),
-        Type::Str,
-        None,
-    );
+    let (ret, group) = ctx.call_user(plan.fid, argv, Some(Type::Str)).split();
     // §22.2.6.11 step 14.j — a callback that throws ends the walk
-    ctx.emit_throw_check(Some(plan.fid));
+    ctx.check_pending(group, None);
     append_into(ctx, out_slot, append, Operand::Value(ret));
     ctx.emit_drop_value(Operand::Value(ret), Type::Str);
     ctx.f.append_void(

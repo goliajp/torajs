@@ -53,39 +53,43 @@ pub(crate) struct Split {
     slots: Vec<(usize, Type, Option<Vec<u32>>)>,
     /// The typed answer is boxed: the clone answers `any`.
     box_ret: bool,
-    /// The original may throw (`may_throw_fns`).
-    orig_throws: bool,
 }
 
 /// Emit the split of call `eid` for `argv` (already aligned to the
 /// retargeted `clone`'s signature) and answer the joined result in
-/// `clone`'s return type, with the face whose may-throw verdict the
-/// throw check after the join reads: the original when it may throw,
-/// else the clone. `None`, with nothing emitted, when the call was not
+/// `clone`'s return type, with the group of both faces' calls. `None`,
+/// with nothing emitted, when the call was not
 /// retargeted to an any-widened clone, or `clone` is not its original
 /// with some scalar or class parameters widened to `any` and the same
 /// return face.
 pub(crate) fn emit(
     ctx: &mut LowerCtx<'_>,
     eid: ExprId,
-    clone: crate::ssa::CallTarget,
+    clone: FuncId,
     argv: &[Operand],
-) -> Option<(Operand, FuncId)> {
-    let clone_fid = clone.fid();
-    let split = split_slots(ctx, eid, clone_fid, argv.len())?;
-    let thrower = if split.orig_throws {
-        split.orig
-    } else {
-        clone_fid
-    };
+) -> Option<(Operand, crate::ssa::CallGroup)> {
+    let split = split_slots(ctx, eid, clone, argv.len())?;
     let orig = split.orig;
-    let orig_target = crate::ssa::CallTarget::transitional(orig);
-    let typed = |ctx: &mut LowerCtx<'_>, a| super::emit_direct_call(ctx, orig_target, a);
-    let wide = |ctx: &mut LowerCtx<'_>, a| super::emit_direct_call(ctx, clone, a);
-    Some((
-        emit_with(ctx, &split, clone_fid, argv, (typed, wide)),
-        thrower,
-    ))
+    let face = |f| {
+        move |ctx: &mut LowerCtx<'_>, a| {
+            let (v, g) = super::emit_direct_call(ctx, super::Resolved::User(f), a);
+            (v, Some(g))
+        }
+    };
+    let (v, group) = emit_with(ctx, &split, clone, argv, (face(orig), face(clone)));
+    let group = group.expect("both faces are direct calls");
+    // until the calls are settled, the check after the join asks about
+    // the original when the prediction holds it, else about the clone
+    let base = (ctx.call_retargets.get(&eid))
+        .and_then(|c| c.rsplit_once("$$anyw"))
+        .map(|(b, _)| b.to_string())
+        .expect("split_slots found the original by this name");
+    let ask = crate::ssa::Ask::Either {
+        test: base,
+        then: orig,
+        otherwise: clone,
+    };
+    Some((v, group.asking(vec![ask])))
 }
 
 /// The split `split` of a call whose clone is `clone`, the typed face
@@ -98,10 +102,10 @@ pub(crate) fn emit_with(
     clone: FuncId,
     argv: &[Operand],
     (typed, wide): (
-        impl FnOnce(&mut LowerCtx<'_>, Vec<Operand>) -> Operand,
-        impl FnOnce(&mut LowerCtx<'_>, Vec<Operand>) -> Operand,
+        impl FnOnce(&mut LowerCtx<'_>, Vec<Operand>) -> (Operand, Option<crate::ssa::CallGroup>),
+        impl FnOnce(&mut LowerCtx<'_>, Vec<Operand>) -> (Operand, Option<crate::ssa::CallGroup>),
     ),
-) -> Operand {
+) -> (Operand, Option<crate::ssa::CallGroup>) {
     let rt = ctx.f_ret_type_hint(clone);
     let slot = (rt != Type::Void).then(|| ctx.alloca_in_entry(rt, None));
     let wide_blk = ctx.f.add_block();
@@ -120,7 +124,7 @@ pub(crate) fn emit_with(
         };
         narrow_argv[p] = Operand::Value(v);
     }
-    let typed = typed(ctx, narrow_argv);
+    let (typed, typed_group) = typed(ctx, narrow_argv);
     let typed = if split.box_ret {
         ctx.box_to_any(typed)
     } else {
@@ -129,17 +133,19 @@ pub(crate) fn emit_with(
     store(ctx, slot, typed);
     ctx.f.set_term(ctx.cur_block, Terminator::Br(join));
     ctx.cur_block = wide_blk;
-    let any = wide(ctx, argv.to_vec());
+    let (any, wide_group) = wide(ctx, argv.to_vec());
+    let group = crate::ssa::CallGroup::join(typed_group, wide_group);
     store(ctx, slot, any);
     ctx.f.set_term(ctx.cur_block, Terminator::Br(join));
     ctx.cur_block = join;
-    match slot {
+    let v = match slot {
         Some(s) => {
             let load = InstKind::Load(rt, Operand::Value(s), 0);
             Operand::Value(ctx.f.append_inst(join, load, rt, None))
         }
         None => Operand::ConstPtrNull,
-    }
+    };
+    (v, group)
 }
 
 /// Leave for `wide_blk` unless `av` is a heap cell tagged as `ty`'s
@@ -289,7 +295,6 @@ pub(crate) fn split_slots(
         orig,
         slots,
         box_ret,
-        orig_throws: ctx.may_throw_fns.contains(base),
     })
 }
 

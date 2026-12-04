@@ -210,7 +210,7 @@ pub(crate) fn try_lower_with_this(
     // argv is shorter than env_first_sig and the callee reads
     // garbage registers (RC-4 arguments-object SIGSEGV).
     crate::ssa_lower_call_terminal::pad_trailing_undef(ctx, eid, &user_params, &mut argv);
-    let result = if needs_this || !gate_reachable {
+    let (result, group) = if needs_this || !gate_reachable {
         // Statically promoted, or no promoted closure exists in the
         // whole program — the single-path emit, exactly as before
         // the gate existed.
@@ -236,7 +236,7 @@ pub(crate) fn try_lower_with_this(
     };
     // bug-327 C2.5 — indirect targets are unknown statically;
     // propagate a pending throw the same way direct user-fn calls do.
-    temps.check_and_release(ctx);
+    temps.check_and_release(ctx, group);
     Some(result.unwrap_or(Operand::ConstPtrNull))
 }
 
@@ -272,31 +272,11 @@ fn emit_static_indirect_call(
     fn_ptr: crate::ssa::ValueId,
     argv: Vec<Operand>,
     ret_ty: Type,
-) -> Option<Operand> {
-    if ret_ty == Type::Void {
-        ctx.f.append_void(
-            ctx.cur_block,
-            InstKind::CallIndirect(
-                crate::ssa::IndirectTag::transitional_user(),
-                sig,
-                Operand::Value(fn_ptr),
-                argv,
-            ),
-        );
-        return None;
-    }
-    let v = ctx.f.append_inst(
-        ctx.cur_block,
-        InstKind::CallIndirect(
-            crate::ssa::IndirectTag::transitional_user(),
-            sig,
-            Operand::Value(fn_ptr),
-            argv,
-        ),
-        ret_ty,
-        None,
-    );
-    Some(Operand::Value(v))
+) -> (Option<Operand>, crate::ssa::CallGroup) {
+    let ret = (ret_ty != Type::Void).then_some(ret_ty);
+    let callee = (sig, Operand::Value(fn_ptr));
+    let called = ctx.call_user_indirect(callee, argv, ret, crate::ssa::Callee::Unknown);
+    (called.value.map(Operand::Value), called.group)
 }
 
 pub(crate) fn resolve_closure_binding(

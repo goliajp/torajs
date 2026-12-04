@@ -17,8 +17,8 @@ pub(crate) const PUSH_COLD: &str = "__torajs_arr_push_cold";
 ///
 /// The kernels refuse a non-extensible receiver by recording a
 /// TypeError and storing nothing (`__torajs_arr_extend_guard`). They
-/// are intrinsics, which `emit_throw_check(Some)` skips, so the check
-/// is forced with `None` — pop's precedent. Before it, a frozen
+/// are intrinsics, which a check keyed on the callee would skip, so
+/// the check here always stays — pop's precedent. Before it, a frozen
 /// `number[]`'s `push(9)` appended through the freeze and answered
 /// the new length; the any-side doors had been closed one commit
 /// earlier and this lane was left for last because of ownership:

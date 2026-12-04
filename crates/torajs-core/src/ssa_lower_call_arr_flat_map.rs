@@ -164,7 +164,7 @@ pub(crate) fn try_lower(
             ctx, &fn_val, fn_ty, call_args, sig_skip, 3,
         )
     } else {
-        let r = crate::ssa_lower_call_recv_gate::call_hof_cb(
+        let (r, group) = crate::ssa_lower_call_recv_gate::call_hof_cb(
             ctx,
             fn_val,
             fn_ty,
@@ -177,7 +177,7 @@ pub(crate) fn try_lower(
         // all, so it walked the callee's ret sentinel as an array
         // (`a(i).flatMap(x => [x, boom()])` — exit 139). The argv
         // face's variadic conv carries its own check.
-        ctx.emit_throw_check(None);
+        ctx.check_always(group, None);
         r
     };
     elem_hold.release(ctx);

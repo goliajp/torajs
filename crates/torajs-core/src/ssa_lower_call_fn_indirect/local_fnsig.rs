@@ -79,30 +79,16 @@ pub(super) fn try_lower_local_fnsig(
     // pad_trailing_undef doc; short argv = garbage-register reads).
     crate::ssa_lower_call_terminal::pad_trailing_undef(ctx, eid, &target_params, &mut argv);
     let ret_ty = ctx.fn_sigs[sig_id.0 as usize].1;
+    let callee = (sig_id, Operand::Value(fn_ptr));
+    let unknown = crate::ssa::Callee::Unknown;
     if ret_ty == Type::Void {
-        ctx.f.append_void(
-            ctx.cur_block,
-            InstKind::CallIndirect(
-                crate::ssa::IndirectTag::transitional_user(),
-                sig_id,
-                Operand::Value(fn_ptr),
-                argv,
-            ),
-        );
-        temps.check_and_release(ctx);
+        let called = ctx.call_user_indirect(callee, argv, None, unknown);
+        temps.check_and_release(ctx, called.group);
         return Some(Operand::ConstPtrNull);
     }
-    let v = ctx.f.append_inst(
-        ctx.cur_block,
-        InstKind::CallIndirect(
-            crate::ssa::IndirectTag::transitional_user(),
-            sig_id,
-            Operand::Value(fn_ptr),
-            argv,
-        ),
-        ret_ty,
-        None,
-    );
-    temps.check_and_release(ctx);
+    let (v, group) = ctx
+        .call_user_indirect(callee, argv, Some(ret_ty), unknown)
+        .split();
+    temps.check_and_release(ctx, group);
     Some(Operand::Value(v))
 }
