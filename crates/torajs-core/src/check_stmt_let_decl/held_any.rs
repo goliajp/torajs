@@ -24,6 +24,7 @@ mod face_class_tests;
 #[cfg(test)]
 mod face_tests;
 pub(crate) mod family;
+mod held_heap;
 
 use std::collections::{HashMap, HashSet};
 

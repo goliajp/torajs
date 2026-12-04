@@ -151,6 +151,20 @@ fn called_only_slots(
             out.insert(*init);
         }
     });
+    param_slots(c, ast, decls, &held, &read_as_value, &mut out);
+    out
+}
+
+/// The arguments that fill a parameter of a top-level function declared
+/// with the read declaration's own face, for [`called_only_slots`].
+fn param_slots(
+    c: &Checker,
+    ast: &Ast,
+    decls: &HashMap<&str, &[Param]>,
+    held: &HashMap<ExprId, &str>,
+    read_as_value: &HashSet<&str>,
+    out: &mut HashSet<ExprId>,
+) {
     for e in &ast.exprs {
         let Expr::Call { callee, args } = e else {
             continue;
@@ -181,5 +195,4 @@ fn called_only_slots(
             }
         }
     }
-    out
 }
