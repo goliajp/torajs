@@ -182,7 +182,7 @@ fn emit_cold_throw(
     let arg = arg(ctx);
     ctx.f
         .append_void(ctx.cur_block, InstKind::call(fid, vec![arg]));
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     let end = ctx.cur_block;
     ctx.f.set_term(end, Terminator::Br(cont));
     ctx.cur_block = cont;

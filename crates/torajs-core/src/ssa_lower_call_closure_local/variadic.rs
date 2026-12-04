@@ -131,6 +131,6 @@ pub(super) fn emit_variadic_call_ret(
     };
     let result = ctx.f.append_inst(ctx.cur_block, call, Type::Any, None);
     packed.release(ctx);
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     coerce_any_result(ctx, result, ret_ty)
 }

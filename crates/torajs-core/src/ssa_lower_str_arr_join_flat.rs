@@ -93,7 +93,7 @@ fn try_join(
                 Type::Str,
                 None,
             );
-            ctx.emit_throw_check(None);
+            ctx.check_kernel();
             return Some(Operand::Value(s));
         }
         // RFC 20260721 刀 11 G13 — the primitive-element lanes take
@@ -121,7 +121,7 @@ fn try_join(
                     Type::Str,
                     None,
                 );
-                ctx.emit_throw_check(None);
+                ctx.check_kernel();
                 return Some(Operand::Value(s));
             }
         }
@@ -247,7 +247,7 @@ fn try_flat(
                 Type::Arr(any_id),
                 None,
             );
-            ctx.emit_throw_check(None);
+            ctx.check_kernel();
             return Some(Operand::Value(v));
         } else if let Expr::Number(d) = ctx.ast.get_expr(args[0]) {
             *d as i64

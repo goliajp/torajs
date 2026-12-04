@@ -72,7 +72,7 @@ impl LowerCtx<'_> {
         // an any-param handler can refuse an UNSTAMPED source at attach;
         // the throw leaves the result null, so a plain check suffices
         if (ok_word | err_word) & crate::ssa_lower_promise_repr_mark::PARAM_ANY_FLAG != 0 {
-            self.emit_throw_check(None);
+            self.check_kernel();
         }
         self.settle_chain_handler(err_handler);
         self.settle_chain_handler(ok_handler);

@@ -278,7 +278,7 @@ pub(crate) fn emit_tdz_raise(ctx: &mut LowerCtx<'_>, eid: crate::ast::ExprId, na
         cur_block,
         InstKind::call(raiser, vec![Operand::Value(name_str)]),
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
 }
 
 /// A slot's own undefined ([`Expr::UndefSlot`]), such as the one

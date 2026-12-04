@@ -140,7 +140,7 @@ impl<'a> LowerCtx<'a> {
                 // of leaking the pending throw past the concat
                 // (`"" + objWithShadowedToString` printed the
                 // placeholder and unwound as uncaught later).
-                self.emit_throw_check(None);
+                self.check_kernel();
                 Operand::Value(s)
             }
             // RFC 20260712 chunk B — a struct operand mirrors the
@@ -169,7 +169,7 @@ impl<'a> LowerCtx<'a> {
                         Type::Str,
                         None,
                     );
-                    self.emit_throw_check(None);
+                    self.check_kernel();
                     Operand::Value(s)
                 } else {
                     Operand::Value(self.intern_string_literal("[object Object]"))

@@ -299,6 +299,6 @@ fn lower_via_kernel(
     // try/catch instead of leaking the pending throw past the binop
     // (`"" + objWithShadowedToString` printed the placeholder and
     // the throw surfaced uncaught statements later).
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Operand::Value(r)
 }

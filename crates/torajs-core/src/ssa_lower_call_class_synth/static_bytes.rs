@@ -166,7 +166,7 @@ pub(crate) fn try_lower(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Option<Opera
     let v = ctx
         .f
         .append_inst(cur_block, InstKind::call(f, ops), Type::Any, None);
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Some(Operand::Value(v))
 }
 

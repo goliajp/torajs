@@ -26,7 +26,7 @@ use crate::ssa_lower::{LowerCtx, declare_intrinsic};
 const MAIN_EXIT_CODE_SYM: &str = "__torajs_main_exit_code";
 
 /// bug-327 C2.5 — uncaught-throw reporter and exit. Called from
-/// `emit_throw_check`'s main-frame propagate branch (a throw that
+/// `emit_throw_check_inner`'s main-frame propagate branch (a throw that
 /// escaped every user frame): reports the pending throw to stderr
 /// and leaves with 1. Runtime lives in torajs-throw.
 pub(crate) const UNCAUGHT_EXIT_SYM: &str = "__torajs_uncaught_exit";

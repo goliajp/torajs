@@ -36,7 +36,7 @@
 //! immediate before the general helper Call (so the runtime can
 //! tag-discriminate the `ToObject(undefined|null) → throw TypeError`
 //! case per RFC C4). An already-`Any` receiver passes through.
-//! `emit_throw_check(None)` after the helper propagates the runtime
+//! `check_kernel()` after the helper propagates the runtime
 //! TypeError into the enclosing `try/catch`.
 //!
 //! Returns `Some(op)` on hit; `None` on miss (callee not the
@@ -160,7 +160,7 @@ pub(crate) fn try_lower(
         None,
     );
     crate::ssa_lower_object_define::emit_key_release(ctx, key_op, key_owned);
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     // An owned receiver temp (member-read chain like `Error.prototype`,
     // inline as-cast, call result) has no other release site: the
     // kernel reads the box without consuming it, and the Any box emit
@@ -214,7 +214,7 @@ fn lower_plural(ctx: &mut LowerCtx<'_>, callee: ExprId, args: &[ExprId]) -> Opti
     let parked = ctx
         .expr_owned_shape(args[0])
         .then(|| ctx.push_throw_temp(obj_raw, obj_ty));
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     if let Some(t) = parked {
         ctx.pop_throw_temp(t);
     }

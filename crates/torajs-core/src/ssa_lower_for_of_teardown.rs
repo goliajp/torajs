@@ -128,7 +128,7 @@ pub(crate) fn emit_close(ctx: &mut LowerCtx, td: &ForOfTeardown) {
             | ForOfTeardown::AnyAsync { .. }
             | ForOfTeardown::AnyStepRejected { .. }
     ) {
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
     }
 }
 
@@ -194,7 +194,7 @@ pub(crate) fn emit_closes_from(ctx: &mut LowerCtx, depth: usize, under_throw: bo
     // Innermost first. While one loop's close is being emitted, that
     // loop and everything inside it are off the stack: the close's own
     // throw check routes to a handler and closes `[handler.depth..]`
-    // on the way (`emit_throw_check`), and with the entry still there
+    // on the way (`emit_throw_check_inner`), and with the entry still there
     // the iterator whose `return()` just threw was closed a second
     // time (rotation 652: `try { for (x of it) { try { return } finally
     // {} } } catch {}` logged two closes). The outer loops the throw

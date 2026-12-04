@@ -63,7 +63,7 @@ pub(crate) fn try_lower(
         // A throwing ToString must not reach `symbol_alloc` — the
         // Any/Symbol arms record the pending throw and return a
         // placeholder, so the check has to land before the mint.
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         s
     };
     // S308 — lower-and-drop trailing args[1..] per S272 idiom so

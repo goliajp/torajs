@@ -113,7 +113,7 @@ pub(crate) fn emit_prop_store(
                 sig,
                 vec![value],
             );
-            ctx.emit_throw_check(None);
+            ctx.check_kernel();
             if owned && val_ty.is_refcounted() {
                 ctx.emit_drop_value(value, val_ty);
             }
@@ -129,7 +129,7 @@ pub(crate) fn emit_prop_store(
                 cur,
                 InstKind::call(ctx.intrinsics.throw_readonly_assign, vec![]),
             );
-            ctx.emit_throw_check(None);
+            ctx.check_kernel();
         }
     }
 }
@@ -163,7 +163,7 @@ pub(crate) fn emit_prop_store_any(
             ],
         ),
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     if owned {
         ctx.emit_drop_value(value, Type::Any);
     }

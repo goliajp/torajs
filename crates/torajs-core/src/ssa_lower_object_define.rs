@@ -67,7 +67,7 @@ pub(crate) fn emit_receiver_typecheck(
             ctx.cur_block,
             InstKind::call(ctx.intrinsics.throw_typeerror_if_not_object, vec![*obj_op]),
         );
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         return;
     }
     if is_typed_object(obj_ty) {
@@ -78,7 +78,7 @@ pub(crate) fn emit_receiver_typecheck(
         ctx.cur_block,
         InstKind::call(ctx.intrinsics.throw_typeerror_if_not_object, vec![boxed]),
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
 }
 
 /// Frontend types that are spec-`Type(O) is Object` so RFC C4b's
@@ -349,7 +349,7 @@ fn emit_define_objlit_runtime(
     );
     // 刀 18 — coerced key was owned Str; drop after helper borrowed it.
     emit_key_release(ctx, key_op, key_owned);
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     if matches!(obj_ty, Type::Any) {
         ctx.emit_any_dynobj_writeback(receiver_ident, slot);
     }

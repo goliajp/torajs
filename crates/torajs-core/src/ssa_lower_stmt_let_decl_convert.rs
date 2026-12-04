@@ -216,7 +216,7 @@ pub(crate) fn maybe_arr_any_to_typed(
     if ctx.expr_owned_shape(init) {
         ctx.emit_throw_check_owned(None, init_val, init_ty);
     } else {
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
     }
     ctx.release_owned_temp(init, &init_val);
     (Operand::Value(v), true)

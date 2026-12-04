@@ -168,7 +168,7 @@ fn emit_kernel_route(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Operand {
         Type::Arr(arr_id),
         None,
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     if src_ty.is_refcounted() && ctx.expr_is_fresh_owned(args[0]) {
         ctx.emit_drop_value(src_op, src_ty);
     }

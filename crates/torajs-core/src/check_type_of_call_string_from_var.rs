@@ -14,7 +14,7 @@
 //! `ToNumber`/`ToUint16` accept arbitrary-typed input.
 //! `fromCodePoint` inherits its `RangeError` throw shape via
 //! the runtime helper `str_from_code_point` (pending throw +
-//! emit_throw_check propagates), so the `Any` path inherits
+//! check_kernel propagates), so the `Any` path inherits
 //! the same throw semantics for free. Sister to S329
 //! (fromCharCode Any).
 //!

@@ -57,6 +57,6 @@ pub(crate) fn to_int32(ctx: &mut LowerCtx<'_>, eid: ExprId, arg: Operand) -> Ope
     // pending throw surfaced at an unrelated site (t262
     // `parseInt/S15.1.2.2_A3.1_T7` CHECK#7/#8 crashed the process
     // instead of throwing).
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     ctx.coerce_to_i64(Operand::Value(f))
 }

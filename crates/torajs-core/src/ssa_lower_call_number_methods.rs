@@ -233,7 +233,7 @@ fn emit_numeric_method(
 /// `n.toString(radix)` for I64 (`num_to_string_radix_i`) / F64
 /// (`num_to_string_radix_f`) per JS spec §21.1.3.6 / §6.1.6.1.13. Runtime
 /// helper records RangeError via TLS if radix is outside `[2, 36]`;
-/// `emit_throw_check` propagates here.
+/// `check_kernel` propagates here.
 fn emit_numeric_radix(
     ctx: &mut LowerCtx<'_>,
     recv_op: Operand,
@@ -265,7 +265,7 @@ fn emit_numeric_radix(
         Type::Str,
         None,
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Operand::Value(v)
 }
 
@@ -348,7 +348,7 @@ fn emit_numeric_digits(
     // spec range. The runtime helpers record the throw via TLS; propagate
     // here.
     if matches!(m_name, "toFixed" | "toExponential" | "toPrecision") {
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
     }
     Operand::Value(v)
 }

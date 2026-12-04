@@ -7,7 +7,7 @@
 //! The runtime path supports arbitrary `bits >= 0` (multi-limb
 //! masking); negative bits and the asUintN negative-input size cap
 //! route through `__torajs_throw_range_error` inside the intrinsic
-//! and the `emit_throw_check(None)` post-call propagates the pending
+//! and the `check_kernel()` post-call propagates the pending
 //! throw to user-visible `try/catch`.
 //!
 //! - bits arg coerced to `Type::I64`: F64 → `FpToSi`; other types
@@ -75,7 +75,7 @@ pub(crate) fn try_lower(
     // §13.3.6.1 evaluates every argument before the call, and step 1
     // runs after that — so the RangeError propagates here, between
     // the operands and the kernel.
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     // §21.2.2.{1,2} step 2 — `ToBigInt(value)`. A `BigInt`-typed
     // operand is already the answer; every other shape (and a missing
     // slot, which is `undefined`) goes through the §7.1.13 kernel,
@@ -128,6 +128,6 @@ pub(crate) fn try_lower(
     } else {
         ctx.release_owned_temp(args[1], &val_op);
     }
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Some(Operand::Value(v))
 }

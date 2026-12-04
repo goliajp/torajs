@@ -139,7 +139,7 @@ pub(super) fn try_lower_hook(
             Some(key) => super::emit_keyed_walk(ctx, boxed, key, gap, depth),
             None => super::emit_any_walk(ctx, boxed, gap, depth),
         };
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         return Some(out);
     }
     let (field_off, sig_id) = to_json_slot(ctx, sid)?;
@@ -189,7 +189,7 @@ pub(super) fn try_lower_hook(
     let tok = (!ret_ty.is_copy()).then(|| ctx.push_throw_temp(got, ret_ty));
     let out = if matches!(ret_ty, Type::Any) {
         let out = super::emit_any_walk_value(ctx, got, gap, depth);
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         out
     } else {
         super::lower_shape(ctx, got, ret_ty, None, gap, depth)

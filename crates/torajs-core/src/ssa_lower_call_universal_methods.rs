@@ -229,7 +229,7 @@ fn try_to_string(
                 Type::Str,
                 None,
             );
-            ctx.emit_throw_check(None);
+            ctx.check_kernel();
             return Some(Operand::Value(v));
         }
         // S304 — lower-and-drop trailing args per S272 idiom so
@@ -260,7 +260,7 @@ fn try_to_string(
                 Type::Str,
                 None,
             );
-            ctx.emit_throw_check(None);
+            ctx.check_kernel();
             return Some(Operand::Value(v));
         }
         let v = ctx.intern_string_literal("[object Object]");

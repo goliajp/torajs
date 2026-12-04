@@ -188,7 +188,7 @@ impl<'a> LowerCtx<'a> {
             Type::BigInt,
             None,
         ));
-        self.emit_throw_check(None);
+        self.check_kernel();
         b
     }
 }

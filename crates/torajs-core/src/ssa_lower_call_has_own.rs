@@ -122,7 +122,7 @@ pub(crate) fn try_lower(
                     None,
                 );
                 ctx.release_owned_temp(args[1], &k_raw);
-                ctx.emit_throw_check(None);
+                ctx.check_kernel();
                 resolved_key = true;
                 (k, None)
             } else {
@@ -149,7 +149,7 @@ pub(crate) fn try_lower(
             Type::I64,
             None,
         );
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         if resolved_key {
             ctx.f.append_void(
                 ctx.cur_block,

@@ -229,7 +229,7 @@ fn emit_present_seed(
         Type::I64,
         None,
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     if elem_ty != Type::Any {
         let (off_base, off) =
             ctx.emit_arr_slot_byte_offset(Operand::Value(src_arr), Operand::Value(k), 8, false);

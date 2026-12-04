@@ -37,6 +37,6 @@ pub(crate) fn try_lower(
         None,
     );
     crate::ssa_lower_new::release_borrowed_any_pair(ctx, ops);
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Some(Operand::Value(v))
 }

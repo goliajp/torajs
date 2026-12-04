@@ -23,7 +23,7 @@
 //!      queued jobs, then the report).
 //!    - **other fns** → drop owned locals + ret a typed sentinel
 //!      (0 / 0.0 / false / null) so the caller's
-//!      `emit_throw_check` picks up the propagate.
+//!      `emit_throw_check_inner` picks up the propagate.
 //!
 //! Tag packing:
 //! - `Undefined` (frontend-distinguished from null) → ANY_UNDEF=5,

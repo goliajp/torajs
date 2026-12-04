@@ -47,6 +47,6 @@ pub(crate) fn try_lower(
     crate::ssa_lower_new::release_borrowed_any_pair(ctx, ops);
     // Both kernels record a TypeError for a non-String argument and a
     // SyntaxError for text the alphabet rejects.
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Some(Operand::Value(v))
 }

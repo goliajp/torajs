@@ -179,7 +179,7 @@ pub(crate) fn emit_to_string_inner(
             // user hook throws — the display variant only differs on
             // the Symbol arm (test262 String S8.12.8_A1 leaked the
             // placeholder without this).
-            ctx.emit_throw_check(None);
+            ctx.check_kernel();
             Operand::Value(v)
         }
         // rotation 141 — `String(symbol)` typed spelling: §22.1.1
@@ -259,7 +259,7 @@ pub(crate) fn emit_fnsig_to_str(
         Type::Str,
         None,
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Operand::Value(v)
 }
 
@@ -281,7 +281,7 @@ fn emit_symbol_to_string(
             None,
         );
         ctx.release_owned_temp(arg_eid, &arg_op);
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         return Operand::Value(v);
     }
     let v = ctx.f.append_inst(
@@ -326,7 +326,7 @@ fn emit_boxed_to_string(
         None,
     );
     ctx.release_owned_temp(arg_eid, &arg_op);
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Operand::Value(v)
 }
 

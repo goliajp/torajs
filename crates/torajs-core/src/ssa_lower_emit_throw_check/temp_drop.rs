@@ -1,5 +1,5 @@
 //! The throw-path release of one parked temp (`TempScratch::throw_live`)
-//! — what `LowerCtx::emit_throw_check` runs for every live slot before
+//! — what `LowerCtx::emit_throw_check_inner` runs for every live slot before
 //! it branches to the catch or propagates. Split out of
 //! `ssa_lower_emit_throw_check` with the `Close` shape; the park /
 //! unpark bookkeeping stays there.

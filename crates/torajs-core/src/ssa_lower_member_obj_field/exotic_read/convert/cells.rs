@@ -53,7 +53,7 @@ pub(super) fn fn_cell(
         .kernel(crate::ssa_lower_intrinsics_any_cast::CHECK_FN)
         .expect("declared with its kernel");
     (ctx.f).append_void(cell, InstKind::call(check, vec![got, site]));
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     let ptr = InstKind::IntToPtr(Operand::Value(bits));
     let p = Operand::Value(ctx.f.append_inst(ctx.cur_block, ptr, field_ty, None));
     ctx.emit_rc_inc(p);

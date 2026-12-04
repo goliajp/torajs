@@ -41,7 +41,7 @@ pub(crate) fn try_lower(ctx: &mut LowerCtx<'_>, recv_id: ExprId) -> Option<Opera
     let cur_block = ctx.cur_block;
     ctx.f
         .append_void(cur_block, InstKind::call(guard, vec![recv_op]));
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     let len = ctx.f.append_inst(
         ctx.cur_block,
         InstKind::Load(Type::I64, recv_op, ARR_LEN_OFF),

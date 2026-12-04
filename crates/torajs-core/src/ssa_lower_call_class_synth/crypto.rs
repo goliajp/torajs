@@ -63,7 +63,7 @@ fn lower_random_fill(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Option<Operand>
         .f
         .append_inst(cur_block, InstKind::call(f, vec![view]), Type::I64, None);
     crate::ssa_lower_new::release_borrowed_any_pair(ctx, ops);
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Some(Operand::Value(status))
 }
 
@@ -79,6 +79,6 @@ fn lower_random_uuid(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Option<Operand>
     let v = ctx
         .f
         .append_inst(cur_block, InstKind::call(f, Vec::new()), Type::Str, None);
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Some(Operand::Value(v))
 }

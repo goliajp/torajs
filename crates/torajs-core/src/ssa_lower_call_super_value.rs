@@ -50,7 +50,7 @@ pub(crate) fn try_lower(
         if let Some(b) = boxed {
             ctx.emit_drop_value(b, Type::Any);
         }
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         return Some(Operand::ConstPtrNull);
     }
     // §10.2.1 step 2 — the capturing lane's [[Call]] guard: the
@@ -67,7 +67,7 @@ pub(crate) fn try_lower(
         let cur_block = ctx.cur_block;
         ctx.f
             .append_void(cur_block, InstKind::call(raiser, vec![Operand::Value(msg)]));
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         return Some(Operand::ConstPtrNull);
     }
     if n != "__torajs_super_value" || args.len() != 4 {
@@ -103,6 +103,6 @@ pub(crate) fn try_lower(
     for b in boxed.into_iter().flatten() {
         ctx.emit_drop_value(b, Type::Any);
     }
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Some(Operand::Value(result))
 }

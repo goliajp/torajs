@@ -320,7 +320,7 @@ fn reject_non_callable(ctx: &mut LowerCtx<'_>, slot: ValueId) {
         check_blk,
         InstKind::call(check, vec![Operand::Value(slot), site]),
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     let b = ctx.cur_block;
     ctx.f.set_term(b, Terminator::Br(join));
     ctx.cur_block = join;
@@ -443,7 +443,7 @@ fn collect_rest(
         None,
     ));
     ctx.emit_drop_value(arr, any_ty);
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     typed
 }
 

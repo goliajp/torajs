@@ -49,7 +49,7 @@ pub(crate) fn try_lower(
         Type::Any,
         None,
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     if let Some(b) = read {
         ctx.release_read_box(b);
     }

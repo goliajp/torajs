@@ -101,7 +101,7 @@ pub(super) fn check_fn(ctx: &mut LowerCtx, boxed: Operand) {
         .expect("declared with its kernel");
     let call = InstKind::call(check, vec![boxed, site]);
     ctx.f.append_void(ctx.cur_block, call);
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     ctx.pop_throw_temp(parked);
 }
 
@@ -139,7 +139,7 @@ fn cast(ctx: &mut LowerCtx, boxed: Operand, e_ty: Type, ann: &str) -> Option<Ope
     // other two raise through the pending slot like any kernel
     let own_check = shares(ctx, e_ty) || ctx.casts_obj_arr_slot(e_ty, ann);
     if cast.is_some() && !matches!(e_ty, Type::Obj(_)) && !own_check {
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
     }
     if cast.is_some() {
         crate::boundary_census::note_ty("K3", ctx.f.name.as_str(), None, e_ty);
@@ -190,6 +190,6 @@ fn shared(ctx: &mut LowerCtx, boxed: Operand, face: Type, ann: &str) -> Option<O
     let (name, argv) = kernel.unwrap_or(("__torajs_arr_cell_from_any", vec![boxed]));
     let fid = ctx.fn_table.kernel(name).expect("declared with its kernel");
     let cell = append(ctx, InstKind::call(fid, argv), face);
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Some(Operand::Value(cell))
 }

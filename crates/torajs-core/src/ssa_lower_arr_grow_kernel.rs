@@ -63,7 +63,7 @@ pub(crate) fn emit_grow_kernel_checked(
         ret_ty,
         None,
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     ctx.unpark_owned_temp(token);
     take_pushed_stake(ctx, arg_eid, val, elem_ty, val_owned_from_substr);
     new_arr
@@ -188,7 +188,7 @@ fn emit_push_opened(
         ret_ty,
         None,
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     ctx.unpark_owned_temp(token);
     ctx.f.set_term(ctx.cur_block, Terminator::Br(join_blk));
     ctx.cur_block = join_blk;

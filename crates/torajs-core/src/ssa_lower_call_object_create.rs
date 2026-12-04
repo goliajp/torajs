@@ -46,7 +46,7 @@ fn resolve_proto_link(
             if proto_owned {
                 ctx.emit_throw_check_owned(None, proto_op, proto_ty);
             } else {
-                ctx.emit_throw_check(None);
+                ctx.check_kernel();
             }
             proto_link = Some((proto_eid, proto_op, boxed, proto_owned));
         } else {
@@ -109,7 +109,7 @@ fn resolve_props(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Option<(ExprId, Ope
             // An owned proto temp still live on this always-throwing
             // path is parked on `temps.throw_live` by the caller —
             // the plain check drops it in the throw block.
-            ctx.emit_throw_check(None);
+            ctx.check_kernel();
             None
         }
         Some(&p_eid) if matches!(ctx.ast.get_expr(p_eid), Expr::ObjectLit { .. }) => {
@@ -290,7 +290,7 @@ pub(crate) fn lower_create(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Operand {
                 ctx.pop_throw_temp(t);
             }
             ctx.release_owned_temp(p_eid, &p_op);
-            ctx.emit_throw_check(None);
+            ctx.check_kernel();
         } else if matches!(p_ty, Type::Any) {
             // §20.1.2.2 step 3 — `null` fails ToObject; `undefined`
             // skips the whole clause. The static-null literal is
@@ -309,7 +309,7 @@ pub(crate) fn lower_create(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Operand {
                     vec![p_op],
                 ),
             );
-            ctx.emit_throw_check(None);
+            ctx.check_kernel();
             // §20.1.2.2 step 3 → ObjectDefineProperties step 1
             // ToObject: the gate answers the walkable cell, or NULL
             // for the primitive no-op faces (the kernel no-ops on
@@ -323,7 +323,7 @@ pub(crate) fn lower_create(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Operand {
                 Type::Ptr,
                 None,
             );
-            ctx.emit_throw_check(None);
+            ctx.check_kernel();
             (dynobj, dynobj_tok) = walk_reparked(ctx, dynobj, dynobj_tok, props_ptr);
             if let Some(t) = props_tok {
                 ctx.pop_throw_temp(t);
@@ -333,7 +333,7 @@ pub(crate) fn lower_create(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Operand {
             } else {
                 ctx.release_owned_temp(p_eid, &p_op);
             }
-            ctx.emit_throw_check(None);
+            ctx.check_kernel();
         } else {
             // A typed non-object props (`"ab" as any` — the As cast is
             // an SSA pass-through, so the operand keeps Type::Str and
@@ -352,7 +352,7 @@ pub(crate) fn lower_create(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Operand {
                     Type::Ptr,
                     None,
                 );
-                ctx.emit_throw_check(None);
+                ctx.check_kernel();
             }
             if let Some(t) = props_tok {
                 ctx.pop_throw_temp(t);

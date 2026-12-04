@@ -55,7 +55,7 @@ pub(crate) fn try_emit(
         Type::Void,
         None,
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Some(dead_value_shaped_like(ctx, eid))
 }
 

@@ -93,7 +93,7 @@ pub(crate) fn any_await_step(
         let cb = ctx.cur_block;
         let code = InstKind::call(calls.any_next_defer, args);
         let code = ctx.f.append_inst(cb, code, Type::I64, None);
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         code
     } else {
         any_frame::next_step(ctx, args)
@@ -146,7 +146,7 @@ fn await_result(ctx: &mut LowerCtx<'_>, out_slot: ValueId) -> Operand {
     let cb = ctx.cur_block;
     let read = InstKind::call(result_step, vec![step, Operand::Value(out_slot)]);
     let got = ctx.f.append_inst(cb, read, Type::I64, None);
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Operand::Value(got)
 }
 

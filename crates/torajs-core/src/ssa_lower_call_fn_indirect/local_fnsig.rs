@@ -9,7 +9,7 @@ use crate::ssa_lower::LowerCtx;
 /// dispatch. The local slot holds an SSA value whose type is
 /// `Type::FnSig(sig)`; load it, build per-arg argv (with Type::Any
 /// boxing where target param is Type::Any), emit `CallIndirect`,
-/// `emit_throw_check`, return the result.
+/// `check_always`, return the result.
 pub(super) fn try_lower_local_fnsig(
     ctx: &mut LowerCtx<'_>,
     eid: ExprId,

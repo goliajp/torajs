@@ -89,7 +89,7 @@ fn emit_with_step(ctx: &mut LowerCtx, src_op: Operand, step_fn: crate::ssa::Kern
         Type::I64,
         None,
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     let cond = ctx.f.append_inst(
         ctx.cur_block,
         InstKind::ICmp(IPred::Ne, Operand::Value(live), Operand::ConstI64(0)),

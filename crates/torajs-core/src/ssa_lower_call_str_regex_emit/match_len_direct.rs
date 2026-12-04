@@ -79,7 +79,7 @@ fn emit_kernel(ctx: &mut LowerCtx<'_>, recv: Operand, re: Operand) -> Operand {
         Type::I64,
         None,
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Operand::Value(len)
 }
 

@@ -188,7 +188,7 @@ pub(crate) fn try_lower(
             // what routes it into the enclosing try/catch. Target
             // None: the targeted form skips intrinsics as
             // never-throwing, and this one exists to throw.
-            ctx.emit_throw_check(None);
+            ctx.check_kernel();
             Some(Operand::Value(v))
         }
         "__torajs_genfn_chain" => try_lower_genfn_chain(ctx, args),

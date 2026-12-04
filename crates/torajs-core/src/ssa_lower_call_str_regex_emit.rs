@@ -36,7 +36,7 @@ pub(crate) fn emit_search(
     );
     // §22.2.7.2 writes lastIndex under `g` / `y`; a frozen one is a
     // recorded TypeError
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Operand::Value(v)
 }
 
@@ -83,7 +83,7 @@ pub(crate) fn emit_match(
     );
     // the walk writes lastIndex under `g` / `y`; a frozen one is a
     // recorded TypeError and the kernel answers the miss (null)
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Operand::Value(v)
 }
 
@@ -110,7 +110,7 @@ pub(crate) fn emit_match_all(
     // lacks `g`. The runtime helper sets the catchable throw slot; emit
     // the post-call check here (intrinsic fast-path skips it by default).
     // Mirrors the bigint_op_may_throw pattern.
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Operand::Value(v)
 }
 
@@ -393,7 +393,7 @@ pub(crate) fn emit_replace(
     // The string-replacement kernels answer a fresh copy of the
     // subject on their throw paths, so the check owns that copy.
     if any_repl || opt_extras.is_some() {
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
     } else {
         ctx.emit_throw_check_owned(None, Operand::Value(v), Type::Str);
     }

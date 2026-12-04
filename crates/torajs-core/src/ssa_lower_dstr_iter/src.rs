@@ -138,7 +138,7 @@ fn emit_nullish_throw(ctx: &mut LowerCtx, s: Operand) {
         Type::Void,
         None,
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     ctx.f.set_term(ctx.cur_block, Terminator::Br(live_blk));
     ctx.cur_block = live_blk;
 }

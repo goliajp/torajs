@@ -199,7 +199,7 @@ impl LowerCtx<'_> {
             self.release_read_box(b);
         }
         self.release_owned_temp(key_eid, &k_raw);
-        self.emit_throw_check(None);
+        self.check_kernel();
         self.emit_dynobj_field_value(slot, Wtf8::new(""), fval_eid, Some(key_cell), fresh);
         let cur_block = self.cur_block;
         self.f.append_void(

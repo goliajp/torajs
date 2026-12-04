@@ -133,7 +133,7 @@ pub(crate) fn branch_gone(ctx: &mut LowerCtx<'_>, obj_val: Operand, name: &str) 
 pub(crate) fn own_value(ctx: &mut LowerCtx<'_>, obj_val: Operand, name_str: Operand) -> Operand {
     let blk = ctx.cur_block;
     let got = call(ctx, blk, PROTO_GET, vec![obj_val, name_str], Type::Any);
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     got
 }
 

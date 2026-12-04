@@ -157,7 +157,7 @@ impl<'a> LowerCtx<'a> {
                 self.cur_block,
                 InstKind::call(raiser, vec![Operand::Value(msg)]),
             );
-            self.emit_throw_check(None);
+            self.check_kernel();
         }
         let cb = self.cur_block;
         self.f.set_term(cb, Terminator::Br(done));

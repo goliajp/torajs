@@ -257,7 +257,7 @@ fn lower_any_hit(ctx: &mut LowerCtx<'_>, eid: ExprId, obj_op: Operand, index: Ex
             Type::Any,
             None,
         );
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         ctx.owned_member_reads.insert(eid);
         if ctx.expr_transfers_ownership(index) {
             ctx.emit_drop_value(key, Type::Any);
@@ -265,7 +265,7 @@ fn lower_any_hit(ctx: &mut LowerCtx<'_>, eid: ExprId, obj_op: Operand, index: Ex
         return Operand::Value(v);
     }
     let v = crate::ssa_lower_index_any_key::AnyNumericKey::lower(ctx, index).emit_get(ctx, obj_op);
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     ctx.owned_member_reads.insert(eid);
     Operand::Value(v)
 }

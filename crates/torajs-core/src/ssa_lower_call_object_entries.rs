@@ -18,7 +18,7 @@
 //!   helper; struct identity is only known at runtime, so the helper
 //!   walks `struct_enum` building an `Arr<Arr<Any>>` of `[name, value]`
 //!   pairs. Non-struct cells throw loudly — propagated via
-//!   `emit_throw_check`.
+//!   `check_kernel`.
 //! - `Type::Obj(struct)` — compile-time unfold using `struct_layouts`.
 //!   Emit one inner `Arr<Any>` per field with two pushes (key Str +
 //!   value tagged-by-type), then store each inner ptr into the outer
@@ -210,7 +210,7 @@ pub(crate) fn try_lower(
                 walk_ty,
                 None,
             );
-            ctx.emit_throw_check(None);
+            ctx.check_kernel();
             Operand::Value(v)
         },
         move |ctx| emit_struct_entries_unfold(ctx, arg_op, &layout),

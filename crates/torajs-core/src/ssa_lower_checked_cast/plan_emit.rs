@@ -34,7 +34,7 @@ impl LowerCtx<'_> {
         site: &str,
     ) -> Operand {
         let v = self.emit_plan_cast_unchecked(op, ty, ann, site);
-        self.emit_throw_check(None);
+        self.check_kernel();
         v
     }
 

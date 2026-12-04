@@ -101,7 +101,7 @@ fn lower_uri(ctx: &mut LowerCtx<'_>, args: &[ExprId], encode: bool, component: b
         Type::Str,
         None,
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Operand::Value(v)
 }
 
@@ -159,7 +159,7 @@ fn decode_any_to_str(ctx: &mut LowerCtx<'_>, raw: Operand) -> Operand {
     // toString threw / both hooks answered objects) — propagate to
     // the caller's try/catch instead of leaking the pending throw
     // (0-check audit, rotation 130 L3b).
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Operand::Value(s_val)
 }
 
@@ -330,7 +330,7 @@ fn lower_is_nan_or_finite(ctx: &mut LowerCtx<'_>, name: &str, args: &[ExprId]) -
             // must propagate; without this check the pending throw was
             // stashed while a NaN garbage value fed the predicate and
             // downstream consumers, ending in SIGSEGV.
-            ctx.emit_throw_check(None);
+            ctx.check_kernel();
             if ctx.expr_is_fresh_owned(args[0]) {
                 ctx.emit_drop_value(arg_op, Type::Any);
             }
@@ -377,7 +377,7 @@ fn lower_is_nan_or_finite(ctx: &mut LowerCtx<'_>, name: &str, args: &[ExprId]) -
                     Type::F64,
                     None,
                 );
-                ctx.emit_throw_check(None);
+                ctx.check_kernel();
                 if arg_ty.is_refcounted() && ctx.expr_is_fresh_owned(args[0]) {
                     ctx.emit_drop_value(arg_op, arg_ty);
                 }

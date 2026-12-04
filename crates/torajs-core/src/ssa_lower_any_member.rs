@@ -382,7 +382,7 @@ fn emit_member_fallback(
             Type::I64,
             None,
         );
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         return crate::ssa_lower_accessor::emit_any_get_result(ctx, obj_val, key_str, tag, value);
     }
     if name == "length" {
@@ -401,7 +401,7 @@ fn emit_member_fallback(
             Type::Any,
             None,
         );
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         return Operand::Value(v);
     }
     if name == "name" {
@@ -415,7 +415,7 @@ fn emit_member_fallback(
             Type::Any,
             None,
         );
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         return Operand::Value(v);
     }
     if name == "size" {
@@ -428,7 +428,7 @@ fn emit_member_fallback(
             Type::Any,
             None,
         );
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         return Operand::Value(v);
     }
     if let Some(prop) = name.as_str().and_then(torajs_rc::any_regexp_prop_id) {
@@ -445,7 +445,7 @@ fn emit_member_fallback(
             Type::Any,
             None,
         );
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         return Operand::Value(v);
     }
     emit_any_member_probe(ctx, obj_val, key_str)
@@ -481,6 +481,6 @@ pub(crate) fn emit_any_member_probe(
         Type::I64,
         None,
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     crate::ssa_lower_accessor::emit_any_get_result(ctx, obj_val, key_str, tag, value)
 }

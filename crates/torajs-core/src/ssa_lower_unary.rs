@@ -242,7 +242,7 @@ impl LowerCtx<'_> {
         // without this check the undefined placeholder leaked out as
         // the result and the stranded throw poisoned the next entry
         // (rotation 370: `+b` over any(bigint) printed `undefined`).
-        self.emit_throw_check(None);
+        self.check_kernel();
         result
     }
 
@@ -285,7 +285,7 @@ impl LowerCtx<'_> {
         );
         // §7.1.4 pending throws (Symbol reject / OrdinaryToPrimitive
         // both-objects) — same leak the arith twin had (rotation 370).
-        self.emit_throw_check(None);
+        self.check_kernel();
         Operand::Value(r)
     }
 
@@ -311,7 +311,7 @@ impl LowerCtx<'_> {
         {
             let boxed = self.box_to_any(v);
             let n = self.coerce_any_to_number(boxed, Type::F64);
-            self.emit_throw_check(None);
+            self.check_kernel();
             return n;
         }
         match op {

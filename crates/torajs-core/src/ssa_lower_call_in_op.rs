@@ -204,7 +204,7 @@ pub(crate) fn lower_has_property(
             // (§13.10.1 step 5) and still returns a bool, so without
             // this the throw would sit pending and `"q" in undefined`
             // would answer false instead of throwing.
-            ctx.emit_throw_check(None);
+            ctx.check_kernel();
             return Operand::Value(r);
         }
         // §6.1.7 — a Symbol key rides the same kernel as a Str key,
@@ -219,7 +219,7 @@ pub(crate) fn lower_has_property(
                 None,
             );
             // See the num arm — same pending-throw contract.
-            ctx.emit_throw_check(None);
+            ctx.check_kernel();
             return Operand::Value(r);
         }
         return in_any_resolved_key(ctx, obj_op, (key_op, key_ty, key_expr));
@@ -260,7 +260,7 @@ fn in_any_resolved_key(
         ctx.release_read_box(b);
     }
     ctx.release_owned_temp(key_expr, &key_op);
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     let r = ctx.f.append_inst(
         ctx.cur_block,
         InstKind::call(
@@ -278,6 +278,6 @@ fn in_any_resolved_key(
         ),
     );
     // the same pending-throw contract as the numeric key's lane
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Operand::Value(r)
 }

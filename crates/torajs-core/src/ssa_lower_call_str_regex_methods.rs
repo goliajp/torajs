@@ -88,7 +88,7 @@ fn emit_replace_any_slot(
     ctx.release_owned_temp(args[1], &repl_op);
     // Both a `ToString(searchValue)` hook and replaceAll's step 2.b
     // non-global rejection record a pending throw.
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Operand::Value(v)
 }
 

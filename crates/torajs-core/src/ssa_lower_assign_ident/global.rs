@@ -30,7 +30,7 @@ pub(super) fn lower_global_ident_set(ctx: &mut LowerCtx<'_>, name: &str, value: 
         Type::Any,
         None,
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Operand::Value(out)
 }
 

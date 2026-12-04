@@ -93,7 +93,7 @@ fn try_emit_cb_helper(
             ],
         ),
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     true
 }
 
@@ -289,7 +289,7 @@ pub(super) fn emit_exotic_divert(
             vec![Operand::Value(arr_ptr), cmp_arg],
         ),
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     ctx.f.set_term(ctx.cur_block, Terminator::Br(join));
     ctx.cur_block = fast;
     Some(join)

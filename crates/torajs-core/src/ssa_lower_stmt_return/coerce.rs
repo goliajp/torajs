@@ -162,7 +162,7 @@ pub(super) fn coerce_to_ret(
         ctx.emit_drop_value(op, Type::Any);
         // Pending-throw propagation — a user toString can throw
         // (0-check audit, rotation 130 L3b).
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         return Operand::Value(v);
     }
     if ctx.f.ret == Type::F64 && actual == Type::I64 {

@@ -166,7 +166,7 @@ fn try_lower_weak_collection_method(
             Type::Any,
             None,
         );
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         settle_owned_key(ctx, args[0], &key_raw);
         return Some(Operand::Value(v));
     }
@@ -233,7 +233,7 @@ fn try_lower_weak_collection_method(
         // RC-4 F2 — an illegal key on set/add recorded a pending
         // TypeError in the key helper; propagate it here.
         if is_setter {
-            ctx.emit_throw_check(None);
+            ctx.check_kernel();
         }
         // Chunk 634 — settle an owned-shape key temp AFTER the
         // kernel consumed it. On a setter the entry never holds a

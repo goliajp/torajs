@@ -126,7 +126,7 @@ pub(crate) fn lower_keyed(
     }
     if let (Type::Any, Some(key)) = (ty, key) {
         let v = emit_keyed_walk(ctx, val_op, key, gap, depth);
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         return v;
     }
     lower_shape(ctx, val_op, ty, fe, gap, depth)
@@ -255,7 +255,7 @@ fn lower_shape(
             // entry's getter, the depth-cap cycle TypeError) — route
             // it into the caller's catch machinery like every other
             // throwing kernel call.
-            ctx.emit_throw_check(None);
+            ctx.check_kernel();
             v
         }
         // §25.5.2.4 — these classes carry no own enumerable
@@ -287,7 +287,7 @@ fn lower_shape(
         Type::BigInt | Type::Symbol | Type::Obj(_) => {
             let boxed = ctx.box_to_any(val_op);
             let v = emit_any_walk(ctx, boxed, gap, depth);
-            ctx.emit_throw_check(None);
+            ctx.check_kernel();
             v
         }
         other => panic!("ssa-lower: JSON.stringify on type {other:?} not yet supported"),

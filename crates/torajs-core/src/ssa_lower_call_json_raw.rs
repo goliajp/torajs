@@ -78,7 +78,7 @@ pub(crate) fn try_lower(
         None,
     );
     if !is_raw {
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
     }
     Some(Operand::Value(out))
 }

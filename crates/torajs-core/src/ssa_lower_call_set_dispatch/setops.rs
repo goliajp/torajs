@@ -51,7 +51,7 @@ pub(super) fn emit_relation_predicate(
         // An inline set-like literal is an owned temp — the kernel
         // borrowed it; settle its mint here.
         ctx.release_owned_temp(args[0], &other_op);
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         r
     };
     let b = ctx.f.append_inst(
@@ -105,6 +105,6 @@ pub(super) fn emit_setop(
     );
     // See the relation twin — settle an inline literal's mint.
     ctx.release_owned_temp(args[0], &other_op);
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Operand::Value(v)
 }

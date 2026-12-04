@@ -252,7 +252,7 @@ fn lower_super_boxed(ctx: &mut LowerCtx<'_>, args: &[ExprId], kernel: Kernel) ->
         .append_inst(cur_block, InstKind::call(kernel, ops), Type::Any, None);
     // The builtin constructor's own checks (a non-callable executor,
     // an illegal WeakRef target) raise inside the kernel.
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Some(Operand::Value(v))
 }
 

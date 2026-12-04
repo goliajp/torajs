@@ -103,12 +103,12 @@ pub(crate) fn lower(ctx: &mut LowerCtx<'_>, a: ExprId, which: i64) -> Operand {
     // to come BEFORE the coercion: running `ToString` on a regex
     // after deciding to reject it would run a user `toString` the
     // spec never reaches.
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     // The coerced Str is ours whether or not the toString threw
     // (kernel placeholder contract), so it joins the ledger too.
     let s = ctx.coerce_to_str(boxed, Type::Any);
     ctx.park_argv_owned(s, Type::Str);
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     ctx.unpark_owned_temp(raw_tok);
     if raw_owned {
         ctx.emit_drop_value(raw, raw_ty);

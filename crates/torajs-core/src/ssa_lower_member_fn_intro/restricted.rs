@@ -136,7 +136,7 @@ fn emit_throw(ctx: &mut LowerCtx<'_>) {
     let cur_block = ctx.cur_block;
     ctx.f
         .append_void(cur_block, InstKind::call(raiser, vec![Operand::Value(msg)]));
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
 }
 
 /// The value a thrown-past read leaves behind: never read, shaped as

@@ -223,7 +223,7 @@ fn emit_exec(ctx: &mut LowerCtx<'_>, rec: ExecRecord, call: RecordCall) -> Opera
     if s_owned {
         ctx.emit_throw_check_owned(None, s, Type::Str);
     } else {
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         ctx.emit_rc_inc(s);
     }
     let old = ctx.f.append_inst(

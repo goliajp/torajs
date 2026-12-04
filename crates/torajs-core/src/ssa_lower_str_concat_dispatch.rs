@@ -78,7 +78,7 @@ pub(crate) fn try_dispatch(
                         Type::Str,
                         None,
                     );
-                    ctx.emit_throw_check(None);
+                    ctx.check_kernel();
                     ctx.unpark_owned_temp(v_tok);
                     ctx.release_owned_temp(a, &v);
                     other_fresh = true;

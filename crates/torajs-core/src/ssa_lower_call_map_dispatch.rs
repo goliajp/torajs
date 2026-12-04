@@ -189,7 +189,7 @@ fn emit_map_set(ctx: &mut LowerCtx<'_>, recv_op: Operand, args: &[ExprId]) -> Op
     // A Map<K, number> refuses a value of another kind with a TypeError
     // (collections `value_lane`); a number never is one.
     if v_raw.is_some_and(|raw| !matches!(ctx.operand_ty(&raw), Type::I64 | Type::F64)) {
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
     }
     ctx.emit_rc_inc(recv_op);
     recv_op

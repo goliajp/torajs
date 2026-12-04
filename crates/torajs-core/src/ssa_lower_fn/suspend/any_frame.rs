@@ -43,7 +43,7 @@ pub(super) fn next_step(ctx: &mut LowerCtx<'_>, args: Vec<Operand>) -> ValueId {
     yield_raise(ctx, false);
     br(ctx, join);
     ctx.cur_block = join;
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     code
 }
 
@@ -98,7 +98,7 @@ pub(super) fn close(
             }
             CLOSE_YIELD_RAISE => {
                 yield_raise(ctx, false);
-                ctx.emit_throw_check(None);
+                ctx.check_kernel();
             }
             CLOSE_AWAIT_RESULT => await_result(ctx, out, abrupt),
             _ => await_value(ctx, out, abrupt),
@@ -198,7 +198,7 @@ fn settle(ctx: &mut LowerCtx<'_>, abrupt: bool) {
     if abrupt {
         discard(ctx);
     } else {
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
     }
 }
 

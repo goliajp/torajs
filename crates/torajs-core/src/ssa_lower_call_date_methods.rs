@@ -140,7 +140,7 @@ pub(crate) fn try_lower(
         // a pending RangeError (§21.4.4.36 step 3); propagate it.
         // toJSON is NOT here: §21.4.4.37 steps 2-3 answer null for a
         // non-finite time value (the kernel returns Str-slot NULL).
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
     }
     ctx.unpark_owned_temp(recv_tok);
     ctx.release_owned_temp(recv_id, &recv_raw);
@@ -165,7 +165,7 @@ fn coerce_date_num(ctx: &mut LowerCtx<'_>, op: Operand) -> Operand {
             // garbage coercion result (the t262 Date `-err` family
             // asserts both faces: the throw propagates and getTime()
             // is unchanged).
-            ctx.emit_throw_check(None);
+            ctx.check_kernel();
             v
         }
     }

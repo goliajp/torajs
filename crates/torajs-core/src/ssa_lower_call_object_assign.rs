@@ -232,5 +232,5 @@ fn assign_any_source(
     } else {
         ctx.release_owned_temp(src_eid, &s_op);
     }
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
 }

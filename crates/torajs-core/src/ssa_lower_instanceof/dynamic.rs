@@ -164,7 +164,7 @@ pub(super) fn try_lower_dynamic_target(
         ctx.emit_drop_value(target_any, Type::Any);
     }
     // Steps 1 and 4 throw, and so can the handler body.
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Some(Operand::Value(r))
 }
 
@@ -319,7 +319,7 @@ pub(super) fn emit_has_instance(
         Type::Bool,
         None,
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     if let Some(ty) = release {
         ctx.emit_drop_value(cell, ty);
     }
@@ -341,7 +341,7 @@ fn emit_ordinary_walk(
         Type::Bool,
         None,
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     if let Some(ty) = release {
         ctx.emit_drop_value(cell, ty);
     }

@@ -45,7 +45,7 @@ impl<'a> LowerCtx<'a> {
             Type::I64,
             None,
         );
-        self.emit_throw_check(None);
+        self.check_kernel();
     }
 
     /// §23.1.3.{20,29} pop/shift length-write lock (RFC 20260713
@@ -111,7 +111,7 @@ impl<'a> LowerCtx<'a> {
             Type::I64,
             None,
         );
-        self.emit_throw_check(None);
+        self.check_kernel();
         let after_throw = self.cur_block;
         self.f.set_term(after_throw, Terminator::Br(ok_blk));
         self.cur_block = ok_blk;

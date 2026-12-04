@@ -39,7 +39,7 @@ fn to_f64_via(ctx: &mut LowerCtx<'_>, v: Operand, kernel: crate::ssa::Kernel) ->
 
     ctx.cur_block = slow_blk;
     let n = inst(ctx, InstKind::call(kernel, vec![v]), Type::F64);
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     store_and_join(ctx, Operand::Value(n), slot, done_blk);
 
     ctx.cur_block = done_blk;

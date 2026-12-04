@@ -137,7 +137,7 @@ fn emit_miss(
             crate::ssa_lower_assign_member_any::emit_any_member_set(
                 ctx, recv, *key, tag, val, &None, false,
             );
-            ctx.emit_throw_check(None);
+            ctx.check_kernel();
             return Operand::ConstPtrNull;
         }
     };

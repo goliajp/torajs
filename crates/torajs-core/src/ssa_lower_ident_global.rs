@@ -41,7 +41,7 @@ pub(crate) fn try_undeclared_read_throw(
         Type::Any,
         None,
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Some(Operand::Value(v))
 }
 
@@ -59,7 +59,7 @@ pub(crate) fn emit_global_ident_read(ctx: &mut LowerCtx<'_>, name: &str) -> Oper
         Type::Any,
         None,
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Operand::Value(v)
 }
 

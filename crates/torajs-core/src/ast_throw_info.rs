@@ -12,7 +12,7 @@
 //! / negative-exponent / shift-too-large) and a `BigInt(x)` conversion
 //! (RangeError on a non-integer / non-finite argument). Without this a
 //! named fn whose only throw is one of these wouldn't be in `may_throw`,
-//! so the caller's `emit_throw_check` would be skipped and the real
+//! so the caller's `check_pending` would be skipped and the real
 //! RangeError silently swallowed. The bigint-op test mirrors ssa_lower's
 //! runtime dispatch condition exactly — `op ∈ {Div,Mod,Pow,Shl,Shr}`
 //! AND BOTH operands type `check::Type::BigInt` per `expr_types` — so it

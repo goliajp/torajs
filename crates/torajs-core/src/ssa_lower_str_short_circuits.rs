@@ -43,7 +43,7 @@ pub(crate) fn try_dispatch(
     // "NFC" when undefined). The runtime intrinsic parses the form
     // string, raises `RangeError` via the cross-TU throw stub on
     // invalid forms, and otherwise returns a freshly-allocated Str
-    // holding the normalized result. The per-call `emit_throw_check`
+    // holding the normalized result. The per-call `check_kernel`
     // propagates the throw to the user's `try/catch` before the
     // result flows downstream.
     // S210 — `s.search()` / `s.search(undefined)` per ES §22.1.3.20:
@@ -120,7 +120,7 @@ pub(crate) fn try_dispatch(
                 // RAISES (invalid form), so the throw edge after the
                 // call has to drop it too.
                 let coerced_tok = ctx.push_throw_temp(coerced, Type::Str);
-                ctx.emit_throw_check(None);
+                ctx.check_kernel();
                 ctx.unpark_owned_temp(raw_tok);
                 if raw_owned {
                     ctx.emit_drop_value(raw, raw_ty);
@@ -138,7 +138,7 @@ pub(crate) fn try_dispatch(
         for &a in args.iter().skip(1) {
             let _ = ctx.lower_expr(a);
         }
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         if let Some((op, tok)) = form_owned {
             ctx.pop_throw_temp(tok);
             ctx.emit_drop_value(op, Type::Str);
@@ -163,7 +163,7 @@ pub(crate) fn try_dispatch(
             for &a in args.iter().skip(1) {
                 let _ = ctx.lower_expr(a);
             }
-            ctx.emit_throw_check(None);
+            ctx.check_kernel();
             return Some(v);
         }
         return None;
@@ -221,7 +221,7 @@ pub(crate) fn try_dispatch(
 ///   array-like).
 ///
 /// The caller owns trailing-arg eval-and-drop plus the
-/// `emit_throw_check`. Shared with the Substr-receiver dispatch in
+/// `check_kernel`. Shared with the Substr-receiver dispatch in
 /// [`crate::ssa_lower_str_substr_dispatch`].
 pub(crate) fn lower_locale_case(
     ctx: &mut LowerCtx<'_>,

@@ -137,7 +137,7 @@ pub(crate) fn lower_accessor_face(ctx: &mut LowerCtx, eid: ExprId, is_get: bool)
             Type::Ptr,
             None,
         );
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         // ACC_KIND_BOXED — any-world closures invoke through the
         // boxed dual entry.
         return (Operand::Value(p), 5);

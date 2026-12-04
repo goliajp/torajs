@@ -283,6 +283,6 @@ pub(crate) fn lower_own_then_invoke(
         Type::Promise,
         None,
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Operand::Value(out)
 }

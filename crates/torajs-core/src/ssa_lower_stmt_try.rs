@@ -52,7 +52,7 @@
 //! runs with active=0; tail dispatch restores the pending iff
 //! finally body completed without re-throwing. Without this, any
 //! may-throw call inside finally (e.g. `new Error(...)`) would
-//! emit emit_throw_check which sees the outer pending=1 →
+//! emit emit_throw_check_inner which sees the outer pending=1 →
 //! spurious propagation before the call could complete.
 //!
 //! ## Tail dispatch priority

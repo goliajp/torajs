@@ -277,7 +277,7 @@ fn lower_owned_to_locale_case(
     for &a in args.iter().skip(1) {
         let _ = ctx.lower_expr(a);
     }
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     ctx.f.append_void(
         ctx.cur_block,
         InstKind::call(ctx.intrinsics.str_drop, vec![Operand::Value(owned)]),

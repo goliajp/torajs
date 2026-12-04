@@ -39,7 +39,7 @@ pub(crate) fn lower_iterable_init(
             vec![target_any, src_any, Operand::ConstI64(kind)],
         ),
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     // Rotation 325 — the init consumes an OWNED source temp; an
     // ident-bound borrow keeps its binding's stake (dropping it here
     // stole that stake, and the binding's scope-end release then dec'd
@@ -267,7 +267,7 @@ fn lower_static_adder(ctx: &mut LowerCtx<'_>, target: &Operand, kind: i64) -> Op
         Type::Any,
         None,
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Operand::Value(v)
 }
 
@@ -305,7 +305,7 @@ fn emit_static_add(
 /// kernel skips the rest of the literal once a record is pending, so
 /// one check covers the whole initializer.
 fn finish_static_adder(ctx: &mut LowerCtx<'_>, adder: Operand) {
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     ctx.emit_drop_value(adder, Type::Any);
 }
 

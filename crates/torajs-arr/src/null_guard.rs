@@ -4,7 +4,7 @@
 //! that null must be a catchable TypeError per §13.3.2.1, not a
 //! SIGSEGV through the inline `.length` / element load.
 //!
-//! ssa_lower emits `arr_null_check(arr)` + `emit_throw_check(None)`
+//! ssa_lower emits `arr_null_check(arr)` + `check_kernel()`
 //! in front of the load when the receiver is a nullable-arr binding
 //! (let-init exec/match shape) or a direct exec/match call chain.
 //! Mirrors the `__torajs_obj_check_not_frozen` guard shape: the

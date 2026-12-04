@@ -50,7 +50,7 @@ pub(crate) fn emit_sync(
         cur_block,
         InstKind::call(sync, vec![Operand::Value(key), Operand::Value(slot)]),
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
 }
 
 /// `typeof` on one of these names: the object answers, absent or not

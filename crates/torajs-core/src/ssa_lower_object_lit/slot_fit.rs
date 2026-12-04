@@ -124,7 +124,7 @@ pub(super) fn store_unspelled(
                 ],
             ),
         );
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         ctx.emit_drop_value(boxed, Type::Any);
     }
 }

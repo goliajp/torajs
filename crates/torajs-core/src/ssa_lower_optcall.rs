@@ -155,7 +155,7 @@ fn lower_member_opt(ctx: &mut LowerCtx<'_>, obj: ExprId, name: &str, args: &[Exp
     // The probe records a catchable TypeError for a nullish
     // receiver (`o.m` evaluation throws per ES) — propagate before
     // branching.
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     let cond = ctx.f.append_inst(
         ctx.cur_block,
         InstKind::ICmp(

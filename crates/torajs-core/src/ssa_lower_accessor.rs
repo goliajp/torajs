@@ -98,7 +98,7 @@ fn emit_get_result(
     // result is touched (pre-fix the pending flag stayed latent and a
     // throwing getter read fell through as undefined; RFC
     // 20260713-accessor-void-kind). Data reads never take this arm.
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     let acc_cont = ctx.cur_block;
     ctx.f.append_void(
         acc_cont,
@@ -312,6 +312,6 @@ pub(crate) fn emit_accessor_define_into(
         ctx.pop_throw_temp(t);
     }
     crate::ssa_lower_object_define::emit_key_release(ctx, key_op, key_owned);
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     true
 }

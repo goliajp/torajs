@@ -156,7 +156,7 @@ pub(super) fn build_return_method(
 /// §27.5.1.4. Force-closes the generator (same `__state = -1`
 /// sentinel as `.return`) and rethrows `err` to the caller via
 /// `Stmt::Throw`. The throw substrate (`torajs_throw_set` +
-/// `emit_throw_check`) propagates the error to the innermost
+/// `emit_throw_check_inner`) propagates the error to the innermost
 /// enclosing try/catch in the caller's frame.
 ///
 /// RFC 20260802 C2 — a REGION-BEARING generator (`has_try_regions`)

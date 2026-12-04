@@ -134,7 +134,7 @@ pub(crate) fn emit_to_string(
             None,
         );
         ctx.release_owned_temp(arg_eid, &arg_op);
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         return Operand::Value(v);
     };
     let s = emit_join_comma(ctx, arg_op, join);
@@ -160,7 +160,7 @@ pub(crate) fn emit_to_number(
             Type::F64,
             None,
         ));
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         ctx.release_owned_temp(arg_eid, &arg_op);
         return v;
     };
@@ -203,7 +203,7 @@ pub(crate) fn emit_concat_side(
             Type::Str,
             None,
         );
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         return (Operand::Value(s), true);
     };
     (emit_join_comma(ctx, v, join), true)

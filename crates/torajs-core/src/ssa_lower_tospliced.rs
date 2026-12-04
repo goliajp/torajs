@@ -180,7 +180,7 @@ fn emit_clone_splice_return(
             arr_ty,
             None,
         );
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         v
     } else {
         let fill = crate::ssa_lower_str_arr_inplace::hole_fill_for(ctx, elem_ty);

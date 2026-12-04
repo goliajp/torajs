@@ -33,7 +33,7 @@ pub(crate) fn lower_any_slot(
         None,
     );
     // A throwing ToNumeric answers undefined and stores nothing.
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     if !step.is_prefix {
         return Operand::Value(old);
     }
@@ -72,7 +72,7 @@ pub(crate) fn lower_global_object(ctx: &mut LowerCtx<'_>, name: &str, step: Step
         Type::Any,
         None,
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     let old_slot = ctx.alloca(Type::Any, Some("__incr_old"));
     let flag = Operand::ConstI64(if step.is_inc { 1 } else { 0 });
     let cur_block = ctx.cur_block;
@@ -88,7 +88,7 @@ pub(crate) fn lower_global_object(ctx: &mut LowerCtx<'_>, name: &str, step: Step
     // the getter's answer is owned; the kernel only borrowed it
     ctx.emit_drop_value(Operand::Value(cur), Type::Any);
     // A throwing ToNumeric leaves both answers undefined: no PutValue.
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     let cur_block = ctx.cur_block;
     let old = ctx.f.append_inst(
         cur_block,
@@ -154,7 +154,7 @@ pub(crate) fn lower_any_field(
     );
     ctx.emit_drop_value(Operand::Value(cur), Type::Any);
     // A throwing ToNumeric leaves both answers undefined: no PutValue.
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     let held = ctx.f.append_inst(
         ctx.cur_block,
         InstKind::Load(Type::Any, obj_val, offset),
@@ -224,7 +224,7 @@ pub(crate) fn lower_member_any(
     );
     ctx.emit_drop_value(old_box, Type::Any);
     // A throwing ToNumeric leaves both answers undefined: no PutValue.
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     // the member-set kernel takes the owned unbox's stake on every path
     let tag_v = ctx.f.append_inst(
         ctx.cur_block,

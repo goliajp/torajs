@@ -144,7 +144,7 @@ pub(crate) fn emit_nonintegral_typed_read(
 /// surfaces at the next check instead of at this read.
 fn check_keyed_read(ctx: &mut LowerCtx<'_>) {
     if ctx.may_throw_fns.keyed_reads_run_code() {
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
     }
 }
 
@@ -249,7 +249,7 @@ pub(crate) fn emit_str_keyed_read(
         Type::Substr,
         None,
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Operand::Value(v)
 }
 

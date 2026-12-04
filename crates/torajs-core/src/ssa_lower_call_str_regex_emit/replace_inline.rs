@@ -299,7 +299,7 @@ fn emit_walk(
     // every way out including the throw check right below
     let early_close = guarded.then(|| ctx.push_throw_close(close, iter));
     // a frozen lastIndex under `g` / `y` is a recorded TypeError
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     let slen = crate::ssa_lower_str::load_str_or_substr_length(ctx, subject, Type::Str);
     if let Some(iv) = input_view {
         write_view(ctx, iv, &subject, Operand::ConstI64(0), slen);

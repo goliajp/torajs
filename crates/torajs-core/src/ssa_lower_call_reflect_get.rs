@@ -218,6 +218,6 @@ fn lower_general(ctx: &mut LowerCtx<'_>, args: &[ExprId], obj_op: Operand) -> Op
         ctx.release_owned_temp(args[2], &recv_op);
     }
     // A getter can throw, and so can ToPropertyKey.
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Operand::Value(v)
 }

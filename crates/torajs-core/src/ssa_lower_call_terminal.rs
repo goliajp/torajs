@@ -31,7 +31,7 @@
 //!    `box_to_any_from_expr` (P0.9 + S126-3 — `undefined`/`null`
 //!    literals keep `ANY_UNDEF`/`ANY_NULL` tags instead of
 //!    collapsing to ConstPtrNull).
-//! 6. **Emit `Call`** with `f_ret_type_hint(target)` + `emit_throw_check`.
+//! 6. **Emit `Call`** with `f_ret_type_hint(target)` + `check_pending`.
 
 pub(crate) mod any_split;
 mod pad;

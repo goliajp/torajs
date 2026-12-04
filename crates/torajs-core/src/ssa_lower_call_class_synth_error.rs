@@ -39,7 +39,7 @@ pub(crate) fn try_lower_error_ctor_init(
         cur_block,
         InstKind::call(init, vec![recv, message, options]),
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Some(Operand::ConstI64(0))
 }
 

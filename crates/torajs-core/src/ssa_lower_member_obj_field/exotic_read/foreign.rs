@@ -106,7 +106,7 @@ pub(crate) fn view_get(ctx: &mut LowerCtx<'_>, obj_val: Operand, name: &str) -> 
     let get = ctx.intrinsics.any_member_get_with_receiver;
     let call = InstKind::call(get, vec![recv, key, recv]);
     let got = ctx.f.append_inst(ctx.cur_block, call, Type::Any, None);
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Operand::Value(got)
 }
 

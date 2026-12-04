@@ -125,7 +125,7 @@ fn store_if_gone(ctx: &mut LowerCtx<'_>, obj_val: Operand, field: &str, op: Oper
     let leg = ctx.intrinsics.obj_field_set_exotic;
     ctx.f
         .append_inst(ctx.cur_block, InstKind::call(leg, args), Type::I64, None);
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     let blk = ctx.cur_block;
     ctx.f.set_term(blk, Terminator::Br(done));
     ctx.cur_block = gone.own_blk;
@@ -160,7 +160,7 @@ fn lower_getter_only(
         let raiser = ctx.intrinsics.throw_readonly_assign;
         let blk = ctx.cur_block;
         ctx.f.append_void(blk, InstKind::call(raiser, vec![]));
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
     }
     if let Some(done) = done {
         let blk = ctx.cur_block;

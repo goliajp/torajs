@@ -68,7 +68,7 @@ pub(crate) fn try_lower(
             Type::Any,
             None,
         );
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         return Some(Operand::Value(v));
     }
     let arg_op = ctx.lower_expr(args[0]);

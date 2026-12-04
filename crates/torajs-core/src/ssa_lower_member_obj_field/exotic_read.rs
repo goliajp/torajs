@@ -135,7 +135,7 @@ pub(super) fn emit_get(ctx: &mut LowerCtx<'_>, obj_val: Operand, name: &str) -> 
         Type::Any,
         None,
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Operand::Value(got)
 }
 

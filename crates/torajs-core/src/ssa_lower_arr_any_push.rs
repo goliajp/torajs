@@ -62,7 +62,7 @@ impl<'a> LowerCtx<'a> {
         );
         // Chunk 628 — a typed block behind the Arr<Any> view records
         // a pending TypeError on kind mismatch; propagate it.
-        self.emit_throw_check(None);
+        self.check_kernel();
         // B1 — cell fixed across grow; slot write-back retired.
         let new_len = self.f.append_inst(
             self.cur_block,

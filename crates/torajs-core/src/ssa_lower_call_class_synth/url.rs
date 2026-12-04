@@ -185,7 +185,7 @@ pub(crate) fn try_lower(ctx: &mut LowerCtx<'_>, name: &str, args: &[ExprId]) -> 
         ctx.release_owned_temp(arg, &raw);
     }
     if raises(name) {
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
     }
     Some(Operand::Value(v))
 }

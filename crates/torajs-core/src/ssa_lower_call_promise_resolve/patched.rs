@@ -94,6 +94,6 @@ pub(super) fn lower_patched_call(
         Type::Promise,
         None,
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Operand::Value(out)
 }

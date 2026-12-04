@@ -399,7 +399,7 @@ impl LowerCtx<'_> {
             None,
         );
         // The getter is user code.
-        self.emit_throw_check(None);
+        self.check_kernel();
         let rb = self.cur_block;
         self.f.append_void(
             rb,

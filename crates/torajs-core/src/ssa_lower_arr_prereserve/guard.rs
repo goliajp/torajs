@@ -226,7 +226,7 @@ impl LowerCtx<'_> {
         let arr_ty = self.f.value_type(st.arr_ptr);
         let call = InstKind::call(cold, vec![Operand::Value(st.arr_ptr), slot_arg]);
         self.f.append_inst(self.cur_block, call, arr_ty, None);
-        self.emit_throw_check(None);
+        self.check_kernel();
         self.unpark_owned_temp(token);
         let cb = self.cur_block;
         let grown = InstKind::Load(Type::I64, Operand::Value(st.arr_ptr), ARR_LEN_OFF);

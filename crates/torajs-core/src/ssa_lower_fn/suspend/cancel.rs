@@ -44,7 +44,7 @@ pub(super) fn throw_check(
     if !in_exit_protocol(ctx) {
         match owned {
             Some((op, ty)) => ctx.emit_throw_check_owned(None, op, ty),
-            None => ctx.emit_throw_check(None),
+            None => ctx.check_kernel(),
         }
         return;
     }

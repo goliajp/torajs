@@ -229,11 +229,11 @@ fn lower_nullish_or_any_gate(
         ctx.cur_block,
         InstKind::call(gate_fid, vec![Operand::Value(boxed)]),
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     // For Nullable<T> the gate returns only when non-null, so the
     // Any-boxed value survives and we can go through the runtime
     // reflection path here. For nullish literal / uncaught-throw
-    // the emit_throw_check either propagates or (in main) exits.
+    // the check_kernel either propagates or (in main) exits.
     if is_any_shape {
         let proto = ctx.f.append_inst(
             ctx.cur_block,
@@ -244,14 +244,14 @@ fn lower_nullish_or_any_gate(
         // §10.5.1 — the kernel can now throw (a Proxy whose
         // getPrototypeOf trap answers a non-object, or a revoked
         // one), so the answer needs its own check.
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         ctx.release_owned_temp(arg0_eid, &Operand::Value(boxed));
         return Some(Operand::Value(proto));
     }
     // Nullish literal path — the throw is unconditional, but we
     // still need to yield a typed operand for the caller's IR
     // sequencing. Return a null Any-box; nothing reads it because
-    // emit_throw_check already re-routed control flow to the
+    // check_kernel already re-routed control flow to the
     // catch or the propagation ret.
     let v = ctx.f.append_inst(
         ctx.cur_block,

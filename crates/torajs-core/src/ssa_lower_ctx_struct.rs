@@ -129,7 +129,7 @@ pub(crate) struct LowerCtx<'a> {
     /// depth the jump leaves (RFC 20260901-scope-exit-drops).
     pub(crate) try_stack: Vec<crate::ssa_lower_scope_exit::ExitTarget>,
     /// M4.3.b — fn names that may throw (directly or transitively).
-    /// `emit_throw_check` skips the check after a call to a callee
+    /// `check_pending` skips the check after a call to a callee
     /// whose name isn't in this set; intrinsics + verified-pure
     /// user fns are exempt. Recovers the per-call cost M4.1 paid.
     pub(crate) may_throw_fns: &'a crate::ssa_lower::throw_calls::Predicted,

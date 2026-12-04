@@ -3,7 +3,7 @@
 //!
 //! Single method:
 //!
-//! - `emit_throw_check(target)` — load the `throw_active` flag after
+//! - `check_kernel()` — load the `throw_active` flag after
 //!   a call; if non-zero, branch to the innermost active try-block's
 //!   catch (via `try_stack`) or — if no try is active in this fn —
 //!   emit drops + ret a sentinel so the caller's own throw_check picks
@@ -59,12 +59,11 @@ impl<'a> LowerCtx<'a> {
     /// own throw_check picks it up. A check after a call of the user's
     /// side goes through a consuming entry (`check_pending`,
     /// `check_always`), so no callee can be named here.
-    pub(crate) fn emit_throw_check(&mut self, target: Option<Infallible>) {
-        let None = target;
+    pub(crate) fn check_kernel(&mut self) {
         self.emit_throw_check_inner(None);
     }
 
-    /// [`Self::emit_throw_check`] for calls whose OWNED result is
+    /// [`Self::check_kernel`] for calls whose OWNED result is
     /// already materialized when the check runs: the throw path
     /// (catch branch AND propagate branch) drops `owned` before
     /// leaving, since neither destination can know about a value
@@ -198,7 +197,7 @@ impl<'a> LowerCtx<'a> {
     /// the call).
     pub(crate) fn emit_throw_check_releasing(&mut self, eid: ExprId, op: &Operand) {
         let parked = self.park_owned_temp(eid, op);
-        self.emit_throw_check(None);
+        self.check_kernel();
         self.unpark_owned_temp(parked);
         self.release_owned_temp(eid, op);
     }

@@ -69,7 +69,7 @@ pub(crate) fn share_any_into_arr_any_slot(
     if owned {
         ctx.emit_throw_check_owned(None, v, Type::Any);
     } else {
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
     }
     let b = ctx.cur_block;
     let raw = (ctx.f).append_inst(b, InstKind::PtrToInt(Operand::Value(out)), Type::I64, None);

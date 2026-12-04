@@ -91,6 +91,6 @@ pub(crate) fn try_lower(
             ctx.release_owned_temp(eid, &op);
         }
     }
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Some(Operand::Value(result))
 }

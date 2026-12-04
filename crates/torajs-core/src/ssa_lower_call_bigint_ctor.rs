@@ -96,6 +96,6 @@ pub(crate) fn try_lower(
     // from_str's parse-failure SyntaxError (RFC 20260720 刀 5b) and
     // from_number's non-integer RangeError propagate to user
     // try/catch here.
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Some(Operand::Value(v))
 }

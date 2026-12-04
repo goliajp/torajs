@@ -5,7 +5,7 @@
 //! of it through the inline `.length` load must be a catchable
 //! TypeError per §13.3.2.1, not a SIGSEGV.
 //!
-//! ssa_lower emits `str_null_check(s)` + `emit_throw_check(None)`
+//! ssa_lower emits `str_null_check(s)` + `check_kernel()`
 //! in front of the load when the receiver is a nullable-str
 //! source (index-load off a nullable-arr binding, or a binding
 //! initialized from one). Mirrors torajs-arr/null_guard.rs.

@@ -239,7 +239,7 @@ fn lower_reparentable_arr(ctx: &mut LowerCtx<'_>, v: Operand, class_name: &str) 
         Type::Bool,
         None,
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Operand::Value(r)
 }
 
@@ -274,7 +274,7 @@ fn lower_any_dispatch(ctx: &mut LowerCtx<'_>, v: Operand, class_name: &str) -> O
             None,
         );
         // a Proxy's `getPrototypeOf` trap runs on the walk
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         return Operand::Value(r);
     }
     if class_name == "Object" {

@@ -163,7 +163,7 @@ impl LowerCtx<'_> {
             ret,
             None,
         ));
-        self.emit_throw_check(None);
+        self.check_kernel();
         Some(if target == Type::I64 {
             self.coerce_to_i64(v)
         } else {
@@ -193,7 +193,7 @@ impl LowerCtx<'_> {
             .expect("declared with its kernel");
         self.f
             .append_void(self.cur_block, InstKind::call(f, vec![op, site]));
-        self.emit_throw_check(None);
+        self.check_kernel();
         None
     }
 }

@@ -5,7 +5,7 @@
 //! step 3. The SSA arm emits an `i64 len == 0` guard before
 //! consuming the seed element; on the throw branch it calls one of
 //! these 0-arg helpers, which set the spec-correct message via
-//! `__torajs_throw_type_error` and return — `emit_throw_check(None)`
+//! `__torajs_throw_type_error` and return — `check_kernel()`
 //! at the call site propagates the pending throw to the nearest
 //! catch or to `__torajs_uncaught_exit`.
 

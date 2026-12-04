@@ -244,7 +244,7 @@ fn emit_park_transfer(
         Type::Any,
         None,
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     emit_park_store(ctx, &target, Operand::Value(v));
 }
 
@@ -338,7 +338,7 @@ fn emit_walk(
         Type::I64,
         None,
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     let cond = ctx.f.append_inst(
         ctx.cur_block,
         InstKind::ICmp(IPred::Ne, Operand::Value(live), Operand::ConstI64(0)),
@@ -430,7 +430,7 @@ fn emit_walk(
                     vec![recv, Operand::Value(iter_slot)],
                 ),
             );
-            ctx.emit_throw_check(None);
+            ctx.check_kernel();
         }
         Some(target) => emit_park_transfer(ctx, recv, iter_slot, idx_slot, target),
     }

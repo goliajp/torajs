@@ -83,7 +83,7 @@ pub(crate) fn pack(
     );
     // A mismatched element arms the catchable TypeError and answers
     // NULL; the check leaves for the handler before anything reads it.
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     // The typed copy owns the elements' new stakes, so the collection
     // this lane minted is done.
     ctx.emit_drop_value(any_arr, any_ty);

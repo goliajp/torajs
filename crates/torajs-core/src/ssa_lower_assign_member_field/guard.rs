@@ -123,7 +123,7 @@ pub(crate) fn emit_field_writable_guard(
         None,
     );
     // forced: the refusal must divert before the store below
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     let cb = ctx.cur_block;
     if v_ty.is_copy() {
         ctx.f.set_term(cb, Terminator::Br(done_blk));

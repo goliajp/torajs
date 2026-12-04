@@ -13,7 +13,7 @@
 //!   helper; struct identity is only known at runtime, so the helper
 //!   reads each field slot and boxes it per its metadata `type_tag`
 //!   into an `Arr<Any>`. Non-struct cells throw loudly — propagated via
-//!   `emit_throw_check`.
+//!   `check_kernel`.
 //! - `Type::Obj(struct)` — compile-time unfold using `struct_layouts`.
 //!   Homogeneous-field fast path emits one `Load(elem_ty, obj, off)` per
 //!   field into an `Arr<elem_ty>`. **S132 heterogeneous-via-`as any`

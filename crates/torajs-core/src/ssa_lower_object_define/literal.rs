@@ -406,7 +406,7 @@ fn emit_define_arr_prop(
     if let Some((val_eid, v_raw)) = owned_val {
         ctx.release_owned_temp(val_eid, &v_raw);
     }
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
 }
 
 /// Dynobj-backed Any obj (or a typed Closure cell — the kernel's
@@ -479,7 +479,7 @@ pub(super) fn emit_define_dynobj(
     if let Some((val_eid, v_raw)) = owned_val {
         ctx.release_owned_temp(val_eid, &v_raw);
     }
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     if matches!(obj_ty, Type::Any) {
         ctx.emit_any_dynobj_writeback(receiver_ident, slot);
     }

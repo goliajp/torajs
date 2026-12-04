@@ -304,7 +304,7 @@ fn lower_prevent_extensions(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Operand 
     // `n.valueOf()` answering `[]` after `Object.keys(n)`).
     // §10.5.4 — a Proxy's preventExtensions trap can refuse or lie,
     // both of which are catchable TypeErrors (RFC 20260823 刀 5).
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     ctx.emit_owned_result_inc(Operand::Value(v), Type::Any);
     match lowered_raw {
         Some(r) => ctx.release_owned_temp(args[0], &r),
@@ -467,7 +467,7 @@ fn lower_set_prototype_of(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Operand {
     if let (Some(p_eid), Some(p_op)) = (proto_eid, proto_op) {
         ctx.release_owned_temp(p_eid, &p_op);
     }
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     // ES answers the receiver; the pass-through result carries its
     // own ref (RFC 20260705 owned-result invariant). The promoted
     // literal is ALREADY that ref — inc'ing it too would strand the

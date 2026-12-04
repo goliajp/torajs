@@ -20,6 +20,6 @@ pub(crate) fn lower(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Operand {
         None,
     );
     crate::ssa_lower_new::release_borrowed_any_pair(ctx, ops);
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Operand::Value(v)
 }

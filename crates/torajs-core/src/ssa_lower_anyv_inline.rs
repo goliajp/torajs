@@ -70,7 +70,7 @@ pub(crate) fn lower_any_length(ctx: &mut LowerCtx<'_>, recv: Operand) -> Operand
         InstKind::call(ctx.intrinsics.any_length_get, vec![recv]),
         Type::Any,
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     store_and_join(ctx, Operand::Value(v), slot, done_blk);
 
     ctx.cur_block = done_blk;

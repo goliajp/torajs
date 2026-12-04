@@ -291,6 +291,6 @@ pub(super) fn call(
     let v = ctx
         .f
         .append_inst(ctx.cur_block, InstKind::call(f, args), ret, None);
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Operand::Value(v)
 }

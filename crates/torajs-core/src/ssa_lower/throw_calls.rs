@@ -137,7 +137,7 @@ impl LowerCtx<'_> {
     pub(crate) fn check_kernel_for(&mut self, known: Option<FuncId>) {
         match known {
             Some(f) => self.check_pending(CallGroup::through_kernel(f), None),
-            None => self.emit_throw_check(None),
+            None => self.check_kernel(),
         }
     }
 

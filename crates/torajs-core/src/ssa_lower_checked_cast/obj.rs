@@ -201,7 +201,7 @@ impl LowerCtx<'_> {
                 .kernel(crate::ssa_lower_intrinsics_any_cast::AS_IS_CAST);
             let kernel = kernel.expect("a slot with such a plan declares its cast");
             let v = self.emit_cast_call(kernel, op, Type::Obj(sid), plan, &site);
-            self.emit_throw_check(None);
+            self.check_kernel();
             return Some(v);
         }
         Some(self.emit_plan_cast(op, Type::Obj(sid), ann, &site))
@@ -217,7 +217,7 @@ impl LowerCtx<'_> {
     pub(crate) fn checked_cast_shape(&mut self, op: Operand, sid: StructId, site: &str) -> Operand {
         let plan = super::plan::compile_ann(&self.plan_tables(), Type::Obj(sid), None);
         let v = self.emit_compiled_cast(op, Type::Obj(sid), plan, site);
-        self.emit_throw_check(None);
+        self.check_kernel();
         v
     }
 
@@ -253,7 +253,7 @@ impl LowerCtx<'_> {
             let cell = self
                 .f
                 .append_inst(self.cur_block, InstKind::call(fid, vec![op]), ty, None);
-            self.emit_throw_check(None);
+            self.check_kernel();
             self.emit_rc_inc(Operand::Value(cell));
             return Some(Operand::Value(cell));
         }

@@ -367,6 +367,6 @@ fn prim_pair_to_str(
             InstKind::call(ctx.intrinsics.any_unbox_settle, vec![src, raw]),
         );
     }
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     (Operand::Value(s), true)
 }

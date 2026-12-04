@@ -289,7 +289,7 @@ fn try_lower_any_ladder(
         Type::Bool,
         None,
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     if matches!(op, AstBinOp::LooseNeq) {
         let cur_block = ctx.cur_block;
         let neg = ctx.f.append_inst(

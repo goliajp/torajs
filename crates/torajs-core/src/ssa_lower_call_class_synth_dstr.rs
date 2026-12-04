@@ -17,7 +17,7 @@ pub(crate) fn try_lower_close_pending(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -
         cur_block,
         InstKind::call(ctx.intrinsics.dstr_close_pending, vec![it]),
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Some(Operand::ConstI64(0))
 }
 
@@ -36,7 +36,7 @@ pub(crate) fn try_lower_drain_rest(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> O
         crate::ssa::Type::Any,
         None,
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Some(Operand::Value(out))
 }
 
@@ -92,6 +92,6 @@ pub(crate) fn try_lower_step_one(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Opt
         None,
     );
     crate::ssa_lower_dstr_iter::emit_park_store(ctx, &target, Operand::Value(next));
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Some(Operand::Value(v))
 }

@@ -74,6 +74,6 @@ pub(crate) fn try_lower(
             }
         }
     }
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Some(Operand::ConstPtrNull)
 }

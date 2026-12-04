@@ -30,6 +30,6 @@ pub(super) fn lower_iterator_instanceof(
         None,
     );
     // a Proxy's `getPrototypeOf` trap runs on the walk
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Operand::Value(r)
 }

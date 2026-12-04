@@ -123,7 +123,7 @@ impl<'a> LowerCtx<'a> {
             ),
         );
         self.release_owned_temp(fval_eid, &src);
-        self.emit_throw_check(None);
+        self.check_kernel();
     }
 
     /// A data member that is not a spread, an accessor or `__proto__`.

@@ -360,7 +360,7 @@ fn coerce_operand_to_f64(ctx: &mut LowerCtx, v: Operand, is_obj: bool) -> Operan
     if is_obj {
         let boxed = ctx.box_to_any(v);
         let n = ctx.coerce_any_to_number(boxed, Type::F64);
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         return n;
     }
     if matches!(ctx.operand_ty(&v), Type::I64) {

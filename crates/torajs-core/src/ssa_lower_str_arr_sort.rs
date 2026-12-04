@@ -229,7 +229,7 @@ fn clone_for_to_sorted(
             Type::Arr(arr_id),
             None,
         );
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         Operand::Value(v)
     } else {
         let out_id = ctx.copied_arr_layout(arr_id);

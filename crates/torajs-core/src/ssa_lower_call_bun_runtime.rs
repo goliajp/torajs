@@ -274,7 +274,7 @@ fn lower_bunfile_json(ctx: &mut LowerCtx<'_>, path_op: Operand) -> Operand {
         None,
     );
     ctx.emit_drop_value(Operand::Value(text), Type::Str);
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     let repr = crate::ssa_lower_promise_repr_mark::REPR_ANY;
     ctx.emit_promise_alloc_fulfilled_repr(Operand::Value(parsed), true, repr)
 }

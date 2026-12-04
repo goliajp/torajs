@@ -56,7 +56,7 @@ pub(crate) fn try_lower_priv(
     );
     // Kernel arms the non-Object TypeError and still returns a bool
     // — same pending-throw contract as the `in` kernels.
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     let r = match args {
         [_, _, class, this] => same_evaluation(ctx, r, &obj_op, *class, *this),
         // A STATIC element (`ast::private_brand_static_in`): the rhs

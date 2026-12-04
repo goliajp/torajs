@@ -59,7 +59,7 @@ pub(super) fn lower_arg(
         // the walk raises a BigInt anywhere in the value (§25.5.2.4
         // step 10): without this check the catch is unreachable and the
         // pending throw surfaces at some unrelated later check
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         ctx.unpark_owned_temp(parked);
         return out;
     }

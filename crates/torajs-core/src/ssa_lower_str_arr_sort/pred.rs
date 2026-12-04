@@ -145,7 +145,7 @@ pub(super) fn emit_sort_pred(
             // OrdinaryToPrimitive — a throwing user hook aborts the
             // sort (0-check audit, rotation 130 L3b).
             if matches!(elem_ty, Type::Any | Type::Obj(_) | Type::Arr(_)) {
-                ctx.emit_throw_check(None);
+                ctx.check_kernel();
             }
             if let (Some((ps, ps_minted)), Some((cs, cs_minted))) = (prev_s, cur_s) {
                 let r = ctx.f.append_inst(

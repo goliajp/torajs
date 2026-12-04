@@ -49,7 +49,7 @@ pub(crate) fn lower_arr_length(
     };
     let cur_block = ctx.cur_block;
     ctx.f.append_void(cur_block, InstKind::call(helper, argv));
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     if step.is_prefix {
         Operand::Value(new_v)
     } else {

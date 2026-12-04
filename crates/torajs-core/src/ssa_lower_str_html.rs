@@ -72,7 +72,7 @@ pub(crate) fn try_dispatch(
                 );
                 // Pending-throw propagation — see stmt_return's twin
                 // (0-check audit, rotation 130 L3b).
-                ctx.emit_throw_check(None);
+                ctx.check_kernel();
                 temp = Some(Operand::Value(s));
                 argv.push(Operand::Value(s));
             } else {

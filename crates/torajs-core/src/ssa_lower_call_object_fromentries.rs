@@ -97,6 +97,6 @@ pub(crate) fn try_lower(
     // literal receivers leaked 64MB vs 6.3MB flat). Ident-read
     // receivers are borrows — no-op through the predicate.
     ctx.release_owned_temp(args[0], &arg_op);
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Some(Operand::Value(v))
 }

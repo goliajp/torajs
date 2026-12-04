@@ -193,7 +193,7 @@ pub(crate) fn lower_with_val(
             Type::Any,
             None,
         );
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         return Operand::Value(v);
     }
     if let Some(op) =

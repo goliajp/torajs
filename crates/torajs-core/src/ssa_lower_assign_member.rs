@@ -10,7 +10,7 @@
 //!    RHS as `(tag, value)` and call `__torajs_any_member_set`, which
 //!    dispatches on the receiver's heap tag. Nested Type::Any payload
 //!    routes through `any_payload_rc_inc`. Frozen / non-writable
-//!    write throws via `emit_throw_check`. Post-resize relocation
+//!    write throws via `check_kernel`. Post-resize relocation
 //!    write-back rides the AnyValue slot, re-stored to a plain-Ident
 //!    receiver's local.
 //! 2. **Type::FnSig** (`T-27.b`) — top-level FnDecl routes through
@@ -215,7 +215,7 @@ fn lower_arr_length_assign(
     }
     let cur_block = ctx.cur_block;
     ctx.f.append_void(cur_block, InstKind::call(helper, argv));
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     finish_assign_value(ctx, eid, v_raw, v_ty, false)
 }
 
@@ -290,6 +290,6 @@ fn lower_private_method_write_throw(ctx: &mut LowerCtx<'_>, value: ExprId) -> Op
     let raiser = ctx.intrinsics.throw_readonly_assign;
     let cur_block = ctx.cur_block;
     ctx.f.append_void(cur_block, InstKind::call(raiser, vec![]));
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Operand::ConstPtrNull
 }

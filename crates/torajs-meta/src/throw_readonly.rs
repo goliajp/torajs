@@ -13,7 +13,7 @@
 //!
 //! Same shape as `torajs-arr`'s `throw_empty` helpers: record the
 //! pending throw via `__torajs_throw_type_error` and return normally —
-//! the call site's `emit_throw_check(None)` propagates it to the
+//! the call site's `check_kernel()` propagates it to the
 //! nearest catch or to `__torajs_uncaught_exit`.
 
 use core::ffi::c_char;

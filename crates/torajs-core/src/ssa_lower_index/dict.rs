@@ -81,7 +81,7 @@ pub(crate) fn get(ctx: &mut LowerCtx<'_>, recv: &Operand, index: ExprId, key: Va
         Type::Any,
         None,
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Operand::Value(v)
 }
 
@@ -226,6 +226,6 @@ pub(crate) fn set(
         .expect("declared with its kernel");
     ctx.f
         .append_void(ctx.cur_block, InstKind::call(callee, args));
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     crate::ssa_lower_assign_member_any::write_back_recv(ctx, slot, recv_ident);
 }

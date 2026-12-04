@@ -74,7 +74,7 @@ pub(crate) fn dynamic_fn_value_cell_borrowed(
         ctx.cur_block,
         InstKind::call(raiser, vec![Operand::Value(msg)]),
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     // the flag was just raised, so the check always leaves
     ctx.f.set_term(ctx.cur_block, Terminator::Unreachable);
     ctx.cur_block = join_blk;

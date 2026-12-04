@@ -219,7 +219,7 @@ impl crate::ssa_lower::LowerCtx<'_> {
             None,
         );
         if repr_word & crate::ssa_lower_promise_repr_mark::PARAM_ANY_FLAG != 0 {
-            self.emit_throw_check(None);
+            self.check_kernel();
         }
         self.settle_chain_handler(handler);
         v

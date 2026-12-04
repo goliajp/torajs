@@ -153,7 +153,7 @@ fn lower_obj_nonnull(
         move |ctx| {
             let boxed = ctx.box_to_any(walk_val);
             let walked = emit_exotic_walk(ctx, boxed, walk_gap, depth);
-            ctx.emit_throw_check(None);
+            ctx.check_kernel();
             walked
         },
         move |ctx| {

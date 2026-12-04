@@ -132,7 +132,7 @@ pub(crate) fn lower_reflect_set(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Oper
         )
     };
     crate::ssa_lower_object_define::emit_key_release(ctx, key_op, key_owned);
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     // 7d-A writeback — an Any-typed Ident receiver re-stores its
     // local from the slot (the DynObj arm's resize relocation).
     // 7d-A writeback belongs to whichever expression the slot holds:

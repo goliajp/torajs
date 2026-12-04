@@ -51,7 +51,7 @@ pub(super) fn emit_stage(ctx: &mut LowerCtx<'_>, arr_ptr: ValueId) -> (ValueId, 
         ty,
         None,
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     let tok = Some(ctx.push_throw_temp(Operand::Value(list), ty));
     (list, tok)
 }
@@ -76,5 +76,5 @@ pub(super) fn emit_write_back(
             ],
         ),
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
 }

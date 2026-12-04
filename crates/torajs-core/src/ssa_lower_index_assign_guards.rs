@@ -114,7 +114,7 @@ impl<'a> LowerCtx<'a> {
             // The kernel ARMS the TypeError (the `obj_check_not_frozen`
             // shape); this diverts to the user's handler before the
             // slot is written.
-            self.emit_throw_check(None);
+            self.check_kernel();
         }
         // The guarded arm is left open for the caller: it stores on its
         // own and then asks the hole-revive question, which the clean
@@ -224,7 +224,7 @@ impl<'a> LowerCtx<'a> {
             let strict = self.intrinsics.arr_typed_set_grow;
             self.f
                 .append_void(self.cur_block, InstKind::call(strict, args));
-            self.emit_throw_check(None);
+            self.check_kernel();
             return;
         }
         let soft = self
@@ -234,7 +234,7 @@ impl<'a> LowerCtx<'a> {
         let r = self
             .f
             .append_inst(self.cur_block, InstKind::call(soft, args), Type::I64, None);
-        self.emit_throw_check(None);
+        self.check_kernel();
         let Some((v, ty)) = refused else {
             return;
         };
@@ -398,7 +398,7 @@ impl<'a> LowerCtx<'a> {
             value_op,
             Operand::ConstPtrNull,
         );
-        self.emit_throw_check(None);
+        self.check_kernel();
         let eb = self.cur_block;
         self.f.set_term(eb, Terminator::Br(after));
         self.cur_block = after;

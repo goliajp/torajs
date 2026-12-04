@@ -97,7 +97,7 @@ pub(crate) fn lower(ctx: &mut LowerCtx<'_>, eid: ExprId) -> Operand {
                 cur_block,
                 InstKind::call(raiser, vec![Operand::Value(name_str)]),
             );
-            ctx.emit_throw_check(None);
+            ctx.check_kernel();
             Operand::ConstPtrNull
         }
         Expr::Ident(name) => {

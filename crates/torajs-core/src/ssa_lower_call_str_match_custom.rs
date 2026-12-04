@@ -119,7 +119,7 @@ pub(crate) fn lower_symbol_dispatch_pattern(
     // slot; a user throw (or the GetMethod not-callable TypeError)
     // surfaces here.
     ctx.cur_block = custom_blk;
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     ctx.f.set_term(ctx.cur_block, Terminator::Br(after_blk));
     // Step 4 — RegExpCreate(ToString(pattern), "") then the
     // per-method regex kernel, boxed to Any so both lanes agree at
@@ -280,7 +280,7 @@ pub(crate) fn lower_replace_any_pattern(
     // Step 3.c — Call(replacer, searchValue, «O, replaceValue») ran
     // inside the call above and wrote the result slot.
     ctx.cur_block = custom_blk;
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     ctx.f.set_term(ctx.cur_block, Terminator::Br(after_blk));
     // Step 4-onward fallback — ToString(searchValue), then the
     // literal substring kernels the string-pattern spelling uses.
@@ -334,7 +334,7 @@ pub(crate) fn lower_replace_any_pattern(
         ctx.emit_drop_value(t, Type::Str);
     }
     // The fn replacer can throw — propagate the pending throw.
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     ctx.emit_drop_value(pat_op, Type::Str);
     let v_any = ctx.box_to_any(Operand::Value(v));
     ctx.f.append_void(
@@ -422,7 +422,7 @@ pub(crate) fn lower_split_any_pattern(ctx: &mut LowerCtx<'_>, argv: Vec<Operand>
     // Step 2.b — Call(splitter, separator, «O, limit») ran inside the
     // call above and wrote the result slot.
     ctx.cur_block = custom_blk;
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     ctx.f.set_term(ctx.cur_block, Terminator::Br(after_blk));
     // Step 4-onward fallback — the limit-carrying any-separator
     // kernel (undefined → [S] / RegExp cell → regex split / else
@@ -439,7 +439,7 @@ pub(crate) fn lower_split_any_pattern(ctx: &mut LowerCtx<'_>, argv: Vec<Operand>
         Type::Any,
         None,
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     ctx.f.append_void(
         ctx.cur_block,
         InstKind::Store(Operand::Value(v), Operand::Value(result_slot), 0),

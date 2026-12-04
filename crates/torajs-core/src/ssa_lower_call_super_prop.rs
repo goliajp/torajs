@@ -109,6 +109,6 @@ pub(crate) fn try_lower(ctx: &mut LowerCtx<'_>, name: &str, args: &[ExprId]) -> 
     for (a, op) in any_temps {
         ctx.release_owned_temp(a, &op);
     }
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Some(Operand::Value(out))
 }

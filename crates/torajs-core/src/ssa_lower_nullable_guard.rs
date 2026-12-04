@@ -7,7 +7,7 @@
 //! [`emit_nullable_arr_guard`] in front of their load: when the
 //! receiver is a nullable-arr source, it emits
 //! `__torajs_arr_null_check(arr)` (arms a catchable TypeError on
-//! NULL — torajs-arr/null_guard.rs) + `emit_throw_check(None)`.
+//! NULL — torajs-arr/null_guard.rs) + `check_kernel()`.
 //!
 //! Receiver shapes recognized as nullable-arr sources:
 //! - an Ident recorded in `ctx.nullable_arr_lets` (let-init

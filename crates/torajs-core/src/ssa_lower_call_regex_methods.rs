@@ -95,7 +95,7 @@ pub(crate) fn try_lower(
                 ctx.emit_throw_check_owned(None, s, Type::Str);
                 ctx.emit_drop_value(s, Type::Str);
             } else {
-                ctx.emit_throw_check(None);
+                ctx.check_kernel();
             }
             Some(Operand::Value(v))
         }
@@ -125,7 +125,7 @@ pub(crate) fn try_lower(
                 ctx.emit_throw_check_owned(None, s, Type::Str);
                 ctx.emit_drop_value(s, Type::Str);
             } else {
-                ctx.emit_throw_check(None);
+                ctx.check_kernel();
             }
             Some(Operand::Value(v))
         }
@@ -160,7 +160,7 @@ pub(crate) fn try_lower(
                 Type::RegExp,
                 None,
             );
-            ctx.emit_throw_check(None);
+            ctx.check_kernel();
             Some(Operand::Value(v))
         }
         _ => unreachable!("regex method `{method}` not yet wired"),

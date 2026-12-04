@@ -42,7 +42,7 @@ pub(super) fn lower_obj(
         if walk_at_runtime {
             let boxed = ctx.box_to_any(val_op);
             let v = super::emit_any_walk(ctx, boxed, gap, depth);
-            ctx.emit_throw_check(None);
+            ctx.check_kernel();
             return v;
         }
         let layout = ctx.struct_layouts[sid.0 as usize].clone();

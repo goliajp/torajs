@@ -45,7 +45,7 @@ pub(crate) fn lower_reflect_extensible(
         None,
     );
     // A Proxy's trap, or its §10.5.4 / §10.5.3 invariant check, throws.
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Operand::Value(v)
 }
 
@@ -90,7 +90,7 @@ pub(crate) fn lower_reflect_set_prototype_of(ctx: &mut LowerCtx<'_>, args: &[Exp
     // — is released here, before the throw check like the Object
     // flavor does.
     ctx.release_owned_temp(args[1], &proto_op);
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     let cur_block = ctx.cur_block;
     let b = ctx.f.append_inst(
         cur_block,
@@ -134,7 +134,7 @@ pub(crate) fn lower_reflect_delete_property(ctx: &mut LowerCtx<'_>, args: &[Expr
         None,
     );
     crate::ssa_lower_object_define::emit_key_release(ctx, key_op, key_owned);
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     let cur_block = ctx.cur_block;
     let b = ctx.f.append_inst(
         cur_block,
@@ -200,7 +200,7 @@ pub(crate) fn lower_reflect_apply(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Op
         None,
     );
     release_reflect_operands(ctx, args, &boxed);
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Operand::Value(v)
 }
 
@@ -254,7 +254,7 @@ pub(crate) fn lower_reflect_construct(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -
         None,
     );
     release_reflect_operands(ctx, args, &boxed);
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Operand::Value(v)
 }
 
@@ -371,7 +371,7 @@ pub(crate) fn lower_reflect_define_property(ctx: &mut LowerCtx<'_>, args: &[Expr
                 vec![desc_any],
             ),
         );
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         let ptr = Operand::Value(ctx.any_unbox_value_as_ptr(desc_any));
         (ptr, false, Some(desc_op), tok)
     };
@@ -415,7 +415,7 @@ pub(crate) fn lower_reflect_define_property(ctx: &mut LowerCtx<'_>, args: &[Expr
     // The receiver stays parked through the kernel check (a desc-read
     // throw fires before any resize, so the parked pointer is live);
     // its normal-path stake keeps the pre-existing accounting.
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     if let Some(t) = recv_tok {
         ctx.pop_throw_temp(t);
     }

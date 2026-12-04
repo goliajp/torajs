@@ -85,7 +85,7 @@ fn copy_source(ctx: &mut LowerCtx<'_>, slot: crate::ssa::ValueId, s: &SpreadSrc)
         vec![Operand::Value(slot), src, excluded],
     );
     ctx.f.append_void(ctx.cur_block, call);
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
 }
 
 /// The member `name` of the object in `slot`, set to the value the

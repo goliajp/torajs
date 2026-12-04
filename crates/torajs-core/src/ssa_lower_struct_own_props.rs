@@ -178,7 +178,7 @@ pub(crate) fn emit_prop_value(
                 sig,
                 &[],
             );
-            ctx.emit_throw_check(None);
+            ctx.check_kernel();
             (v, prop.ty(), true)
         }
         PropSource::SetterOnly => {

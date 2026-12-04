@@ -101,6 +101,6 @@ pub(crate) fn try_lower(
         Type::Any,
         None,
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Some(Operand::Value(result))
 }

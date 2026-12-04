@@ -271,7 +271,7 @@ pub(super) fn lower_kernel_call(
         crate::ssa_lower_new::release_borrowed_any_pair(ctx, pair);
     }
     if raises {
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
     }
     Some(Operand::Value(v))
 }

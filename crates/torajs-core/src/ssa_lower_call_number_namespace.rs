@@ -115,7 +115,7 @@ fn lower_parse_float(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Operand {
         );
         // Pending-throw propagation — see the bare-globals twin
         // (0-check audit, rotation 130 L3b).
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         Operand::Value(s_val)
     } else {
         raw

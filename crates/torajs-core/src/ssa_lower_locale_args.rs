@@ -148,7 +148,7 @@ pub(crate) fn emit_locale_args_check(
         }
     }
     release_locale_args(ctx, la);
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
 }
 
 /// A Number / BigInt `toLocaleString(...)`: the argument check, then

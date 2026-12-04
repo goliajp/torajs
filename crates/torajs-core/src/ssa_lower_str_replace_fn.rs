@@ -12,7 +12,7 @@
 //! callback param shape works (untyped params are Type::Any at the
 //! ABI; extra declared params read the undefined argv pad). The
 //! callback may throw — the call site propagates via
-//! `emit_throw_check`.
+//! `check_kernel`.
 //!
 //! Gate is the CHECKER type of args[1] (`Type::Function`), not the
 //! lowered operand type — deciding after `lower_expr` would double-
@@ -99,7 +99,7 @@ pub(crate) fn try_lower(
         );
         // ToString(replaceValue) may throw (a Symbol replacement),
         // and a functional replacement's callback may too.
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         ctx.release_read_box(repl_av);
         crate::ssa_lower_str_str_intrinsic::drain_owned_temps(ctx, owned_base);
         return Some(Operand::Value(v));
@@ -132,7 +132,7 @@ pub(crate) fn try_lower(
         .f
         .append_inst(ctx.cur_block, InstKind::call(fid, argv), Type::Str, None);
     // The callback can throw — propagate the pending throw.
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     // Release an inline closure literal's minted env after the
     // runtime call consumed it (RFC 20260705 chunk 552 mirror).
     ctx.release_owned_temp(args[1], &repl);

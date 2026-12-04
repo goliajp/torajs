@@ -106,7 +106,7 @@ pub(crate) fn try_lower(
         );
         // §7.2.2 step 3.a — a revoked proxy throws instead of
         // answering, so this call has a throw channel now.
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         return Some(Operand::Value(v));
     }
     Some(Operand::ConstBool(false))

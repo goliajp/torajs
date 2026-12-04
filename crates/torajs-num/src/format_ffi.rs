@@ -23,7 +23,7 @@ unsafe extern "C" {
 /// `RangeError` is thrown. Pre-fix tr's helper clamped silently via
 /// `digits.clamp(0, 20)` so `(1.5).toFixed(-1)` returned `"2"`
 /// instead of throwing. Throws propagate non-locally via TLS — the
-/// SSA arm calls `emit_throw_check(None)` after every toFixed Call.
+/// SSA arm calls `check_kernel()` after every toFixed Call.
 ///
 /// # Safety
 /// Takes no pointer arguments.
@@ -69,7 +69,7 @@ pub unsafe extern "C" fn __torajs_num_to_fixed_i(n: i64, digits: i64) -> *mut u8
 /// sentinel (unreachable as a user literal), routing to the
 /// shortest-form `{:e}` path via the pure-Rust `to_exp_f` core's
 /// `digits < 0` branch. Every other negative / oversized value
-/// reaches the RangeError gate. SSA-side `emit_throw_check(None)`
+/// reaches the RangeError gate. SSA-side `check_kernel()`
 /// propagates the pending throw.
 ///
 /// # Safety
@@ -121,7 +121,7 @@ pub unsafe extern "C" fn __torajs_num_to_exp_i(n: i64, digits: i64) -> *mut u8 {
 /// `n.toPrecision(digits)` for f64 receivers.
 ///
 /// ES §22.1.3.32 step 3 — `precision` must be in `[1, 100]`;
-/// otherwise `RangeError`. SSA-side `emit_throw_check(None)`
+/// otherwise `RangeError`. SSA-side `check_kernel()`
 /// propagates the pending throw. The no-arg `toPrecision()` form
 /// short-circuits in `ssa_lower.rs` to plain `Number.toString`
 /// before reaching this entry point, so the gate doesn't need a

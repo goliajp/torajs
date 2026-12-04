@@ -56,7 +56,7 @@ fn emit_any_member_get_pair(ctx: &mut LowerCtx, obj_val: &Operand, key: ValueId)
         Type::I64,
         None,
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     crate::ssa_lower_accessor::emit_any_get_result(ctx, obj_val, key, tag, value)
 }
 
@@ -117,7 +117,7 @@ pub(crate) fn lower_typed_arr_any_key(
         Type::Any,
         None,
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     if let Some(b) = k_read {
         ctx.release_read_box(b);
     }
@@ -328,7 +328,7 @@ pub(crate) fn emit_any_elem_pair(
         None,
     );
     // the tag read runs an accessor element's getter, which may throw
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     let cur_block = ctx.cur_block;
 
     ctx.f.append_inst(
@@ -471,7 +471,7 @@ pub(crate) fn lower_struct_like_index(
             Type::Any,
             None,
         );
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         ctx.owned_member_reads.insert(eid);
         if !memoed && ctx.expr_transfers_ownership(index) {
             ctx.emit_drop_value(k_raw, Type::Any);
@@ -479,7 +479,7 @@ pub(crate) fn lower_struct_like_index(
         return Operand::Value(v);
     }
     let v = AnyNumericKey::lower(ctx, index).emit_get(ctx, boxed);
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     // `__torajs_arr_index_get` answers cells with an explicit +1
     // ("the returned copy takes another") — record the read as
     // owned so the consumer releases it (chunk 717 convention);

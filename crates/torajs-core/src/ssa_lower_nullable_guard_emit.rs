@@ -153,7 +153,7 @@ pub(crate) fn emit_inline_nullish_guard(
 pub(crate) fn emit_nullish_raise(ctx: &mut LowerCtx<'_>, raiser: crate::ssa::Kernel, v: Operand) {
     let cb = ctx.cur_block;
     ctx.f.append_void(cb, InstKind::call(raiser, vec![v]));
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     let tail = ctx.cur_block;
     ctx.f.set_term(tail, Terminator::Unreachable);
 }

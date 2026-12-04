@@ -110,7 +110,7 @@ pub(crate) fn emit_any_member_set_with(
         ctx.f.append_void(cur_block, InstKind::call(kernel, args));
     }
     // P3.attribute-flag-tracking + the tag-gate boundary TypeErrors.
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     if recv_owned {
         // An owned receiver has no binding to write back to; its box
         // stake releases here instead (see the fn doc). Sits after the

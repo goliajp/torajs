@@ -248,7 +248,7 @@ pub(crate) fn try_dispatch(
                 Type::Arr(arr_id),
                 None,
             );
-            ctx.emit_throw_check(None);
+            ctx.check_kernel();
             // RFC 20260705 owned-result invariant: chaining result
             // carries its own ref.
             ctx.emit_rc_inc(Operand::Value(v));

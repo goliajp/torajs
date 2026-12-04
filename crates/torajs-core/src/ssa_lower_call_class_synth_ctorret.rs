@@ -72,7 +72,7 @@ fn try_lower_value(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Option<Operand> {
     // Step 13.c raises for a derived constructor answering a
     // non-object; the kernel records it and still answers a live
     // object, so this check is what actually ends the path.
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Some(Operand::Value(out))
 }
 

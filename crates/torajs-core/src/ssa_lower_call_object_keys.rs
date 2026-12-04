@@ -32,7 +32,7 @@
 //!   the layout up, and walks the field names. `keys` and
 //!   `getOwnPropertyNames` coincide for a struct (no prototype chain,
 //!   no array `length`), so both surfaces share this arm. Non-struct
-//!   cells throw loudly — propagated via `emit_throw_check`.
+//!   cells throw loudly — propagated via `check_kernel`.
 //! - `Type::Obj(struct)`: compile-time literal name array. Zero-cost
 //!   reflection — emit `arr_alloc(N)` + N direct stores of interned str
 //!   ptrs, identical to writing `["x", "y", ...]` by hand.
