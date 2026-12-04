@@ -29,6 +29,7 @@ mod reach_names;
 mod reach_tables;
 mod shape_text;
 pub mod suspend;
+mod sweep;
 mod type_def;
 pub mod vec;
 mod visit;
@@ -57,6 +58,7 @@ pub use module_methods::{
 pub use op_impls::{BinOp, FPred, IPred, Operand};
 pub use shape_text::{ShapeTables, shape_text, type_text};
 pub use suspend::{Boxes, SuspendFn, SuspendKind, SuspendLane, SuspendRuntime};
+pub use sweep::sweep_unreachable_blocks;
 pub use type_def::Type;
 pub use vec::{VecInst, VecOp, VecShape};
 pub use visit::{
