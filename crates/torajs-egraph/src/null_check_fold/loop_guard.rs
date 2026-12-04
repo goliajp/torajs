@@ -399,7 +399,10 @@ mod tests {
                     vec![
                         Inst {
                             result: None,
-                            kind: InstKind::Call(FuncId(0), vec![v(0)]),
+                            kind: InstKind::Call(
+                                torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
+                                vec![v(0)],
+                            ),
                             origin: None,
                         },
                         mk(12, InstKind::GlobalRef(THROW_ACTIVE_SYM.into())),
@@ -444,6 +447,7 @@ mod tests {
                 blk(10, vec![], Terminator::Unreachable),
             ],
             current_origin: None,
+            origin: Default::default(),
         }
     }
 
@@ -495,7 +499,10 @@ mod tests {
     fn a_loop_that_hands_its_string_to_a_call_keeps_its_reads() {
         let call = Inst {
             result: None,
-            kind: InstKind::Call(FuncId(0), vec![v(0)]),
+            kind: InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
+                vec![v(0)],
+            ),
             origin: None,
         };
         let mut f = scanner(vec![call]);
@@ -512,7 +519,7 @@ mod tests {
             0,
             Inst {
                 result: None,
-                kind: InstKind::Call(FuncId(0), vec![]),
+                kind: InstKind::Call(torajs_core::ssa::CallTarget::post_settle(FuncId(0)), vec![]),
                 origin: None,
             },
         );

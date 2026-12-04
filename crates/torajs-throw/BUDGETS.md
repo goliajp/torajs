@@ -1,7 +1,7 @@
 # torajs-throw performance budgets
 
 `torajs-throw` sits on **every runtime-helper call boundary**. The
-ssa_lower-emitted `emit_throw_check` pass inserts a poll after each
+throw check the compiler emits after a call inserts a poll after each
 helper that *might* raise (bigint div, dynobj frozen-set, regex
 syntax error, ...); the poll is `bl __torajs_throw_check + cbnz`. So
 the happy-path budget is per-helper-call — this is one of the most

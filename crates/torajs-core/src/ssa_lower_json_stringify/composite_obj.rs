@@ -42,7 +42,7 @@ pub(super) fn lower_obj(
         if walk_at_runtime {
             let boxed = ctx.box_to_any(val_op);
             let v = super::emit_any_walk(ctx, boxed, gap, depth);
-            ctx.emit_throw_check(None);
+            ctx.check_kernel();
             return v;
         }
         let layout = ctx.struct_layouts[sid.0 as usize].clone();
@@ -114,7 +114,7 @@ fn lower_obj_concat(
     };
     let result = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.str_concat,
             vec![acc_final, Operand::Value(rbrace)],
         ),
@@ -267,7 +267,7 @@ fn emit_field(
         let merge = merge_blk.unwrap_or_else(|| ctx.f.add_block());
         let is_nothing = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.str_is_undef, vec![field_str]),
+            InstKind::call(ctx.intrinsics.str_is_undef, vec![field_str]),
             Type::Bool,
             None,
         );
@@ -299,7 +299,7 @@ fn emit_field(
     );
     let acc_sep = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.json_obj_sep, vec![Operand::Value(acc_now)]),
+        InstKind::call(ctx.intrinsics.json_obj_sep, vec![Operand::Value(acc_now)]),
         Type::Str,
         None,
     );
@@ -310,13 +310,13 @@ fn emit_field(
     let key_str = ctx.intern_string_literal(&key);
     let key_quoted = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.json_quote_str, vec![Operand::Value(key_str)]),
+        InstKind::call(ctx.intrinsics.json_quote_str, vec![Operand::Value(key_str)]),
         Type::Str,
         None,
     );
     let v1 = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.str_concat,
             vec![acc_sep, Operand::Value(key_quoted)],
         ),
@@ -336,7 +336,7 @@ fn emit_field(
         Some(g) => {
             let c = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.json_colon, vec![*g]),
+                InstKind::call(ctx.intrinsics.json_colon, vec![*g]),
                 Type::Str,
                 None,
             );
@@ -346,7 +346,7 @@ fn emit_field(
     };
     let v2 = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.str_concat,
             vec![Operand::Value(v1), colon_op],
         ),
@@ -361,7 +361,7 @@ fn emit_field(
     }
     let v3 = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.str_concat,
             vec![Operand::Value(v2), field_str],
         ),

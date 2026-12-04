@@ -91,13 +91,13 @@ pub(crate) fn lower_dynobj_assign_value(
             let cur_block = ctx.cur_block;
             let tag_v = ctx.f.append_inst(
                 cur_block,
-                InstKind::Call(ctx.intrinsics.anyv_str_slot_tag, vec![v_raw]),
+                InstKind::call(ctx.intrinsics.anyv_str_slot_tag, vec![v_raw]),
                 Type::I64,
                 None,
             );
             let val_v = ctx.f.append_inst(
                 cur_block,
-                InstKind::Call(ctx.intrinsics.anyv_str_slot_value, vec![v_raw]),
+                InstKind::call(ctx.intrinsics.anyv_str_slot_value, vec![v_raw]),
                 Type::I64,
                 None,
             );
@@ -107,13 +107,13 @@ pub(crate) fn lower_dynobj_assign_value(
             let cur_block = ctx.cur_block;
             let tag_v = ctx.f.append_inst(
                 cur_block,
-                InstKind::Call(ctx.intrinsics.anyv_substr_slot_tag, vec![v_raw]),
+                InstKind::call(ctx.intrinsics.anyv_substr_slot_tag, vec![v_raw]),
                 Type::I64,
                 None,
             );
             let val_v = ctx.f.append_inst(
                 cur_block,
-                InstKind::Call(ctx.intrinsics.anyv_substr_slot_value, vec![v_raw]),
+                InstKind::call(ctx.intrinsics.anyv_substr_slot_value, vec![v_raw]),
                 Type::I64,
                 None,
             );
@@ -181,7 +181,10 @@ pub(crate) fn lower_dynobj_assign_value(
     };
     let heap = v_ty.is_refcounted() && !matches!(v_ty, Type::Str | Type::Substr);
     if heap && private_slot_of_type(ctx, field, v_ty) {
-        let entry = ctx.fn_table[crate::ssa_lower_intrinsics_any_cast::PRIV_ADMITTED_SET];
+        let entry = ctx
+            .fn_table
+            .kernel(crate::ssa_lower_intrinsics_any_cast::PRIV_ADMITTED_SET)
+            .expect("declared with its kernel");
         let key = ctx.intern_string_literal(field);
         // a class body is strict code: a refusal throws
         emit_any_member_set_dyn(
@@ -226,7 +229,7 @@ fn lower_dynobj_assign_any_payload(
     let cur_block = ctx.cur_block;
     let tag_v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(ctx.intrinsics.any_unbox_tag, vec![v_raw]),
+        InstKind::call(ctx.intrinsics.any_unbox_tag, vec![v_raw]),
         Type::I64,
         None,
     );
@@ -236,7 +239,7 @@ fn lower_dynobj_assign_any_payload(
     let cur_block = ctx.cur_block;
     let val_v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(ctx.intrinsics.any_unbox_value_owned, vec![v_raw]),
+        InstKind::call(ctx.intrinsics.any_unbox_value_owned, vec![v_raw]),
         Type::I64,
         None,
     );

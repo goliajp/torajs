@@ -38,48 +38,49 @@
 //!   of main. Nothing else runs the job queue in place outside the
 //!   module body's awaits (`ssa_lower_fn::suspend::in_place`).
 
-use crate::ssa::{FuncId, Module, Type};
+use crate::ssa::Kernel;
+use crate::ssa::{Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
 pub(crate) struct RuntimeMiscIds {
-    pub cycle_buffer: FuncId,
-    pub cycle_collect: FuncId,
-    pub cycle_at_exit_drain: FuncId,
-    pub symbol_alloc: FuncId,
-    pub symbol_drop: FuncId,
-    pub symbol_print: FuncId,
-    pub symbol_for: FuncId,
-    pub symbol_key_for: FuncId,
-    pub symbol_for_any: FuncId,
-    pub symbol_key_for_any: FuncId,
-    pub symbol_iterator: FuncId,
-    pub symbol_async_iterator: FuncId,
-    pub symbol_to_primitive: FuncId,
-    pub symbol_well_known: FuncId,
-    pub process_stdout_write: FuncId,
-    pub process_stderr_write: FuncId,
+    pub cycle_buffer: Kernel,
+    pub cycle_collect: Kernel,
+    pub cycle_at_exit_drain: Kernel,
+    pub symbol_alloc: Kernel,
+    pub symbol_drop: Kernel,
+    pub symbol_print: Kernel,
+    pub symbol_for: Kernel,
+    pub symbol_key_for: Kernel,
+    pub symbol_for_any: Kernel,
+    pub symbol_key_for_any: Kernel,
+    pub symbol_iterator: Kernel,
+    pub symbol_async_iterator: Kernel,
+    pub symbol_to_primitive: Kernel,
+    pub symbol_well_known: Kernel,
+    pub process_stdout_write: Kernel,
+    pub process_stderr_write: Kernel,
     /// Exit checkpoint: microtasks, then host jobs (FinalizationRegistry
     /// cleanup), until both are empty.
-    pub host_jobs_drain: FuncId,
+    pub host_jobs_drain: Kernel,
     /// RFC 20260804-fnprops-canonical-cell — binds a fn ptr's props
     /// storage to its canonical forward cell at the cell's lazy mint
     /// (bag migrates; both spellings share one slot after).
-    pub fnprops_bind_cell: FuncId,
+    pub fnprops_bind_cell: Kernel,
     /// The fn object a bare code address stands for, NULL when no
     /// canonical cell was ever bound to it (borrowed).
-    pub fnprops_cell: FuncId,
+    pub fnprops_cell: Kernel,
     /// §13.4.4.1 ToNumeric + step over a VALUE (no slot) — the
     /// any-member update lane composes it between its GetV and the
     /// member-set kernel. Writes the coerced old value through the
     /// ptr arg, answers the stepped new value.
-    pub anyv_incr_value: FuncId,
+    pub anyv_incr_value: Kernel,
     /// S2.39 / S3.8 — `__torajs_anyv_or_default(v, tag, bits)`: the
     /// literal-default substitution kernel (answers `v` unless
     /// undefined, else boxes the baked literal). Consumed by the
     /// boxed dual-entry adapter's per-slot unbox and the direct-call
     /// terminal's Any-arg coercion (a runtime `undefined` actual
     /// binds a typed param's Number/Bool default per §10.2.11).
-    pub anyv_or_default: FuncId,
+    pub anyv_or_default: Kernel,
 }
 
 pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> RuntimeMiscIds {

@@ -68,7 +68,7 @@ impl PromiseThen {
         let InstKind::Call(fid, args) = &inst.kind else {
             return None;
         };
-        let at = self.funcs.iter().position(|f| *f == Some(*fid))?;
+        let at = self.funcs.iter().position(|f| *f == Some((*fid).fid()))?;
         match args.as_slice() {
             [
                 Operand::Value(_),
@@ -86,7 +86,7 @@ impl PromiseThen {
         let InstKind::Call(fid, args) = kind else {
             return false;
         };
-        self.funcs.contains(&Some(*fid))
+        self.funcs.contains(&Some((*fid).fid()))
             && matches!(args.as_slice(),
                 [Operand::Value(_), Operand::Value(_), Operand::ConstI64(w)] if w & PARAM_ANY_FLAG == 0)
     }

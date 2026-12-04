@@ -12,11 +12,20 @@ use super::*;
 /// bb2: ret %1
 /// ```
 fn looping_main(inside: bool) -> Function {
-    let read = inst(0, InstKind::Call(FuncId(2), vec![]));
+    let read = inst(
+        0,
+        InstKind::Call(torajs_core::ssa::CallTarget::post_settle(FuncId(2)), vec![]),
+    );
     let mut pre = vec![];
     let mut body = vec![];
     if inside { &mut body } else { &mut pre }.push(read);
-    body.push(inst(1, InstKind::Call(FuncId(0), vec![v(0)])));
+    body.push(inst(
+        1,
+        InstKind::Call(
+            torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
+            vec![v(0)],
+        ),
+    ));
     body.push(inst(
         2,
         InstKind::FCmp(FPred::Olt, v(1), Operand::ConstF64(10.0)),
@@ -103,8 +112,17 @@ fn a_call_split_off_the_tests_block_leaves_the_test_its_source() {
         else_blk: BlockId(3),
     };
     main.blocks[2].insts = vec![
-        inst(3, InstKind::Call(FuncId(2), vec![])),
-        inst(4, InstKind::Call(FuncId(0), vec![v(3)])),
+        inst(
+            3,
+            InstKind::Call(torajs_core::ssa::CallTarget::post_settle(FuncId(2)), vec![]),
+        ),
+        inst(
+            4,
+            InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
+                vec![v(3)],
+            ),
+        ),
         main.blocks[0].insts.remove(0),
     ];
     main.blocks[2].term = Terminator::Br(BlockId(1));

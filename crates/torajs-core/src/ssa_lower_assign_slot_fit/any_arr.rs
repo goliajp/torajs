@@ -58,18 +58,18 @@ pub(crate) fn share_any_into_arr_any_slot(
     owned: bool,
 ) -> Operand {
     crate::boundary_census::note("K15", ctx.f.name.as_str(), None, "array-any-slot");
-    let fid = *ctx
+    let fid = ctx
         .fn_table
-        .get("__torajs_arr_cell_or_nullish_from_any")
+        .kernel("__torajs_arr_cell_or_nullish_from_any")
         .expect("__torajs_arr_cell_or_nullish_from_any intrinsic missing");
     let cur_block = ctx.cur_block;
     let out = ctx
         .f
-        .append_inst(cur_block, InstKind::Call(fid, vec![v]), slot_ty, None);
+        .append_inst(cur_block, InstKind::call(fid, vec![v]), slot_ty, None);
     if owned {
         ctx.emit_throw_check_owned(None, v, Type::Any);
     } else {
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
     }
     let b = ctx.cur_block;
     let raw = (ctx.f).append_inst(b, InstKind::PtrToInt(Operand::Value(out)), Type::I64, None);
@@ -87,14 +87,14 @@ pub(super) fn coerce_any_into_arr_slot(
     kind: i64,
     v: Operand,
 ) -> Operand {
-    let fid = *ctx
+    let fid = ctx
         .fn_table
-        .get("__torajs_arr_from_any_typed")
+        .kernel("__torajs_arr_from_any_typed")
         .expect("__torajs_arr_from_any_typed intrinsic missing");
     let cur_block = ctx.cur_block;
     let out = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(fid, vec![v, Operand::ConstI64(kind)]),
+        InstKind::call(fid, vec![v, Operand::ConstI64(kind)]),
         slot_ty,
         None,
     );

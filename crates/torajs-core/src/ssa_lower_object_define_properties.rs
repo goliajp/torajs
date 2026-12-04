@@ -137,9 +137,9 @@ fn lower_props_runtime_walk(ctx: &mut LowerCtx, args: &[ExprId], obj_raw: &Opera
         let boxed = ctx.box_to_any_from_expr(args[1], props_op);
         ctx.f.append_void(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.throw_typeerror_if_props_nullish, vec![boxed]),
+            InstKind::call(ctx.intrinsics.throw_typeerror_if_props_nullish, vec![boxed]),
         );
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         // §20.1.2.3.1 step 1 ToObject — the nullish gate alone
         // let a typed non-empty string (`"xy" as any` keeps
         // Type::Str through the As pass-through) fall through
@@ -148,20 +148,20 @@ fn lower_props_runtime_walk(ctx: &mut LowerCtx, args: &[ExprId], obj_raw: &Opera
         // NULL (walk no-op, so none is emitted).
         ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.define_props_source_gate, vec![boxed]),
+            InstKind::call(ctx.intrinsics.define_props_source_gate, vec![boxed]),
             Type::Ptr,
             None,
         );
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
     } else if matches!(props_ty, Type::Any) {
         ctx.f.append_void(
             ctx.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.throw_typeerror_if_props_nullish,
                 vec![props_op],
             ),
         );
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
     }
     // An `as any` props cast is an SSA pass-through for heap
     // values — the operand keeps its Obj(struct) type, so the
@@ -197,11 +197,11 @@ fn lower_props_runtime_walk(ctx: &mut LowerCtx, args: &[ExprId], obj_raw: &Opera
             // kernel as a pointer (SIGSEGV on numbers).
             let gated = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.define_props_source_gate, vec![props_op]),
+                InstKind::call(ctx.intrinsics.define_props_source_gate, vec![props_op]),
                 Type::Ptr,
                 None,
             );
-            ctx.emit_throw_check(None);
+            ctx.check_kernel();
             gated
         };
         let dynobj = if recv_is_closure {
@@ -219,7 +219,7 @@ fn lower_props_runtime_walk(ctx: &mut LowerCtx, args: &[ExprId], obj_raw: &Opera
         );
         ctx.f.append_void(
             ctx.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.dynobj_define_properties_from,
                 vec![Operand::Value(slot), Operand::Value(props_ptr)],
             ),
@@ -230,7 +230,7 @@ fn lower_props_runtime_walk(ctx: &mut LowerCtx, args: &[ExprId], obj_raw: &Opera
             ctx.pop_throw_temp(t);
         }
         ctx.release_owned_temp(args[1], &props_op);
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         if !recv_is_closure {
             ctx.emit_any_dynobj_writeback(&receiver_ident, slot);
         }

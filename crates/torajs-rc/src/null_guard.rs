@@ -7,14 +7,14 @@
 //! header. NULL keeps meaning JS `null` (591 convention) with its
 //! own wording. Mirrors torajs-str/null_guard.rs and
 //! torajs-arr/null_guard.rs: the throw helper RETURNS (pending-throw
-//! TLS), ssa_lower's `emit_throw_check` right after diverts before
+//! TLS), ssa_lower's `check_kernel` right after diverts before
 //! the deref executes.
 
 use core::ffi::c_void;
 
 unsafe extern "C" {
     /// Cross-tier — torajs-throw. Arms a catchable TypeError; the
-    /// caller's SSA-level emit_throw_check propagates it. Signature
+    /// caller's SSA-level check_kernel propagates it. Signature
     /// matches the existing freeze.rs declaration.
     fn __torajs_throw_type_error(msg: *const u8);
 }

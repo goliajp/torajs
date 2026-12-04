@@ -50,8 +50,8 @@ impl CellOps {
             return None;
         };
         let n = match args.as_slice() {
-            [Operand::ConstI64(n)] if *fid == self.alloc => *n,
-            [Operand::Value(_), Operand::ConstI64(n)] if *fid == self.free => *n,
+            [Operand::ConstI64(n)] if fid.fid() == self.alloc => *n,
+            [Operand::Value(_), Operand::ConstI64(n)] if fid.fid() == self.free => *n,
             _ => return None,
         };
         let n = usize::try_from(n).ok().filter(|&n| n != 0)?;

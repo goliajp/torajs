@@ -417,6 +417,7 @@ mod tests {
             blocks: vec![],
             values: vec![],
             current_origin: None,
+            origin: Default::default(),
         }
     }
 
@@ -444,6 +445,7 @@ mod tests {
                 n_values
             ],
             current_origin: None,
+            origin: Default::default(),
         };
         Module {
             funcs: vec![
@@ -472,17 +474,29 @@ mod tests {
     }
 
     fn print_str(v: u32) -> Inst {
-        void_inst(InstKind::Call(PRINT, vec![Operand::Value(ValueId(v))]))
+        void_inst(InstKind::Call(
+            torajs_core::ssa::CallTarget::post_settle(PRINT),
+            vec![Operand::Value(ValueId(v))],
+        ))
     }
     fn other_call() -> Inst {
-        void_inst(InstKind::Call(OTHER, vec![]))
+        void_inst(InstKind::Call(
+            torajs_core::ssa::CallTarget::post_settle(OTHER),
+            vec![],
+        ))
     }
 
     fn inc(v: u32) -> Inst {
-        void_inst(InstKind::Call(INC, vec![Operand::Value(ValueId(v))]))
+        void_inst(InstKind::Call(
+            torajs_core::ssa::CallTarget::post_settle(INC),
+            vec![Operand::Value(ValueId(v))],
+        ))
     }
     fn drop_str(v: u32) -> Inst {
-        void_inst(InstKind::Call(DROP, vec![Operand::Value(ValueId(v))]))
+        void_inst(InstKind::Call(
+            torajs_core::ssa::CallTarget::post_settle(DROP),
+            vec![Operand::Value(ValueId(v))],
+        ))
     }
     fn pure_add(result: u32) -> Inst {
         val_inst(
@@ -644,6 +658,7 @@ mod tests {
                 name: None,
             }],
             current_origin: None,
+            origin: Default::default(),
         };
         let mut m = Module {
             funcs: vec![body],
@@ -739,7 +754,10 @@ mod tests {
             load_slot(2, 1),
             inc(2),
             // slot pointer escapes into a call
-            void_inst(InstKind::Call(DROP, vec![Operand::Value(ValueId(1))])),
+            void_inst(InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(DROP),
+                vec![Operand::Value(ValueId(1))],
+            )),
             load_slot(3, 1),
             drop_str(3),
         ];

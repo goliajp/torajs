@@ -260,7 +260,10 @@ mod tests {
         f.set_term(b[2], cond(3, 4));
         f.blocks[3].insts.push(Inst {
             result: None,
-            kind: InstKind::Call(FuncId(0), Vec::new()),
+            kind: InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
+                Vec::new(),
+            ),
             origin: None,
         });
         f.set_term(b[3], Terminator::Br(b[7]));

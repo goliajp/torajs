@@ -256,11 +256,11 @@ pub(super) fn lower_kernel_call(
             }
         }
     }
-    let f = ctx.fn_table[name];
+    let f = ctx.fn_table.kernel(name).expect("declared with its kernel");
     let cur_block = ctx.cur_block;
     let v = ctx
         .f
-        .append_inst(cur_block, InstKind::Call(f, ops), ret, None);
+        .append_inst(cur_block, InstKind::call(f, ops), ret, None);
     for (arg, raw, made) in strs {
         if let Some(made) = made {
             ctx.emit_drop_value(made, Type::Str);
@@ -271,7 +271,7 @@ pub(super) fn lower_kernel_call(
         crate::ssa_lower_new::release_borrowed_any_pair(ctx, pair);
     }
     if raises {
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
     }
     Some(Operand::Value(v))
 }

@@ -42,7 +42,7 @@ impl ArrPush {
     /// Whether `kind` is a push [`crate::isa::arm64::arr_push_emit::try_emit`] opens.
     pub(crate) fn matches(self, kind: &InstKind) -> bool {
         matches!(kind, InstKind::Call(fid, args)
-            if self.funcs.contains(&Some(*fid))
+            if self.funcs.contains(&Some((*fid).fid()))
                 && matches!(args.as_slice(), [Operand::Value(_), _]))
     }
 }

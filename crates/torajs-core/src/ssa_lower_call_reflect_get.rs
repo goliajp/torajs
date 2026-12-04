@@ -162,7 +162,7 @@ fn lower_fold(ctx: &mut LowerCtx<'_>, obj_op: Operand, key: &str) -> Operand {
     let any_box = ctx.intrinsics.any_box;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(any_box, vec![Operand::ConstI64(5), Operand::ConstI64(0)]),
+        InstKind::call(any_box, vec![Operand::ConstI64(5), Operand::ConstI64(0)]),
         Type::Any,
         None,
     );
@@ -206,7 +206,7 @@ fn lower_general(ctx: &mut LowerCtx<'_>, args: &[ExprId], obj_op: Operand) -> Op
     let cur_block = ctx.cur_block;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.any_member_get_with_receiver,
             vec![any_op, key_op, recv_op],
         ),
@@ -218,6 +218,6 @@ fn lower_general(ctx: &mut LowerCtx<'_>, args: &[ExprId], obj_op: Operand) -> Op
         ctx.release_owned_temp(args[2], &recv_op);
     }
     // A getter can throw, and so can ToPropertyKey.
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Operand::Value(v)
 }

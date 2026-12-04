@@ -35,8 +35,8 @@
 //! `fnexpr_recv_locals` name test) keep their single-path emit —
 //! this gate is only for sites where the answer is a runtime fact.
 
-use crate::ssa::ValueId;
 use crate::ssa::{BinOp, BlockId, Function, IPred, InstKind, Operand, SigId, Terminator, Type};
+use crate::ssa::{CallGroup, Callee, ValueId};
 use crate::ssa_lower::LowerCtx;
 
 mod hof;
@@ -82,9 +82,9 @@ pub(crate) enum RecvSeed {
 /// native entry with it verbatim; the recv arm re-boxes the user
 /// slots and dispatches through the runtime kernel (module doc).
 ///
-/// Returns `None` for a `Void` return type. The caller runs its
-/// throw-check and owned-temp releases after this returns — both arms
-/// have joined by then.
+/// Returns `None` for a `Void` return type, and the group of the plain
+/// arm's call. The caller runs its throw-check and owned-temp releases
+/// after this returns — both arms have joined by then.
 pub(crate) fn emit_indirect_call_recv_gated(
     ctx: &mut LowerCtx<'_>,
     cell: &Operand,
@@ -93,7 +93,7 @@ pub(crate) fn emit_indirect_call_recv_gated(
     argv: Vec<Operand>,
     recv_seed: RecvSeed,
     ret_ty: Type,
-) -> Option<Operand> {
+) -> (Option<Operand>, CallGroup) {
     let is_recv = emit_recv_first_test(ctx, cell);
     emit_recv_branch(ctx, is_recv, fn_ptr, plain_sig, argv, recv_seed, ret_ty)
 }
@@ -107,7 +107,7 @@ fn emit_recv_branch(
     argv: Vec<Operand>,
     recv_seed: RecvSeed,
     ret_ty: Type,
-) -> Option<Operand> {
+) -> (Option<Operand>, CallGroup) {
     let recv_blk = ctx.f.add_block();
     let plain_blk = ctx.f.add_block();
     let done_blk = ctx.f.add_block();
@@ -166,7 +166,7 @@ fn emit_recv_branch(
     // pad slots decode identically).
     let result = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.closure_call_with_this,
             vec![argv[0], boxed_seed, Operand::Value(buf), argv[1]],
         ),
@@ -185,36 +185,29 @@ fn emit_recv_branch(
     // Ordinary callee — the native call exactly as before this gate
     // existed.
     ctx.cur_block = plain_blk;
-    if ret_ty == Type::Void {
+    let plain_ret = (ret_ty != Type::Void).then_some(ret_ty);
+    let called = ctx.call_user_indirect((plain_sig, fn_ptr), argv, plain_ret, Callee::Unknown);
+    if let Some(v) = called.value
+        && let Some(slot) = out_slot
+    {
         ctx.f.append_void(
             ctx.cur_block,
-            InstKind::CallIndirect(plain_sig, fn_ptr, argv),
+            InstKind::Store(Operand::Value(v), Operand::Value(slot), 0),
         );
-    } else {
-        let v = ctx.f.append_inst(
-            ctx.cur_block,
-            InstKind::CallIndirect(plain_sig, fn_ptr, argv),
-            ret_ty,
-            None,
-        );
-        if let Some(slot) = out_slot {
-            ctx.f.append_void(
-                ctx.cur_block,
-                InstKind::Store(Operand::Value(v), Operand::Value(slot), 0),
-            );
-        }
     }
     ctx.f.set_term(ctx.cur_block, Terminator::Br(done_blk));
 
     ctx.cur_block = done_blk;
-    let slot = out_slot?;
+    let Some(slot) = out_slot else {
+        return (None, called.group);
+    };
     let v = ctx.f.append_inst(
         done_blk,
         InstKind::Load(ret_ty, Operand::Value(slot), 0),
         ret_ty,
         None,
     );
-    Some(Operand::Value(v))
+    (Some(Operand::Value(v)), called.group)
 }
 
 /// The indirect call of a closure value the lane could not resolve
@@ -231,16 +224,18 @@ pub(crate) fn emit_fn_value_call(
     argv: Vec<Operand>,
     ret_ty: Type,
     gate: Option<(Operand, Operand)>,
-) -> ValueId {
+) -> (ValueId, CallGroup) {
     let fn_ptr = Operand::Value(fn_ptr);
     let Some((this, is_recv)) = gate else {
-        let call = InstKind::CallIndirect(sig, fn_ptr, argv);
-        return ctx.f.append_inst(ctx.cur_block, call, ret_ty, None);
+        let called = ctx.call_user_indirect((sig, fn_ptr), argv, Some(ret_ty), Callee::Unknown);
+        return called.split();
     };
     let seed = RecvSeed::Boxed(this);
-    match emit_recv_branch(ctx, is_recv, fn_ptr, sig, argv, seed, ret_ty) {
+    let (v, group) = emit_recv_branch(ctx, is_recv, fn_ptr, sig, argv, seed, ret_ty);
+    let v = match v {
         Some(Operand::Value(v)) => v,
         Some(_) => unreachable!("gated call answers an SSA value"),
         None => crate::ssa_lower_call_arr_ho_loop::emit_undef_any_box(ctx),
-    }
+    };
+    (v, group)
 }

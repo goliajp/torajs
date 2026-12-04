@@ -71,7 +71,7 @@ pub(crate) fn oob_undef_value(
             oob_throws = true;
             ctx.f.append_void(
                 oob_blk,
-                InstKind::Call(ctx.intrinsics.arr_oob_throw, vec![]),
+                InstKind::call(ctx.intrinsics.arr_oob_throw, vec![]),
             );
             match elem_ty {
                 Type::I64 | Type::I32 => Operand::ConstI64(0),

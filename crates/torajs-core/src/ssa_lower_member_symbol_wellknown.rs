@@ -60,6 +60,6 @@ pub(crate) fn try_lower(ctx: &mut LowerCtx<'_>, obj: ExprId, name: &str) -> Opti
     let cur_block = ctx.cur_block;
     let v = ctx
         .f
-        .append_inst(cur_block, InstKind::Call(fid, args), Type::Symbol, None);
+        .append_inst(cur_block, InstKind::call(fid, args), Type::Symbol, None);
     Some(Operand::Value(v))
 }

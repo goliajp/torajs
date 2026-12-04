@@ -85,11 +85,30 @@ impl Hasher for IdHasher {
 /// build declares about a thousand of them, and an owned copy of each
 /// name was one allocation and one free per declaration.
 #[derive(Default)]
-pub struct FnTable(HashMap<Cow<'static, str>, FuncId>);
+pub struct FnTable(HashMap<Cow<'static, str>, Callee>);
+
+/// What a name in the table stands for. The kind is given by the place
+/// that records the name, so a kernel or runtime body is found by name
+/// without a second table.
+enum Callee {
+    User(FuncId),
+    Kernel(super::Kernel),
+    RtBody(super::RtBody),
+}
+
+impl Callee {
+    fn fid(&self) -> &FuncId {
+        match self {
+            Callee::User(f) => f,
+            Callee::Kernel(k) => k.fid_ref(),
+            Callee::RtBody(rt) => rt.fid_ref(),
+        }
+    }
+}
 
 impl FnTable {
     pub fn get(&self, name: &str) -> Option<&FuncId> {
-        self.0.get(name)
+        self.0.get(name).map(Callee::fid)
     }
 
     pub fn contains_key(&self, name: &str) -> bool {
@@ -97,11 +116,40 @@ impl FnTable {
     }
 
     pub fn insert(&mut self, name: impl Into<Cow<'static, str>>, id: FuncId) -> Option<FuncId> {
-        self.0.insert(name.into(), id)
+        let old = self.0.insert(name.into(), Callee::User(id))?;
+        Some(*old.fid())
     }
 
     pub fn remove(&mut self, name: &str) -> Option<FuncId> {
-        self.0.remove(name)
+        Some(*self.0.remove(name)?.fid())
+    }
+
+    /// Records a kernel under a name: the one it was declared with
+    /// (`Kernel::declare`), or an alias of it (`gc`).
+    pub(crate) fn insert_kernel(&mut self, name: &'static str, k: super::Kernel) {
+        self.0.insert(Cow::Borrowed(name), Callee::Kernel(k));
+    }
+
+    /// The kernel declared under `name`, found by name the way `get`
+    /// finds any function.
+    pub fn kernel(&self, name: &str) -> Option<super::Kernel> {
+        match self.0.get(name)? {
+            Callee::Kernel(k) => Some(*k),
+            _ => None,
+        }
+    }
+
+    /// Records a runtime body under a name.
+    pub(crate) fn insert_rt_body(&mut self, name: String, rt: super::RtBody) {
+        self.0.insert(Cow::Owned(name), Callee::RtBody(rt));
+    }
+
+    /// The runtime body recorded under `name`.
+    pub fn rt_body(&self, name: &str) -> Option<super::RtBody> {
+        match self.0.get(name)? {
+            Callee::RtBody(rt) => Some(*rt),
+            _ => None,
+        }
     }
 
     pub fn reserve(&mut self, additional: usize) {
@@ -109,7 +157,7 @@ impl FnTable {
     }
 
     pub fn iter(&self) -> impl Iterator<Item = (&str, &FuncId)> {
-        self.0.iter().map(|(n, f)| (&**n, f))
+        self.0.iter().map(|(n, c)| (&**n, c.fid()))
     }
 
     pub fn keys(&self) -> impl Iterator<Item = &str> {
@@ -119,7 +167,11 @@ impl FnTable {
 
 impl<N: Into<Cow<'static, str>>> FromIterator<(N, FuncId)> for FnTable {
     fn from_iter<I: IntoIterator<Item = (N, FuncId)>>(iter: I) -> Self {
-        FnTable(iter.into_iter().map(|(n, f)| (n.into(), f)).collect())
+        FnTable(
+            iter.into_iter()
+                .map(|(n, f)| (n.into(), Callee::User(f)))
+                .collect(),
+        )
     }
 }
 
@@ -127,7 +179,7 @@ impl std::ops::Index<&str> for FnTable {
     type Output = FuncId;
 
     fn index(&self, name: &str) -> &FuncId {
-        &self.0[name]
+        self.0[name].fid()
     }
 }
 
@@ -135,7 +187,7 @@ impl std::ops::Index<&String> for FnTable {
     type Output = FuncId;
 
     fn index(&self, name: &String) -> &FuncId {
-        &self.0[name.as_str()]
+        self.0[name.as_str()].fid()
     }
 }
 

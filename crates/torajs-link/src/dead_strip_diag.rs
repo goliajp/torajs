@@ -6,6 +6,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::archives_merge::{ExtraDefined, MergedArchives, RequiredMembers};
+pub(crate) use crate::dead_strip_live_dump::render_live_dump;
 use crate::dead_strip_reach::{
     MemberReach, Node, Pred, ReachProbes, ReachResult, compute_reachability, trim16,
 };
@@ -15,7 +16,10 @@ use crate::link_config::LinkConfig;
 /// Entry point — called (env-gated) by
 /// `compute_archive_layout_with_merged` after the member closure.
 /// Diagnostic only: internal failures print one warning line and
-/// return, they never fail the link.
+/// return, they never fail the link. Kept out of line so the layout
+/// code that calls it compiles the same whatever the report does.
+#[cold]
+#[inline(never)]
 pub(crate) fn report<'a, F>(
     cfg: &LinkConfig<F>,
     merged: &MergedArchives<'a>,
@@ -24,6 +28,7 @@ pub(crate) fn report<'a, F>(
     cache: &mut ReachCache<'a>,
 ) {
     let why = std::env::var("TORAJS_LINK_DEADSTRIP_WHY").ok();
+    let dom = crate::dead_strip_dom::wanted();
     // S2-5 pricing probes (see dead_strip_reach::ReachProbes): CUT
     // = live-but-stubbed what-if, CUT_IN = definition-absent
     // what-if. The report then shows the priced closure.
@@ -49,7 +54,8 @@ pub(crate) fn report<'a, F>(
         merged,
         required,
         extra_defined_syms,
-        why.is_some(),
+        // the dominator report reads the roots off the recorded edges
+        why.is_some() || dom,
         active.then_some(&probes),
         cache,
     ) {
@@ -87,52 +93,14 @@ pub(crate) fn report<'a, F>(
                     );
                 }
             }
+            if dom {
+                let dom =
+                    crate::dead_strip_dom::render(cfg, merged, required, extra_defined_syms, &r);
+                eprint!("{dom}");
+            }
         }
         Err(e) => eprintln!("[deadstrip-diag] FAILED: {e}"),
     }
-}
-
-/// Live-atom dump: for each member whose name contains one of
-/// `pats`, print every LIVE atom as `size sect symbol` — the raw
-/// input a per-function census groups into families. The report
-/// above stops at member granularity; a WHO census needs a target
-/// pattern in hand. This is the middle view: what exactly is alive
-/// inside one member, symbol by symbol.
-pub(crate) fn render_live_dump(r: &ReachResult<'_>, pats: &[String]) -> String {
-    use std::fmt::Write;
-    let mut out = String::new();
-    for m in r.members.values() {
-        if !pats.iter().any(|p| m.member_name.contains(p)) {
-            continue;
-        }
-        for (si, sa) in m.sections().enumerate() {
-            let sname = String::from_utf8_lossy(trim16(&sa.sectname)).into_owned();
-            let snum = si + 1;
-            for (&(s, e), &live) in sa.atoms.iter().zip(sa.live) {
-                if !live {
-                    continue;
-                }
-                let sym = m
-                    .nlist
-                    .iter()
-                    .filter(|n| {
-                        n.n_type & 0x0e == 0x0e && n.n_sect as usize == snum && n.n_value <= s
-                    })
-                    .max_by_key(|n| n.n_value)
-                    .map(|n| n.name_str())
-                    .unwrap_or("+gap");
-                let _ = writeln!(
-                    out,
-                    "[deadstrip-live] {} {} {} {}",
-                    m.member_name,
-                    e - s,
-                    sname,
-                    sym
-                );
-            }
-        }
-    }
-    out
 }
 
 /// Why-live query: for each comma-separated substring in `pats`,

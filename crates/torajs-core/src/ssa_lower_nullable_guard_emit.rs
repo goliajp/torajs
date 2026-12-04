@@ -13,7 +13,7 @@
 //! were, and the parent re-exports them so no call site moves.
 
 use crate::ast::{Expr, ExprId};
-use crate::ssa::{FuncId, IPred, InstKind, Operand, Terminator, Type};
+use crate::ssa::{IPred, InstKind, Operand, Terminator, Type};
 use crate::ssa_lower::LowerCtx;
 use crate::ssa_lower_binop_null_undef::UNDEF_CELL_SYM;
 use crate::ssa_lower_intrinsics_str_b::STR_UNDEF_CELL_SYM;
@@ -59,7 +59,7 @@ fn emit_proven_nullish_guard(
     ctx: &mut LowerCtx<'_>,
     obj: ExprId,
     v: &Operand,
-    raiser: FuncId,
+    raiser: crate::ssa::Kernel,
     sentinels: &[&str],
 ) {
     if ctx.proofs.nonnull_exprs.contains(&obj) {
@@ -109,7 +109,7 @@ fn provable_binding(ctx: &LowerCtx<'_>, eid: ExprId) -> Option<String> {
 pub(crate) fn emit_inline_nullish_guard(
     ctx: &mut LowerCtx<'_>,
     v: &Operand,
-    raiser: FuncId,
+    raiser: crate::ssa::Kernel,
     sentinels: &[&str],
 ) {
     let cold = ctx.f.add_block();
@@ -150,10 +150,10 @@ pub(crate) fn emit_inline_nullish_guard(
 /// `raiser` and propagate it. The kernel always records a throw for a
 /// nullish argument, so the fall-through after the check is
 /// unreachable and is sealed as such.
-pub(crate) fn emit_nullish_raise(ctx: &mut LowerCtx<'_>, raiser: FuncId, v: Operand) {
+pub(crate) fn emit_nullish_raise(ctx: &mut LowerCtx<'_>, raiser: crate::ssa::Kernel, v: Operand) {
     let cb = ctx.cur_block;
-    ctx.f.append_void(cb, InstKind::Call(raiser, vec![v]));
-    ctx.emit_throw_check(None);
+    ctx.f.append_void(cb, InstKind::call(raiser, vec![v]));
+    ctx.check_kernel();
     let tail = ctx.cur_block;
     ctx.f.set_term(tail, Terminator::Unreachable);
 }
@@ -202,7 +202,7 @@ pub(crate) fn emit_entry_guards(
         let (Some(&arg), Some(v)) = (args.get(i), argv.get(i)) else {
             continue;
         };
-        let (raiser, sentinels): (FuncId, &[&str]) = match ctx.operand_ty(v) {
+        let (raiser, sentinels): (crate::ssa::Kernel, &[&str]) = match ctx.operand_ty(v) {
             Type::Str => (
                 ctx.intrinsics.str_null_check,
                 &[STR_UNDEF_CELL_SYM, SUBSTR_UNDEF_CELL_SYM],

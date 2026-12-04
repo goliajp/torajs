@@ -193,6 +193,7 @@ mod tests {
                 term: Terminator::Unreachable,
             }],
             current_origin: None,
+            origin: Default::default(),
         };
         let compiled = compile_function::<Arm64>(&func);
         let expected = words_to_le_bytes(&[crate::isa::arm64::enc::brk_imm16(0xFD)]);
@@ -233,6 +234,7 @@ mod tests {
                 },
             ],
             current_origin: None,
+            origin: Default::default(),
         };
         let compiled = compile_function::<Arm64>(&func);
 
@@ -307,6 +309,7 @@ mod tests {
                 },
             ],
             current_origin: None,
+            origin: Default::default(),
         };
         let compiled = compile_function::<Arm64>(&func);
 
@@ -377,7 +380,7 @@ mod tests {
             });
             insts.push(Inst {
                 result: Some(ValueId(i as u32)),
-                kind: InstKind::Call(f0, Vec::new()),
+                kind: InstKind::Call(torajs_core::ssa::CallTarget::post_settle(f0), Vec::new()),
                 origin: None,
             });
         }
@@ -406,6 +409,7 @@ mod tests {
                 term: Terminator::Ret(Some(acc)),
             }],
             current_origin: None,
+            origin: Default::default(),
         };
         let alloc = allocate_linear_scan::<Arm64>(&func);
         assert!(

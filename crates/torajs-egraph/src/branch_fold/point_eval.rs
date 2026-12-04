@@ -317,6 +317,7 @@ mod tests {
                 nvals
             ],
             current_origin: None,
+            origin: Default::default(),
         }
     }
 

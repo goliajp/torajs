@@ -137,6 +137,7 @@ mod tests {
             blocks: vec![],
             values: vec![],
             current_origin: None,
+            origin: Default::default(),
         }
     }
 
@@ -158,6 +159,7 @@ mod tests {
                 n_values
             ],
             current_origin: None,
+            origin: Default::default(),
         };
         Module {
             funcs: vec![
@@ -173,21 +175,30 @@ mod tests {
     fn boxed(r: u32, tag: i64) -> Inst {
         Inst {
             result: Some(ValueId(r)),
-            kind: InstKind::Call(BOX, vec![Operand::ConstI64(tag), Operand::ConstI64(0)]),
+            kind: InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(BOX),
+                vec![Operand::ConstI64(tag), Operand::ConstI64(0)],
+            ),
             origin: None,
         }
     }
     fn dec(v: u32) -> Inst {
         Inst {
             result: None,
-            kind: InstKind::Call(DEC, vec![Operand::Value(ValueId(v))]),
+            kind: InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(DEC),
+                vec![Operand::Value(ValueId(v))],
+            ),
             origin: None,
         }
     }
     fn other(v: u32) -> Inst {
         Inst {
             result: None,
-            kind: InstKind::Call(OTHER, vec![Operand::Value(ValueId(v))]),
+            kind: InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(OTHER),
+                vec![Operand::Value(ValueId(v))],
+            ),
             origin: None,
         }
     }

@@ -12,24 +12,25 @@
 //! `torajs-anyvalue::super_prop_call` for what the kernels owe the
 //! spec.
 
-use crate::ssa::{FuncId, Module, Type};
+use crate::ssa::Kernel;
+use crate::ssa::{Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
 pub(crate) struct SuperPropIds {
     /// §13.3.7 read off a Super Reference.
-    pub super_prop_get: FuncId,
+    pub super_prop_get: Kernel,
     /// §9.1.9 write through a Super Reference, plus a `strict` flag:
     /// whether a refused write throws (§6.2.5.6).
-    pub super_prop_set: FuncId,
+    pub super_prop_set: Kernel,
     /// §13.3.6 call off a Super Reference.
-    pub super_prop_call: FuncId,
+    pub super_prop_call: Kernel,
     /// §13.4.4–13.4.7 update (`super[k]++` family) through a Super
     /// Reference: the read's three operands plus the `is_inc` /
     /// `is_prefix` flags and the write's `strict` flag.
-    pub super_prop_update: FuncId,
+    pub super_prop_update: Kernel,
     /// §13.3.9.1 optional call off a Super Reference — the call's
     /// operands, a nullish callee answering undefined.
-    pub super_prop_opt_call: FuncId,
+    pub super_prop_opt_call: Kernel,
 }
 
 pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> SuperPropIds {

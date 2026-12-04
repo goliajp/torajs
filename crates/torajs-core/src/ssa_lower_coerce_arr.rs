@@ -25,7 +25,7 @@
 //! prototype has an empty shadow set and emits exactly what it did.
 
 use crate::ast::ExprId;
-use crate::ssa::{ArrId, FuncId, InstKind, Operand, Type, ValueId};
+use crate::ssa::{ArrId, InstKind, Operand, Type, ValueId};
 use crate::ssa_lower::LowerCtx;
 
 /// The `__torajs_arr_join_*` kernel for this array's element type —
@@ -40,7 +40,7 @@ use crate::ssa_lower::LowerCtx;
 /// emitted the empty string and said nothing at all. Str is now an arm
 /// of its own and everything else declines, onto the same any lane the
 /// shadowed programs take, which runs the real per-element ToString.
-fn join_fid(ctx: &LowerCtx<'_>, elem_arr_id: ArrId) -> Option<FuncId> {
+fn join_fid(ctx: &LowerCtx<'_>, elem_arr_id: ArrId) -> Option<crate::ssa::Kernel> {
     Some(match ctx.arr_layouts[elem_arr_id.0 as usize] {
         Type::Substr => ctx.intrinsics.arr_join_substr,
         Type::I64 => ctx.intrinsics.arr_join_i64,
@@ -56,7 +56,7 @@ fn join_fid(ctx: &LowerCtx<'_>, elem_arr_id: ArrId) -> Option<FuncId> {
 /// decline are one question at the call sites — a kernel that cannot
 /// read these elements and a module that has patched the walk both
 /// mean "hand it to the any lane" — so they are asked together.
-fn kernel_join(ctx: &LowerCtx<'_>, elem_arr_id: ArrId) -> Option<FuncId> {
+fn kernel_join(ctx: &LowerCtx<'_>, elem_arr_id: ArrId) -> Option<crate::ssa::Kernel> {
     if shadowed(ctx) {
         return None;
     }
@@ -65,11 +65,11 @@ fn kernel_join(ctx: &LowerCtx<'_>, elem_arr_id: ArrId) -> Option<FuncId> {
 
 /// The join with the spec separator, leaving the caller its ownership
 /// account. The result is a fresh owned Str.
-fn emit_join_comma(ctx: &mut LowerCtx<'_>, arr: Operand, fid: FuncId) -> Operand {
+fn emit_join_comma(ctx: &mut LowerCtx<'_>, arr: Operand, fid: crate::ssa::Kernel) -> Operand {
     let sep = ctx.intern_string_literal(",");
     let v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(fid, vec![arr, Operand::Value(sep)]),
+        InstKind::call(fid, vec![arr, Operand::Value(sep)]),
         Type::Str,
         None,
     );
@@ -129,12 +129,12 @@ pub(crate) fn emit_to_string(
         let boxed = ctx.box_to_any(arg_op);
         let v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(fid, vec![boxed]),
+            InstKind::call(fid, vec![boxed]),
             Type::Str,
             None,
         );
         ctx.release_owned_temp(arg_eid, &arg_op);
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         return Operand::Value(v);
     };
     let s = emit_join_comma(ctx, arg_op, join);
@@ -156,11 +156,11 @@ pub(crate) fn emit_to_number(
         let boxed = ctx.box_to_any(arg_op);
         let v = Operand::Value(ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.number_ctor_any, vec![boxed]),
+            InstKind::call(ctx.intrinsics.number_ctor_any, vec![boxed]),
             Type::F64,
             None,
         ));
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         ctx.release_owned_temp(arg_eid, &arg_op);
         return v;
     };
@@ -168,13 +168,13 @@ pub(crate) fn emit_to_number(
     ctx.release_owned_temp(arg_eid, &arg_op);
     let n = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.str_to_number, vec![s]),
+        InstKind::call(ctx.intrinsics.str_to_number, vec![s]),
         Type::F64,
         None,
     );
     ctx.f.append_void(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.str_drop, vec![s]),
+        InstKind::call(ctx.intrinsics.str_drop, vec![s]),
     );
     Operand::Value(n)
 }
@@ -196,14 +196,14 @@ pub(crate) fn emit_concat_side(
             .append_inst(ctx.cur_block, InstKind::PtrToInt(v), Type::I64, None);
         let s = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.any_to_str_prim,
                 vec![Operand::ConstI64(4), Operand::Value(raw)],
             ),
             Type::Str,
             None,
         );
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         return (Operand::Value(s), true);
     };
     (emit_join_comma(ctx, v, join), true)

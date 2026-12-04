@@ -14,7 +14,7 @@ use crate::str_bridge::alloc_str;
 
 unsafe extern "C" {
     /// Cross-tier — torajs-throw. Records a pending RangeError via
-    /// TLS; returns normally so the caller's `emit_throw_check`
+    /// TLS; returns normally so the caller's `check_kernel`
     /// after the call site propagates the throw.
     fn __torajs_throw_range_error(msg: *const u8);
 }
@@ -182,7 +182,7 @@ fn carry_propagate(frac_buf: &mut [u8], int_buf: &mut Vec<u8>, radix: usize) {
 /// ES §21.1.3.6 step 4 — `radix` must be in `[2, 36]`; otherwise
 /// `RangeError`. Pre-fix the pure-Rust core silently clamped via
 /// `.clamp(2, 36)` so `(10).toString(1)` returned `"10"`. SSA-side
-/// `emit_throw_check(None)` propagates the pending throw.
+/// `check_kernel()` propagates the pending throw.
 ///
 /// # Safety
 /// Takes no pointer arguments.

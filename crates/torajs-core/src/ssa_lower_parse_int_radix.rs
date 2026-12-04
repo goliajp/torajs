@@ -36,7 +36,7 @@ pub(crate) fn to_int32(ctx: &mut LowerCtx<'_>, eid: ExprId, arg: Operand) -> Ope
     let read = (ty != Type::Any).then(|| ctx.box_op_for_read(arg));
     let f = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.any_to_number,
             vec![read.as_ref().map_or(arg, |b| b.op)],
         ),
@@ -57,6 +57,6 @@ pub(crate) fn to_int32(ctx: &mut LowerCtx<'_>, eid: ExprId, arg: Operand) -> Ope
     // pending throw surfaced at an unrelated site (t262
     // `parseInt/S15.1.2.2_A3.1_T7` CHECK#7/#8 crashed the process
     // instead of throwing).
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     ctx.coerce_to_i64(Operand::Value(f))
 }

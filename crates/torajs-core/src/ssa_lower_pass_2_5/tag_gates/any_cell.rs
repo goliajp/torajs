@@ -3,14 +3,14 @@
 //! other data in that word, so the header's type tag (the low half of
 //! the word at +4) is read with it.
 
-use crate::ssa::{BinOp, BlockId, FuncId, Function, IPred, InstKind, Operand, Terminator, Type};
+use crate::ssa::{BinOp, BlockId, Function, IPred, InstKind, Operand, Terminator, Type};
 use crate::ssa_lower::OBJ_CLASS_TAG_OFF;
 use crate::ssa_lower_emit_drop_value::class_drop_cells::emit_tag_in_set;
 
 /// The tag test of a release fn (`class_drop::emit_release`), in
 /// `blk`, for a sid whose slots hold anything: behind the header's
 /// type tag, its miss leg releasing the cell by what its header says.
-pub(super) fn harden(f: &mut Function, blk: BlockId, by_header: FuncId) {
+pub(super) fn harden(f: &mut Function, blk: BlockId, by_header: crate::ssa::Kernel) {
     let b = &f.blocks[blk.0 as usize];
     let (
         Some(InstKind::Load(_, cell, OBJ_CLASS_TAG_OFF)),
@@ -22,7 +22,7 @@ pub(super) fn harden(f: &mut Function, blk: BlockId, by_header: FuncId) {
     let (cell, hit, miss) = (*cell, *cond, else_blk.0 as usize);
     retest(f, blk, |f| and_is_struct(f, blk, cell, hit));
     if let Some(InstKind::Call(fid, _)) = f.blocks[miss].insts.first_mut().map(|i| &mut i.kind) {
-        *fid = by_header;
+        *fid = by_header.into();
     }
 }
 

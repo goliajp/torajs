@@ -169,7 +169,7 @@ fn emit_clone_splice_return(
     let clone = if elem_ty == Type::Any {
         let v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.arr_any_slice,
                 vec![
                     Operand::Value(cur_arr),
@@ -180,13 +180,13 @@ fn emit_clone_splice_return(
             arr_ty,
             None,
         );
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         v
     } else {
         let fill = crate::ssa_lower_str_arr_inplace::hole_fill_for(ctx, elem_ty);
         let v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.arr_copy_get,
                 vec![Operand::Value(cur_arr), fill],
             ),
@@ -258,7 +258,7 @@ fn emit_clone_splice_return(
     } else {
         ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.arr_splice,
                 vec![Operand::Value(clone), start, delete_count],
             ),

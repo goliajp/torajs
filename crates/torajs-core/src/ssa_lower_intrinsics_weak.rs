@@ -17,52 +17,53 @@
 //! - **WeakSet** (T-26.B): create / add / has -> i64 / delete -> i64
 //!   / drop.
 
-use crate::ssa::{FuncId, Module, Type};
+use crate::ssa::Kernel;
+use crate::ssa::{Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
 pub(crate) struct WeakIds {
-    pub weakref_create: FuncId,
-    pub weakref_deref_any: FuncId,
-    pub weakref_drop: FuncId,
-    pub weakref_target_dying: FuncId,
+    pub weakref_create: Kernel,
+    pub weakref_deref_any: Kernel,
+    pub weakref_drop: Kernel,
+    pub weakref_target_dying: Kernel,
     /// §24.1.1.1 step 7 and its three siblings — one runtime walk
     /// fills any of the four collections from a general iterable
     /// (`(target, iterable, kind)`; kind per
     /// `torajs_rc::collection_kind`). Declared with the weak group
     /// because that is where the family's other shared kernels live.
-    pub collection_init_from_iterable: FuncId,
+    pub collection_init_from_iterable: Kernel,
     /// §24.1.1.1 step 7.a–c — `Get(target, "set")` once, answering
     /// the resolved adder (undefined = nothing patched, use the
     /// native arm) and throwing on a non-callable one.
-    pub collection_adder_resolve: FuncId,
+    pub collection_adder_resolve: Kernel,
     /// One entry of a literal initializer, whose key/value the
     /// lowering already split into slot tags: `(target, adder, kind,
     /// k_tag, k_val, v_tag, v_val)`.
-    pub collection_add_static: FuncId,
-    pub weakmap_create: FuncId,
-    pub weakmap_set: FuncId,
-    pub weakmap_get: FuncId,
-    pub weakmap_get_or_insert: FuncId,
-    pub weakmap_get_or_insert_computed: FuncId,
-    pub weakmap_has: FuncId,
-    pub weakmap_delete: FuncId,
-    pub weakmap_drop: FuncId,
+    pub collection_add_static: Kernel,
+    pub weakmap_create: Kernel,
+    pub weakmap_set: Kernel,
+    pub weakmap_get: Kernel,
+    pub weakmap_get_or_insert: Kernel,
+    pub weakmap_get_or_insert_computed: Kernel,
+    pub weakmap_has: Kernel,
+    pub weakmap_delete: Kernel,
+    pub weakmap_drop: Kernel,
     /// RC-4 F2 — key classification + extraction (ES CanBeHeldWeakly):
     /// `from_any` reads illegal keys as absent (NULL), `or_throw`
     /// records a pending TypeError for set/add.
-    pub weak_key_from_any: FuncId,
-    pub weak_key_from_any_or_throw: FuncId,
-    pub weakset_create: FuncId,
-    pub weakset_add: FuncId,
-    pub weakset_has: FuncId,
-    pub weakset_delete: FuncId,
-    pub weakset_drop: FuncId,
+    pub weak_key_from_any: Kernel,
+    pub weak_key_from_any_or_throw: Kernel,
+    pub weakset_create: Kernel,
+    pub weakset_add: Kernel,
+    pub weakset_has: Kernel,
+    pub weakset_delete: Kernel,
+    pub weakset_drop: Kernel,
     /// §26.2.1.1 — (borrowed cleanup Any) → owned registry Any; the
     /// IsCallable TypeError is the kernel's.
-    pub finreg_new: FuncId,
+    pub finreg_new: Kernel,
     /// §26.1.1.1 — (target bits) → WeakRef, TypeError on a target that
     /// cannot be held weakly.
-    pub weakref_new_checked: FuncId,
+    pub weakref_new_checked: Kernel,
 }
 
 pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> WeakIds {

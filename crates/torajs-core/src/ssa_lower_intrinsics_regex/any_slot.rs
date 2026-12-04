@@ -4,10 +4,13 @@
 //! declaration order (and every FuncId) is the same as when the three
 //! calls sat inline in `declare`.
 
-use crate::ssa::{FnTable, FuncId, Module, Type};
+use crate::ssa::{FnTable, Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
-pub(super) fn replace_any_pattern(module: &mut Module, fn_table: &mut FnTable) -> FuncId {
+pub(super) fn replace_any_pattern(
+    module: &mut Module,
+    fn_table: &mut FnTable,
+) -> crate::ssa::Kernel {
     declare_intrinsic(
         module,
         fn_table,
@@ -17,7 +20,7 @@ pub(super) fn replace_any_pattern(module: &mut Module, fn_table: &mut FnTable) -
     )
 }
 
-pub(super) fn replace_any_repl(module: &mut Module, fn_table: &mut FnTable) -> FuncId {
+pub(super) fn replace_any_repl(module: &mut Module, fn_table: &mut FnTable) -> crate::ssa::Kernel {
     declare_intrinsic(
         module,
         fn_table,
@@ -27,7 +30,10 @@ pub(super) fn replace_any_repl(module: &mut Module, fn_table: &mut FnTable) -> F
     )
 }
 
-pub(super) fn replace_any_pattern_fn(module: &mut Module, fn_table: &mut FnTable) -> FuncId {
+pub(super) fn replace_any_pattern_fn(
+    module: &mut Module,
+    fn_table: &mut FnTable,
+) -> crate::ssa::Kernel {
     declare_intrinsic(
         module,
         fn_table,

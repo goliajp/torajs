@@ -182,14 +182,14 @@ pub(crate) fn try_dispatch(
         }
         let v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.arr_copy_within,
                 vec![recv_op, target, start, end],
             ),
             Type::Arr(arr_id),
             None,
         );
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         // RFC 20260705 owned-result invariant: chaining result
         // carries its own ref.
         ctx.emit_rc_inc(Operand::Value(v));

@@ -30,7 +30,8 @@
 //!     root parent — 32-byte malloc, no byte copy):
 //!     `substr_slice(s, start, end)`, `substr_substring(s, a, b)`.
 
-use crate::ssa::{FuncId, Module, Type};
+use crate::ssa::Kernel;
+use crate::ssa::{Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
 /// Mach-O symbol of the immortal Substr-shaped `undefined` sentinel
@@ -42,37 +43,37 @@ use crate::ssa_lower::declare_intrinsic;
 pub(crate) use crate::ssa::consts::SUBSTR_UNDEF_CELL_SYM;
 
 pub(crate) struct SubstrIds {
-    pub object_is_f64: FuncId,
+    pub object_is_f64: Kernel,
     /// §7.2.11 SameValue over two boxed values — the any-lane twin of
     /// `object_is_f64`. The kernel already existed for the §10.1.6.3
     /// redefine gate; `Object.is` needed a way to call it.
-    pub object_is_any: FuncId,
-    pub split_iter_init: FuncId,
-    pub split_iter_next: FuncId,
-    pub substr_create: FuncId,
-    pub substr_drop: FuncId,
+    pub object_is_any: Kernel,
+    pub split_iter_init: Kernel,
+    pub split_iter_next: Kernel,
+    pub substr_create: Kernel,
+    pub substr_drop: Kernel,
     /// RFC 20260821 A2 — whole-array release for Str/Substr elements.
     /// One call replaces the SSA-emitted element walk plus its
     /// trailing `arr_drop`; the walk's bookkeeping was the larger
     /// half of that loop's cost.
-    pub arr_drop_str_elems: FuncId,
+    pub arr_drop_str_elems: Kernel,
     /// Rotation 468 — a substring view may only live in the split
     /// block that owns it: slots memcpy'd out of an `Arr<Substr>`
     /// adopt owned copies (replaces the rc-inc walk), and a split
     /// product about to receive owned writes materializes in place.
-    pub arr_substr_adopt_copied: FuncId,
-    pub arr_substr_materialize_owned: FuncId,
-    pub substr_char_code_at: FuncId,
-    pub substr_code_point_at: FuncId,
-    pub substr_eq_str: FuncId,
-    pub substr_starts_with: FuncId,
-    pub substr_ends_with: FuncId,
-    pub substr_includes: FuncId,
-    pub substr_index_of: FuncId,
-    pub substr_slice: FuncId,
-    pub substr_substring: FuncId,
-    pub str_index_view: FuncId,
-    pub substr_index_view: FuncId,
+    pub arr_substr_adopt_copied: Kernel,
+    pub arr_substr_materialize_owned: Kernel,
+    pub substr_char_code_at: Kernel,
+    pub substr_code_point_at: Kernel,
+    pub substr_eq_str: Kernel,
+    pub substr_starts_with: Kernel,
+    pub substr_ends_with: Kernel,
+    pub substr_includes: Kernel,
+    pub substr_index_of: Kernel,
+    pub substr_slice: Kernel,
+    pub substr_substring: Kernel,
+    pub str_index_view: Kernel,
+    pub substr_index_view: Kernel,
 }
 
 pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> SubstrIds {

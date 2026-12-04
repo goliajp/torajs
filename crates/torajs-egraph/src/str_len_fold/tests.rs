@@ -37,6 +37,7 @@ fn func(name: &str, blocks: Vec<Block>) -> Function {
             .collect(),
         blocks,
         current_origin: None,
+        origin: Default::default(),
     }
 }
 
@@ -50,7 +51,13 @@ fn module(mask: i64, literal_left: bool, reread: bool) -> Module {
     };
     let mut insts = vec![
         mk(0, InstKind::StaticStrRef(StringId(0))),
-        mk(3, InstKind::Call(FuncId(0), vec![l, r])),
+        mk(
+            3,
+            InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
+                vec![l, r],
+            ),
+        ),
         mk(
             4,
             InstKind::BinOp(BinOp::And, v(2), Operand::ConstI64(mask)),

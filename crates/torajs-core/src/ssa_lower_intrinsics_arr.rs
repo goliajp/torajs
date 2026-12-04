@@ -22,33 +22,34 @@
 //! - shift / unshift / splice: in-place memmove-based head ops.
 //! - reserve / extend / slice: bulk cap mgmt + spread fast-paths.
 
-use crate::ssa::{FuncId, Module, Type};
+use crate::ssa::Kernel;
+use crate::ssa::{Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
 pub(crate) struct ArrIds {
-    pub arr_alloc: FuncId,
-    pub arr_mark_kind: FuncId,
-    pub arr_push: FuncId,
-    pub arr_push_non_deque: FuncId,
-    pub arr_shift: FuncId,
-    pub arr_unshift: FuncId,
-    pub arr_splice: FuncId,
-    pub arr_splice_items: FuncId,
-    pub arr_drop: FuncId,
+    pub arr_alloc: Kernel,
+    pub arr_mark_kind: Kernel,
+    pub arr_push: Kernel,
+    pub arr_push_non_deque: Kernel,
+    pub arr_shift: Kernel,
+    pub arr_unshift: Kernel,
+    pub arr_splice: Kernel,
+    pub arr_splice_items: Kernel,
+    pub arr_drop: Kernel,
     /// r500 A4' — scalar-kind array drop (no element walk, no cycle
     /// hook; props / subclass legs behind link seams).
-    pub arr_drop_scalar: FuncId,
-    pub arr_species_guard: FuncId,
-    pub arr_shift_guard: FuncId,
-    pub arr_delete_tail_guard: FuncId,
+    pub arr_drop_scalar: Kernel,
+    pub arr_species_guard: Kernel,
+    pub arr_shift_guard: Kernel,
+    pub arr_delete_tail_guard: Kernel,
     /// Rotation 652 — the `FROZEN | LENGTH_RO` length-write lock the
     /// empty `push()` meets (§23.1.3.23 step 6).
-    pub arr_len_write_guard: FuncId,
-    pub arr_reserve: FuncId,
-    pub arr_push_unchecked: FuncId,
-    pub arr_extend_unchecked: FuncId,
-    pub arr_slice: FuncId,
-    pub arr_sort_cb: FuncId,
+    pub arr_len_write_guard: Kernel,
+    pub arr_reserve: Kernel,
+    pub arr_push_unchecked: Kernel,
+    pub arr_extend_unchecked: Kernel,
+    pub arr_slice: Kernel,
+    pub arr_sort_cb: Kernel,
 }
 
 pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> ArrIds {

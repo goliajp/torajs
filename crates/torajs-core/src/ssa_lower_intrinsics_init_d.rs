@@ -13,13 +13,14 @@
 //! struct local to this module for uniform `init_d.<group>.<field>`
 //! access at the call site.
 
-use crate::ssa::{FuncId, Module};
+use crate::ssa::Kernel;
+use crate::ssa::Module;
 
 pub(crate) struct SubstrTrimIds {
-    pub substr_trim: FuncId,
-    pub substr_trim_start: FuncId,
-    pub substr_trim_end: FuncId,
-    pub substr_trim_into: FuncId,
+    pub substr_trim: Kernel,
+    pub substr_trim_start: Kernel,
+    pub substr_trim_end: Kernel,
+    pub substr_trim_into: Kernel,
 }
 
 pub(crate) struct InitD {

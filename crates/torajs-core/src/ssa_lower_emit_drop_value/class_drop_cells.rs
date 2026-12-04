@@ -3,9 +3,7 @@
 //! seams and the buffered-root deferral. Split from `class_drop.rs`
 //! (file-size limit).
 
-use crate::ssa::{
-    self, BinOp as SsaBinOp, BlockId, FuncId, IPred, InstKind, Operand, Terminator, Type,
-};
+use crate::ssa::{self, BinOp as SsaBinOp, BlockId, IPred, InstKind, Operand, Terminator, Type};
 use crate::ssa_lower::{OBJ_CLASS_TAG_OFF, OBJ_PROPS_OFF};
 use crate::ssa_lower_emit_drop_value::class_drop::Cx;
 
@@ -180,13 +178,13 @@ pub(crate) fn emit_cond_call(
     f: &mut ssa::Function,
     blk: BlockId,
     cond: ssa::ValueId,
-    fid: FuncId,
+    fid: crate::ssa::Kernel,
     arg: Operand,
 ) -> BlockId {
     let call_blk = f.add_block();
     let join_blk = f.add_block();
     branch(f, blk, Operand::Value(cond), call_blk, join_blk);
-    f.append_void(call_blk, InstKind::Call(fid, vec![arg]));
+    f.append_void(call_blk, InstKind::call(fid, vec![arg]));
     f.set_term(call_blk, Terminator::Br(join_blk));
     join_blk
 }
@@ -199,14 +197,14 @@ pub(crate) fn emit_cold_call(
     cx: &Cx<'_>,
     blk: BlockId,
     cond: ssa::ValueId,
-    fid: FuncId,
+    fid: crate::ssa::Kernel,
     arg: Operand,
 ) -> BlockId {
     let join_blk = f.add_block();
     cx.defer(move |f| {
         let call_blk = f.add_block();
         branch(f, blk, Operand::Value(cond), call_blk, join_blk);
-        f.append_void(call_blk, InstKind::Call(fid, vec![arg]));
+        f.append_void(call_blk, InstKind::call(fid, vec![arg]));
         f.set_term(call_blk, Terminator::Br(join_blk));
     });
     join_blk

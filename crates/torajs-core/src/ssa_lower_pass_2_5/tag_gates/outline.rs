@@ -17,7 +17,7 @@
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
-use crate::ssa::{BlockId, FnTable, FuncId, Function, InstKind, Module, Operand, Terminator, Type};
+use crate::ssa::{BlockId, FnTable, Function, InstKind, Module, Operand, Terminator, Type};
 use crate::ssa_lower::Intrinsics;
 use crate::ssa_lower_emit_drop_value::class_drop::{Cx, emit_release};
 use crate::ssa_lower_emit_drop_value::class_drop_fill::{DropHooks, Test, sweep};
@@ -32,32 +32,36 @@ use super::{Gate, Holds, harden};
 /// What building a release fn reads besides the module: the release
 /// fns' tests and tags, the intrinsics, and the `__drop_<C>` fns
 /// lowering registered, by sid.
-pub(crate) type Built<'a> = (&'a DropHooks, &'a Intrinsics, &'a HashMap<u32, FuncId>);
+pub(crate) type Built<'a> = (
+    &'a DropHooks,
+    &'a Intrinsics,
+    &'a HashMap<u32, crate::ssa::RtBody>,
+);
 
 /// The runtime releases the settling sends a drop to, by id: each is
 /// declared once, ahead of every function a scan reads.
 #[derive(Clone, Copy)]
 pub(in crate::ssa_lower_pass_2_5) struct Frees {
     /// by what the cell's header says
-    pub by_header: FuncId,
+    pub by_header: crate::ssa::Kernel,
     /// by the cell's class tag's row
-    pub by_row: FuncId,
+    pub by_row: crate::ssa::Kernel,
     /// the sized free of one cell, and its by-cell twin
-    pub sized: FuncId,
-    pub by_cell: FuncId,
+    pub sized: crate::ssa::Kernel,
+    pub by_cell: crate::ssa::Kernel,
     /// the leaf array kernel, its by-cell twin, and the runtime's
     /// element walk
-    pub leaf: FuncId,
-    pub leaf_by_cell: FuncId,
-    pub arr_heap: FuncId,
+    pub leaf: crate::ssa::Kernel,
+    pub leaf_by_cell: crate::ssa::Kernel,
+    pub arr_heap: crate::ssa::Kernel,
     /// the stand-in tag test lowering leaves
-    pub mark: FuncId,
+    pub mark: crate::ssa::Kernel,
 }
 
 impl Frees {
     pub(in crate::ssa_lower_pass_2_5) fn of(intr: &Intrinsics, fn_table: &FnTable) -> Self {
         let by_name =
-            |name: &str| *(fn_table.get(name)).unwrap_or_else(|| panic!("{name} missing"));
+            |name: &str| (fn_table.kernel(name)).unwrap_or_else(|| panic!("{name} missing"));
         Frees {
             by_header: intr.value_drop_heap,
             by_row: intr.obj_drop_rc,
@@ -115,7 +119,7 @@ pub(in crate::ssa_lower_pass_2_5) fn run(
         return emptied;
     }
     let first = module.funcs.len();
-    let mut fns: HashMap<u32, FuncId> = HashMap::new();
+    let mut fns: HashMap<u32, crate::ssa::RtBody> = HashMap::new();
     let mut at = 0;
     while at < late.kept.len() {
         let func = late.kept[at].func;
@@ -130,18 +134,17 @@ pub(in crate::ssa_lower_pass_2_5) fn run(
             if gone[g.blk.0 as usize] || !intact(f, g) || on_cycle(f, g.blk) {
                 continue;
             }
-            let fid = match fns.get(&g.sid) {
-                Some(fid) => *fid,
+            let rt = match fns.get(&g.sid) {
+                Some(rt) => *rt,
                 None => {
                     let f = release_fn(module, late, built, g.sid);
-                    let fid = FuncId(module.funcs.len() as u32);
-                    module.funcs.push(f);
-                    module.class_drop_fns.push(fid);
-                    fns.insert(g.sid, fid);
-                    fid
+                    let rt = crate::ssa::RtBody::push(module, f);
+                    module.class_drop_fns.push(rt.fid());
+                    fns.insert(g.sid, rt);
+                    rt
                 }
             };
-            call_instead(&mut module.funcs[func], g, fid, &mut gone);
+            call_instead(&mut module.funcs[func], g, rt.into(), &mut gone);
         }
         if gone.contains(&true) {
             emptied.push(func);
@@ -192,11 +195,16 @@ pub(super) fn on_cycle(f: &Function, blk: BlockId) -> bool {
 
 /// Send the cell of `g` to `fid` and empty the expansion behind the
 /// test: every block from its first up to where its legs rejoin.
-pub(super) fn call_instead(f: &mut Function, g: &Gate, fid: FuncId, gone: &mut [bool]) {
+pub(super) fn call_instead(
+    f: &mut Function,
+    g: &Gate,
+    callee: crate::ssa::CallTarget,
+    gone: &mut [bool],
+) {
     let Terminator::Br(after) = f.blocks[g.heap.0 as usize].term else {
         unreachable!("a test's miss leg rejoins");
     };
-    f.blocks[g.heap.0 as usize].insts[0].kind = InstKind::Call(fid, vec![g.cell]);
+    f.blocks[g.heap.0 as usize].insts[0].kind = InstKind::Call(callee, vec![g.cell]);
     let test = &mut f.blocks[g.blk.0 as usize];
     test.insts.clear();
     test.term = Terminator::Br(g.heap);

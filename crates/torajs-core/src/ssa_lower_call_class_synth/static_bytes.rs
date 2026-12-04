@@ -158,12 +158,15 @@ pub(crate) fn try_lower(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Option<Opera
             vec![Operand::ConstI64(0), Operand::ConstI64(0)]
         }
     };
-    let f = ctx.fn_table[KERNEL];
+    let f = ctx
+        .fn_table
+        .kernel(KERNEL)
+        .expect("declared with its kernel");
     let cur_block = ctx.cur_block;
     let v = ctx
         .f
-        .append_inst(cur_block, InstKind::Call(f, ops), Type::Any, None);
-    ctx.emit_throw_check(None);
+        .append_inst(cur_block, InstKind::call(f, ops), Type::Any, None);
+    ctx.check_kernel();
     Some(Operand::Value(v))
 }
 

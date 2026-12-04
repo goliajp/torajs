@@ -29,6 +29,7 @@ fn binary_of_params(ty: Type, op: BinOp) -> Function {
             term: Terminator::Ret(Some(Operand::Value(ValueId(2)))),
         }],
         current_origin: None,
+        origin: Default::default(),
     }
 }
 
@@ -106,7 +107,15 @@ fn add(f: &mut Function, b: BlockId, x: Operand, y: Operand) -> ValueId {
 }
 
 fn call(f: &mut Function, b: BlockId) -> ValueId {
-    f.append_inst(b, InstKind::Call(FuncId(0), Vec::new()), Type::I64, None)
+    f.append_inst(
+        b,
+        InstKind::Call(
+            torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
+            Vec::new(),
+        ),
+        Type::I64,
+        None,
+    )
 }
 
 fn callee_saved(reg: Reg) -> bool {

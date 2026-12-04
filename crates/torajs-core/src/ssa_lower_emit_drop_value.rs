@@ -104,7 +104,7 @@ pub(super) fn nullish_skip_cond(ctx: &mut LowerCtx, val: &Operand) -> Operand {
 pub(crate) fn emit(ctx: &mut LowerCtx, val: Operand, ty: Type) {
     // three structural shapes get their own emit fn; everything else
     // is a single type-specific `__torajs_*_drop` helper call.
-    let drop_fid = match ty {
+    let drop_fid: crate::ssa::CallTarget = match ty {
         // a class sid with an `Obj` field releases through its
         // synthesized `__drop_<C>` (the callee makes the nullish test)
         // an interface value may be any implementing class's instance:
@@ -114,31 +114,31 @@ pub(crate) fn emit(ctx: &mut LowerCtx, val: Operand, ty: Type) {
         Type::Obj(sid)
             if crate::ssa_lower_iface::sid_is_iface(ctx, sid) || ctx.crossed_sid(sid) =>
         {
-            ctx.intrinsics.value_drop_heap
+            ctx.intrinsics.value_drop_heap.into()
         }
         Type::Obj(sid) => {
             match crate::ssa_lower_emit_drop_value::class_drop_setup::class_drop_fid(ctx, sid) {
-                Some(fid) => fid,
+                Some(rt) => rt.into(),
                 None => return obj::emit_drop_obj(ctx, val, sid),
             }
         }
         Type::Arr(arr_id) => return emit_drop_arr(ctx, val, arr_id),
         Type::Closure(_) => return emit_drop_closure(ctx, val),
-        Type::Str => ctx.intrinsics.str_drop,
-        Type::Substr => ctx.intrinsics.substr_drop,
-        Type::RegExp => ctx.intrinsics.regex_drop,
-        Type::Date => ctx.intrinsics.date_drop,
+        Type::Str => ctx.intrinsics.str_drop.into(),
+        Type::Substr => ctx.intrinsics.substr_drop.into(),
+        Type::RegExp => ctx.intrinsics.regex_drop.into(),
+        Type::Date => ctx.intrinsics.date_drop.into(),
         Type::Any => return ctx.emit_any_rc_dec(val),
-        Type::Symbol => ctx.intrinsics.symbol_drop,
-        Type::Promise => ctx.intrinsics.promise_drop,
-        Type::BigInt => ctx.intrinsics.bigint_drop_rc,
-        Type::WeakRef => ctx.intrinsics.weakref_drop,
-        Type::WeakMap => ctx.intrinsics.weakmap_drop,
-        Type::WeakSet => ctx.intrinsics.weakset_drop,
-        Type::Map | Type::Set => ctx.intrinsics.map_drop,
-        Type::MapIter => ctx.intrinsics.map_iter_drop,
-        Type::ArrIter => ctx.intrinsics.arr_iter_drop,
-        Type::Response => ctx.intrinsics.value_drop_heap,
+        Type::Symbol => ctx.intrinsics.symbol_drop.into(),
+        Type::Promise => ctx.intrinsics.promise_drop.into(),
+        Type::BigInt => ctx.intrinsics.bigint_drop_rc.into(),
+        Type::WeakRef => ctx.intrinsics.weakref_drop.into(),
+        Type::WeakMap => ctx.intrinsics.weakmap_drop.into(),
+        Type::WeakSet => ctx.intrinsics.weakset_drop.into(),
+        Type::Map | Type::Set => ctx.intrinsics.map_drop.into(),
+        Type::MapIter => ctx.intrinsics.map_iter_drop.into(),
+        Type::ArrIter => ctx.intrinsics.arr_iter_drop.into(),
+        Type::Response => ctx.intrinsics.value_drop_heap.into(),
         other if other.is_copy() => return,
         other => panic!("ssa-lower: no drop sequence for type {other:?}"),
     };
@@ -172,7 +172,7 @@ fn emit_drop_arr(ctx: &mut LowerCtx, val: Operand, arr_id: crate::ssa::ArrId) {
     if matches!(elem_ty, Type::Str | Type::Substr) {
         ctx.f.append_void(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.arr_drop_str_elems, vec![val]),
+            InstKind::call(ctx.intrinsics.arr_drop_str_elems, vec![val]),
         );
         ctx.f.set_term(ctx.cur_block, Terminator::Br(after));
         ctx.cur_block = after;
@@ -186,7 +186,7 @@ fn emit_drop_arr(ctx: &mut LowerCtx, val: Operand, arr_id: crate::ssa::ArrId) {
     if elem_ty == Type::Any {
         let drop_fid = ctx.intrinsics.arr_drop_any;
         ctx.f
-            .append_void(ctx.cur_block, InstKind::Call(drop_fid, vec![val]));
+            .append_void(ctx.cur_block, InstKind::call(drop_fid, vec![val]));
     } else {
         if elem_ty.is_refcounted() {
             // RFC 20260704 S6 — element references belong to the
@@ -240,7 +240,7 @@ fn emit_drop_arr(ctx: &mut LowerCtx, val: Operand, arr_id: crate::ssa::ArrId) {
             ctx.intrinsics.arr_drop
         };
         ctx.f
-            .append_void(ctx.cur_block, InstKind::Call(drop_fid, vec![val]));
+            .append_void(ctx.cur_block, InstKind::call(drop_fid, vec![val]));
     }
     ctx.f.set_term(ctx.cur_block, Terminator::Br(after));
     ctx.cur_block = after;

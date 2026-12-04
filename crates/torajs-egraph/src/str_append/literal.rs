@@ -145,7 +145,7 @@ impl LiteralForms {
                 continue;
             };
             inst.kind = InstKind::Call(
-                fid,
+                torajs_core::ssa::CallTarget::post_settle(fid),
                 vec![other, Operand::ConstI64(bits), Operand::ConstI64(meta)],
             );
             moved.insert(literal);
@@ -219,7 +219,7 @@ mod tests {
 
     fn call_of(inst: &Inst) -> (FuncId, Vec<Operand>) {
         match &inst.kind {
-            InstKind::Call(f, args) => (*f, args.clone()),
+            InstKind::Call(f, args) => (f.fid(), args.clone()),
             other => panic!("not a call: {other:?}"),
         }
     }

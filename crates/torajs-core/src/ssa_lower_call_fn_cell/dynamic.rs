@@ -45,7 +45,7 @@ pub(crate) fn dynamic_fn_value_cell_borrowed(
     let slot = ctx.alloca_in_entry(ty, Some("__dyn_fncell"));
     let join_blk = ctx.f.add_block();
     absent_into(ctx, ty, op, slot, join_blk);
-    let lookup = InstKind::Call(ctx.intrinsics.fnprops_cell, vec![op]);
+    let lookup = InstKind::call(ctx.intrinsics.fnprops_cell, vec![op]);
     let bound = ctx.f.append_inst(ctx.cur_block, lookup, ty, None);
     let store = InstKind::Store(Operand::Value(bound), Operand::Value(slot), 0);
     ctx.f.append_void(ctx.cur_block, store);
@@ -72,9 +72,9 @@ pub(crate) fn dynamic_fn_value_cell_borrowed(
     let raiser = ctx.intrinsics.throw_type_error_str;
     ctx.f.append_void(
         ctx.cur_block,
-        InstKind::Call(raiser, vec![Operand::Value(msg)]),
+        InstKind::call(raiser, vec![Operand::Value(msg)]),
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     // the flag was just raised, so the check always leaves
     ctx.f.set_term(ctx.cur_block, Terminator::Unreachable);
     ctx.cur_block = join_blk;

@@ -93,14 +93,14 @@ pub(crate) fn try_lower_abort(
         return None;
     };
     let raw = ctx.lower_expr(*p);
-    let f = ctx.fn_table[name];
+    let f = ctx.fn_table.kernel(name).expect("declared with its kernel");
     let ty = if name == ABORT {
         Type::F64
     } else {
         Type::Promise
     };
     let cur_block = ctx.cur_block;
-    let v = (ctx.f).append_inst(cur_block, InstKind::Call(f, vec![raw]), ty, None);
+    let v = (ctx.f).append_inst(cur_block, InstKind::call(f, vec![raw]), ty, None);
     ctx.release_owned_temp(*p, &raw);
     Some(Operand::Value(v))
 }
@@ -125,10 +125,10 @@ pub(crate) fn try_lower(ctx: &mut LowerCtx<'_>, name: &str, args: &[ExprId]) -> 
     let kernel = if name == KERNEL {
         ctx.intrinsics.fetch_sync
     } else {
-        ctx.fn_table[name]
+        ctx.fn_table.kernel(name).expect("declared with its kernel")
     };
     let cur_block = ctx.cur_block;
-    let p = (ctx.f).append_inst(cur_block, InstKind::Call(kernel, ops), Type::Promise, None);
+    let p = (ctx.f).append_inst(cur_block, InstKind::call(kernel, ops), Type::Promise, None);
     for (arg, raw, made) in strs {
         if let Some(made) = made {
             ctx.emit_drop_value(made, Type::Str);

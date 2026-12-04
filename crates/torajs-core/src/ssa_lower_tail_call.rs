@@ -242,17 +242,12 @@ pub(crate) fn emit(
         vec![Type::Any, Type::Ptr, Type::I64],
         Type::Any,
     );
-    let result = ctx.f.append_inst(
-        ctx.cur_block,
-        InstKind::CallIndirect(
-            sig,
-            entry,
-            vec![recv, Operand::Value(argv), Operand::ConstI64(argc)],
-        ),
-        Type::Any,
-        None,
-    );
-    emit_bare_probe(ctx);
+    let call = vec![recv, Operand::Value(argv), Operand::ConstI64(argc)];
+    let unknown = crate::ssa::Callee::Unknown;
+    let (result, group) = ctx
+        .call_user_indirect((sig, entry), call, Some(Type::Any), unknown)
+        .split();
+    ctx.check_always_with(group, emit_bare_probe);
     ctx.temps.tail.taken = true;
     Operand::Value(result)
 }

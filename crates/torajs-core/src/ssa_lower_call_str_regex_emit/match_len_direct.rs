@@ -25,7 +25,7 @@ use torajs_abi::str::{STR_FLAG_IS_ASCII, STR_FLAG_IS_LATIN1, STR_LEN_OFF};
 use torajs_regex::regex::REGEX_MATCHER_LATIN1_OFF;
 
 use crate::ast::{Expr, ExprId};
-use crate::ssa::{BinOp, FuncId, IPred, InstKind, Operand, Terminator, Type};
+use crate::ssa::{BinOp, IPred, InstKind, Operand, Terminator, Type};
 use crate::ssa_lower::LowerCtx;
 use crate::ssa_lower_regex_bake::matcher::{matcher_ir, matcher_key};
 
@@ -55,7 +55,7 @@ pub(super) fn emit(
 /// The Latin-1 matcher of the literal `re_expr` spells or names
 /// through a top-level `const`, with the row width it writes, when the
 /// literal has neither `g` nor `y`.
-fn direct_matcher(ctx: &LowerCtx<'_>, re_expr: ExprId) -> Option<(FuncId, u32)> {
+fn direct_matcher(ctx: &LowerCtx<'_>, re_expr: ExprId) -> Option<(crate::ssa::RtBody, u32)> {
     let ast = ctx.ast;
     let (pattern, flags) = match ast.get_expr(re_expr) {
         Expr::Regex { pattern, flags } => (pattern.as_str(), flags.as_str()),
@@ -67,7 +67,7 @@ fn direct_matcher(ctx: &LowerCtx<'_>, re_expr: ExprId) -> Option<(FuncId, u32)> 
     if flags.contains(['g', 'y']) {
         return None;
     }
-    let fid = *ctx.fn_table.get(&matcher_key(pattern, flags, false))?;
+    let fid = ctx.fn_table.rt_body(&matcher_key(pattern, flags, false))?;
     let stride = matcher_ir(pattern, flags, false)?.stride;
     Some((fid, stride))
 }
@@ -75,11 +75,11 @@ fn direct_matcher(ctx: &LowerCtx<'_>, re_expr: ExprId) -> Option<(FuncId, u32)> 
 fn emit_kernel(ctx: &mut LowerCtx<'_>, recv: Operand, re: Operand) -> Operand {
     let len = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.str_match_len, vec![recv, re]),
+        InstKind::call(ctx.intrinsics.str_match_len, vec![recv, re]),
         Type::I64,
         None,
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Operand::Value(len)
 }
 
@@ -87,7 +87,7 @@ fn emit_direct(
     ctx: &mut LowerCtx<'_>,
     recv: Operand,
     re: Operand,
-    fid: FuncId,
+    matcher: crate::ssa::RtBody,
     stride: u32,
 ) -> Operand {
     let entry = ctx.cur_block;
@@ -154,6 +154,7 @@ fn emit_direct(
         Type::I64,
         None,
     );
+    let fid = matcher.fid();
     let sig = ctx.fn_sig_ids[&fid];
     let addr = ctx
         .f
@@ -209,8 +210,8 @@ fn emit_direct(
     store(ctx, direct, Operand::ConstI64(0), row);
     let end = ctx.f.append_inst(
         direct,
-        InstKind::Call(
-            fid,
+        InstKind::call(
+            matcher,
             vec![
                 Operand::Value(units),
                 Operand::Value(n),

@@ -91,7 +91,7 @@ fn emit_close_call(ctx: &mut LowerCtx, td: &ForOfTeardown) {
         ForOfTeardown::Any { src, iter_slot } => {
             ctx.f.append_void(
                 ctx.cur_block,
-                InstKind::Call(
+                InstKind::call(
                     ctx.intrinsics.any_iter_close,
                     vec![*src, Operand::Value(*iter_slot)],
                 ),
@@ -110,7 +110,7 @@ fn emit_close_call(ctx: &mut LowerCtx, td: &ForOfTeardown) {
             let boxed_iter = ctx.box_to_any(Operand::Value(iter_for_close));
             ctx.f.append_void(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.iter_close_value, vec![boxed_iter]),
+                InstKind::call(ctx.intrinsics.iter_close_value, vec![boxed_iter]),
             );
         }
     }
@@ -128,7 +128,7 @@ pub(crate) fn emit_close(ctx: &mut LowerCtx, td: &ForOfTeardown) {
             | ForOfTeardown::AnyAsync { .. }
             | ForOfTeardown::AnyStepRejected { .. }
     ) {
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
     }
 }
 
@@ -155,7 +155,7 @@ pub(crate) fn emit_close_under_pending_throw(ctx: &mut LowerCtx, td: &ForOfTeard
         ForOfTeardown::AnyStepRejected { src, iter_slot } => {
             return crate::ssa_lower_fn::suspend::close_rejected_step(ctx, *src, *iter_slot);
         }
-        ForOfTeardown::Any { src, iter_slot } => InstKind::Call(
+        ForOfTeardown::Any { src, iter_slot } => InstKind::call(
             ctx.intrinsics.any_iter_close_abrupt,
             vec![*src, Operand::Value(*iter_slot)],
         ),
@@ -170,7 +170,7 @@ pub(crate) fn emit_close_under_pending_throw(ctx: &mut LowerCtx, td: &ForOfTeard
                 None,
             );
             let boxed = ctx.box_to_any(Operand::Value(iter));
-            InstKind::Call(ctx.intrinsics.iter_close_abrupt, vec![boxed])
+            InstKind::call(ctx.intrinsics.iter_close_abrupt, vec![boxed])
         }
     };
     ctx.f.append_void(ctx.cur_block, call);
@@ -194,7 +194,7 @@ pub(crate) fn emit_closes_from(ctx: &mut LowerCtx, depth: usize, under_throw: bo
     // Innermost first. While one loop's close is being emitted, that
     // loop and everything inside it are off the stack: the close's own
     // throw check routes to a handler and closes `[handler.depth..]`
-    // on the way (`emit_throw_check`), and with the entry still there
+    // on the way (`emit_throw_check_inner`), and with the entry still there
     // the iterator whose `return()` just threw was closed a second
     // time (rotation 652: `try { for (x of it) { try { return } finally
     // {} } } catch {}` logged two closes). The outer loops the throw

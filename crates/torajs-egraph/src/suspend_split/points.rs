@@ -68,7 +68,12 @@ pub(super) fn add_points(trace: &mut Function, words: &[Vec<Word>], visit_sig: S
             ];
             trace.append_void(
                 at,
-                InstKind::CallIndirect(visit_sig, Operand::Value(visit), args),
+                InstKind::CallIndirect(
+                    torajs_core::ssa::IndirectTag::post_settle(),
+                    visit_sig,
+                    Operand::Value(visit),
+                    args,
+                ),
             );
             if at != join {
                 trace.blocks[at.0 as usize].term = Terminator::Br(join);

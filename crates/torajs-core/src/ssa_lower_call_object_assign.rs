@@ -104,7 +104,7 @@ pub(crate) fn try_lower(
             ctx.emit_drop_value(target_op, target_ty);
             let dynobj = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.dynobj_alloc, vec![]),
+                InstKind::call(ctx.intrinsics.dynobj_alloc, vec![]),
                 Type::Ptr,
                 None,
             );
@@ -130,7 +130,7 @@ pub(crate) fn try_lower(
             };
             let to = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.anyv_to_object_strict, vec![boxed]),
+                InstKind::call(ctx.intrinsics.anyv_to_object_strict, vec![boxed]),
                 Type::Any,
                 None,
             );
@@ -225,12 +225,12 @@ fn assign_any_source(
     };
     ctx.f.append_void(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.anyv_assign, vec![*walk_target, s_op]),
+        InstKind::call(ctx.intrinsics.anyv_assign, vec![*walk_target, s_op]),
     );
     if we_boxed {
         ctx.emit_drop_value(s_op, Type::Any);
     } else {
         ctx.release_owned_temp(src_eid, &s_op);
     }
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
 }

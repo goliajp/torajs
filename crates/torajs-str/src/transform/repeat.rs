@@ -58,7 +58,7 @@ pub unsafe extern "C" fn __torajs_str_repeat(s: *const u8, n: i64) -> *mut u8 {
                     .as_ptr().cast(),
             )
         };
-        // Caller's emit_throw_check picks up the TLS pending throw
+        // Caller's check_kernel picks up the TLS pending throw
         // immediately on return. The empty Str result is unreachable
         // in user code but keeps the SSA Call result type stable.
         let block = StrBlock::alloc_with_encoding(0, true);

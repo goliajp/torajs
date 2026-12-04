@@ -94,7 +94,7 @@ pub(super) fn coerce_to_ret(
         // number box was a SIGSEGV.
         let v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.anyv_to_callable_cell, vec![op]),
+            InstKind::call(ctx.intrinsics.anyv_to_callable_cell, vec![op]),
             ctx.f.ret,
             None,
         );
@@ -116,7 +116,7 @@ pub(super) fn coerce_to_ret(
         // payload, so no drop dance).
         let v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.any_to_bool, vec![op]),
+            InstKind::call(ctx.intrinsics.any_to_bool, vec![op]),
             Type::Bool,
             None,
         );
@@ -155,14 +155,14 @@ pub(super) fn coerce_to_ret(
         };
         let v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(kernel, vec![op]),
+            InstKind::call(kernel, vec![op]),
             Type::Str,
             None,
         );
         ctx.emit_drop_value(op, Type::Any);
         // Pending-throw propagation — a user toString can throw
         // (0-check audit, rotation 130 L3b).
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         return Operand::Value(v);
     }
     if ctx.f.ret == Type::F64 && actual == Type::I64 {
@@ -172,7 +172,7 @@ pub(super) fn coerce_to_ret(
     } else if ctx.f.ret == Type::Str && actual == Type::Substr {
         let v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.substr_to_owned, vec![op]),
+            InstKind::call(ctx.intrinsics.substr_to_owned, vec![op]),
             Type::Str,
             None,
         );

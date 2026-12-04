@@ -260,7 +260,7 @@ impl<'a> LowerCtx<'a> {
                 if elem_ty == Type::Any {
                     let v = self.f.append_inst(
                         self.cur_block,
-                        InstKind::Call(self.intrinsics.arr_any_pop, vec![arr_op]),
+                        InstKind::call(self.intrinsics.arr_any_pop, vec![arr_op]),
                         Type::Any,
                         None,
                     );

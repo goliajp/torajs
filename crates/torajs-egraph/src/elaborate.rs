@@ -272,6 +272,7 @@ pub fn elaborate(
         blocks: out_blocks,
         values: func.values.clone(),
         current_origin: func.current_origin,
+        origin: func.origin,
     };
     (func_out, stats)
 }
@@ -396,6 +397,7 @@ mod tests {
             blocks,
             values,
             current_origin: None,
+            origin: Default::default(),
         }
     }
 
@@ -411,6 +413,7 @@ mod tests {
             blocks,
             values,
             current_origin: None,
+            origin: Default::default(),
         }
     }
 
@@ -448,7 +451,10 @@ mod tests {
                     ValueId(3),
                     InstKind::BinOp(BinOp::Sub, Operand::ConstI64(9), Operand::ConstI64(4)),
                 ),
-                void_inst(InstKind::Call(torajs_core::ssa::FuncId(0), vec![])),
+                void_inst(InstKind::Call(
+                    torajs_core::ssa::CallTarget::post_settle(torajs_core::ssa::FuncId(0)),
+                    vec![],
+                )),
             ],
             term: Terminator::Ret(None),
         }];
@@ -610,8 +616,14 @@ mod tests {
         let blocks = vec![Block {
             id: BlockId(0),
             insts: vec![
-                void_inst(InstKind::Call(torajs_core::ssa::FuncId(0), vec![])),
-                void_inst(InstKind::Call(torajs_core::ssa::FuncId(0), vec![])),
+                void_inst(InstKind::Call(
+                    torajs_core::ssa::CallTarget::post_settle(torajs_core::ssa::FuncId(0)),
+                    vec![],
+                )),
+                void_inst(InstKind::Call(
+                    torajs_core::ssa::CallTarget::post_settle(torajs_core::ssa::FuncId(0)),
+                    vec![],
+                )),
                 val_inst(
                     ValueId(0),
                     InstKind::ICmp(IPred::Eq, Operand::ConstI64(0), Operand::ConstI64(0)),

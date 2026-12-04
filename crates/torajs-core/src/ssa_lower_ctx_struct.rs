@@ -69,7 +69,7 @@ pub(crate) struct LowerCtx<'a> {
     /// the `.then` / `.catch` lowering wraps f64-faced handlers in).
     pub(crate) promise_thunks: &'a crate::ssa_lower_promise_thunk::PromiseThunks,
     /// the per-class release fn of every sid that has one
-    pub(crate) class_drop_fids: &'a HashMap<u32, FuncId>,
+    pub(crate) class_drop_fids: &'a HashMap<u32, crate::ssa::RtBody>,
     /// C3a-2 — lifted-closure body fid → boxed dual-entry adapter
     /// (fid, sig) for the construction site's boxed_entry store.
     pub(crate) boxed_entries: &'a HashMap<FuncId, (FuncId, ssa::SigId)>,
@@ -129,10 +129,10 @@ pub(crate) struct LowerCtx<'a> {
     /// depth the jump leaves (RFC 20260901-scope-exit-drops).
     pub(crate) try_stack: Vec<crate::ssa_lower_scope_exit::ExitTarget>,
     /// M4.3.b — fn names that may throw (directly or transitively).
-    /// `emit_throw_check` skips the check after a call to a callee
+    /// `check_pending` skips the check after a call to a callee
     /// whose name isn't in this set; intrinsics + verified-pure
     /// user fns are exempt. Recovers the per-call cost M4.1 paid.
-    pub(crate) may_throw_fns: &'a std::collections::HashSet<String>,
+    pub(crate) may_throw_fns: &'a crate::ssa_lower::throw_calls::Predicted,
     /// review #0001 fix — innermost-active finally block whose body
     /// should run before the enclosing fn's `return` actually fires.
     /// `Stmt::Return` inside a try-with-finally pushes its value into

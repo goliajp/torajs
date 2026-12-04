@@ -20,7 +20,7 @@
 
 use crate::ast::ExprId;
 use crate::check_assignable::class_crossing::slot_bodies;
-use crate::ssa::{FuncId, Operand, Type};
+use crate::ssa::{CallGroup, FuncId, Operand, Type};
 use crate::ssa_lower::LowerCtx;
 use crate::ssa_lower_call_terminal::any_split;
 
@@ -41,9 +41,18 @@ pub(crate) enum Wide {
 pub(crate) struct Rows {
     /// The clone the call was retargeted to.
     pub(crate) head: FuncId,
+    head_name: String,
     rows: Vec<(String, FuncId, Vec<u32>)>,
-    /// A clone the call may run can throw.
-    pub(crate) throws: bool,
+}
+
+impl Rows {
+    /// What the prediction is asked about the clones the call may run,
+    /// until the calls are settled.
+    pub(crate) fn asks(&self) -> Vec<crate::ssa::Ask> {
+        (std::iter::once(&self.head_name).chain(self.rows.iter().map(|r| &r.0)))
+            .map(|n| crate::ssa::Ask::Name(n.clone()))
+            .collect()
+    }
 }
 
 impl Wide {
@@ -107,7 +116,6 @@ pub(crate) fn plan(ctx: &LowerCtx<'_>, eid: ExprId, recv: ExprId, method: &str) 
     };
     let own = face(head, target);
     let mut rows = Vec::new();
-    let mut throws = ctx.may_throw_fns.contains(target.as_str());
     for (b, classes) in bodies.into_iter().filter(|(b, _)| b != base) {
         let clone = format!("{b}$$anyw{rest}");
         let tags: Option<Vec<u32>> = (classes.iter())
@@ -119,13 +127,17 @@ pub(crate) fn plan(ctx: &LowerCtx<'_>, eid: ExprId, recv: ExprId, method: &str) 
         if face(f, &clone) != own {
             return Some(Wide::ByName(head));
         }
-        throws |= ctx.may_throw_fns.contains(&clone);
         rows.push((clone, f, tags));
     }
     if rows.iter().map(|r| r.2.len()).sum::<usize>() > MAX_TAGS {
         return Some(Wide::ByName(head));
     }
-    Some(Wide::Rows(Rows { head, rows, throws }))
+    let head_name = target.clone();
+    Some(Wide::Rows(Rows {
+        head,
+        head_name,
+        rows,
+    }))
 }
 
 /// The call of `w` with `argv` (aligned to the clones' signature, the
@@ -135,22 +147,23 @@ pub(crate) fn emit(
     eid: ExprId,
     w: &Rows,
     argv: Vec<Operand>,
-    typed: impl FnOnce(&mut LowerCtx<'_>, Vec<Operand>) -> Operand,
-) -> Operand {
+    typed: impl FnOnce(&mut LowerCtx<'_>, Vec<Operand>) -> (Operand, Option<CallGroup>),
+) -> (Operand, Option<CallGroup>) {
     let wide = |ctx: &mut LowerCtx<'_>, argv: Vec<Operand>| {
         let ret_ty = ctx.f_ret_type_hint(w.head);
         let argvs = vec![argv.clone(); w.rows.len()];
-        let v = crate::ssa_lower_call_sibling_class_dispatch::crossing::emit_rows(
+        let (v, group) = crate::ssa_lower_call_sibling_class_dispatch::crossing::emit_rows(
             ctx,
             &w.rows,
             w.head,
             (argv, argvs),
             ret_ty,
         );
-        match ret_ty {
+        let v = match ret_ty {
             Type::Void => Operand::ConstPtrNull,
             _ => Operand::Value(v),
-        }
+        };
+        (v, Some(group))
     };
     match any_split::split_slots(ctx, eid, w.head, argv.len()) {
         Some(split) => any_split::emit_with(ctx, &split, w.head, &argv, (typed, wide)),

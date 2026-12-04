@@ -85,7 +85,7 @@ fn lower_with_resolvers(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Operand {
     let cur_block = ctx.cur_block;
     let v = ctx
         .f
-        .append_inst(cur_block, InstKind::Call(fid, vec![]), Type::Any, None);
+        .append_inst(cur_block, InstKind::call(fid, vec![]), Type::Any, None);
     Operand::Value(v)
 }
 
@@ -241,7 +241,7 @@ fn lower_aggregate(ctx: &mut LowerCtx<'_>, eid: ExprId, method: &str, args: &[Ex
         let cur_block = ctx.cur_block;
         let v = ctx.f.append_inst(
             cur_block,
-            InstKind::Call(fid, vec![boxed]),
+            InstKind::call(fid, vec![boxed]),
             Type::Promise,
             None,
         );
@@ -267,7 +267,12 @@ fn lower_aggregate(ctx: &mut LowerCtx<'_>, eid: ExprId, method: &str, args: &[Ex
         "all" => {
             call_args.push(Operand::ConstI64(all_result_elem_repr(ctx, eid)));
             match all_proof_flags(ctx) {
-                ALL_PROVED => fid = ctx.fn_table[ALL_SYNC_PROVED],
+                ALL_PROVED => {
+                    fid = ctx
+                        .fn_table
+                        .kernel(ALL_SYNC_PROVED)
+                        .expect("declared with its kernel")
+                }
                 flags => call_args.push(Operand::ConstI64(flags)),
             }
         }
@@ -280,7 +285,7 @@ fn lower_aggregate(ctx: &mut LowerCtx<'_>, eid: ExprId, method: &str, args: &[Ex
     let cur_block = ctx.cur_block;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(fid, call_args),
+        InstKind::call(fid, call_args),
         Type::Promise,
         None,
     );

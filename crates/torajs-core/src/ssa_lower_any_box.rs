@@ -105,7 +105,7 @@ impl<'a> LowerCtx<'a> {
             let (tag, value) = self.heap_slot_tag_value(val);
             let v = self.f.append_inst(
                 self.cur_block,
-                InstKind::Call(self.intrinsics.any_box, vec![tag, value]),
+                InstKind::call(self.intrinsics.any_box, vec![tag, value]),
                 Type::Any,
                 None,
             );
@@ -246,13 +246,13 @@ impl<'a> LowerCtx<'a> {
             Type::Any => {
                 let tag_v = self.f.append_inst(
                     self.cur_block,
-                    InstKind::Call(self.intrinsics.any_unbox_tag, vec![val]),
+                    InstKind::call(self.intrinsics.any_unbox_tag, vec![val]),
                     Type::I64,
                     None,
                 );
                 let val_v = self.f.append_inst(
                     self.cur_block,
-                    InstKind::Call(self.intrinsics.any_unbox_value_owned, vec![val]),
+                    InstKind::call(self.intrinsics.any_unbox_value_owned, vec![val]),
                     Type::I64,
                     None,
                 );
@@ -266,13 +266,13 @@ impl<'a> LowerCtx<'a> {
             Type::Str => {
                 let tag_v = self.f.append_inst(
                     self.cur_block,
-                    InstKind::Call(self.intrinsics.anyv_str_slot_tag, vec![val]),
+                    InstKind::call(self.intrinsics.anyv_str_slot_tag, vec![val]),
                     Type::I64,
                     None,
                 );
                 let val_v = self.f.append_inst(
                     self.cur_block,
-                    InstKind::Call(self.intrinsics.anyv_str_slot_value, vec![val]),
+                    InstKind::call(self.intrinsics.anyv_str_slot_value, vec![val]),
                     Type::I64,
                     None,
                 );
@@ -288,13 +288,13 @@ impl<'a> LowerCtx<'a> {
             Type::Substr => {
                 let tag_v = self.f.append_inst(
                     self.cur_block,
-                    InstKind::Call(self.intrinsics.anyv_substr_slot_tag, vec![val]),
+                    InstKind::call(self.intrinsics.anyv_substr_slot_tag, vec![val]),
                     Type::I64,
                     None,
                 );
                 let val_v = self.f.append_inst(
                     self.cur_block,
-                    InstKind::Call(self.intrinsics.anyv_substr_slot_value, vec![val]),
+                    InstKind::call(self.intrinsics.anyv_substr_slot_value, vec![val]),
                     Type::I64,
                     None,
                 );
@@ -347,7 +347,7 @@ impl<'a> LowerCtx<'a> {
             Type::Str => {
                 let v = self.f.append_inst(
                     self.cur_block,
-                    InstKind::Call(self.intrinsics.anyv_box_str_slot, vec![val]),
+                    InstKind::call(self.intrinsics.anyv_box_str_slot, vec![val]),
                     Type::Any,
                     None,
                 );
@@ -367,7 +367,7 @@ impl<'a> LowerCtx<'a> {
             Type::Substr => {
                 let v = self.f.append_inst(
                     self.cur_block,
-                    InstKind::Call(self.intrinsics.anyv_box_substr_slot, vec![val]),
+                    InstKind::call(self.intrinsics.anyv_box_substr_slot, vec![val]),
                     Type::Any,
                     None,
                 );
@@ -444,7 +444,7 @@ impl<'a> LowerCtx<'a> {
     pub(crate) fn any_unbox_value_as_ptr(&mut self, obj: Operand) -> ValueId {
         let raw = self.f.append_inst(
             self.cur_block,
-            InstKind::Call(self.intrinsics.any_unbox_value, vec![obj]),
+            InstKind::call(self.intrinsics.any_unbox_value, vec![obj]),
             Type::I64,
             None,
         );
@@ -462,7 +462,7 @@ impl<'a> LowerCtx<'a> {
     pub(crate) fn any_cell_ptr_as_ptr(&mut self, obj: Operand) -> ValueId {
         let raw = self.f.append_inst(
             self.cur_block,
-            InstKind::Call(self.intrinsics.any_cell_ptr, vec![obj]),
+            InstKind::call(self.intrinsics.any_cell_ptr, vec![obj]),
             Type::I64,
             None,
         );

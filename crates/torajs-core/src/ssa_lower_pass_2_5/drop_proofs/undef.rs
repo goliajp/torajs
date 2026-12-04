@@ -251,7 +251,7 @@ impl<'a> Analysis<'a> {
                         moved = true;
                     }
                     if let InstKind::Call(t, args) = &inst.kind {
-                        moved |= self.pass_args(i, *t, args);
+                        moved |= self.pass_args(i, t.fid(), args);
                     }
                 }
                 let mut rets = f.blocks.iter().filter_map(|b| match &b.term {

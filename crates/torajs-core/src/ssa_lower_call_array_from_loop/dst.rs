@@ -32,7 +32,7 @@ pub(super) fn alloc_from_dst(
     };
     let dst_arr = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(dst_alloc_fn, vec![Operand::Value(src_len)]),
+        InstKind::call(dst_alloc_fn, vec![Operand::Value(src_len)]),
         dst_arr_ty,
         None,
     );
@@ -49,7 +49,7 @@ pub(super) fn alloc_from_dst(
     );
     let reserved = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.arr_reserve,
             vec![Operand::Value(cur_dst0), Operand::Value(src_len)],
         ),

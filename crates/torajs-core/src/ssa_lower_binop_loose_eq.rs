@@ -285,11 +285,11 @@ fn try_lower_any_ladder(
     let cur_block = ctx.cur_block;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(ctx.intrinsics.any_any_loose_eq, vec![l, r]),
+        InstKind::call(ctx.intrinsics.any_any_loose_eq, vec![l, r]),
         Type::Bool,
         None,
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     if matches!(op, AstBinOp::LooseNeq) {
         let cur_block = ctx.cur_block;
         let neg = ctx.f.append_inst(
@@ -312,7 +312,7 @@ fn ensure_anyv(ctx: &mut LowerCtx<'_>, v: Operand, ty: Type) -> Operand {
     if matches!(ty, Type::Str | Type::Substr) {
         let b = ctx.f.append_inst(
             cur_block,
-            InstKind::Call(ctx.intrinsics.anyv_box_str_slot, vec![v]),
+            InstKind::call(ctx.intrinsics.anyv_box_str_slot, vec![v]),
             Type::Any,
             None,
         );
@@ -333,7 +333,7 @@ fn ensure_anyv(ctx: &mut LowerCtx<'_>, v: Operand, ty: Type) -> Operand {
     let cur_block = ctx.cur_block;
     let b = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(ctx.intrinsics.any_box, vec![tag, value]),
+        InstKind::call(ctx.intrinsics.any_box, vec![tag, value]),
         Type::Any,
         None,
     );
@@ -395,7 +395,7 @@ fn try_lower_any_loose_eq_null(
     let cur_block = ctx.cur_block;
     let eq_null = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.any_strict_eq,
             vec![any_op, Operand::ConstI64(0), Operand::ConstI64(0)],
         ),
@@ -405,7 +405,7 @@ fn try_lower_any_loose_eq_null(
     let cur_block = ctx.cur_block;
     let eq_undef = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.any_strict_eq,
             vec![any_op, Operand::ConstI64(5), Operand::ConstI64(0)],
         ),

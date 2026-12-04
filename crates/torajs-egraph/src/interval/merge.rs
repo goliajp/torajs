@@ -396,6 +396,7 @@ mod tests {
             .map(|ty| ValueInfo { ty, name: None })
             .collect(),
             current_origin: None,
+            origin: Default::default(),
         };
         let facts = analyze_function(&f);
         assert_eq!(facts.get(&ValueId(4)), Some(&NumFact::new(1, 100)));

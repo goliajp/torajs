@@ -3,7 +3,7 @@
 
 use super::BoxedEntryIntrinsics;
 use super::fit_tag::SlotTest;
-use crate::ssa::{self, FuncId, InstKind, Operand, Type};
+use crate::ssa::{self, InstKind, Operand, Type};
 use crate::ssa_lower_rc_emit::emit_rc_inc_in_fn;
 pub(super) use drop_temps::{drop_obj_temps, drop_settle_temps, drop_str_temps};
 
@@ -15,42 +15,42 @@ mod drop_temps;
 pub(super) struct BoxedCoerceIds {
     /// Single-value ToString for a `string` slot; `undefined` keeps the
     /// Str undefined sentinel (a param, not a ToString site).
-    pub(super) anyv_to_str: FuncId,
+    pub(super) anyv_to_str: crate::ssa::Kernel,
     /// The struct-param coercion kernel.
-    pub(super) arg_to_struct: FuncId,
+    pub(super) arg_to_struct: crate::ssa::Kernel,
     /// `__torajs_anyv_struct_fits(v, class_tag, kin) -> i64` — the mono
     /// adapter's struct-slot test ahead of its unboxes
     /// (`build_reroute`).
-    pub(super) struct_fits: FuncId,
+    pub(super) struct_fits: crate::ssa::Kernel,
     /// `__torajs_anyv_arr_fits(v, class_tag, depth, kin) -> i64` — the
     /// same test for an array-of-struct slot, over every element.
-    pub(super) arr_fits: FuncId,
+    pub(super) arr_fits: crate::ssa::Kernel,
     /// `__torajs_anyv_str_fits(v) -> i64` — a string slot's test.
-    pub(super) str_fits: FuncId,
+    pub(super) str_fits: crate::ssa::Kernel,
     /// `__torajs_anyv_cell_fits(v, tag) -> i64` — the test of a slot of
     /// one heap family (`fit_tag::heap_tag`), declared only for a
     /// program with such a slot.
-    pub(super) cell_fits: Option<FuncId>,
+    pub(super) cell_fits: Option<crate::ssa::Kernel>,
     /// `__torajs_anyv_arr_cell(v, shape) -> i64` — an array slot's
     /// test when its elements are not struct-shaped.
-    pub(super) arr_cell: FuncId,
+    pub(super) arr_cell: crate::ssa::Kernel,
     /// `__torajs_anyv_rest_fits(argv, from, argc, shape) -> i64` — the
     /// same question of every argument a typed rest collects.
-    pub(super) rest_fits: FuncId,
+    pub(super) rest_fits: crate::ssa::Kernel,
     /// The release of a coerced struct argument.
-    pub(super) anyv_rc_dec: FuncId,
+    pub(super) anyv_rc_dec: crate::ssa::Kernel,
     /// The typed-rest conversion kernel.
-    pub(super) arr_any_to_typed: FuncId,
+    pub(super) arr_any_to_typed: crate::ssa::Kernel,
     /// The twin adapter call of a receiver-polymorphic twin.
-    pub(super) invoke_recv_first: FuncId,
+    pub(super) invoke_recv_first: crate::ssa::Kernel,
     /// The object cast of a class-typed parameter (`build_cast`), and
     /// the pending-throw test after it.
-    pub(super) cast_obj: FuncId,
+    pub(super) cast_obj: crate::ssa::Kernel,
     /// The entries for a plan with an optional member or a class's
     /// prototype-chain keys: declared only in a program that may have
     /// such a plan.
     pub(super) cast_obj_entries: crate::ssa_lower_intrinsics_any_cast::ObjCastEntries,
-    pub(super) throw_check: FuncId,
+    pub(super) throw_check: crate::ssa::Kernel,
 }
 
 pub(super) fn declare_coerce_intrinsics(
@@ -91,7 +91,7 @@ pub(super) struct BoxedCoerceIntrinsics<'a> {
     pub(super) ids: BoxedCoerceIds,
     /// `__torajs_anyv_or_default(v, tag, bits)`: the literal-default
     /// substitution kernel.
-    pub(super) anyv_or_default: FuncId,
+    pub(super) anyv_or_default: crate::ssa::Kernel,
     pub(super) slots: &'a [SlotTest],
     /// The last user slot is a rest parameter.
     pub(super) rest: bool,
@@ -124,7 +124,7 @@ pub(super) fn unbox_args(
     first: usize,
     user_tys: &[Type],
     intr: &BoxedEntryIntrinsics,
-    anyv_to_str: FuncId,
+    anyv_to_str: crate::ssa::Kernel,
     coerce: &BoxedCoerceIntrinsics<'_>,
     args: &mut Vec<Operand>,
     str_temps: &mut Vec<ssa::ValueId>,
@@ -174,7 +174,7 @@ pub(super) fn unbox_args(
             };
             av = Operand::Value(f.append_inst(
                 entry,
-                InstKind::Call(
+                InstKind::call(
                     coerce.anyv_or_default,
                     vec![av, Operand::ConstI64(box_tag), box_bits],
                 ),
@@ -196,7 +196,7 @@ pub(super) fn unbox_args(
             // nothing asks and as `undefined` where something does.
             Type::F64 => Operand::Value(f.append_inst(
                 entry,
-                InstKind::Call(intr.any_to_f64_slot, vec![av]),
+                InstKind::call(intr.any_to_f64_slot, vec![av]),
                 Type::F64,
                 None,
             )),
@@ -208,7 +208,7 @@ pub(super) fn unbox_args(
             Type::I64 | Type::I32 => {
                 let d = f.append_inst(
                     entry,
-                    InstKind::Call(intr.any_to_number, vec![av]),
+                    InstKind::call(intr.any_to_number, vec![av]),
                     Type::F64,
                     None,
                 );
@@ -221,7 +221,7 @@ pub(super) fn unbox_args(
             }
             Type::Bool => Operand::Value(f.append_inst(
                 entry,
-                InstKind::Call(intr.any_to_bool, vec![av]),
+                InstKind::call(intr.any_to_bool, vec![av]),
                 Type::Bool,
                 None,
             )),
@@ -230,7 +230,7 @@ pub(super) fn unbox_args(
             Type::Str => {
                 let s = f.append_inst(
                     entry,
-                    InstKind::Call(anyv_to_str, vec![av]),
+                    InstKind::call(anyv_to_str, vec![av]),
                     Type::Ptr,
                     None,
                 );
@@ -277,7 +277,7 @@ pub(super) fn unbox_args(
             _ => {
                 let raw = f.append_inst(
                     entry,
-                    InstKind::Call(intr.any_unbox_value, vec![av]),
+                    InstKind::call(intr.any_unbox_value, vec![av]),
                     Type::I64,
                     None,
                 );
@@ -325,7 +325,7 @@ fn coerce_struct_arg(
         .tag;
     let coerced = f.append_inst(
         entry,
-        InstKind::Call(
+        InstKind::call(
             coerce.ids.arg_to_struct,
             vec![av, Operand::ConstI64(tag as i64)],
         ),
@@ -335,7 +335,7 @@ fn coerce_struct_arg(
     obj_temps.push(coerced);
     let raw = f.append_inst(
         entry,
-        InstKind::Call(intr.any_unbox_value, vec![Operand::Value(coerced)]),
+        InstKind::call(intr.any_unbox_value, vec![Operand::Value(coerced)]),
         Type::I64,
         None,
     );

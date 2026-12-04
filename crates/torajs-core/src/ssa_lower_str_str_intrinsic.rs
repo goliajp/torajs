@@ -45,7 +45,7 @@ pub(crate) fn dispatch_intrinsic(
         let target = view_args::twin(ctx, target, &mut argv);
         let v = ctx
             .f
-            .append_inst(ctx.cur_block, InstKind::Call(target, argv), Type::I64, None);
+            .append_inst(ctx.cur_block, InstKind::call(target, argv), Type::I64, None);
         drain_owned_temps(ctx, owned_base);
         return Operand::Value(v);
     }
@@ -59,7 +59,7 @@ pub(crate) fn dispatch_intrinsic(
         let target = view_args::twin(ctx, target, &mut argv);
         let v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(target, argv),
+            InstKind::call(target, argv),
             Type::Bool,
             None,
         );
@@ -113,7 +113,7 @@ pub(crate) fn dispatch_intrinsic(
     let target = view_args::twin(ctx, target, &mut argv);
     let v = ctx
         .f
-        .append_inst(ctx.cur_block, InstKind::Call(target, argv), ret_ty, None);
+        .append_inst(ctx.cur_block, InstKind::call(target, argv), ret_ty, None);
     if builds_past_input(method) {
         ctx.emit_throw_check_owned(None, Operand::Value(v), Type::Str);
     }

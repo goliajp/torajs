@@ -164,7 +164,7 @@ pub(crate) fn try_lower(
             ctx, &fn_val, fn_ty, call_args, sig_skip, 3,
         )
     } else {
-        let r = crate::ssa_lower_call_recv_gate::call_hof_cb(
+        let (r, group) = crate::ssa_lower_call_recv_gate::call_hof_cb(
             ctx,
             fn_val,
             fn_ty,
@@ -177,7 +177,7 @@ pub(crate) fn try_lower(
         // all, so it walked the callee's ret sentinel as an array
         // (`a(i).flatMap(x => [x, boom()])` — exit 139). The argv
         // face's variadic conv carries its own check.
-        ctx.emit_throw_check(None);
+        ctx.check_always(group, None);
         r
     };
     elem_hold.release(ctx);
@@ -268,7 +268,7 @@ fn open_outer_loop(
     };
     let dst_init = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(dst_alloc_fn, vec![Operand::ConstI64(0)]),
+        InstKind::call(dst_alloc_fn, vec![Operand::ConstI64(0)]),
         dst_arr_ty,
         None,
     );
@@ -339,7 +339,7 @@ fn scalar_push_value(
     } else if cb_ret_ty == Type::Substr {
         let owned = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.substr_to_owned, vec![Operand::Value(cb_ret)]),
+            InstKind::call(ctx.intrinsics.substr_to_owned, vec![Operand::Value(cb_ret)]),
             Type::Str,
             None,
         );

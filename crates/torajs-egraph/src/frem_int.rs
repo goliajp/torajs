@@ -181,7 +181,7 @@ fn rewrite_function(
             let InstKind::Call(fid, args) = &mut inst.kind else {
                 continue;
             };
-            let Some(&(_, i64_fid)) = twins.iter().find(|(f, _)| f == fid) else {
+            let Some(&(_, i64_fid)) = twins.iter().find(|(f, _)| *f == fid.fid()) else {
                 continue;
             };
             // the number is the last argument of both kernels
@@ -189,7 +189,7 @@ fn rewrite_function(
                 && let Some(s) = remainders.get(n)
             {
                 *args.last_mut().expect("matched above") = Operand::Value(*s);
-                *fid = i64_fid;
+                *fid = torajs_core::ssa::CallTarget::post_settle(i64_fid);
                 stats.to_str_int += 1;
             }
         }
@@ -296,6 +296,7 @@ mod tests {
             }],
             values: vec![ty(Type::I64), ty(Type::F64), ty(Type::F64)],
             current_origin: None,
+            origin: Default::default(),
         }
     }
 

@@ -51,12 +51,12 @@ pub(crate) fn emit_define_runtime_desc(
         Type::Any => {
             ctx.f.append_void(
                 ctx.cur_block,
-                InstKind::Call(
+                InstKind::call(
                     ctx.intrinsics.throw_typeerror_if_not_desc_object,
                     vec![desc_op],
                 ),
             );
-            ctx.emit_throw_check(None);
+            ctx.check_kernel();
             Operand::Value(ctx.any_unbox_value_as_ptr(desc_op))
         }
         // Heap cells whose shape the define_from_desc entry resolves
@@ -80,12 +80,12 @@ pub(crate) fn emit_define_runtime_desc(
             let boxed = ctx.box_to_any_from_expr(desc_eid, desc_op);
             ctx.f.append_void(
                 ctx.cur_block,
-                InstKind::Call(
+                InstKind::call(
                     ctx.intrinsics.throw_typeerror_if_not_desc_object,
                     vec![boxed],
                 ),
             );
-            ctx.emit_throw_check(None);
+            ctx.check_kernel();
             pop_parked(ctx);
             return true;
         }
@@ -121,7 +121,7 @@ pub(crate) fn emit_define_runtime_desc(
     );
     ctx.f.append_void(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.dynobj_define_from_desc,
             vec![Operand::Value(slot), key_op, desc_ptr],
         ),
@@ -137,7 +137,7 @@ pub(crate) fn emit_define_runtime_desc(
     ctx.release_owned_temp(desc_eid, &desc_op);
     // 刀 18 — coerced key was owned Str; drop after helper borrowed it.
     emit_key_release(ctx, key_op, key_owned);
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     if matches!(obj_ty, Type::Any) {
         ctx.emit_any_dynobj_writeback(receiver_ident, slot);
     }

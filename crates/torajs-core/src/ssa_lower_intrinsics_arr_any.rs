@@ -29,80 +29,81 @@
 //!   checking, returns ANY_UNDEF=5 / value=0 for OOB per ES
 //!   §10.4.2.1).
 
-use crate::ssa::{FuncId, Module, Type};
+use crate::ssa::Kernel;
+use crate::ssa::{Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
 pub(crate) struct ArrAnyIds {
-    pub arr_alloc_any: FuncId,
-    pub arr_push_any: FuncId,
+    pub arr_alloc_any: Kernel,
+    pub arr_push_any: Kernel,
     /// Rotation 652 — the accessor-aware `arr[i]` read (+1-owned for
     /// cells) the typed HOF loops take on an exotic source.
-    pub arr_index_get: FuncId,
+    pub arr_index_get: Kernel,
     /// Elision hole marking — see `__torajs_arr_mark_last_hole`.
-    pub arr_mark_last_hole: FuncId,
+    pub arr_mark_last_hole: Kernel,
     /// The static `map` lane's hole arm behind a link seam: the same
     /// mark, judged away when no array can have an absent index
     /// (`torajs-dispatch` default, `cmd_build_elide` fam 54).
-    pub arr_map_hole_slow: FuncId,
+    pub arr_map_hole_slow: Kernel,
     /// §23.1.3.32 per-element toLocaleString join.
-    pub arr_any_to_locale_string: FuncId,
+    pub arr_any_to_locale_string: Kernel,
     /// Typed-lane toLocaleString patch gate (RFC 20260721 刀 11 G13).
-    pub arr_typed_to_locale_string: FuncId,
+    pub arr_typed_to_locale_string: Kernel,
     /// Hole-aware §23.1.3.17/.20 search kernels (HasProperty gate).
-    pub arr_any_index_of: FuncId,
-    pub arr_any_last_index_of: FuncId,
-    pub arr_unshift_any: FuncId,
-    pub arr_fill_any: FuncId,
-    pub arr_extend_any: FuncId,
+    pub arr_any_index_of: Kernel,
+    pub arr_any_last_index_of: Kernel,
+    pub arr_unshift_any: Kernel,
+    pub arr_fill_any: Kernel,
+    pub arr_extend_any: Kernel,
     /// Rotation 546 — one Any-typed concat argument: runtime
     /// §23.1.3.1 is-array test (spread vs append) inside the kernel.
-    pub arr_concat_any_arg: FuncId,
-    pub arr_any_slice: FuncId,
+    pub arr_concat_any_arg: Kernel,
+    pub arr_any_slice: Kernel,
     /// `Array.prototype.slice` itself — the HasProperty-gated copy
     /// (a hole stays a hole); `arr_any_slice` is the Get-shaped one.
-    pub arr_any_slice_keep_holes: FuncId,
-    pub arr_slice_keep_holes: FuncId,
+    pub arr_any_slice_keep_holes: Kernel,
+    pub arr_slice_keep_holes: Kernel,
     /// `flat()` over a typed source of non-array elements: a copy
     /// without its holes (§23.1.3.13.1 step 3.b HasProperty).
-    pub arr_flat_present: FuncId,
+    pub arr_flat_present: Kernel,
     /// `indexOf(undefined)` over a number[] — present sentinel slots.
-    pub arr_f64_index_of_undef: FuncId,
-    pub arr_extend_keep_holes: FuncId,
-    pub arr_any_to_reversed: FuncId,
-    pub arr_has_index: FuncId,
-    pub arr_sort_exotic: FuncId,
-    pub arr_sort_stage: FuncId,
-    pub arr_sort_write_back: FuncId,
-    pub arr_any_concat: FuncId,
-    pub arr_reduce_seed_index: FuncId,
-    pub arr_set_any: FuncId,
-    pub arr_set_any_grow: FuncId,
-    pub arr_typed_set_grow: FuncId,
+    pub arr_f64_index_of_undef: Kernel,
+    pub arr_extend_keep_holes: Kernel,
+    pub arr_any_to_reversed: Kernel,
+    pub arr_has_index: Kernel,
+    pub arr_sort_exotic: Kernel,
+    pub arr_sort_stage: Kernel,
+    pub arr_sort_write_back: Kernel,
+    pub arr_any_concat: Kernel,
+    pub arr_reduce_seed_index: Kernel,
+    pub arr_set_any: Kernel,
+    pub arr_set_any_grow: Kernel,
+    pub arr_typed_set_grow: Kernel,
     /// Chunk B — static typed lane post-store hole revive.
-    pub arr_index_revive_idx: FuncId,
-    pub arr_index_check_store: FuncId,
-    pub arr_null_check: FuncId,
-    pub arr_get_any_tag: FuncId,
-    pub arr_get_any_value: FuncId,
-    pub arr_get_any_boxed: FuncId,
+    pub arr_index_revive_idx: Kernel,
+    pub arr_index_check_store: Kernel,
+    pub arr_null_check: Kernel,
+    pub arr_get_any_tag: Kernel,
+    pub arr_get_any_value: Kernel,
+    pub arr_get_any_boxed: Kernel,
     /// Rotation 468 — the owned read: inline views materialize, else rc-inc.
-    pub arr_get_any_owned: FuncId,
-    pub arr_any_pop: FuncId,
-    pub arr_any_shift: FuncId,
+    pub arr_get_any_owned: Kernel,
+    pub arr_any_pop: Kernel,
+    pub arr_any_shift: Kernel,
     /// RFC 20260708-closure-argv-face — `__torajs_arr_any_push(arr,
     /// argv, argc, recv_slot)` bulk append (borrow-in, incs stored
     /// heap cells); the `__torajs_arguments` materializer's second
     /// half.
-    pub arr_any_push: FuncId,
+    pub arr_any_push: Kernel,
     /// §10.4.4 arguments-materialization stamp — sets
     /// FLAG_ARR_ARGUMENTS on the fresh `__torajs_arguments` cell so
     /// the keyed `"length"` readers answer the arguments-exotic
     /// attributes (configurable true, deletable).
-    pub arr_mark_arguments: FuncId,
+    pub arr_mark_arguments: Kernel,
     /// §10.4.4.6 step 21 — the strict `arguments.callee` read
     /// (%ThrowTypeError% getter; answers undefined with the pending
     /// TypeError).
-    pub arguments_callee: FuncId,
+    pub arguments_callee: Kernel,
 }
 
 pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> ArrAnyIds {

@@ -37,7 +37,7 @@ pub(super) fn to_str(ctx: &mut LowerCtx, v: Operand) -> Operand {
     ] {
         let s = ctx
             .f
-            .append_inst(blk, InstKind::Call(f, vec![]), Type::Str, None);
+            .append_inst(blk, InstKind::call(f, vec![]), Type::Str, None);
         ctx.f.append_void(
             blk,
             InstKind::Store(Operand::Value(s), Operand::Value(slot), 0),

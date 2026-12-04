@@ -127,7 +127,7 @@ fn reads_only(inst: &Inst, kernels: &Kernels) -> bool {
         | InstKind::LoadU16Dyn(..)
         | InstKind::ICmp(..)
         | InstKind::RcInc(_) => true,
-        InstKind::Call(f, _) => kernels.borrowing().any(|k| k == *f),
+        InstKind::Call(f, _) => kernels.borrowing().any(|k| k == f.fid()),
         _ => false,
     }
 }

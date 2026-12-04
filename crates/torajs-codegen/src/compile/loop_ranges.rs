@@ -289,6 +289,7 @@ mod tests {
                 name: None,
             }],
             current_origin: None,
+            origin: Default::default(),
         }
     }
 

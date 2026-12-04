@@ -34,7 +34,12 @@ fn buffer_call_kept(sid: u32, stamped: bool, boxed: bool, widened: bool) -> bool
     let b = f.add_block();
     let [leg, after] = [(); 2].map(|_| f.add_block());
     let size = vec![Operand::ConstI64(32)];
-    let c = Operand::Value(f.append_inst(b, InstKind::Call(FuncId(0), size), ty, None));
+    let c = Operand::Value(f.append_inst(
+        b,
+        InstKind::Call(crate::ssa::CallTarget::post_settle(FuncId(0)), size),
+        ty,
+        None,
+    ));
     if stamped {
         let tag = Operand::ConstI64(sid as i64 + 1);
         f.append_void(b, InstKind::Store(tag, c, OBJ_CLASS_TAG_OFF));
@@ -43,7 +48,10 @@ fn buffer_call_kept(sid: u32, stamped: bool, boxed: bool, widened: bool) -> bool
         f.append_inst(b, InstKind::BoxAny(4, c), Type::Any, None);
     }
     f.set_term(b, Terminator::Br(leg));
-    f.append_void(leg, InstKind::Call(FuncId(1), vec![c]));
+    f.append_void(
+        leg,
+        InstKind::Call(crate::ssa::CallTarget::post_settle(FuncId(1)), vec![c]),
+    );
     f.set_term(leg, Terminator::Br(after));
     f.set_term(after, Terminator::Ret(None));
     m.funcs.push(f);

@@ -213,7 +213,8 @@ pub(crate) fn populate_class_drop_bodies(
             class_sids.insert(sid);
         }
     }
-    let drop_fids: HashMap<u32, FuncId> = class_drops.iter().map(|d| (d.sid.0, d.fid)).collect();
+    let drop_fids: HashMap<u32, ssa::RtBody> =
+        class_drops.iter().map(|d| (d.sid.0, d.fid)).collect();
     let (tags, named) = tags_and_named(
         class_name_to_tag,
         &sid_of,
@@ -256,10 +257,10 @@ pub(crate) fn populate_class_drop_bodies(
             leg(&mut f);
         }
         f.set_term(prelude, Terminator::Br(entry));
-        module.funcs[d.fid.0 as usize] = f;
+        d.fid.install(module, f);
         let made = cx.hooks.take().into_iter();
         hooks.extend(made.map(|(sid, test, blk)| Hook {
-            fid: d.fid,
+            fid: d.fid.fid(),
             sid,
             test,
             blk,

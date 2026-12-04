@@ -45,7 +45,7 @@ pub(crate) fn try_dispatch(
     let (recv, recv_owned) = if recv_ty == Type::Substr {
         let owned = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.substr_to_owned, vec![recv_op]),
+            InstKind::call(ctx.intrinsics.substr_to_owned, vec![recv_op]),
             Type::Str,
             None,
         );
@@ -66,13 +66,13 @@ pub(crate) fn try_dispatch(
                 let v = ctx.lower_expr(a);
                 let s = ctx.f.append_inst(
                     ctx.cur_block,
-                    InstKind::Call(ctx.intrinsics.any_to_str_box, vec![v]),
+                    InstKind::call(ctx.intrinsics.any_to_str_box, vec![v]),
                     Type::Str,
                     None,
                 );
                 // Pending-throw propagation — see stmt_return's twin
                 // (0-check audit, rotation 130 L3b).
-                ctx.emit_throw_check(None);
+                ctx.check_kernel();
                 temp = Some(Operand::Value(s));
                 argv.push(Operand::Value(s));
             } else {
@@ -112,19 +112,19 @@ pub(crate) fn try_dispatch(
     };
     let v = ctx
         .f
-        .append_inst(ctx.cur_block, InstKind::Call(target, argv), Type::Str, None);
+        .append_inst(ctx.cur_block, InstKind::call(target, argv), Type::Str, None);
     // The kernel is read-only on its Str args — settle the coerce
     // temp and the materialized Substr receiver.
     if let Some(t) = temp {
         ctx.f.append_void(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.str_drop, vec![t]),
+            InstKind::call(ctx.intrinsics.str_drop, vec![t]),
         );
     }
     if recv_owned {
         ctx.f.append_void(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.str_drop, vec![recv]),
+            InstKind::call(ctx.intrinsics.str_drop, vec![recv]),
         );
     }
     Some(Operand::Value(v))

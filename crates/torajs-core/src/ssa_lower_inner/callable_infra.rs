@@ -29,7 +29,10 @@ pub(super) fn setup_callable_infra(
     fn_table: &mut crate::ssa::FnTable,
     fn_sigs: &mut crate::ssa::FnSigs,
     fn_sig_ids: &mut crate::ssa::id_hash::HashMap<FuncId, ssa::SigId>,
-    (init_a, weakref_target_dying): (&crate::ssa_lower_intrinsics_init_a::InitA, FuncId),
+    (init_a, weakref_target_dying): (
+        &crate::ssa_lower_intrinsics_init_a::InitA,
+        crate::ssa::Kernel,
+    ),
     num_f64_slots: &crate::num_width::WidthTable,
     aliases: &HashMap<String, Type>,
     struct_layouts: &[Vec<(PropKey, Type)>],

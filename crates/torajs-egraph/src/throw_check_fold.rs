@@ -470,7 +470,13 @@ mod tests {
     }
 
     fn call(f: &mut Function, b: BlockId) {
-        f.append_void(b, InstKind::Call(FuncId(0), Vec::new()));
+        f.append_void(
+            b,
+            InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
+                Vec::new(),
+            ),
+        );
     }
 
     fn run(f: &mut Function) -> ThrowCheckFoldStats {

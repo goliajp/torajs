@@ -26,7 +26,7 @@ pub(crate) fn emit_map_get_or_insert(
     let val_slot = ctx.alloca(Type::I64, Some("map_goi_val"));
     ctx.f.append_void(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.map_get_or_insert,
             vec![
                 recv_op,
@@ -46,7 +46,7 @@ pub(crate) fn emit_map_get_or_insert(
     ctx.release_owned_temp(args[1], &d_raw);
     // a Map<K, number> refuses a default of another kind (collections
     // `value_lane`); the refusal answers undefined with nothing owned
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     let tag_v = ctx.f.append_inst(
         ctx.cur_block,
         InstKind::Load(Type::I64, Operand::Value(tag_slot), 0),
@@ -61,7 +61,7 @@ pub(crate) fn emit_map_get_or_insert(
     );
     let box_v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.any_box,
             vec![Operand::Value(tag_v), Operand::Value(val_v)],
         ),
@@ -91,7 +91,7 @@ pub(crate) fn emit_map_get_or_insert_computed(
     }
     let r = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.map_get_or_insert_computed,
             vec![recv_op, k_tag, k_val, cb_any],
         ),
@@ -99,6 +99,6 @@ pub(crate) fn emit_map_get_or_insert_computed(
         None,
     );
     ctx.release_owned_temp(args[0], &k_raw);
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Operand::Value(r)
 }

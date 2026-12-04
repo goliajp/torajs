@@ -28,9 +28,9 @@ fn reached(module: &Module, members: &[FuncId]) -> Vec<FuncId> {
         for inst in f.blocks.iter().flat_map(|b| &b.insts) {
             if let InstKind::Call(t, _) = &inst.kind
                 && !module.funcs[t.0 as usize].is_declaration()
-                && seen.insert(*t)
+                && seen.insert((*t).fid())
             {
-                out.push(*t);
+                out.push((*t).fid());
             }
         }
     }
@@ -229,7 +229,13 @@ mod tests {
         let this = m.add_param(Type::Obj(StructId(0)), "this");
         let b = m.add_block();
         bump(&mut m, b);
-        m.append_void(b, InstKind::Call(HELPER, vec![v(this)]));
+        m.append_void(
+            b,
+            InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(HELPER),
+                vec![v(this)],
+            ),
+        );
         m.set_term(b, Terminator::Ret(None));
         let mut h = Function::new("helper", Type::Void);
         h.add_param(Type::Obj(StructId(0)), "p");
@@ -315,7 +321,13 @@ mod tests {
             Type::Obj(StructId(0)),
             None,
         );
-        f.append_void(b, InstKind::Call(MEMBER, vec![v(other)]));
+        f.append_void(
+            b,
+            InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(MEMBER),
+                vec![v(other)],
+            ),
+        );
         assert!(reentered(&m, &[MEMBER], &none(), &own(&m)));
         // a value every def of which copies the receiver is the receiver
         let mut m = module(|_, _| {});
@@ -332,7 +344,13 @@ mod tests {
             kind: InstKind::Copy(Type::Obj(StructId(0)), v(this)),
             origin: None,
         });
-        f.append_void(b, InstKind::Call(MEMBER, vec![v(cur)]));
+        f.append_void(
+            b,
+            InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(MEMBER),
+                vec![v(cur)],
+            ),
+        );
         assert!(!reentered(&m, &[MEMBER], &none(), &own(&m)));
     }
 
@@ -340,7 +358,13 @@ mod tests {
     fn a_reached_function_calling_a_member_enters_the_cluster_again() {
         let m = module(|f, b| {
             let p = f.params[0];
-            f.append_void(b, InstKind::Call(MEMBER, vec![v(p)]));
+            f.append_void(
+                b,
+                InstKind::Call(
+                    torajs_core::ssa::CallTarget::post_settle(MEMBER),
+                    vec![v(p)],
+                ),
+            );
         });
         assert!(reentered(&m, &[MEMBER], &none(), &own(&m)));
         let m = module(|f, b| {
@@ -384,7 +408,13 @@ mod tests {
         let mut f = Function::new("__cm_P__e", Type::Void);
         let this = f.add_param(Type::Obj(StructId(0)), "this");
         let b = f.add_block();
-        f.append_void(b, InstKind::Call(MEMBER, vec![v(this)]));
+        f.append_void(
+            b,
+            InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(MEMBER),
+                vec![v(this)],
+            ),
+        );
         f.set_term(b, Terminator::Ret(None));
         entry(&mut f, &held());
         let k: Vec<&InstKind> = f.blocks[0].insts.iter().map(|i| &i.kind).collect();

@@ -4,7 +4,7 @@
 //! settles the pushed value's stake on both edges.
 
 use crate::ast::ExprId;
-use crate::ssa::{BinOp, FuncId, IPred, InstKind, Operand, Terminator, Type, ValueId};
+use crate::ssa::{BinOp, IPred, InstKind, Operand, Terminator, Type, ValueId};
 use crate::ssa_lower::{ARR_CAP_HEAD_OFF, ARR_DATA_PTR_OFF, ARR_LEN_OFF, LowerCtx};
 
 /// The out-of-line push an opened push falls back to: the same kernel
@@ -17,8 +17,8 @@ pub(crate) const PUSH_COLD: &str = "__torajs_arr_push_cold";
 ///
 /// The kernels refuse a non-extensible receiver by recording a
 /// TypeError and storing nothing (`__torajs_arr_extend_guard`). They
-/// are intrinsics, which `emit_throw_check(Some)` skips, so the check
-/// is forced with `None` — pop's precedent. Before it, a frozen
+/// are intrinsics, which a check keyed on the callee would skip, so
+/// the check here always stays — pop's precedent. Before it, a frozen
 /// `number[]`'s `push(9)` appended through the freeze and answered
 /// the new length; the any-side doors had been closed one commit
 /// earlier and this lane was left for last because of ownership:
@@ -36,7 +36,7 @@ pub(crate) const PUSH_COLD: &str = "__torajs_arr_push_cold";
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn emit_grow_kernel_checked(
     ctx: &mut LowerCtx<'_>,
-    fid: crate::ssa::FuncId,
+    fid: crate::ssa::Kernel,
     recv: Operand,
     slot_arg: Operand,
     arg_eid: ExprId,
@@ -59,11 +59,11 @@ pub(crate) fn emit_grow_kernel_checked(
     };
     let new_arr = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(fid, vec![recv, slot_arg]),
+        InstKind::call(fid, vec![recv, slot_arg]),
         ret_ty,
         None,
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     ctx.unpark_owned_temp(token);
     take_pushed_stake(ctx, arg_eid, val, elem_ty, val_owned_from_substr);
     new_arr
@@ -177,15 +177,18 @@ fn emit_push_opened(
     ctx.f.set_term(fast_blk, Terminator::Br(join_blk));
 
     ctx.cur_block = slow_blk;
-    let cold: FuncId = ctx.fn_table[PUSH_COLD];
+    let cold: crate::ssa::Kernel = ctx
+        .fn_table
+        .kernel(PUSH_COLD)
+        .expect("declared with its kernel");
     let token = ctx.park_owned_temp(arg_eid, &val);
     ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(cold, vec![recv, slot_arg]),
+        InstKind::call(cold, vec![recv, slot_arg]),
         ret_ty,
         None,
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     ctx.unpark_owned_temp(token);
     ctx.f.set_term(ctx.cur_block, Terminator::Br(join_blk));
     ctx.cur_block = join_blk;

@@ -48,11 +48,11 @@ pub(crate) fn emit_for_array_from(ctx: &mut LowerCtx, src_op: Operand) -> Operan
     emit_with_step(ctx, src_op, step_fn)
 }
 
-fn emit_with_step(ctx: &mut LowerCtx, src_op: Operand, step_fn: crate::ssa::FuncId) -> Operand {
+fn emit_with_step(ctx: &mut LowerCtx, src_op: Operand, step_fn: crate::ssa::Kernel) -> Operand {
     let arr_id = intern_arr_layout(ctx.arr_layouts, Type::Any);
     let dst = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.arr_alloc_any, vec![Operand::ConstI64(0)]),
+        InstKind::call(ctx.intrinsics.arr_alloc_any, vec![Operand::ConstI64(0)]),
         Type::Arr(arr_id),
         None,
     );
@@ -77,7 +77,7 @@ fn emit_with_step(ctx: &mut LowerCtx, src_op: Operand, step_fn: crate::ssa::Func
     ctx.cur_block = header_blk;
     let live = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             step_fn,
             vec![
                 src_op,
@@ -89,7 +89,7 @@ fn emit_with_step(ctx: &mut LowerCtx, src_op: Operand, step_fn: crate::ssa::Func
         Type::I64,
         None,
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     let cond = ctx.f.append_inst(
         ctx.cur_block,
         InstKind::ICmp(IPred::Ne, Operand::Value(live), Operand::ConstI64(0)),
@@ -114,13 +114,13 @@ fn emit_with_step(ctx: &mut LowerCtx, src_op: Operand, step_fn: crate::ssa::Func
     );
     let tag_v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.any_unbox_tag, vec![Operand::Value(out_v)]),
+        InstKind::call(ctx.intrinsics.any_unbox_tag, vec![Operand::Value(out_v)]),
         Type::I64,
         None,
     );
     let val_v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.any_unbox_value, vec![Operand::Value(out_v)]),
+        InstKind::call(ctx.intrinsics.any_unbox_value, vec![Operand::Value(out_v)]),
         Type::I64,
         None,
     );
@@ -132,7 +132,7 @@ fn emit_with_step(ctx: &mut LowerCtx, src_op: Operand, step_fn: crate::ssa::Func
     );
     let new_dst = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.arr_push_any,
             vec![
                 Operand::Value(cur_dst),
@@ -189,7 +189,7 @@ pub(crate) fn assemble_any_spread(
     }
     let mut arr = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.arr_alloc_any,
             vec![Operand::ConstI64(literal_count)],
         ),
@@ -232,7 +232,7 @@ pub(crate) fn assemble_any_spread(
             }
             let new_arr = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(
+                InstKind::call(
                     ctx.intrinsics.arr_extend_any,
                     vec![Operand::Value(arr), li.op],
                 ),
@@ -260,7 +260,7 @@ pub(crate) fn assemble_any_spread(
             let (tag_op, value_op) = ctx.pack_any_elem(li.op, v_ty, Some(li.src_eid));
             arr = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(
+                InstKind::call(
                     ctx.intrinsics.arr_push_any,
                     vec![Operand::Value(arr), tag_op, value_op],
                 ),

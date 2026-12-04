@@ -15,6 +15,10 @@ use crate::ssa::{
     Module, Operand, StructId, Terminator, Type,
 };
 
+fn call_to(f: FuncId, args: Vec<Operand>) -> InstKind {
+    InstKind::Call(crate::ssa::CallTarget::post_settle(f), args)
+}
+
 /// Layout 0 `{left: 0}` (a tree), layout 1 `{held: 0}` (a container of
 /// one). Func 0 releases a cell, func 1 takes a pointer and reads it.
 fn module() -> Module {
@@ -74,7 +78,7 @@ fn typed_uses_keep_a_cell_to_typed_code() {
             None,
         );
         f.append_void(b, InstKind::RcInc(c));
-        f.append_void(b, InstKind::Call(DROP, vec![c]));
+        f.append_void(b, call_to(DROP, vec![c]));
     });
     assert_eq!(exposed(&m), vec![false, false]);
 }
@@ -88,7 +92,7 @@ fn boxing_or_a_reading_entry_exposes_the_layout() {
             if boxed {
                 f.append_inst(b, InstKind::BoxAny(4, c), Type::Any, None);
             } else {
-                f.append_void(b, InstKind::Call(READS, vec![c]));
+                f.append_void(b, call_to(READS, vec![c]));
             }
         });
         assert_eq!(exposed(&m), vec![true, false], "boxed: {boxed}");
@@ -122,7 +126,7 @@ fn returned_as_another_type_or_passed_to_one_exposes() {
     });
     func(&mut m, "main", Type::Void, |f, b| {
         let c = cell(f, b, 1);
-        f.append_void(b, InstKind::Call(FuncId(2), vec![c]));
+        f.append_void(b, call_to(FuncId(2), vec![c]));
     });
     assert_eq!(exposed(&m), vec![true, true]);
 }
@@ -141,7 +145,7 @@ fn cutting_an_array_of_cells_keeps_its_layout() {
         m.funcs.push(e);
         func(&mut m, "main", Type::Void, |f, b| {
             let a = f.append_inst(b, InstKind::AllocaBytes(32), Type::Arr(ArrId(0)), None);
-            f.append_void(b, InstKind::Call(FuncId(2), vec![Operand::Value(a)]));
+            f.append_void(b, call_to(FuncId(2), vec![Operand::Value(a)]));
         });
         assert_eq!(exposed(&m), vec![!kept, false], "{entry}");
     }
@@ -186,17 +190,17 @@ fn what_only_a_method_row_enters_is_asleep() {
     // 2 main, 3 the mono method, 4 its adapter, 5 the twin's adapter,
     // 6 the twin, 7 a helper only the twin calls
     func(&mut m, "main", Type::Void, |f, b| {
-        f.append_void(b, InstKind::Call(FuncId(3), vec![]));
+        f.append_void(b, call_to(FuncId(3), vec![]));
     });
     func(&mut m, "__cm_C__m", Type::Void, |_, _| {});
     func(&mut m, "__boxed___cm_C__m", Type::Any, |f, b| {
-        f.append_void(b, InstKind::Call(FuncId(3), vec![]));
+        f.append_void(b, call_to(FuncId(3), vec![]));
     });
     func(&mut m, "__boxed___cmany_C__m", Type::Any, |f, b| {
-        f.append_void(b, InstKind::Call(FuncId(6), vec![]));
+        f.append_void(b, call_to(FuncId(6), vec![]));
     });
     func(&mut m, "__cmany_C__m", Type::Any, |f, b| {
-        f.append_void(b, InstKind::Call(FuncId(7), vec![]));
+        f.append_void(b, call_to(FuncId(7), vec![]));
     });
     func(&mut m, "helper", Type::Void, |_, _| {});
     m.class_layouts.push(row(4, Some(5)));
@@ -227,15 +231,15 @@ fn undef_case(arg: impl FnOnce(&mut Function, BlockId, Operand) -> Operand) -> b
     func(&mut m, "mk", own, |f, b| {
         let l = Operand::Value(f.add_param(own, "l"));
         let size = vec![Operand::ConstI64(40)];
-        let c = f.append_inst(b, InstKind::Call(FuncId(2), size), own, None);
+        let c = f.append_inst(b, call_to(FuncId(2), size), own, None);
         f.append_void(b, InstKind::Store(l, Operand::Value(c), 32));
         f.set_term(b, Terminator::Ret(Some(Operand::Value(c))));
     });
     func(&mut m, "main", Type::Void, |f, b| {
         let null = vec![Operand::ConstPtrNull];
-        let fresh = f.append_inst(b, InstKind::Call(FuncId(3), null), own, None);
+        let fresh = f.append_inst(b, call_to(FuncId(3), null), own, None);
         let a = arg(f, b, Operand::Value(fresh));
-        f.append_inst(b, InstKind::Call(FuncId(3), vec![a]), own, None);
+        f.append_inst(b, call_to(FuncId(3), vec![a]), own, None);
     });
     let skip = vec![false; m.funcs.len()];
     own_fields_defined(&m, &Shared::new(&m, &skip), 0)
@@ -314,14 +318,14 @@ fn acyclic_case(
     func(&mut m, "mk", own, |f, b| {
         let l = Operand::Value(f.add_param(own, "l"));
         let size = vec![Operand::ConstI64(40)];
-        let c = Operand::Value(f.append_inst(b, InstKind::Call(FuncId(0), size), own, None));
+        let c = Operand::Value(f.append_inst(b, call_to(FuncId(0), size), own, None));
         f.append_void(b, InstKind::Store(Operand::ConstPtrNull, c, 32));
-        f.append_void(b, InstKind::Call(FuncId(2), vec![c, l]));
+        f.append_void(b, call_to(FuncId(2), vec![c, l]));
         f.set_term(b, Terminator::Ret(Some(c)));
     });
     func(&mut m, "main", Type::Void, |f, b| {
         let mk = |f: &mut Function, l: Operand| {
-            Operand::Value(f.append_inst(b, InstKind::Call(FuncId(3), vec![l]), own, None))
+            Operand::Value(f.append_inst(b, call_to(FuncId(3), vec![l]), own, None))
         };
         body(f, b, &mk);
     });
@@ -351,7 +355,7 @@ fn a_cycle_or_a_road_to_the_buffer_keeps_the_buffer() {
     // the constructor called on a published cell
     assert!(!acyclic_case(false, false, |f, b, mk| {
         let (leaf, root) = tree(f, mk);
-        f.append_void(b, InstKind::Call(FuncId(2), vec![leaf, root]));
+        f.append_void(b, call_to(FuncId(2), vec![leaf, root]));
     }));
     // a cell that points at itself
     assert!(!acyclic_case(false, true, |f, _, mk| {
@@ -364,7 +368,7 @@ fn a_cycle_or_a_road_to_the_buffer_keeps_the_buffer() {
     // a runtime entry that can buffer it
     assert!(!acyclic_case(false, false, |f, b, mk| {
         let (_, root) = tree(f, mk);
-        f.append_void(b, InstKind::Call(FuncId(1), vec![root]));
+        f.append_void(b, call_to(FuncId(1), vec![root]));
     }));
 }
 
@@ -397,10 +401,10 @@ fn inline_tail(extra: bool) -> (Module, BlockId, BlockId) {
                 else_blk: test,
             },
         );
-        f.append_void(leg, InstKind::Call(FuncId(2), vec![c]));
+        f.append_void(leg, call_to(FuncId(2), vec![c]));
         f.set_term(leg, Terminator::Br(test));
         if extra {
-            f.append_void(test, InstKind::Call(READS, vec![c]));
+            f.append_void(test, call_to(READS, vec![c]));
         }
         let word = f.append_inst(test, InstKind::Load(Type::I32, c, 4), Type::I32, None);
         let flag = Operand::ConstI32(((torajs_abi::FLAG_BUFFERED as u32) << 16) as i32);
@@ -421,7 +425,7 @@ fn inline_tail(extra: bool) -> (Module, BlockId, BlockId) {
         let w = f.append_inst(defer, and, Type::I32, None);
         f.append_void(defer, InstKind::Store(Operand::Value(w), c, 4));
         f.set_term(defer, Terminator::Br(after));
-        f.append_void(free, InstKind::Call(DROP, vec![c]));
+        f.append_void(free, call_to(DROP, vec![c]));
         f.set_term(free, Terminator::Br(after));
         f.set_term(after, Terminator::Ret(None));
         blocks = (b, free);
@@ -468,7 +472,7 @@ fn a_cell_read_back_from_any_offset_of_a_slot_may_be_private() {
     assert!(!acyclic_case(false, false, |f, b, _| {
         let own = Type::Obj(StructId(0));
         let size = vec![Operand::ConstI64(40)];
-        let c = Operand::Value(f.append_inst(b, InstKind::Call(FuncId(0), size), own, None));
+        let c = Operand::Value(f.append_inst(b, call_to(FuncId(0), size), own, None));
         let slot = Operand::Value(f.append_inst(b, InstKind::Alloca(own), Type::Ptr, None));
         f.append_void(b, InstKind::Store(c, slot, 8));
         let l = Operand::Value(f.append_inst(b, InstKind::Load(own, slot, 8), own, None));

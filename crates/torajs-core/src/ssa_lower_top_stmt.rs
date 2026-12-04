@@ -74,7 +74,7 @@ impl<'a> LowerCtx<'a> {
             if arg_ty == Type::Substr {
                 let owned = self.f.append_inst(
                     self.cur_block,
-                    InstKind::Call(self.intrinsics.substr_to_owned, vec![arg]),
+                    InstKind::call(self.intrinsics.substr_to_owned, vec![arg]),
                     Type::Str,
                     None,
                 );
@@ -179,7 +179,7 @@ impl<'a> LowerCtx<'a> {
                     let prev = acc.unwrap();
                     let with_sep = self.f.append_inst(
                         self.cur_block,
-                        InstKind::Call(
+                        InstKind::call(
                             self.intrinsics.str_concat,
                             vec![prev, Operand::Value(space_str)],
                         ),
@@ -188,7 +188,7 @@ impl<'a> LowerCtx<'a> {
                     );
                     let combined = self.f.append_inst(
                         self.cur_block,
-                        InstKind::Call(
+                        InstKind::call(
                             self.intrinsics.str_concat,
                             vec![Operand::Value(with_sep), s_op],
                         ),

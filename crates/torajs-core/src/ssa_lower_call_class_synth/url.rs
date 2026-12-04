@@ -173,11 +173,11 @@ pub(crate) fn try_lower(ctx: &mut LowerCtx<'_>, name: &str, args: &[ExprId]) -> 
         ops.push(made.unwrap_or(raw));
         lowered.push((arg, raw, made));
     }
-    let f = ctx.fn_table[name];
+    let f = ctx.fn_table.kernel(name).expect("declared with its kernel");
     let cur_block = ctx.cur_block;
     let v = ctx
         .f
-        .append_inst(cur_block, InstKind::Call(f, ops), Type::Str, None);
+        .append_inst(cur_block, InstKind::call(f, ops), Type::Str, None);
     for (arg, raw, made) in lowered {
         if let Some(made) = made {
             ctx.emit_drop_value(made, Type::Str);
@@ -185,7 +185,7 @@ pub(crate) fn try_lower(ctx: &mut LowerCtx<'_>, name: &str, args: &[ExprId]) -> 
         ctx.release_owned_temp(arg, &raw);
     }
     if raises(name) {
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
     }
     Some(Operand::Value(v))
 }
@@ -220,12 +220,15 @@ pub(super) fn install_per_tag(
     use crate::ssa_lower_instanceof::tags::{descendant_tags, specialization_tags};
     let mut tags = descendant_tags(&ctx.ast.class_parents, ctx.class_name_to_tag, class);
     tags.extend(specialization_tags(ctx, class));
-    let f = ctx.fn_table[kernel];
+    let f = ctx
+        .fn_table
+        .kernel(kernel)
+        .expect("declared with its kernel");
     let cur_block = ctx.cur_block;
     for tag in tags {
         let mut args = vec![Operand::ConstI64(i64::from(tag))];
         args.extend_from_slice(rest);
-        ctx.f.append_void(cur_block, InstKind::Call(f, args));
+        ctx.f.append_void(cur_block, InstKind::call(f, args));
     }
     Operand::ConstI64(0)
 }

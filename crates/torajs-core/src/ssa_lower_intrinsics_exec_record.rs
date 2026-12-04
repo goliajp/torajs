@@ -29,25 +29,26 @@
 //!   by a view, consuming the slot's old value: the view's copy lands
 //!   in the old cell when nobody else holds it.
 
-use crate::ssa::{FuncId, Module, Type};
+use crate::ssa::Kernel;
+use crate::ssa::{Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct ExecRecordIds {
-    pub regex_exec_span: FuncId,
-    pub str_group_span: FuncId,
-    pub num_parse_int_span: FuncId,
-    pub regex_replace_iter_init: FuncId,
-    pub regex_replace_iter_next: FuncId,
-    pub regex_replace_iter_close: FuncId,
-    pub regex_replace_iter_init_walk: FuncId,
-    pub regex_replace_iter_next_walk: FuncId,
-    pub regex_replace_iter_close_walk: FuncId,
-    pub str_replace_regex_fn_walk: FuncId,
-    pub str_replace_all_regex_fn_walk: FuncId,
-    pub str_append_substr: FuncId,
-    pub str_alloc_capacity: FuncId,
-    pub str_assign_view: FuncId,
+    pub regex_exec_span: Kernel,
+    pub str_group_span: Kernel,
+    pub num_parse_int_span: Kernel,
+    pub regex_replace_iter_init: Kernel,
+    pub regex_replace_iter_next: Kernel,
+    pub regex_replace_iter_close: Kernel,
+    pub regex_replace_iter_init_walk: Kernel,
+    pub regex_replace_iter_next_walk: Kernel,
+    pub regex_replace_iter_close_walk: Kernel,
+    pub str_replace_regex_fn_walk: Kernel,
+    pub str_replace_all_regex_fn_walk: Kernel,
+    pub str_append_substr: Kernel,
+    pub str_alloc_capacity: Kernel,
+    pub str_assign_view: Kernel,
 }
 
 pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> ExecRecordIds {

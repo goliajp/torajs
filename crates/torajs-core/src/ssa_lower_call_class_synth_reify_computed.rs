@@ -113,7 +113,7 @@ pub(super) fn try_lower_class_computed_reify(
             )
         };
         ctx.f
-            .append_void(cur_block, InstKind::Call(define, def_args));
+            .append_void(cur_block, InstKind::call(define, def_args));
     }
     crate::ssa_lower_object_define::emit_key_release(ctx, key_op, key_owned);
     if let Some(tag) = tag {

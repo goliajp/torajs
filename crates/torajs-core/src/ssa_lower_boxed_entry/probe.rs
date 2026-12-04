@@ -1,7 +1,7 @@
 //! The run-time test one lossy slot of a mono adapter asks of its
 //! argument before the typed body may take it (`build_reroute`).
 
-use crate::ssa::{self, BinOp, FuncId, IPred, InstKind, Operand, Type};
+use crate::ssa::{self, BinOp, IPred, InstKind, Operand, Type};
 
 use super::BoxedEntryIntrinsics;
 use super::fit_tag::{FitTag, heap_tag, scalar_tags};
@@ -26,7 +26,7 @@ pub(super) enum Miss {
 /// One lossy slot's test: the kernel, what it reads, and the answers
 /// that miss.
 pub(super) struct Probe {
-    pub(super) test: FuncId,
+    pub(super) test: crate::ssa::Kernel,
     pub(super) on: On,
     pub(super) miss: Miss,
     /// A struct-shaped slot that passed hands its loaded cell on to the
@@ -86,7 +86,7 @@ fn cell_test(
     slot: super::fit_tag::SlotTest,
     rest: bool,
     ty: Type,
-) -> (FuncId, On) {
+) -> (crate::ssa::Kernel, On) {
     match (slot.fit, slot.shape) {
         (Some(FitTag { tag, depth, kin }), _) => {
             let mut on = vec![Operand::ConstI64(tag as i64)];

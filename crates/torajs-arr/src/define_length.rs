@@ -350,7 +350,7 @@ pub unsafe extern "C" fn __torajs_arr_len_write_guard(arr: *const c_void) -> i64
 /// NaN, Infinity, fractional, negative, and overflow all fail.
 ///
 /// After every `__torajs_throw_range_error` call we `return` so the
-/// caller's `emit_throw_check` sees the pending throw immediately (the
+/// caller's `check_kernel` sees the pending throw immediately (the
 /// throw is non-local via TLS, not via stack unwind — see fn-level
 /// extern doc).
 ///

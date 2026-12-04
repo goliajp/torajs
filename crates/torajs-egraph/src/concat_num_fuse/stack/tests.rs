@@ -32,11 +32,23 @@ fn inst(result: Option<u32>, kind: InstKind) -> Inst {
 }
 
 fn call(result: u32, fid: FuncId, args: &[Operand]) -> Inst {
-    inst(Some(result), InstKind::Call(fid, args.to_vec()))
+    inst(
+        Some(result),
+        InstKind::Call(
+            torajs_core::ssa::CallTarget::post_settle(fid),
+            args.to_vec(),
+        ),
+    )
 }
 
 fn void(fid: FuncId, args: &[Operand]) -> Inst {
-    inst(None, InstKind::Call(fid, args.to_vec()))
+    inst(
+        None,
+        InstKind::Call(
+            torajs_core::ssa::CallTarget::post_settle(fid),
+            args.to_vec(),
+        ),
+    )
 }
 
 fn drop_of(id: u32) -> Inst {
@@ -80,6 +92,7 @@ fn module(blocks: Vec<Vec<Inst>>, last: Terminator) -> Module {
             })
             .collect(),
         current_origin: None,
+        origin: Default::default(),
     };
     let mut funcs: Vec<Function> = KERNELS
         .iter()
@@ -112,7 +125,7 @@ fn has_drop(m: &Module) -> bool {
         .blocks
         .iter()
         .flat_map(|b| &b.insts)
-        .any(|i| matches!(&i.kind, InstKind::Call(fid, _) if *fid == DROP))
+        .any(|i| matches!(&i.kind, InstKind::Call(fid, _) if fid.fid() == DROP))
 }
 
 #[test]

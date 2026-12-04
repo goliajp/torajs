@@ -49,7 +49,7 @@ pub(crate) fn try_lower(
     if let Some(fid) = arith {
         let v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(fid, vec![a, b]),
+            InstKind::call(fid, vec![a, b]),
             Type::BigInt,
             None,
         );
@@ -74,7 +74,7 @@ pub(crate) fn try_lower(
     ) {
         let c = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.bigint_cmp, vec![a, b]),
+            InstKind::call(ctx.intrinsics.bigint_cmp, vec![a, b]),
             Type::I64,
             None,
         );

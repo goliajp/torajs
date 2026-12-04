@@ -97,7 +97,7 @@ fn shape(want: Want, kind: &InstKind, length_get: Option<FuncId>) -> Shape {
     match (want, kind) {
         (Want::Any(_), InstKind::Copy(Type::Any, Operand::Value(w))) => Shape::Via(Want::Any(*w)),
         (Want::Any(_), InstKind::BoxInt32(_)) => Shape::Int,
-        (Want::Any(_), InstKind::Call(f, _)) => int(Some(*f) == length_get),
+        (Want::Any(_), InstKind::Call(f, _)) => int(Some(f.fid()) == length_get),
         (Want::Any(_), InstKind::IntToPtr(Operand::ConstI64(bits))) => int(int_tag(*bits)),
         (Want::Any(_), InstKind::IntToPtr(Operand::Value(w))) => Shape::Via(Want::Bits(*w)),
         (Want::Bits(_), InstKind::BinOp(BinOp::Or, _, Operand::ConstI64(t))) => int(int_tag(*t)),

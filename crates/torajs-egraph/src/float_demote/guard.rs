@@ -468,6 +468,7 @@ mod tests {
                 })
                 .collect(),
             current_origin: None,
+            origin: Default::default(),
         };
         let mut facts = HashMap::default();
         facts.insert(ValueId(1), unbounded_nonneg());

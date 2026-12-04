@@ -224,7 +224,10 @@ fn apply(func: &mut Function, mut plan: Hoist, str_drop: FuncId) -> u32 {
         .iter()
         .map(|h| Inst {
             result: None,
-            kind: InstKind::Call(str_drop, vec![Operand::Value(*h)]),
+            kind: InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(str_drop),
+                vec![Operand::Value(*h)],
+            ),
             origin: None,
         })
         .collect();
@@ -310,6 +313,7 @@ mod tests {
             blocks: vec![],
             values: vec![],
             current_origin: None,
+            origin: Default::default(),
         }
     }
     fn mk(result: Option<u32>, kind: InstKind) -> Inst {
@@ -341,8 +345,17 @@ mod tests {
     fn rotated(pre: Vec<Inst>, left: Operand) -> Module {
         let mut header = pre;
         header.extend([
-            mk(Some(3), InstKind::Call(CONCAT, vec![left, v(1)])),
-            mk(None, InstKind::Call(SINK, vec![v(3)])),
+            mk(
+                Some(3),
+                InstKind::Call(
+                    torajs_core::ssa::CallTarget::post_settle(CONCAT),
+                    vec![left, v(1)],
+                ),
+            ),
+            mk(
+                None,
+                InstKind::Call(torajs_core::ssa::CallTarget::post_settle(SINK), vec![v(3)]),
+            ),
             mk(
                 Some(4),
                 InstKind::BinOp(torajs_core::ssa::BinOp::Add, v(2), Operand::ConstI64(1)),
@@ -414,6 +427,7 @@ mod tests {
                         ty(Type::Bool),
                     ],
                     current_origin: None,
+                    origin: Default::default(),
                 },
             ],
             ..Default::default()
@@ -421,7 +435,11 @@ mod tests {
     }
 
     fn is_drop(inst: &Inst, h: ValueId) -> bool {
-        inst.kind == InstKind::Call(DROP, vec![Operand::Value(h)])
+        inst.kind
+            == InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(DROP),
+                vec![Operand::Value(h)],
+            )
     }
 
     #[test]
@@ -468,11 +486,13 @@ mod tests {
                 .iter()
                 .all(|i| i.result != Some(ValueId(6)))
         );
-        assert!(
-            f.blocks[1]
-                .insts
-                .contains(&mk(None, InstKind::Call(SINK, vec![Operand::Value(h)])))
-        );
+        assert!(f.blocks[1].insts.contains(&mk(
+            None,
+            InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(SINK),
+                vec![Operand::Value(h)]
+            )
+        )));
     }
 
     #[test]
@@ -490,7 +510,13 @@ mod tests {
         let p = &f.blocks[pre.0 as usize];
         assert_eq!(
             p.insts,
-            vec![mk(Some(6), InstKind::Call(CONCAT, vec![v(0), v(1)]))]
+            vec![mk(
+                Some(6),
+                InstKind::Call(
+                    torajs_core::ssa::CallTarget::post_settle(CONCAT),
+                    vec![v(0), v(1)]
+                )
+            )]
         );
         assert_eq!(p.term, Terminator::Br(BlockId(1)));
         // the header mints the body's reference and every use reads the cell
@@ -498,7 +524,10 @@ mod tests {
         assert_eq!(hd.insts[0].kind, InstKind::RcInc(Operand::Value(h)));
         assert_eq!(
             hd.insts[1].kind,
-            InstKind::Call(SINK, vec![Operand::Value(h)])
+            InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(SINK),
+                vec![Operand::Value(h)]
+            )
         );
         // bb2 is reached only from the loop: the release goes at its head
         assert!(is_drop(&f.blocks[2].insts[0], h));
@@ -520,13 +549,22 @@ mod tests {
     fn an_operand_defined_in_the_loop_keeps_the_concat_in_place() {
         // the right operand is the loop's own cell
         let mut m = rotated(vec![], v(0));
-        m.funcs[3].blocks[1].insts[0].kind = InstKind::Call(CONCAT, vec![v(0), v(3)]);
+        m.funcs[3].blocks[1].insts[0].kind = InstKind::Call(
+            torajs_core::ssa::CallTarget::post_settle(CONCAT),
+            vec![v(0), v(3)],
+        );
         assert_eq!(hoist_concats(&mut m).concats_hoisted, 0);
     }
 
     #[test]
     fn an_effect_before_the_concat_keeps_it_in_place() {
-        let mut m = rotated(vec![mk(None, InstKind::Call(SINK, vec![v(0)]))], v(0));
+        let mut m = rotated(
+            vec![mk(
+                None,
+                InstKind::Call(torajs_core::ssa::CallTarget::post_settle(SINK), vec![v(0)]),
+            )],
+            v(0),
+        );
         assert_eq!(hoist_concats(&mut m).concats_hoisted, 0);
         // a load before it is no effect
         let mut m = rotated(vec![mk(Some(6), InstKind::Load(Type::I64, v(0), 8))], v(0));
@@ -553,12 +591,23 @@ mod tests {
         // %6 = concat(%3, %1) right behind %3 = concat(%0, %1)
         let mut m = rotated(vec![], v(0));
         let f = &mut m.funcs[3];
-        f.blocks[1]
-            .insts
-            .insert(1, mk(Some(6), InstKind::Call(CONCAT, vec![v(3), v(1)])));
-        f.blocks[1]
-            .insts
-            .insert(2, mk(None, InstKind::Call(SINK, vec![v(6)])));
+        f.blocks[1].insts.insert(
+            1,
+            mk(
+                Some(6),
+                InstKind::Call(
+                    torajs_core::ssa::CallTarget::post_settle(CONCAT),
+                    vec![v(3), v(1)],
+                ),
+            ),
+        );
+        f.blocks[1].insts.insert(
+            2,
+            mk(
+                None,
+                InstKind::Call(torajs_core::ssa::CallTarget::post_settle(SINK), vec![v(6)]),
+            ),
+        );
         f.values.push(ValueInfo {
             ty: Type::Str,
             name: None,
@@ -576,19 +625,24 @@ mod tests {
                 .map(|i| &i.kind)
                 .collect::<Vec<_>>(),
             vec![
-                &InstKind::Call(CONCAT, vec![v(0), v(1)]),
-                &InstKind::Call(CONCAT, vec![h1, v(1)]),
+                &InstKind::Call(
+                    torajs_core::ssa::CallTarget::post_settle(CONCAT),
+                    vec![v(0), v(1)]
+                ),
+                &InstKind::Call(
+                    torajs_core::ssa::CallTarget::post_settle(CONCAT),
+                    vec![h1, v(1)]
+                ),
             ]
         );
         // both cells are released on the exit the loop alone reaches
         let head: Vec<_> = f.blocks[2].insts.iter().take(2).collect();
         assert!(is_drop(head[0], ValueId(7)) && is_drop(head[1], ValueId(8)));
-        assert!(
-            !f.blocks
-                .iter()
-                .flat_map(|b| &b.insts)
-                .any(|i| i.kind == InstKind::Call(CONCAT, vec![v(3), v(1)]))
-        );
+        assert!(!f.blocks.iter().flat_map(|b| &b.insts).any(|i| i.kind
+            == InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(CONCAT),
+                vec![v(3), v(1)]
+            )));
     }
 
     /// `rotated` with a throw probe closing the header: its throwing
@@ -669,9 +723,13 @@ mod tests {
         let mut m = rotated(vec![], v(0));
         let f = &mut m.funcs[3];
         f.blocks[1].insts[1] = mk(Some(6), InstKind::Load(Type::I64, v(3), 8));
-        f.blocks[1]
-            .insts
-            .insert(2, mk(None, InstKind::Call(DROP, vec![v(3)])));
+        f.blocks[1].insts.insert(
+            2,
+            mk(
+                None,
+                InstKind::Call(torajs_core::ssa::CallTarget::post_settle(DROP), vec![v(3)]),
+            ),
+        );
         f.values.push(ValueInfo {
             ty: Type::I64,
             name: None,
@@ -707,7 +765,10 @@ mod tests {
                     Some(6),
                     InstKind::LoadDyn(Type::Str, v(0), Operand::ConstI64(16)),
                 ),
-                mk(None, InstKind::Call(DROP, vec![v(6)])),
+                mk(
+                    None,
+                    InstKind::Call(torajs_core::ssa::CallTarget::post_settle(DROP), vec![v(6)]),
+                ),
                 mk(None, InstKind::StoreDyn(v(3), v(0), Operand::ConstI64(16))),
             ],
         );
@@ -739,7 +800,7 @@ mod tests {
         assert_eq!(
             s.insts.iter().map(|i| &i.kind).collect::<Vec<_>>(),
             vec![
-                &InstKind::Call(DROP, vec![v(6)]),
+                &InstKind::Call(torajs_core::ssa::CallTarget::post_settle(DROP), vec![v(6)]),
                 &InstKind::RcInc(Operand::Value(h)),
             ]
         );

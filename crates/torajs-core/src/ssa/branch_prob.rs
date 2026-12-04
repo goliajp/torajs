@@ -386,6 +386,7 @@ mod tests {
             blocks,
             values: vec![],
             current_origin: None,
+            origin: Default::default(),
         }
     }
 
@@ -408,7 +409,7 @@ mod tests {
     fn call() -> Inst {
         Inst {
             result: None,
-            kind: InstKind::Call(FuncId(0), vec![]),
+            kind: InstKind::Call(crate::ssa::CallTarget::post_settle(FuncId(0)), vec![]),
             origin: None,
         }
     }

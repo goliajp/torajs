@@ -157,18 +157,18 @@ fn emit_kernel_route(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Operand {
     for &a in args.iter().skip(3) {
         let _ = ctx.lower_expr(a);
     }
-    let fid = *ctx
+    let fid = ctx
         .fn_table
-        .get("__torajs_array_from_dyn")
+        .kernel("__torajs_array_from_dyn")
         .expect("__torajs_array_from_dyn intrinsic missing");
     let arr_id = intern_arr_layout(ctx.arr_layouts, Type::Any);
     let v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(fid, vec![src_boxed, fn_boxed, this_boxed]),
+        InstKind::call(fid, vec![src_boxed, fn_boxed, this_boxed]),
         Type::Arr(arr_id),
         None,
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     if src_ty.is_refcounted() && ctx.expr_is_fresh_owned(args[0]) {
         ctx.emit_drop_value(src_op, src_ty);
     }

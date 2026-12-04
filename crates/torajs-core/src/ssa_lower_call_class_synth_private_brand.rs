@@ -53,9 +53,9 @@ fn lower_install(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Option<Operand> {
     let f = ctx.intrinsics.priv_install;
     ctx.f.append_void(
         ctx.cur_block,
-        InstKind::Call(f, vec![v, Operand::ConstI64(from), Operand::ConstI64(to)]),
+        InstKind::call(f, vec![v, Operand::ConstI64(from), Operand::ConstI64(to)]),
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Some(Operand::ConstI64(0))
 }
 
@@ -141,12 +141,12 @@ fn lower_install_inline(ctx: &mut LowerCtx<'_>, recv: Operand, from: i64, to: i6
     let f = ctx.intrinsics.priv_install;
     ctx.f.append_void(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             f,
             vec![boxed, Operand::ConstI64(from), Operand::ConstI64(to)],
         ),
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     if ctx.cur_open() {
         ctx.f.set_term(ctx.cur_block, Terminator::Br(cont));
     }
@@ -188,7 +188,7 @@ fn lower_check(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Option<Operand> {
         let f = ctx.intrinsics.priv_cursor;
         ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(f, vec![boxed]),
+            InstKind::call(f, vec![boxed]),
             Type::I64,
             None,
         )
@@ -217,8 +217,8 @@ fn lower_check(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Option<Operand> {
     );
     ctx.cur_block = fail;
     let f = ctx.intrinsics.priv_brand_fail;
-    ctx.f.append_void(ctx.cur_block, InstKind::Call(f, vec![]));
-    ctx.emit_throw_check(None);
+    ctx.f.append_void(ctx.cur_block, InstKind::call(f, vec![]));
+    ctx.check_kernel();
     if ctx.cur_open() {
         ctx.f.set_term(ctx.cur_block, Terminator::Br(cont));
     }
@@ -267,7 +267,7 @@ pub(crate) fn unit_word(ctx: &mut LowerCtx<'_>, recv: &Operand, off: u64) -> Ope
     let f = ctx.intrinsics.priv_unit_word;
     let v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(f, vec![boxed, Operand::ConstI64(off as i64)]),
+        InstKind::call(f, vec![boxed, Operand::ConstI64(off as i64)]),
         Type::I64,
         None,
     );
@@ -307,7 +307,7 @@ pub(crate) fn lower_unit_home(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Option
     let f = ctx.intrinsics.class_unit_home;
     let v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(f, vec![word, Operand::ConstI64(depth)]),
+        InstKind::call(f, vec![word, Operand::ConstI64(depth)]),
         Type::Any,
         None,
     );
@@ -349,7 +349,7 @@ pub(crate) fn same_unit(
     let f = ctx.intrinsics.class_unit_same_at;
     let at = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(f, vec![mine, theirs, Operand::ConstI64(depth)]),
+        InstKind::call(f, vec![mine, theirs, Operand::ConstI64(depth)]),
         Type::I64,
         None,
     );
@@ -398,8 +398,8 @@ fn lower_unit_check(ctx: &mut LowerCtx<'_>, recv: &Operand, this_arg: ExprId, cl
     );
     ctx.cur_block = fail;
     let f = ctx.intrinsics.priv_brand_fail;
-    ctx.f.append_void(ctx.cur_block, InstKind::Call(f, vec![]));
-    ctx.emit_throw_check(None);
+    ctx.f.append_void(ctx.cur_block, InstKind::call(f, vec![]));
+    ctx.check_kernel();
     if ctx.cur_open() {
         ctx.f.set_term(ctx.cur_block, Terminator::Br(cont));
     }

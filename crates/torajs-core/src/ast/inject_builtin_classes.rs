@@ -22,6 +22,7 @@ mod build;
 mod cause;
 mod data;
 mod reach;
+mod referenced;
 mod stub;
 mod top_level;
 
@@ -29,6 +30,7 @@ use super::{Ast, Expr, Stmt};
 pub(crate) use build::names_error_class;
 use build::{DATA_SUBCLASSES, ERROR_SUBCLASSES, build_error_class, build_error_subclass};
 use reach::instance_shape_observable;
+pub use referenced::{ErrorClassVerdict, references_error_class, unclaimed_error_class_references};
 
 /// P4.6 / P7.1 — inject built-in class declarations for `Error` and
 /// its four standard subclasses (`TypeError` / `RangeError` /
@@ -77,37 +79,20 @@ pub fn inject_builtin_classes(ast: &mut Ast) {
         return;
     }
     let stubs = stub::decide(ast);
+    let declared = referenced::hierarchy()
+        .filter(|n| top_level::declares(ast, n))
+        .map(str::to_string)
+        .collect();
+    ast.error_class_verdict = ErrorClassVerdict {
+        decided: true,
+        observable: false,
+        declared,
+    };
     if top_level::declares(ast, "Error") {
         return;
     }
 
-    // A name is "referenced" if it appears as a bare Ident, a
-    // `new <N>(...)`, a `.<N>` member, or an `extends <N>` parent.
-    let referenced = |n: &str| -> bool {
-        ast.exprs.iter().any(|e| {
-            matches!(e, Expr::Ident(x) | Expr::New { class_name: x, .. } if x == n)
-            // A raise a desugar synthesized (`dflt_param_tdz::
-            // tdz_throw_iife`) calls the factory by its own name, which
-            // names the class as surely as the program writing it would.
-                || matches!(e, Expr::Ident(x) if x.strip_prefix("__new_") == Some(n))
-                || matches!(e, Expr::Member { name, .. } if name == n)
-            // P7.4-a-2 — `x instanceof <N>` is a genuine reference to
-            // <N> (without it `catch (e) { e instanceof TypeError }`
-            // would not inject TypeError and the runtime native-error
-            // throw could not build a real instance). It needs no arm
-            // of its own: the target is an expression, so the name
-            // arrives as the `Expr::Ident` the first line matches.
-            // RFC 20260815 — `extends <N>` is covered the same way:
-            // the heritage is an arena expression now, so its bare
-            // name is the `Expr::Ident` the first line matches.
-        }) || ast.stmts.iter().any(|s| {
-            // P7.4-a-2 — `catch (e: <N>)` annotates the class and
-            // expects it to resolve; treat the annotation as a
-            // reference so the typed catch + runtime real-instance
-            // path both work.
-            matches!(s, Stmt::Try { catch_type: Some(t), .. } if t == n)
-        })
-    };
+    let referenced = |n: &str| references_error_class(ast, n);
 
     // P7.4-a-b — bigint `/ % ** << >>` and `BigInt(x)` can throw a
     // real RangeError at runtime (divide-by-zero / negative exponent /
@@ -215,6 +200,7 @@ pub fn inject_builtin_classes(ast: &mut Ast) {
 
     // Subclasses extend Error, so any wanted subclass implies Error.
     let want_error = referenced("Error") || !want_sub.is_empty() || !want_data.is_empty();
+    ast.error_class_verdict.observable = observable;
     if !want_error {
         return stub::unused(ast, stubs);
     }

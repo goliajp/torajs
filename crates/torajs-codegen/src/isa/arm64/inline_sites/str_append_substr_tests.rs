@@ -17,7 +17,7 @@ fn words(bytes: &[u8]) -> Vec<u32> {
 fn call(fid: FuncId, args: Vec<Operand>) -> Inst {
     Inst {
         result: Some(ValueId(2)),
-        kind: InstKind::Call(fid, args),
+        kind: InstKind::Call(torajs_core::ssa::CallTarget::post_settle(fid), args),
         origin: None,
     }
 }

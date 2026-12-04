@@ -51,7 +51,7 @@ impl crate::ssa_lower::LowerCtx<'_> {
         let wrap_ty = Type::Closure(wrap_user_sig);
         let env_v = self.f.append_inst(
             self.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 self.intrinsics.obj_alloc,
                 vec![Operand::ConstI64(PTHUNK_ENV_SIZE)],
             ),

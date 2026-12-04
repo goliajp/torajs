@@ -180,7 +180,7 @@ mod tests {
         main.append_void(
             bb,
             InstKind::Call(
-                register,
+                torajs_core::ssa::CallTarget::post_settle(register),
                 vec![
                     Operand::ConstI64(1),
                     Operand::Value(cell),
@@ -200,7 +200,10 @@ mod tests {
             let bb = BlockId(0);
             main.append_void(
                 bb,
-                InstKind::Call(torajs_core::ssa::FuncId(1), vec![Operand::Value(cell)]),
+                InstKind::Call(
+                    torajs_core::ssa::CallTarget::post_settle(torajs_core::ssa::FuncId(1)),
+                    vec![Operand::Value(cell)],
+                ),
             );
         });
         let funcs = vec![
@@ -268,7 +271,10 @@ mod tests {
             );
             main.append_inst(
                 bb,
-                InstKind::Call(torajs_core::ssa::FuncId(2), vec![Operand::Value(boxed)]),
+                InstKind::Call(
+                    torajs_core::ssa::CallTarget::post_settle(torajs_core::ssa::FuncId(2)),
+                    vec![Operand::Value(boxed)],
+                ),
                 Type::I64,
                 None,
             );
@@ -311,7 +317,10 @@ mod tests {
             );
             main.append_void(
                 bb,
-                InstKind::Call(torajs_core::ssa::FuncId(1), vec![Operand::Value(back)]),
+                InstKind::Call(
+                    torajs_core::ssa::CallTarget::post_settle(torajs_core::ssa::FuncId(1)),
+                    vec![Operand::Value(back)],
+                ),
             );
         });
         assert_eq!(

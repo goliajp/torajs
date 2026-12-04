@@ -75,10 +75,10 @@ pub(super) fn emit_plain(
         }
         InstKind::Call(func_id, args) => {
             let param_types = facts.fn_sigs.get(func_id.0 as usize);
-            let callee = (param_types, facts.pops(*func_id));
-            emit_call(bytes, relocs, inst, *func_id, args, alloc, callee)
+            let callee = (param_types, facts.pops((*func_id).fid()));
+            emit_call(bytes, relocs, inst, (*func_id).fid(), args, alloc, callee)
         }
-        InstKind::CallIndirect(sig_id, fn_ptr, args) => {
+        InstKind::CallIndirect(_, sig_id, fn_ptr, args) => {
             emit_call_indirect(bytes, inst, *sig_id, fn_ptr, args, alloc)
         }
         InstKind::GlobalRef(_)
@@ -255,7 +255,10 @@ mod tests {
             HashMap::from_iter([(7, vec![(Reg::Gpr(Gpr::X5), 16), (Reg::Gpr(Gpr::X6), 24)])]);
         let inst = Inst {
             result: Some(ValueId(0)),
-            kind: InstKind::Call(FuncId(0), Vec::new()),
+            kind: InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
+                Vec::new(),
+            ),
             origin: None,
         };
         let mut bytes = Vec::new();

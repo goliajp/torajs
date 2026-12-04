@@ -49,7 +49,13 @@ fn successors(module: &Module, names: &Names, i: usize, seen: &[bool], out: &mut
     for b in &f.blocks {
         for inst in &b.insts {
             match &inst.kind {
-                InstKind::Call(g, _) | InstKind::FnAddr(g) | InstKind::BoxedEntryAddr(g) => {
+                InstKind::Call(t, _) => {
+                    let g = t.fid().0 as usize;
+                    if !seen.get(g).copied().unwrap_or(true) {
+                        out.push(g);
+                    }
+                }
+                InstKind::FnAddr(g) | InstKind::BoxedEntryAddr(g) => {
                     let g = g.0 as usize;
                     if !seen.get(g).copied().unwrap_or(true) {
                         out.push(g);

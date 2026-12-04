@@ -246,7 +246,7 @@ pub(crate) fn lower(
 fn emit_advance(ctx: &mut LowerCtx, src_op: Operand, i_val: Operand) -> ValueId {
     let cp = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.str_code_point_at, vec![src_op, i_val]),
+        InstKind::call(ctx.intrinsics.str_code_point_at, vec![src_op, i_val]),
         Type::I64,
         None,
     );
@@ -276,7 +276,7 @@ fn emit_step(ctx: &mut LowerCtx, src_op: Operand, i_val: Operand) -> (ValueId, V
     let adv = emit_advance(ctx, src_op, i_val);
     let c = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.substr_create,
             vec![src_op, i_val, Operand::Value(adv)],
         ),

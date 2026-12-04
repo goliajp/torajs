@@ -307,7 +307,7 @@ fn decode_payload_to_cps(payload: &[u8], total_cu: usize, is_latin1: bool) -> Ve
 /// refcount=1 Str block holding the normalized form, or — when
 /// `form` parses to none of NFC/NFD/NFKC/NFKD — records a pending
 /// `RangeError` via `__torajs_throw_range_error` and returns the
-/// receiver `s` unchanged (the SSA-emitted `emit_throw_check` at
+/// receiver `s` unchanged (the SSA-emitted `check_kernel` at
 /// the call site propagates to user `try/catch` before the result
 /// is consumed).
 ///
@@ -325,7 +325,7 @@ pub unsafe extern "C" fn __torajs_str_normalize(s: *const u8, form: *const u8) -
         // the call site (which always uses the result via the
         // throw-check guard) has a non-null pointer. Reusing the
         // receiver matches the spec's "never observe a successful
-        // value when throwing" — emit_throw_check kills the path
+        // value when throwing" — check_kernel kills the path
         // before the value flows downstream.
         unsafe {
             // Message matches bun's so conformance diff-tests can

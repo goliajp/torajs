@@ -61,7 +61,7 @@ pub(crate) fn emit_map_for_each(
     ctx.cur_block = header_blk;
     let live = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.map_iter_next,
             vec![
                 recv_op,
@@ -175,7 +175,7 @@ pub(crate) fn emit_walk_call(ctx: &mut LowerCtx<'_>, cb: ExprId, w: &WalkCall, s
         let r = crate::ssa_lower_call_arr_ho_loop::emit_argv_face_call(
             ctx, &w.fn_val, w.fn_ty, cb_args, sig_skip, 3,
         );
-        ctx.emit_throw_check(w.known_fid);
+        ctx.check_kernel_for(w.known_fid);
         crate::ssa_lower_call_arr_ho_loop::release_discarded(ctx, r);
         return;
     }
@@ -191,13 +191,24 @@ pub(crate) fn emit_walk_call(ctx: &mut LowerCtx<'_>, cb: ExprId, w: &WalkCall, s
     // a fn-typed parameter meets a box: the boxed entry hands the call
     // to the all-`any` twin
     let r = match w.known_fid {
-        _ if w.boxed_fn => crate::ssa_lower_call_arr_ho_loop::emit_argv_face_call(
-            ctx, &fn_val, fn_ty, cb_args, sig_skip, 3,
-        ),
-        Some(fid) => ctx.call_fn_value_devirt(fid, fn_val, fn_ty, cb_args, sig_skip, 3),
-        None => call_hof_cb(ctx, fn_val, fn_ty, cb_args, w.this_arg.as_ref(), 3),
+        _ if w.boxed_fn => {
+            let r = crate::ssa_lower_call_arr_ho_loop::emit_argv_face_call(
+                ctx, &fn_val, fn_ty, cb_args, sig_skip, 3,
+            );
+            ctx.check_kernel_for(w.known_fid);
+            r
+        }
+        Some(fid) => {
+            let (r, group) = ctx.call_fn_value_devirt(fid, fn_val, fn_ty, cb_args, sig_skip, 3);
+            ctx.check_pending(group, None);
+            r
+        }
+        None => {
+            let (r, group) = call_hof_cb(ctx, fn_val, fn_ty, cb_args, w.this_arg.as_ref(), 3);
+            ctx.check_always(group, None);
+            r
+        }
     };
-    ctx.emit_throw_check(w.known_fid);
     crate::ssa_lower_call_arr_ho_loop::release_discarded(ctx, r);
 }
 
@@ -262,9 +273,9 @@ pub(crate) fn walk_record(ctx: &mut LowerCtx<'_>, name: &str) -> ValueId {
 /// Parked after the receiver's hold, so the throw path closes the
 /// record before it releases the Map.
 pub(crate) fn park_walk_close(ctx: &mut LowerCtx<'_>, rec: ValueId) -> usize {
-    let close = *ctx
+    let close = ctx
         .fn_table
-        .get(CURSOR_CLOSE)
+        .kernel(CURSOR_CLOSE)
         .expect("a program that walks a Map with forEach declares the cursor close");
     ctx.push_throw_close(close, rec)
 }
@@ -295,7 +306,7 @@ fn load_i64(ctx: &mut LowerCtx<'_>, slot: ValueId) -> ValueId {
 fn box_pair(ctx: &mut LowerCtx<'_>, tag: ValueId, val: ValueId) -> ValueId {
     ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.any_box,
             vec![Operand::Value(tag), Operand::Value(val)],
         ),
@@ -329,7 +340,7 @@ pub(crate) fn slot_value_for_typed_param(
     }
     Operand::Value(ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.any_to_f64_slot, vec![boxed]),
+        InstKind::call(ctx.intrinsics.any_to_f64_slot, vec![boxed]),
         Type::F64,
         None,
     ))

@@ -173,7 +173,7 @@ pub(crate) fn emit_to_number(
             // temp arg after the read.
             let v = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.str_to_number, vec![arg_op]),
+                InstKind::call(ctx.intrinsics.str_to_number, vec![arg_op]),
                 Type::F64,
                 None,
             );
@@ -187,7 +187,7 @@ pub(crate) fn emit_to_number(
         Type::BigInt => {
             let v = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.bigint_to_number, vec![arg_op]),
+                InstKind::call(ctx.intrinsics.bigint_to_number, vec![arg_op]),
                 Type::F64,
                 None,
             );
@@ -202,7 +202,7 @@ pub(crate) fn emit_to_number(
         Type::Any => {
             let v = Operand::Value(ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.number_ctor_any, vec![arg_op]),
+                InstKind::call(ctx.intrinsics.number_ctor_any, vec![arg_op]),
                 Type::F64,
                 None,
             ));

@@ -20,7 +20,7 @@
 //! `ssa_lower` emits at every `obj.field = value` site. If FROZEN
 //! is set, it arms a `TypeError` via `__torajs_throw_type_error`
 //! (which RETURNS — the actual throw lands at the
-//! `emit_throw_check(None)` ssa_lower emits right after); the
+//! `check_kernel()` ssa_lower emits right after); the
 //! illegal mutation never executes.
 
 use core::ffi::c_void;
@@ -178,7 +178,7 @@ pub unsafe extern "C" fn __torajs_obj_freeze_any(v: i64) -> i64 {
 /// Mutation guard emitted at every `obj.field = value` site by
 /// `ssa_lower`. If `p`'s FROZEN bit is set, arms a TypeError throw
 /// via [`__torajs_throw_type_error`] and returns; ssa_lower's
-/// `emit_throw_check(None)` right after diverts control to the
+/// `check_kernel()` right after diverts control to the
 /// user's try/catch BEFORE the field store, so the illegal
 /// mutation never happens.
 ///

@@ -82,7 +82,7 @@ fn try_generator_factory_prototype(ctx: &mut LowerCtx<'_>, fn_name_ref: &str) ->
     let tag = *ctx.class_name_to_tag.get(cls)?;
     let v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.proto_get,
             vec![Operand::ConstI64(tag as i64)],
         ),

@@ -27,7 +27,13 @@ pub(super) fn emit_caller(
         if matches!(dec, InlineDecision::Inline { .. }) {
             let inst = &module.funcs[caller_idx].blocks[*blk_idx].insts[*site_idx];
             if let InstKind::Call(callee_id, args) = &inst.kind {
-                targets.push((*blk_idx, *site_idx, *callee_id, args.clone(), inst.result));
+                targets.push((
+                    *blk_idx,
+                    *site_idx,
+                    (*callee_id).fid(),
+                    args.clone(),
+                    inst.result,
+                ));
             }
         }
     }

@@ -144,7 +144,7 @@ pub(super) fn build_twin_run(
         .map(|(i, &t)| Operand::Value(f.add_param(t, &format!("a{i}"))))
         .collect();
     let entry = f.add_block();
-    let r = f.append_inst(entry, InstKind::Call(runner, args), Type::I64, None);
+    let r = f.append_inst(entry, InstKind::call(runner, args), Type::I64, None);
     f.set_term(entry, Terminator::Ret(Some(Operand::Value(r))));
     module.funcs.push(f);
     fid

@@ -30,13 +30,13 @@ pub(crate) fn emit_search(
     }
     let v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.regex_search, vec![recv_op, re_op]),
+        InstKind::call(ctx.intrinsics.regex_search, vec![recv_op, re_op]),
         Type::I64,
         None,
     );
     // §22.2.7.2 writes lastIndex under `g` / `y`; a frozen one is a
     // recorded TypeError
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Operand::Value(v)
 }
 
@@ -74,7 +74,7 @@ pub(crate) fn emit_match(
     }
     let v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.regex_match,
             vec![recv_op, re_op, want_exec_shape(ctx, callee)],
         ),
@@ -83,7 +83,7 @@ pub(crate) fn emit_match(
     );
     // the walk writes lastIndex under `g` / `y`; a frozen one is a
     // recorded TypeError and the kernel answers the miss (null)
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Operand::Value(v)
 }
 
@@ -102,7 +102,7 @@ pub(crate) fn emit_match_all(
     let outer_id = intern_arr_layout(ctx.arr_layouts, Type::Arr(arr_id));
     let v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.regex_match_all, vec![recv_op, re_op]),
+        InstKind::call(ctx.intrinsics.regex_match_all, vec![recv_op, re_op]),
         Type::Arr(outer_id),
         None,
     );
@@ -110,7 +110,7 @@ pub(crate) fn emit_match_all(
     // lacks `g`. The runtime helper sets the catchable throw slot; emit
     // the post-call check here (intrinsic fast-path skips it by default).
     // Mirrors the bigint_op_may_throw pattern.
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Operand::Value(v)
 }
 
@@ -129,7 +129,7 @@ pub(crate) fn emit_split(
     // dropped at lower-time.
     let split_v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.regex_split, vec![recv_op, re_op]),
+        InstKind::call(ctx.intrinsics.regex_split, vec![recv_op, re_op]),
         Type::Arr(arr_id),
         None,
     );
@@ -190,7 +190,7 @@ pub(crate) fn emit_split(
     );
     let v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.arr_slice,
             vec![
                 Operand::Value(split_v),
@@ -359,7 +359,7 @@ pub(crate) fn emit_replace(
     }
     let v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(target, call_args),
+        InstKind::call(target, call_args),
         Type::Str,
         None,
     );
@@ -393,7 +393,7 @@ pub(crate) fn emit_replace(
     // The string-replacement kernels answer a fresh copy of the
     // subject on their throw paths, so the check owns that copy.
     if any_repl || opt_extras.is_some() {
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
     } else {
         ctx.emit_throw_check_owned(None, Operand::Value(v), Type::Str);
     }
@@ -427,7 +427,7 @@ pub(crate) fn emit_replace_any_dyn(
     ctx.emit_throw_check_owned(None, Operand::Value(out), Type::Any);
     let v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.any_to_str_box, vec![Operand::Value(out)]),
+        InstKind::call(ctx.intrinsics.any_to_str_box, vec![Operand::Value(out)]),
         Type::Str,
         None,
     );

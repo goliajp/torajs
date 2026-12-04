@@ -64,7 +64,8 @@ pub fn compact_declarations(
         .flat_map(|b| &b.insts)
     {
         match &inst.kind {
-            InstKind::Call(g, _) | InstKind::FnAddr(g) | InstKind::BoxedEntryAddr(g) => {
+            InstKind::Call(t, _) => kept[t.fid().0 as usize] = true,
+            InstKind::FnAddr(g) | InstKind::BoxedEntryAddr(g) => {
                 kept[g.0 as usize] = true;
             }
             InstKind::GlobalRef(name) => match alias_index(name) {
@@ -127,7 +128,8 @@ fn renumber(module: &mut Module, remap: &[u32]) {
     let blocks = module.funcs.iter_mut().flat_map(|f| &mut f.blocks);
     for inst in blocks.flat_map(|b| &mut b.insts) {
         match &mut inst.kind {
-            InstKind::Call(g, _) | InstKind::FnAddr(g) | InstKind::BoxedEntryAddr(g) => {
+            InstKind::Call(t, _) => t.renumber(|g| g.0 = remap[g.0 as usize]),
+            InstKind::FnAddr(g) | InstKind::BoxedEntryAddr(g) => {
                 g.0 = remap[g.0 as usize];
             }
             InstKind::GlobalRef(name) => {
@@ -158,7 +160,8 @@ fn targets(module: &mut Module) -> Vec<String> {
         .flat_map(|b| &b.insts)
     {
         match &inst.kind {
-            InstKind::Call(g, _) | InstKind::FnAddr(g) | InstKind::BoxedEntryAddr(g) => {
+            InstKind::Call(t, _) => ids.push(t.fid()),
+            InstKind::FnAddr(g) | InstKind::BoxedEntryAddr(g) => {
                 ids.push(*g);
             }
             InstKind::GlobalRef(name) => {

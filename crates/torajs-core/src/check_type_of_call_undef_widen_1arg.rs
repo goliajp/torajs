@@ -36,7 +36,7 @@
 //!   step 2): `ToNumber` accepts arbitrary-typed input;
 //!   `RangeError` throw shape enforced by runtime helper
 //!   `str_from_code_point` (pending throw +
-//!   emit_throw_check). Returns `String`. Explicit Undefined
+//!   check_kernel). Returns `String`. Explicit Undefined
 //!   diverges (bun throws RangeError — alignment is L3b).
 //!
 //! Returns `Some(Ok(_))` when one of the 4 patterns matches;

@@ -46,7 +46,7 @@ pub(crate) fn prepare_dst_slot(
     };
     let dst_arr = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(alloc_fid, vec![Operand::Value(src_len_for_cap)]),
+        InstKind::call(alloc_fid, vec![Operand::Value(src_len_for_cap)]),
         dst_arr_ty,
         None,
     );
@@ -222,14 +222,14 @@ fn emit_present_seed(
     let right = (method == "reduceRight") as i64;
     let k = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.arr_reduce_seed_index,
             vec![Operand::Value(src_arr), Operand::ConstI64(right)],
         ),
         Type::I64,
         None,
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     if elem_ty != Type::Any {
         let (off_base, off) =
             ctx.emit_arr_slot_byte_offset(Operand::Value(src_arr), Operand::Value(k), 8, false);
@@ -246,7 +246,7 @@ fn emit_present_seed(
     }
     let v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.arr_index_get,
             vec![Operand::Value(src_arr), Operand::Value(k)],
         ),

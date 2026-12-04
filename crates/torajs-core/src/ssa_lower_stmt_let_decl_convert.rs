@@ -98,7 +98,7 @@ pub(crate) fn maybe_any_to_typed_scalar(
         Type::Str => {
             let v = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.any_to_str_slot, vec![init_val]),
+                InstKind::call(ctx.intrinsics.any_to_str_slot, vec![init_val]),
                 Type::Str,
                 None,
             );
@@ -199,14 +199,14 @@ pub(crate) fn maybe_arr_any_to_typed(
     let Some(kind) = arr_elem_kind_const(&ctx.arr_layouts[ann_id.0 as usize]) else {
         return (init_val, false);
     };
-    let fid = *ctx
+    let fid = ctx
         .fn_table
-        .get("__torajs_arr_any_to_typed")
+        .kernel("__torajs_arr_any_to_typed")
         .expect("__torajs_arr_any_to_typed intrinsic missing");
     crate::boundary_census::note("K15", ctx.f.name.as_str(), Some(init), "array");
     let v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(fid, vec![init_val, Operand::ConstI64(kind)]),
+        InstKind::call(fid, vec![init_val, Operand::ConstI64(kind)]),
         ty,
         None,
     );
@@ -216,7 +216,7 @@ pub(crate) fn maybe_arr_any_to_typed(
     if ctx.expr_owned_shape(init) {
         ctx.emit_throw_check_owned(None, init_val, init_ty);
     } else {
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
     }
     ctx.release_owned_temp(init, &init_val);
     (Operand::Value(v), true)
@@ -238,14 +238,14 @@ fn any_box_to_typed_arr(
     else {
         return (init_val, false);
     };
-    let fid = *ctx
+    let fid = ctx
         .fn_table
-        .get("__torajs_arr_from_any_typed")
+        .kernel("__torajs_arr_from_any_typed")
         .expect("__torajs_arr_from_any_typed intrinsic missing");
     crate::boundary_census::note("K15", ctx.f.name.as_str(), Some(init), "array-from-any");
     let v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(fid, vec![init_val, Operand::ConstI64(kind)]),
+        InstKind::call(fid, vec![init_val, Operand::ConstI64(kind)]),
         ty,
         None,
     );

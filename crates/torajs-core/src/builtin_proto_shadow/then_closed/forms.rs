@@ -263,6 +263,8 @@ pub(super) fn helper_defines_nothing(h: &str) -> bool {
             | "static_field_reify"
             | "static_method_reify"
             | "template_object"
+            // records a pending ReferenceError for a dead-zone read
+            | "tdz_raise"
             | "this_binding_throw"
             | "undef_str"
             | "unit_home"

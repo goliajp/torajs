@@ -121,7 +121,7 @@ fn own_written_view(
     }
     let owned = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.substr_to_owned, vec![v]),
+        InstKind::call(ctx.intrinsics.substr_to_owned, vec![v]),
         Type::Str,
         None,
     );

@@ -30,7 +30,7 @@ fn calls_in(func: &Function, blk: usize) -> Vec<FuncId> {
         .insts
         .iter()
         .filter_map(|i| match i.kind {
-            InstKind::Call(fid, _) => Some(fid),
+            InstKind::Call(ref fid, _) => Some(fid.fid()),
             _ => None,
         })
         .collect()

@@ -106,7 +106,7 @@ impl<'a> LowerCtx<'a> {
         } else {
             self.f.append_void(
                 check_blk,
-                InstKind::Call(
+                InstKind::call(
                     self.intrinsics.arr_index_check_store,
                     vec![*arr_val, *idx_val],
                 ),
@@ -114,7 +114,7 @@ impl<'a> LowerCtx<'a> {
             // The kernel ARMS the TypeError (the `obj_check_not_frozen`
             // shape); this diverts to the user's handler before the
             // slot is written.
-            self.emit_throw_check(None);
+            self.check_kernel();
         }
         // The guarded arm is left open for the caller: it stores on its
         // own and then asks the hole-revive question, which the clean
@@ -223,15 +223,18 @@ impl<'a> LowerCtx<'a> {
         if !self.sloppy_refusals() {
             let strict = self.intrinsics.arr_typed_set_grow;
             self.f
-                .append_void(self.cur_block, InstKind::Call(strict, args));
-            self.emit_throw_check(None);
+                .append_void(self.cur_block, InstKind::call(strict, args));
+            self.check_kernel();
             return;
         }
-        let soft = self.fn_table["__torajs_arr_typed_set_grow_soft"];
+        let soft = self
+            .fn_table
+            .kernel("__torajs_arr_typed_set_grow_soft")
+            .expect("declared with its kernel");
         let r = self
             .f
-            .append_inst(self.cur_block, InstKind::Call(soft, args), Type::I64, None);
-        self.emit_throw_check(None);
+            .append_inst(self.cur_block, InstKind::call(soft, args), Type::I64, None);
+        self.check_kernel();
         let Some((v, ty)) = refused else {
             return;
         };
@@ -258,10 +261,13 @@ impl<'a> LowerCtx<'a> {
     /// store is skipped and the assignment still answers its value.
     /// Leaves `cur_block` on the store arm.
     fn emit_index_refusal_skip(&mut self, arr_val: &Operand, idx_val: &Operand, refused: Refused) {
-        let leg = self.fn_table[any_elem::INDEX_REFUSES_STORE];
+        let leg = self
+            .fn_table
+            .kernel(any_elem::INDEX_REFUSES_STORE)
+            .expect("declared with its kernel");
         let r = self.f.append_inst(
             self.cur_block,
-            InstKind::Call(leg, vec![*arr_val, *idx_val]),
+            InstKind::call(leg, vec![*arr_val, *idx_val]),
             Type::I32,
             None,
         );
@@ -353,7 +359,7 @@ impl<'a> LowerCtx<'a> {
         self.cur_block = revive_blk;
         self.f.append_void(
             self.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 self.intrinsics.arr_index_revive_idx,
                 vec![*arr_val, *idx_val],
             ),
@@ -392,7 +398,7 @@ impl<'a> LowerCtx<'a> {
             value_op,
             Operand::ConstPtrNull,
         );
-        self.emit_throw_check(None);
+        self.check_kernel();
         let eb = self.cur_block;
         self.f.set_term(eb, Terminator::Br(after));
         self.cur_block = after;

@@ -72,7 +72,7 @@ fn branch_on_undefined(
 ) {
     let tag = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.any_unbox_tag, vec![arg_op]),
+        InstKind::call(ctx.intrinsics.any_unbox_tag, vec![arg_op]),
         Type::I64,
         None,
     );

@@ -163,6 +163,7 @@ mod tests {
                 term: Terminator::Ret(Some(Operand::Value(v0))),
             }],
             current_origin: None,
+            origin: Default::default(),
         }
     }
 

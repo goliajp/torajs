@@ -31,8 +31,8 @@ pub(super) fn lower_immutable_write_throw(ctx: &mut LowerCtx<'_>, value: ExprId)
     lower_and_discard_rhs(ctx, value);
     let raiser = ctx.intrinsics.throw_readonly_assign;
     let cur_block = ctx.cur_block;
-    ctx.f.append_void(cur_block, InstKind::Call(raiser, vec![]));
-    ctx.emit_throw_check(None);
+    ctx.f.append_void(cur_block, InstKind::call(raiser, vec![]));
+    ctx.check_kernel();
     Operand::ConstPtrNull
 }
 
@@ -54,9 +54,9 @@ pub(super) fn lower_undeclared_write_throw(
     let cur_block = ctx.cur_block;
     ctx.f.append_void(
         cur_block,
-        InstKind::Call(raiser, vec![Operand::Value(name_str)]),
+        InstKind::call(raiser, vec![Operand::Value(name_str)]),
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Operand::ConstPtrNull
 }
 

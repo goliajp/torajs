@@ -112,7 +112,7 @@ impl LowerCtx<'_> {
         };
         self.f.append_void(
             self.cur_block,
-            InstKind::Call(kernel, vec![Operand::Value(slot), key, tag, val]),
+            InstKind::call(kernel, vec![Operand::Value(slot), key, tag, val]),
         );
     }
 
@@ -191,7 +191,7 @@ impl LowerCtx<'_> {
         // a Symbol threw "Cannot convert a symbol to a string".
         let key_cell = self.f.append_inst(
             self.cur_block,
-            InstKind::Call(self.intrinsics.anyv_to_property_key, vec![k_boxed]),
+            InstKind::call(self.intrinsics.anyv_to_property_key, vec![k_boxed]),
             Type::Ptr,
             None,
         );
@@ -199,12 +199,12 @@ impl LowerCtx<'_> {
             self.release_read_box(b);
         }
         self.release_owned_temp(key_eid, &k_raw);
-        self.emit_throw_check(None);
+        self.check_kernel();
         self.emit_dynobj_field_value(slot, Wtf8::new(""), fval_eid, Some(key_cell), fresh);
         let cur_block = self.cur_block;
         self.f.append_void(
             cur_block,
-            InstKind::Call(
+            InstKind::call(
                 self.intrinsics.anyv_property_key_drop,
                 vec![Operand::Value(key_cell)],
             ),
@@ -240,7 +240,7 @@ impl LowerCtx<'_> {
                 // Any-boxed; the kernel names a cell.
                 let bits = self.f.append_inst(
                     cur_block,
-                    InstKind::Call(self.intrinsics.any_unbox_value, vec![*v_raw]),
+                    InstKind::call(self.intrinsics.any_unbox_value, vec![*v_raw]),
                     Type::I64,
                     None,
                 );
@@ -255,7 +255,7 @@ impl LowerCtx<'_> {
         };
         self.f.append_void(
             cur_block,
-            InstKind::Call(
+            InstKind::call(
                 self.intrinsics.fn_computed_name_define,
                 vec![cell, Operand::Value(key), Operand::ConstI64(0)],
             ),

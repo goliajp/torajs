@@ -158,7 +158,7 @@ pub(crate) fn lower_any_member_read(
             };
             ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(target, vec![Operand::Value(dynobj)]),
+                InstKind::call(target, vec![Operand::Value(dynobj)]),
                 Type::Str,
                 None,
             )
@@ -366,7 +366,7 @@ fn emit_member_fallback(
         // second throw (the null-receiver convention).
         let tag = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.any_member_get_priv_tag,
                 vec![*obj_val, Operand::Value(key_str)],
             ),
@@ -375,14 +375,14 @@ fn emit_member_fallback(
         );
         let value = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.any_member_get_priv_value,
                 vec![*obj_val, Operand::Value(key_str)],
             ),
             Type::I64,
             None,
         );
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         return crate::ssa_lower_accessor::emit_any_get_result(ctx, obj_val, key_str, tag, value);
     }
     if name == "length" {
@@ -397,11 +397,11 @@ fn emit_member_fallback(
         // that never got one. Owned return, the `.length` shape.
         let v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.proto_member_get, vec![*obj_val]),
+            InstKind::call(ctx.intrinsics.proto_member_get, vec![*obj_val]),
             Type::Any,
             None,
         );
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         return Operand::Value(v);
     }
     if name == "name" {
@@ -411,11 +411,11 @@ fn emit_member_fallback(
         // `.length` shape.
         let v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.any_name_get, vec![*obj_val]),
+            InstKind::call(ctx.intrinsics.any_name_get, vec![*obj_val]),
             Type::Any,
             None,
         );
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         return Operand::Value(v);
     }
     if name == "size" {
@@ -424,11 +424,11 @@ fn emit_member_fallback(
         // length-only (a Map has no length, matching bun).
         let v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.any_size_get, vec![*obj_val]),
+            InstKind::call(ctx.intrinsics.any_size_get, vec![*obj_val]),
             Type::Any,
             None,
         );
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         return Operand::Value(v);
     }
     if let Some(prop) = name.as_str().and_then(torajs_rc::any_regexp_prop_id) {
@@ -438,14 +438,14 @@ fn emit_member_fallback(
         // ordinary own-property semantics.
         let v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.any_regexp_prop,
                 vec![*obj_val, Operand::ConstI64(prop), Operand::Value(key_str)],
             ),
             Type::Any,
             None,
         );
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         return Operand::Value(v);
     }
     emit_any_member_probe(ctx, obj_val, key_str)
@@ -465,7 +465,7 @@ pub(crate) fn emit_any_member_probe(
 ) -> Operand {
     let tag = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.any_member_get_tag,
             vec![*obj_val, Operand::Value(key_str)],
         ),
@@ -474,13 +474,13 @@ pub(crate) fn emit_any_member_probe(
     );
     let value = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.any_member_get_value,
             vec![*obj_val, Operand::Value(key_str)],
         ),
         Type::I64,
         None,
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     crate::ssa_lower_accessor::emit_any_get_result(ctx, obj_val, key_str, tag, value)
 }

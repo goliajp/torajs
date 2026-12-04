@@ -182,16 +182,17 @@ pub(crate) fn emit_face_call(
         None => Some(args.len()),
     };
     let miss = written.map(|w| cell_guard::Miss::Method(face, 1..1 + w.min(n)));
-    let r = crate::ssa_lower_call_vtable_dispatch::emit_vtable_call(
+    let names = face_names(ctx, iface, face);
+    let bodies = ctx.slot_of(&names);
+    let (r, group) = crate::ssa_lower_call_vtable_dispatch::emit_vtable_call(
         ctx,
         (slot, sig),
         ret_ty,
-        argv,
+        (argv, bodies),
         miss,
     );
-    if face_may_throw(ctx, iface, face) {
-        ctx.emit_throw_check(None);
-    }
+    let asks = crate::ssa_lower::throw_calls::ask_names(&names);
+    ctx.check_pending(group.asking(asks), None);
     for (op, ty) in coerced {
         ctx.emit_drop_value(op, ty);
     }
@@ -228,16 +229,14 @@ pub(crate) fn lower_face_args(
         .collect()
 }
 
-fn face_may_throw(ctx: &LowerCtx<'_>, iface: &str, face: &str) -> bool {
+/// The names of the bodies a `face` call of `iface` may reach: the
+/// literal thunk and every witness class's thunk.
+fn face_names(ctx: &LowerCtx<'_>, iface: &str, face: &str) -> Vec<String> {
     let slots = &ctx.ast.iface_slots;
-    let lit = lit_thunk(iface, face);
-    ctx.may_throw_fns.contains(&lit)
-        || slots.witnesses.get(iface).is_some_and(|cs| {
-            cs.iter().any(|c| {
-                ctx.may_throw_fns
-                    .contains(&crate::iface_witness::class_thunk(c, iface, face))
-            })
-        })
+    let witnesses = slots.witnesses.get(iface).into_iter().flatten();
+    std::iter::once(lit_thunk(iface, face))
+        .chain(witnesses.map(|c| crate::iface_witness::class_thunk(c, iface, face)))
+        .collect()
 }
 
 /// `recv.name` read through the get face. A method member read as a

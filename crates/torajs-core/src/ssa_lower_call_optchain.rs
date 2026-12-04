@@ -162,6 +162,6 @@ fn throw_calling_undefined(ctx: &mut LowerCtx<'_>, args: &[ExprId]) {
     let raiser = ctx.intrinsics.throw_type_error_str;
     let cur = ctx.cur_block;
     ctx.f
-        .append_void(cur, InstKind::Call(raiser, vec![Operand::Value(msg)]));
-    ctx.emit_throw_check(None);
+        .append_void(cur, InstKind::call(raiser, vec![Operand::Value(msg)]));
+    ctx.check_kernel();
 }

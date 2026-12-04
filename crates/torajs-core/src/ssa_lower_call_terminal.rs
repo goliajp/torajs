@@ -31,7 +31,7 @@
 //!    `box_to_any_from_expr` (P0.9 + S126-3 — `undefined`/`null`
 //!    literals keep `ANY_UNDEF`/`ANY_NULL` tags instead of
 //!    collapsing to ConstPtrNull).
-//! 6. **Emit `Call`** with `f_ret_type_hint(target)` + `emit_throw_check`.
+//! 6. **Emit `Call`** with `f_ret_type_hint(target)` + `check_pending`.
 
 pub(crate) mod any_split;
 mod pad;
@@ -39,7 +39,7 @@ mod pad;
 pub(crate) use pad::{pad_trailing_undef, pad_undef_tail};
 
 use crate::ast::ExprId;
-use crate::ssa::{BinOp, FuncId, InstKind, Operand, Type};
+use crate::ssa::{BinOp, CallGroup, InstKind, Kernel, Operand, Type};
 use crate::ssa_lower::LowerCtx;
 use crate::ssa_lower_binop::trunc;
 use crate::ssa_lower_call_terminal_coerce::coerce_args;
@@ -47,6 +47,7 @@ use crate::ssa_lower_call_terminal_headless::{
     factory_relay_argv, headless_slots, insert_headless_slots, pack_headless_argv,
 };
 use crate::ssa_lower_object_lit::declared::param_ann;
+use crate::ssa_lower_resolve_callee::Resolved;
 
 pub(crate) fn emit(
     ctx: &mut LowerCtx<'_>,
@@ -68,7 +69,7 @@ pub(crate) fn emit(
     // arg lowers plain.
     let param_tys: Option<Vec<Type>> = ctx
         .fn_sig_ids
-        .get(&target)
+        .get(&target.fid())
         .map(|sid| ctx.fn_sigs[sid.0 as usize].0.clone());
     // Rotation 549 — an owned-shape arg temp is alive across every
     // later arg's lower and the callee itself (args are +0 shares,
@@ -76,10 +77,10 @@ pub(crate) fn emit(
     // drops it (`f({} as any, boom())` stranded the object per caught
     // throw, 175MB over 600k). Unparked after the post-call check.
     let mut arg_toks: Vec<usize> = Vec::new();
-    let user = crate::ssa_lower::call_hold::user_callee(ctx, target);
+    let user = crate::ssa_lower::call_hold::user_callee(ctx, target.fid());
     let mut holds = crate::ssa_lower::call_hold::Holds::default();
     // ToInt32 / ToUint32 is all `Math.imul` / `Math.clz32` read of an argument
-    let trunc_args = ctx.math_int32_arity(target).is_some();
+    let trunc_args = ctx.math_int32_arity(target.fid()).is_some();
     let mut argv: Vec<Operand> = args
         .iter()
         .enumerate()
@@ -124,7 +125,7 @@ pub(crate) fn emit(
                 if let Some(&slot) = expected
                     && ctx.pins_declared(slot, *a)
                 {
-                    let ann = param_ann(ctx, (callee, target), i);
+                    let ann = param_ann(ctx, (callee, target.fid()), i);
                     ctx.pin_declared(
                         crate::check_assignable::lit_pin::LitSite::CallArg,
                         slot,
@@ -197,7 +198,7 @@ pub(crate) fn emit(
     }
     target = maybe_swap_math_sum_precise(ctx, target, &argv);
     pad_trailing_undef(ctx, eid, param_tys.as_deref().unwrap_or(&[]), &mut argv);
-    let coerce_owned = coerce_args(ctx, target, headless, args, &mut argv);
+    let coerce_owned = coerce_args(ctx, target.fid(), headless, args, &mut argv);
     // The coerce-minted temps live across the callee too.
     let coerce_toks: Vec<usize> = coerce_owned
         .iter()
@@ -206,11 +207,15 @@ pub(crate) fn emit(
     // H1 — the synthetic slots move in LAST, after every positional
     // zip above has run against the user-aligned argv.
     insert_headless_slots(ctx, eid, callee, headless, args, &mut argv, headless_argv);
-    let (result, thrower) = match any_split::emit(ctx, eid, target, &argv) {
-        Some(split) => split,
-        None => (emit_direct_call(ctx, target, argv), target),
+    let split = match target {
+        Resolved::User(f) => any_split::emit(ctx, eid, f, &argv),
+        Resolved::Kernel(_) => None,
     };
-    ctx.emit_throw_check(Some(thrower));
+    let (result, group) = match split {
+        Some(split) => split,
+        None => emit_direct_call(ctx, target, argv),
+    };
+    ctx.check_pending(group, None);
     // Unpark before the unconditional releases below.
     for t in arg_toks.into_iter().chain(coerce_toks) {
         ctx.pop_throw_temp(t);
@@ -230,17 +235,32 @@ pub(crate) fn emit(
 
 /// The `Call` of a direct call, answering its value in the callee's
 /// return type.
-fn emit_direct_call(ctx: &mut LowerCtx<'_>, target: FuncId, argv: Vec<Operand>) -> Operand {
+fn emit_direct_call(
+    ctx: &mut LowerCtx<'_>,
+    target: Resolved,
+    argv: Vec<Operand>,
+) -> (Operand, CallGroup) {
+    let user = match target {
+        Resolved::User(f) => f,
+        Resolved::Kernel(k) => return (emit_kernel_call(ctx, k, argv), CallGroup::of_kernel(k)),
+    };
+    let ret_ty = ctx.f_ret_type_hint(user);
+    ctx.call_user_as(user, argv, ret_ty)
+}
+
+/// The `Call` of a runtime kernel, answering its value in the kernel's
+/// return type.
+fn emit_kernel_call(ctx: &mut LowerCtx<'_>, target: Kernel, argv: Vec<Operand>) -> Operand {
     // Math.imul inline: coerce_args already put both operands through
     // ToInt32 (sign-extended int32 in i64), so their i64 product cannot
     // overflow and its low 32 bits are the int32 product; sign-extending
     // them answers what the kernel answers, without the call
-    if target == ctx.intrinsics.math_imul {
+    if target.fid() == ctx.intrinsics.math_imul {
         debug_assert_eq!(argv.len(), 2, "Math.imul takes 2 coerced args");
         let p = ctx.bin(BinOp::Mul, argv[0], argv[1], Type::I64);
         return ctx.emit_to_int32(p);
     }
-    let ret_ty = ctx.f_ret_type_hint(target);
+    let ret_ty = ctx.f_ret_type_hint(target.fid());
     let cur_block = ctx.cur_block;
     // Chunk 806 — a void callee has no return value; consuming the
     // Call's SSA result read x0 garbage (`console.log(v("x"))`
@@ -251,38 +271,39 @@ fn emit_direct_call(ctx: &mut LowerCtx<'_>, target: FuncId, argv: Vec<Operand>) 
     // strict-eq, let-init) see a real undefined. The indirect
     // lanes answer the same.
     if ret_ty == Type::Void {
-        ctx.f.append_void(cur_block, InstKind::Call(target, argv));
+        ctx.f.append_void(cur_block, InstKind::call(target, argv));
         Operand::ConstPtrNull
     } else {
         let v = ctx
             .f
-            .append_inst(cur_block, InstKind::Call(target, argv), ret_ty, None);
+            .append_inst(cur_block, InstKind::call(target, argv), ret_ty, None);
         Operand::Value(v)
     }
 }
 
-fn resolve_target(ctx: &LowerCtx<'_>, eid: ExprId, callee: ExprId) -> FuncId {
+fn resolve_target(ctx: &LowerCtx<'_>, eid: ExprId, callee: ExprId) -> Resolved {
     // M3 — generic call retarget. If the typechecker recorded a
     // (mono fn name) for this call's ExprId, look up the specialized
     // FuncId by name and use it instead of the generic ident's
     // resolve.
     if let Some(mono_name) = ctx.call_retargets.get(&eid).cloned() {
-        *ctx.fn_table.get(&mono_name).unwrap_or_else(|| {
+        let fid = *ctx.fn_table.get(&mono_name).unwrap_or_else(|| {
             panic!("ssa-lower: monomorphized fn `{mono_name}` missing from fn_table")
-        })
+        });
+        Resolved::User(fid)
     } else {
         ctx.resolve_callee(callee)
     }
 }
 
-fn maybe_swap_math_sum_precise(ctx: &LowerCtx<'_>, target: FuncId, argv: &[Operand]) -> FuncId {
-    if target == ctx.intrinsics.math_sum_precise
+fn maybe_swap_math_sum_precise(ctx: &LowerCtx<'_>, target: Resolved, argv: &[Operand]) -> Resolved {
+    if target.fid() == ctx.intrinsics.math_sum_precise
         && argv.len() == 1
         && let Type::Arr(arr_id) = ctx.operand_ty(&argv[0])
     {
         let elem_ty = ctx.arr_layouts[arr_id.0 as usize];
         if matches!(elem_ty, Type::I64) {
-            return ctx.intrinsics.math_sum_precise_i64;
+            return ctx.intrinsics.math_sum_precise_i64.into();
         }
     }
     target

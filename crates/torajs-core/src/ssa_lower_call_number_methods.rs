@@ -24,7 +24,7 @@
 
 use crate::ast::{Expr, ExprId};
 use crate::check as check_mod;
-use crate::ssa::{FuncId, InstKind, Operand, Type};
+use crate::ssa::{InstKind, Operand, Type};
 use crate::ssa_lower::LowerCtx;
 use crate::ssa_lower_locale_args::gated_format;
 
@@ -131,7 +131,7 @@ fn emit_bigint_to_string(ctx: &mut LowerCtx<'_>, recv_op: Operand, args: &[ExprI
     if args.is_empty() {
         let v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.bigint_to_string, vec![recv_op]),
+            InstKind::call(ctx.intrinsics.bigint_to_string, vec![recv_op]),
             Type::Str,
             None,
         );
@@ -148,7 +148,7 @@ fn emit_bigint_to_string(ctx: &mut LowerCtx<'_>, recv_op: Operand, args: &[ExprI
         }
         let v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.bigint_to_string, vec![recv_op]),
+            InstKind::call(ctx.intrinsics.bigint_to_string, vec![recv_op]),
             Type::Str,
             None,
         );
@@ -173,7 +173,7 @@ fn emit_bigint_to_string(ctx: &mut LowerCtx<'_>, recv_op: Operand, args: &[ExprI
     }
     let v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.bigint_to_string_radix,
             vec![recv_op, radix_i64],
         ),
@@ -190,14 +190,14 @@ fn emit_str_intrinsic(
     ctx: &mut LowerCtx<'_>,
     recv_op: Operand,
     args: &[ExprId],
-    intrinsic: FuncId,
+    intrinsic: crate::ssa::Kernel,
 ) -> Operand {
     for &a in args.iter() {
         let _ = ctx.lower_expr(a);
     }
     let v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(intrinsic, vec![recv_op]),
+        InstKind::call(intrinsic, vec![recv_op]),
         Type::Str,
         None,
     );
@@ -233,7 +233,7 @@ fn emit_numeric_method(
 /// `n.toString(radix)` for I64 (`num_to_string_radix_i`) / F64
 /// (`num_to_string_radix_f`) per JS spec §21.1.3.6 / §6.1.6.1.13. Runtime
 /// helper records RangeError via TLS if radix is outside `[2, 36]`;
-/// `emit_throw_check` propagates here.
+/// `check_kernel` propagates here.
 fn emit_numeric_radix(
     ctx: &mut LowerCtx<'_>,
     recv_op: Operand,
@@ -261,11 +261,11 @@ fn emit_numeric_radix(
     };
     let v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(intrinsic, vec![recv_op, radix]),
+        InstKind::call(intrinsic, vec![recv_op, radix]),
         Type::Str,
         None,
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Operand::Value(v)
 }
 
@@ -331,7 +331,7 @@ fn emit_numeric_digits(
         };
         let v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(to_str_intrinsic, vec![recv_op]),
+            InstKind::call(to_str_intrinsic, vec![recv_op]),
             Type::Str,
             None,
         );
@@ -342,13 +342,13 @@ fn emit_numeric_digits(
     }
     let v = ctx
         .f
-        .append_inst(ctx.cur_block, InstKind::Call(target, argv), Type::Str, None);
+        .append_inst(ctx.cur_block, InstKind::call(target, argv), Type::Str, None);
     // ES §22.1.3.{5,32} step 3 — toFixed(digits) / toExponential(digits)
     // / toPrecision(digits) throw RangeError when digits is outside the
     // spec range. The runtime helpers record the throw via TLS; propagate
     // here.
     if matches!(m_name, "toFixed" | "toExponential" | "toPrecision") {
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
     }
     Operand::Value(v)
 }
@@ -358,7 +358,7 @@ fn emit_numeric_digits(
 /// ECMA-402 locales / options checks). Bare toString
 /// routes to the same formatters powering Number-to-String coercion in
 /// `+` (i64_to_str / f64_to_str).
-fn pick_digits_intrinsic(ctx: &LowerCtx<'_>, m_name: &str, is_f64: bool) -> FuncId {
+fn pick_digits_intrinsic(ctx: &LowerCtx<'_>, m_name: &str, is_f64: bool) -> crate::ssa::Kernel {
     match m_name {
         "toFixed" if is_f64 => ctx.intrinsics.num_to_fixed_f,
         "toFixed" => ctx.intrinsics.num_to_fixed_i,

@@ -28,7 +28,7 @@ pub(crate) fn emit_class_watch(ctx: &mut LowerCtx<'_>, tag: u32, proto: &Operand
     let watch = ctx.intrinsics.class_watch;
     ctx.f.append_void(
         ctx.cur_block,
-        InstKind::Call(watch, vec![Operand::ConstI64(i64::from(tag)), *proto]),
+        InstKind::call(watch, vec![Operand::ConstI64(i64::from(tag)), *proto]),
     );
 }
 
@@ -50,12 +50,12 @@ pub(crate) fn watch_registered(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Optio
     if watches_class_protos(ctx) {
         let (raw, watch) = (ctx.intrinsics.proto_cell_raw, ctx.intrinsics.class_watch);
         let tag = Operand::ConstI64(i64::from(tag));
-        let call = InstKind::Call(raw, vec![tag]);
+        let call = InstKind::call(raw, vec![tag]);
         let bits = Operand::Value(ctx.f.append_inst(ctx.cur_block, call, Type::I64, None));
         let cell = InstKind::IntToPtr(bits);
         let proto = Operand::Value(ctx.f.append_inst(ctx.cur_block, cell, Type::Any, None));
         ctx.f
-            .append_void(ctx.cur_block, InstKind::Call(watch, vec![tag, proto]));
+            .append_void(ctx.cur_block, InstKind::call(watch, vec![tag, proto]));
     }
     Some(Operand::ConstI64(0))
 }

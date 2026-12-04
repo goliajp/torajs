@@ -72,7 +72,10 @@ pub(crate) fn synthesize(
             .map(|(i, &ty)| Operand::Value(f.add_param(ty, &format!("a{i}"))))
             .collect();
         let blk = f.add_block();
-        let r = f.append_inst(blk, InstKind::Call(body, args), ret, None);
+        // the flag a throw sets outlives the entry, entered only through
+        // its address by calls that check after it
+        let (r, group) = f.call_user(blk, body, args, Some(ret)).split();
+        group.forwarded();
         // the universal release walks a typed array's slots by the
         // element kind the block carries, which only an array crossing
         // into the any world has stamped
@@ -84,10 +87,10 @@ pub(crate) fn synthesize(
             let chain = crate::ssa_lower_arr_kind_mark::arr_kind_chain_of(arr_layouts, &elem, 0);
             if chain != 0 {
                 let mark = vec![Operand::Value(r), Operand::ConstI64(chain as i64)];
-                f.append_void(blk, InstKind::Call(intr.arr_mark_kind, mark));
+                f.append_void(blk, InstKind::call(intr.arr_mark_kind, mark));
             }
         }
-        f.append_void(blk, InstKind::Call(release, vec![Operand::Value(r)]));
+        f.append_void(blk, InstKind::call(release, vec![Operand::Value(r)]));
         f.set_term(blk, Terminator::Ret(None));
         module.funcs.push(f);
     }
@@ -111,7 +114,7 @@ pub(crate) fn entry_of(ast: &Ast, fn_table: &crate::ssa::FnTable, name: &str) ->
 /// `emit_drop_value` does for a value of `ty`: a type it releases that
 /// this answers `None` for leaks, one it leaves alone that this
 /// releases is freed twice.
-fn release_fn(ty: Type, intr: &Intrinsics) -> Option<FuncId> {
+fn release_fn(ty: Type, intr: &Intrinsics) -> Option<crate::ssa::Kernel> {
     match ty {
         Type::Any => Some(intr.any_box_drop),
         Type::Substr => Some(intr.substr_drop),

@@ -69,7 +69,7 @@ pub(crate) fn mark_global(ctx: &mut LowerCtx<'_>, name: &str, val: Operand) {
 fn emit_mark(ctx: &mut LowerCtx<'_>, map: Operand) {
     ctx.f.append_void(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.map_mark_num, vec![map]),
+        InstKind::call(ctx.intrinsics.map_mark_num, vec![map]),
     );
 }
 
@@ -132,9 +132,9 @@ pub(crate) fn emit_get(ctx: &mut LowerCtx<'_>, recv_op: Operand, args: &[ExprId]
         return Operand::ConstF64(f64::from_bits(F64_UNDEF_SENTINEL_BITS));
     }
     let call = match crate::ssa_lower_call_map_dispatch::emit_find_index(ctx, recv_op, args) {
-        Ok(idx) => InstKind::Call(ctx.intrinsics.map_entry_get_f64, vec![recv_op, idx]),
+        Ok(idx) => InstKind::call(ctx.intrinsics.map_entry_get_f64, vec![recv_op, idx]),
         Err((k_tag, k_val, k_raw)) => {
-            let call = InstKind::Call(ctx.intrinsics.map_get_f64, vec![recv_op, k_tag, k_val]);
+            let call = InstKind::call(ctx.intrinsics.map_get_f64, vec![recv_op, k_tag, k_val]);
             let v = ctx.f.append_inst(ctx.cur_block, call, Type::F64, None);
             // Chunk 566 share — settle an owned-temp key's mint ref.
             ctx.release_owned_temp(args[0], &k_raw);

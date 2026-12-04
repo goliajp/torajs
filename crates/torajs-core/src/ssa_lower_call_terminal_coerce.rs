@@ -158,7 +158,7 @@ fn apply_runtime_dflt_lits(
         };
         argv[i] = Operand::Value(ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.anyv_or_default,
                 vec![argv[i], Operand::ConstI64(tag), bits],
             ),

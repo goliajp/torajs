@@ -101,7 +101,7 @@ fn of(module: &Module, f: &Function) -> FnFacts {
     }
     for i in insts() {
         if let (InstKind::Call(callee, args), Some(r)) = (&i.kind, i.result)
-            && module.func_name(*callee) == BOX_STR
+            && module.func_name(callee.fid()) == BOX_STR
             && let [Operand::Value(v)] = args.as_slice()
             && let Some(&bytes) = lits.get(v)
         {
@@ -121,7 +121,7 @@ fn of(module: &Module, f: &Function) -> FnFacts {
                     })
                     .collect();
                 facts.calls.push(Call {
-                    callee: module.func_name(*callee).to_string(),
+                    callee: module.func_name(callee.fid()).to_string(),
                     has_body: !module.funcs[callee.0 as usize].is_declaration(),
                     args,
                 });
@@ -275,14 +275,20 @@ mod tests {
         let b = f.add_block();
         let s = torajs_core::ssa::StringId(0);
         let lit = f.append_inst(b, InstKind::StaticStrRef(s), Type::Str, None);
-        let boxed = InstKind::Call(FuncId(1), vec![Operand::Value(lit)]);
+        let boxed = InstKind::Call(
+            torajs_core::ssa::CallTarget::post_settle(FuncId(1)),
+            vec![Operand::Value(lit)],
+        );
         let boxed = f.append_inst(b, boxed, Type::Any, None);
         for key in [
             Operand::Value(lit),
             Operand::Value(boxed),
             Operand::Value(p),
         ] {
-            let call = InstKind::Call(FuncId(0), vec![Operand::Value(p), key]);
+            let call = InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
+                vec![Operand::Value(p), key],
+            );
             f.append_inst(b, call, Type::I64, None);
         }
         let facts = of(&m, &f);

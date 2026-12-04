@@ -81,7 +81,7 @@ pub(crate) fn try_lower_read(
         let cur_block = ctx.cur_block;
         let v = ctx.f.append_inst(
             cur_block,
-            InstKind::Call(ctx.intrinsics.closure_ctor_value, vec![obj_val]),
+            InstKind::call(ctx.intrinsics.closure_ctor_value, vec![obj_val]),
             Type::Any,
             None,
         );
@@ -101,18 +101,18 @@ pub(crate) fn try_lower_read(
     if !ctx.fn_table.contains_key(resolved) {
         return None;
     }
-    let fid = *ctx.fn_table.get(FN_CTOR)?;
+    let fid = ctx.fn_table.kernel(FN_CTOR)?;
     let fallback = match flavor(ctx.ast, resolved).max(flavor(ctx.ast, n)) {
         0 => Operand::ConstI64(0),
         k => {
             let (read, args) = if k == 1 {
-                (*ctx.fn_table.get(ASYNCFN_CTOR)?, Vec::new())
+                (ctx.fn_table.kernel(ASYNCFN_CTOR)?, Vec::new())
             } else {
                 let kind = Operand::ConstI64(k - 2);
-                (*ctx.fn_table.get(GENFN_CTOR)?, vec![kind])
+                (ctx.fn_table.kernel(GENFN_CTOR)?, vec![kind])
             };
             // the constructors are immortal: the read's +1 needs no release
-            let call = InstKind::Call(read, args);
+            let call = InstKind::call(read, args);
             Operand::Value(ctx.f.append_inst(ctx.cur_block, call, Type::Any, None))
         }
     };
@@ -120,7 +120,7 @@ pub(crate) fn try_lower_read(
     let args = vec![obj_val, Operand::Value(key_str), fallback];
     let v = ctx
         .f
-        .append_inst(ctx.cur_block, InstKind::Call(fid, args), Type::Any, None);
+        .append_inst(ctx.cur_block, InstKind::call(fid, args), Type::Any, None);
     Some(Operand::Value(v))
 }
 
@@ -149,7 +149,7 @@ pub(crate) fn proto_of_decl(ctx: &mut LowerCtx<'_>, arg: ExprId) -> Option<Opera
         };
         let v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.genfn_proto, vec![Operand::ConstI64(kind)]),
+            InstKind::call(ctx.intrinsics.genfn_proto, vec![Operand::ConstI64(kind)]),
             Type::Any,
             None,
         );
@@ -160,9 +160,9 @@ pub(crate) fn proto_of_decl(ctx: &mut LowerCtx<'_>, arg: ExprId) -> Option<Opera
     }
     // An async decl's is %AsyncFunction.prototype% (§27.7.3), owned.
     if ctx.ast.async_fns.contains(fn_name)
-        && let Some(&read) = ctx.fn_table.get(ASYNCFN_PROTO)
+        && let Some(read) = ctx.fn_table.kernel(ASYNCFN_PROTO)
     {
-        let call = InstKind::Call(read, Vec::new());
+        let call = InstKind::call(read, Vec::new());
         let v = ctx.f.append_inst(ctx.cur_block, call, Type::Any, None);
         return Some(Operand::Value(v));
     }
@@ -173,7 +173,7 @@ pub(crate) fn proto_of_decl(ctx: &mut LowerCtx<'_>, arg: ExprId) -> Option<Opera
     // to fall through to the null arm.
     let proto = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.get_builtin_prototype,
             vec![Operand::ConstI64(13)],
         ),

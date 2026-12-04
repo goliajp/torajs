@@ -37,17 +37,17 @@ const ANY_CLOSE_DEFER: &str = "__torajs_any_iter_close_defer";
 /// The runtime calls of the module body and its wrapper.
 #[derive(Clone, Copy)]
 pub(crate) struct ModuleCalls {
-    pub(crate) await_byte: FuncId,
-    pub(crate) await_promise: FuncId,
-    pub(crate) await_slow: FuncId,
-    pub(crate) await_slow_frame: FuncId,
-    pub(crate) yield_direct: FuncId,
-    pub(crate) yield_rethrow: FuncId,
-    pub(crate) body_end: FuncId,
-    pub(crate) exit_code: FuncId,
-    pub(crate) cancelled: FuncId,
-    pub(crate) any_next_defer: FuncId,
-    pub(crate) any_close_defer: FuncId,
+    pub(crate) await_byte: crate::ssa::Kernel,
+    pub(crate) await_promise: crate::ssa::Kernel,
+    pub(crate) await_slow: crate::ssa::Kernel,
+    pub(crate) await_slow_frame: crate::ssa::Kernel,
+    pub(crate) yield_direct: crate::ssa::Kernel,
+    pub(crate) yield_rethrow: crate::ssa::Kernel,
+    pub(crate) body_end: crate::ssa::Kernel,
+    pub(crate) exit_code: crate::ssa::Kernel,
+    pub(crate) cancelled: crate::ssa::Kernel,
+    pub(crate) any_next_defer: crate::ssa::Kernel,
+    pub(crate) any_close_defer: crate::ssa::Kernel,
 }
 
 impl ModuleCalls {
@@ -55,17 +55,19 @@ impl ModuleCalls {
     pub(crate) fn of(ctx: &LowerCtx<'_>) -> ModuleCalls {
         let t = ctx.fn_table;
         ModuleCalls {
-            await_byte: t[AWAIT_BYTE],
-            await_promise: t[AWAIT_PROMISE],
-            await_slow: t[AWAIT_SLOW],
-            await_slow_frame: t[AWAIT_SLOW_FRAME],
-            yield_direct: t[YIELD],
-            yield_rethrow: t[YIELD_RETHROW],
-            body_end: t[BODY_END],
-            exit_code: t[EXIT_CODE],
-            cancelled: t[CANCELLED],
-            any_next_defer: t[ANY_NEXT_DEFER],
-            any_close_defer: t[ANY_CLOSE_DEFER],
+            await_byte: t.kernel(AWAIT_BYTE).expect("declared with its kernel"),
+            await_promise: t.kernel(AWAIT_PROMISE).expect("declared with its kernel"),
+            await_slow: t.kernel(AWAIT_SLOW).expect("declared with its kernel"),
+            await_slow_frame: t
+                .kernel(AWAIT_SLOW_FRAME)
+                .expect("declared with its kernel"),
+            yield_direct: t.kernel(YIELD).expect("declared with its kernel"),
+            yield_rethrow: t.kernel(YIELD_RETHROW).expect("declared with its kernel"),
+            body_end: t.kernel(BODY_END).expect("declared with its kernel"),
+            exit_code: t.kernel(EXIT_CODE).expect("declared with its kernel"),
+            cancelled: t.kernel(CANCELLED).expect("declared with its kernel"),
+            any_next_defer: t.kernel(ANY_NEXT_DEFER).expect("declared with its kernel"),
+            any_close_defer: t.kernel(ANY_CLOSE_DEFER).expect("declared with its kernel"),
         }
     }
 }
@@ -107,9 +109,10 @@ pub(crate) fn declare(ast: &Ast, module: &mut Module, fn_table: &mut crate::ssa:
 pub(crate) fn emit_body_call(ctx: &mut LowerCtx<'_>, body: FuncId) {
     let calls = ModuleCalls::of(ctx);
     let b = ctx.cur_block;
-    ctx.f.append_void(b, InstKind::Call(body, Vec::new()));
+    let called = ctx.f.call_user(b, body, Vec::new(), None);
     ctx.f
-        .append_void(b, InstKind::Call(calls.body_end, Vec::new()));
+        .append_void(b, InstKind::call(calls.body_end, Vec::new()));
+    called.group.taken_by(calls.body_end);
 }
 
 #[cfg(test)]

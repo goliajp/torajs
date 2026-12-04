@@ -22,7 +22,9 @@
 use torajs_core::ssa::capture_box::release_copy_inline;
 use torajs_core::ssa::dominator::DominatorTree;
 use torajs_core::ssa::loop_analysis::LoopAnalysis;
-use torajs_core::ssa::{BlockId, FuncId, Function, InstKind, Module, Operand, Terminator};
+use torajs_core::ssa::{
+    BlockId, CallTarget, FuncId, Function, InstKind, Module, Operand, Terminator,
+};
 
 const ENTRY: &str = "__torajs_capture_box_release_copy";
 const FREE: &str = "__torajs_obj_drop_sized";
@@ -64,7 +66,7 @@ fn open_in_function(
             b.insts
                 .iter()
                 .enumerate()
-                .filter(|(_, i)| matches!(&i.kind, InstKind::Call(f, _) if *f == entry))
+                .filter(|(_, i)| matches!(&i.kind, InstKind::Call(f, _) if f.fid() == entry))
                 .map(move |(at, _)| (b.id, at))
         })
         .collect();
@@ -97,7 +99,7 @@ fn open(func: &mut Function, block: BlockId, at: usize, free: FuncId) {
         unreachable!("the Copy release takes the box's value-word pointer")
     };
     let term = std::mem::replace(&mut func.blocks[b].term, Terminator::Unreachable);
-    let join = release_copy_inline(func, block, *slot, free, false);
+    let join = release_copy_inline(func, block, *slot, CallTarget::post_settle(free), false);
     let j = join.0 as usize;
     func.blocks[j].insts = tail;
     func.blocks[j].term = term;

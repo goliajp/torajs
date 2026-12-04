@@ -19,10 +19,10 @@ pub(super) fn guard(ctx: &mut LowerCtx, cond: ValueId, bad: BlockId) {
     ctx.cur_block = next;
 }
 
-pub(super) fn call(ctx: &mut LowerCtx, f: crate::ssa::FuncId, name: Option<&str>) -> ValueId {
+pub(super) fn call(ctx: &mut LowerCtx, f: crate::ssa::Kernel, name: Option<&str>) -> ValueId {
     let cb = ctx.cur_block;
     ctx.f
-        .append_inst(cb, InstKind::Call(f, vec![]), Type::I64, name)
+        .append_inst(cb, InstKind::call(f, vec![]), Type::I64, name)
 }
 
 pub(super) fn append(ctx: &mut LowerCtx, inst: InstKind, ty: Type) -> ValueId {

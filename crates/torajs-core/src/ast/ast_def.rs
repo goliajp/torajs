@@ -908,6 +908,9 @@ pub struct Ast {
     /// USER `class MyErr extends Error` keeps its spec prototype
     /// shape (no own `name` / `message` — it inherits them).
     pub injected_error_classes: std::collections::HashSet<String>,
+    /// What `inject_builtin_classes` concluded when it decided, for the
+    /// checks run on the finished program.
+    pub error_class_verdict: super::ErrorClassVerdict,
     /// RFC 20260920-struct-user-proto K3 — every class the compiler
     /// injects to stand in for a spec intrinsic (the error family,
     /// `DisposableStack` / `AsyncDisposableStack`). §10.1.13's default
@@ -1714,6 +1717,9 @@ pub struct Ast {
     /// try/catch inside a function body — the parser is the one
     /// place every statement passes through exactly once.
     pub has_try_or_throw: bool,
+    /// The parser met a parameter written with an `= <expr>` default,
+    /// at any nesting depth; the default-parameter TDZ pass walks only then.
+    pub has_param_default: bool,
     /// RFC 20260814 — the `Ident` occurrences `desugar_with` minted as
     /// the FALL-THROUGH arm of a guarded read (`has ? w.n : n`). That
     /// arm runs only when the object does not carry the name, and then

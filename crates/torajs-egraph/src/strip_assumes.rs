@@ -155,7 +155,7 @@ fn count_dispatch(func: &Function, orig: FuncId, stats: &mut StripStats) {
         .map(|b| {
             b.insts
                 .iter()
-                .filter(|i| matches!(&i.kind, InstKind::Call(c, _) if *c == orig))
+                .filter(|i| matches!(&i.kind, InstKind::Call(c, _) if c.fid() == orig))
                 .count() as u32
         })
         .collect();

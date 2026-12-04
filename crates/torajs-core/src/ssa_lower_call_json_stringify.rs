@@ -111,7 +111,7 @@ pub(crate) fn try_lower(
         let read = (!matches!(space_ty, Type::Any)).then(|| ctx.box_op_for_read(space));
         let g = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.anyv_json_gap_str,
                 vec![read.as_ref().map_or(space, |b| b.op)],
             ),
@@ -139,7 +139,7 @@ pub(crate) fn try_lower(
         let gap_arg = gap.unwrap_or(Operand::ConstPtrNull);
         let out = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.json_stringify_full,
                 vec![read.op, rep, gap_arg, Operand::ConstI64(0)],
             ),

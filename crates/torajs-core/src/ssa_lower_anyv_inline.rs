@@ -67,10 +67,10 @@ pub(crate) fn lower_any_length(ctx: &mut LowerCtx<'_>, recv: Operand) -> Operand
     ctx.cur_block = slow_blk;
     let v = inst(
         ctx,
-        InstKind::Call(ctx.intrinsics.any_length_get, vec![recv]),
+        InstKind::call(ctx.intrinsics.any_length_get, vec![recv]),
         Type::Any,
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     store_and_join(ctx, Operand::Value(v), slot, done_blk);
 
     ctx.cur_block = done_blk;
@@ -95,7 +95,7 @@ pub(crate) fn arr_get_any_borrowed(ctx: &mut LowerCtx<'_>, arr: Operand, idx: Op
     arr_get_any_inline(ctx, arr, idx, exotic, |ctx, arr, idx| {
         inst(
             ctx,
-            InstKind::Call(ctx.intrinsics.arr_get_any_boxed, vec![arr, idx]),
+            InstKind::call(ctx.intrinsics.arr_get_any_boxed, vec![arr, idx]),
             Type::Any,
         )
     })

@@ -130,7 +130,7 @@ impl ThrowRegPlan {
     /// with x21 = 0, which the epilogue of a guarded one does not leave.
     pub(crate) fn sibcall_allowed(&self, role: Role, kind: &InstKind) -> bool {
         let callee = match kind {
-            InstKind::Call(g, _) => self.role(*g),
+            InstKind::Call(g, _) => self.role((*g).fid()),
             _ => Role::default(),
         };
         let enters_open = callee.reads && !callee.guards;
@@ -143,14 +143,14 @@ impl ThrowRegPlan {
         let InstKind::Call(f, _) = kind else {
             return false;
         };
-        let r = self.role(*f);
+        let r = self.role((*f).fid());
         r.signals || (r.reads && !r.guards)
     }
 
     /// Whether `kind` takes the pending throw, after which a reader
     /// zeroes x21 (compile/throw_reg_zero.rs).
     pub(crate) fn is_take(&self, kind: &InstKind) -> bool {
-        matches!(kind, InstKind::Call(f, _) if Some(*f) == self.take)
+        matches!(kind, InstKind::Call(f, _) if Some(f.fid()) == self.take)
     }
 }
 
@@ -200,7 +200,7 @@ fn scan(
     for (bi, b) in f.blocks.iter().enumerate() {
         let mut signal = false;
         for (k, inst) in b.insts.iter().enumerate() {
-            match inst.kind {
+            match &inst.kind {
                 InstKind::Call(g, _) => {
                     edges.push((i, g.0 as usize));
                     if !(probes.get_or_insert_with(|| ProbedCalls::of(f))).probed(b, k) {

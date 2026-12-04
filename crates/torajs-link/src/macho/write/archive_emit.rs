@@ -9,6 +9,7 @@ use super::archive_emit_lcs::{write_header_and_load_commands, write_symtab_and_s
 use super::archive_emit_members::MemberText;
 use super::archive_emit_retry::{Failed, retry_against};
 use super::chained_fixups_call::recompute_chained_fixups_with_data_rebase;
+use super::data_const_layout::table_payloads;
 use super::data_section_emit::DataAt;
 use super::dyld_emit::{write_la_ptr_section, write_stubs_section};
 use super::sign::build_adhoc_codesign_blob;
@@ -28,7 +29,6 @@ use crate::member_data_rebase_layout::compute_member_data_rebase_targets;
 use crate::phase_timer::PhaseTimer;
 use crate::resolve::{SymLookup, apply_macho_relocs};
 use crate::text_payload::write_text_payload;
-use crate::user_vtables_layout::build_user_vtables_payload;
 
 /// Link a `LinkConfig` against its runtime image into a complete
 /// ad-hoc-codesigned `MH_EXECUTE` byte stream. User-fn + member
@@ -163,14 +163,7 @@ fn link_merged<'c>(
     );
     t.tick("chained_fixups");
 
-    // r506 — relative vtable slots resolve straight off the fn vaddr
-    // table; no chain link value is involved.
-    let user_vtables_payload =
-        build_user_vtables_payload(&layout.user_vtables_layout, &layout.fn_vaddrs);
-    let data_const_payloads = layout
-        .data_const_layout
-        .tables
-        .payloads(&cfg.baked_regex_entries, text_rebase_regions(&layout));
+    let (user_vtables_payload, data_const_payloads) = table_payloads(cfg, &layout);
     t.tick("table_payloads");
     let isa = IsaOps::of(cfg.format.isa());
     let resolved = apply_macho_relocs(&isa, &cfg.funcs, &layout.fn_vaddrs, &effective_sym_table);
@@ -193,6 +186,9 @@ fn link_merged<'c>(
         &data_const_payloads,
     )?;
     t.tick("emit_binary");
+    if crate::link_map::wanted() {
+        crate::link_map::print(&bytes, &layout, &resolved, &merged);
+    }
     let addrs = names.iter().map(|n| effective_sym_table.vaddr(n)).collect();
     if release == Release::AtExit {
         std::mem::forget(effective_sym_table);
@@ -211,24 +207,6 @@ fn named(err: ArchiveLayoutError, cache: &mut ReachCache<'_>) -> ArchiveLayoutEr
     }
     let names = std::mem::take(&mut cache.unresolved);
     ArchiveLayoutError::Link(ArchiveLinkError::UnresolvedExterns { names })
-}
-
-/// `text_rebase_link_values` split into class_layouts | fn_name_table
-/// | class_name_table | baked_regex. The class_layouts count is the
-/// head computed by subtraction, so the split has one source of truth.
-fn text_rebase_regions(layout: &ArchiveLayout) -> [&[u64]; 4] {
-    let total_text_rebase = layout.text_rebase_link_values.len();
-    let fn_name_count = layout.fn_name_rebase_target_count;
-    let class_name_count = layout.class_name_rebase_target_count;
-    let baked_regex_count = layout.baked_regex_rebase_target_count;
-    let class_count = total_text_rebase
-        .checked_sub(fn_name_count + class_name_count + baked_regex_count)
-        .expect("text_rebase_link_values has fewer entries than the 3 fixed regions combined");
-    let (class_lv, rest) = layout.text_rebase_link_values.split_at(class_count);
-    let (fn_name_lv, rest) = rest.split_at(fn_name_count);
-    let (class_name_lv, baked_regex_lv) = rest.split_at(class_name_count);
-    debug_assert_eq!(baked_regex_lv.len(), baked_regex_count);
-    [class_lv, fn_name_lv, class_name_lv, baked_regex_lv]
 }
 
 /// Concatenate header + LCs + __text + __LINKEDIT (nlist, strtab,
@@ -404,6 +382,7 @@ mod tests {
                 term: Terminator::Ret(Some(Operand::Value(v0))),
             }],
             current_origin: None,
+            origin: Default::default(),
         }
     }
 

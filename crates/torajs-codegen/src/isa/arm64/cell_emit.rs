@@ -85,7 +85,7 @@ pub(super) fn try_emit(
             patch(bytes, to_slow, slow_at);
             emit_saves(bytes, saves, true);
             materialize_const_i64(bytes, Gpr::X0, *n);
-            emit_bl(bytes, relocs, *fid);
+            emit_bl(bytes, relocs, (*fid).fid());
             // before the reload: a saved register may be x0 itself
             if dst != Gpr::X0 {
                 write_u32(bytes, mov_x_reg(dst, Gpr::X0));
@@ -113,7 +113,7 @@ pub(super) fn try_emit(
                 write_u32(bytes, mov_x_reg(Gpr::X0, ptr));
             }
             materialize_const_i64(bytes, Gpr::X1, *n);
-            emit_bl(bytes, relocs, *fid);
+            emit_bl(bytes, relocs, (*fid).fid());
             emit_saves(bytes, saves, false);
             let done_at = bytes.len();
             patch(bytes, to_done, done_at);
@@ -168,7 +168,7 @@ mod tests {
     fn call(fid: FuncId, args: Vec<Operand>, result: Option<u32>) -> Inst {
         Inst {
             result: result.map(ValueId),
-            kind: InstKind::Call(fid, args),
+            kind: InstKind::Call(torajs_core::ssa::CallTarget::post_settle(fid), args),
             origin: None,
         }
     }

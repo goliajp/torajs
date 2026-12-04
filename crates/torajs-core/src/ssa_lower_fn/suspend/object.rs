@@ -95,7 +95,7 @@ fn await_cell_or_direct(ctx: &mut LowerCtx<'_>, eid: ExprId, op: Operand, ty: Ty
 /// The type lied about the promise and may lie about its value too,
 /// so the value is read in the `any` lane rather than in `ty`'s.
 pub(crate) fn cell_of(ctx: &mut LowerCtx<'_>, v: Operand, ty: Type) -> Operand {
-    let call = InstKind::Call(ctx.intrinsics.any_cell_ptr, vec![v]);
+    let call = InstKind::call(ctx.intrinsics.any_cell_ptr, vec![v]);
     let raw = ctx.f.append_inst(ctx.cur_block, call, Type::I64, None);
     let cast = InstKind::IntToPtr(Operand::Value(raw));
     Operand::Value(ctx.f.append_inst(ctx.cur_block, cast, ty, None))

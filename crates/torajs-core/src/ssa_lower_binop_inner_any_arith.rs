@@ -153,13 +153,13 @@ fn lower_via_kernel(
                 // layout-decoupling rationale).
                 let tag = this.f.append_inst(
                     this.cur_block,
-                    InstKind::Call(this.intrinsics.any_unbox_tag, vec![op_v]),
+                    InstKind::call(this.intrinsics.any_unbox_tag, vec![op_v]),
                     Type::I64,
                     None,
                 );
                 let value = this.f.append_inst(
                     this.cur_block,
-                    InstKind::Call(this.intrinsics.any_unbox_value, vec![op_v]),
+                    InstKind::call(this.intrinsics.any_unbox_value, vec![op_v]),
                     Type::I64,
                     None,
                 );
@@ -211,7 +211,7 @@ fn lower_via_kernel(
     let r = match op {
         AstBinOp::Add => ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.any_add, vec![lt, lv, rt, rv]),
+            InstKind::call(ctx.intrinsics.any_add, vec![lt, lv, rt, rv]),
             Type::Any,
             None,
         ),
@@ -229,7 +229,7 @@ fn lower_via_kernel(
             };
             ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(
+                InstKind::call(
                     ctx.intrinsics.any_arith,
                     vec![Operand::ConstI64(op_code), lt, lv, rt, rv],
                 ),
@@ -257,7 +257,7 @@ fn lower_via_kernel(
             };
             ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(
+                InstKind::call(
                     ctx.intrinsics.any_bitwise,
                     vec![Operand::ConstI64(op_code), lt, lv, rt, rv],
                 ),
@@ -275,7 +275,7 @@ fn lower_via_kernel(
             };
             ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(
+                InstKind::call(
                     ctx.intrinsics.any_compare,
                     vec![Operand::ConstI64(op_code), lt, lv, rt, rv],
                 ),
@@ -289,7 +289,7 @@ fn lower_via_kernel(
         if let Some(orig) = src {
             ctx.f.append_void(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.any_unbox_settle, vec![orig, raw]),
+                InstKind::call(ctx.intrinsics.any_unbox_settle, vec![orig, raw]),
             );
         }
     }
@@ -299,6 +299,6 @@ fn lower_via_kernel(
     // try/catch instead of leaking the pending throw past the binop
     // (`"" + objWithShadowedToString` printed the placeholder and
     // the throw surfaced uncaught statements later).
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Operand::Value(r)
 }

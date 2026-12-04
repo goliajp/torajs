@@ -140,6 +140,7 @@ mod tests {
             blocks,
             values: vec![],
             current_origin: None,
+            origin: Default::default(),
         }
     }
 
@@ -162,7 +163,7 @@ mod tests {
     fn call() -> Inst {
         Inst {
             result: None,
-            kind: InstKind::Call(FuncId(0), vec![]),
+            kind: InstKind::Call(crate::ssa::CallTarget::post_settle(FuncId(0)), vec![]),
             origin: None,
         }
     }
@@ -548,7 +549,13 @@ mod tests {
         assert_eq!(pair(insts.clone()), vec![1024, 1024, 16, 1024]);
         // `total + +s`: the right operand is the generic kernel's
         // answer, a double whenever s was a string
-        insts.insert(0, inst(7, InstKind::Call(FuncId(0), vec![])));
+        insts.insert(
+            0,
+            inst(
+                7,
+                InstKind::Call(crate::ssa::CallTarget::post_settle(FuncId(0)), vec![]),
+            ),
+        );
         assert_eq!(pair(insts), vec![1024, 1024, 1024, 1024]);
     }
 

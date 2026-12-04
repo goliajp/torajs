@@ -114,7 +114,7 @@ pub(crate) fn forward_in_function(
         for ii in 0..func.blocks[bi].insts.len() {
             let inst = &func.blocks[bi].insts[ii];
             let fresh = match &inst.kind {
-                InstKind::Call(f, _) => Some(*f) == alloc,
+                InstKind::Call(f, _) => Some(f.fid()) == alloc,
                 InstKind::AllocaBytes(_) => inst.result.is_some_and(|r| frame.contains(&r)),
                 _ => false,
             };

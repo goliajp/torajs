@@ -22,7 +22,7 @@ pub(super) fn reached_and_taken(
         for inst in f.blocks.iter().flat_map(|b| &b.insts) {
             match &inst.kind {
                 InstKind::Call(fid, _) => {
-                    reached.insert(*fid);
+                    reached.insert(fid.fid());
                 }
                 InstKind::FnAddr(fid) | InstKind::BoxedEntryAddr(fid) => {
                     taken.insert(*fid);
@@ -47,10 +47,14 @@ pub(in crate::ssa_lower_pass_2_5) fn dead_adapters(module: &Module) -> Vec<bool>
         .flat_map(|f| &f.blocks)
         .flat_map(|b| &b.insts)
     {
-        if let InstKind::Call(fid, _) | InstKind::FnAddr(fid) | InstKind::BoxedEntryAddr(fid) =
-            &inst.kind
-        {
-            live.insert(*fid);
+        match &inst.kind {
+            InstKind::Call(t, _) => {
+                live.insert(t.fid());
+            }
+            InstKind::FnAddr(fid) | InstKind::BoxedEntryAddr(fid) => {
+                live.insert(*fid);
+            }
+            _ => {}
         }
     }
     module

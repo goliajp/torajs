@@ -207,11 +207,11 @@ pub(crate) fn lower_from_value(
             let cur_block = ctx.cur_block;
             let v = ctx.f.append_inst(
                 cur_block,
-                InstKind::Call(ctx.intrinsics.any_index_get_keyed, vec![arr_val, k_raw]),
+                InstKind::call(ctx.intrinsics.any_index_get_keyed, vec![arr_val, k_raw]),
                 Type::Any,
                 None,
             );
-            ctx.emit_throw_check(None);
+            ctx.check_kernel();
             ctx.owned_member_reads.insert(eid);
             ctx.release_owned_temp(obj, &arr_val);
             if !memoed && ctx.expr_transfers_ownership(index) {
@@ -221,7 +221,7 @@ pub(crate) fn lower_from_value(
         }
         let v =
             crate::ssa_lower_index_any_key::AnyNumericKey::lower(ctx, index).emit_get(ctx, arr_val);
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         // Kernel cells answer +1 (`__torajs_arr_index_get` doc) —
         // record the read as owned so consumers release it, and
         // release an owned-shape receiver temp (`o.a[0]` /
@@ -408,7 +408,7 @@ pub(crate) fn lower_typed_index_checked(
     );
     if oob_throws {
         // propagate the RangeError recorded on the oob path.
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
     }
     Operand::Value(out)
 }

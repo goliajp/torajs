@@ -154,7 +154,7 @@ fn rewrite_pairs(
         match closing_drop(insts, i, &left, kernels, statics) {
             Some(at) => {
                 if let InstKind::Call(fid, _) = &mut insts[i].kind {
-                    *fid = append;
+                    *fid = torajs_core::ssa::CallTarget::post_settle(append);
                 }
                 insts.remove(at);
                 stats.rewritten += 1;
@@ -235,7 +235,7 @@ fn closing_drop(
         }
         match &inst.kind {
             InstKind::StaticStrRef(_) => {}
-            InstKind::Call(fid, _) if kernels.is_kernel(*fid) => {}
+            InstKind::Call(fid, _) if kernels.is_kernel((*fid).fid()) => {}
             _ => return None,
         }
         if inst.result == Some(left_id) {
@@ -264,7 +264,7 @@ fn borrowed_str_left(inst: &Inst, kernels: &Kernels) -> Option<(Kind, Operand)> 
 /// Result-less matters: removing an instruction that defines a value
 /// would orphan its uses.
 fn drops_value(inst: &Inst, kernels: &Kernels, left: &Operand) -> bool {
-    matches!(&inst.kind, InstKind::Call(fid, _) if *fid == kernels.str_drop)
+    matches!(&inst.kind, InstKind::Call(fid, _) if fid.fid() == kernels.str_drop)
         && kernels.dropped(inst) == Some(left)
 }
 
@@ -280,7 +280,7 @@ mod tests {
 
     fn callee(inst: &Inst) -> Option<FuncId> {
         match &inst.kind {
-            InstKind::Call(f, _) => Some(*f),
+            InstKind::Call(f, _) => Some(f.fid()),
             _ => None,
         }
     }
@@ -419,7 +419,10 @@ mod tests {
             call(SUBSTR_CONCAT_SUBSTR_STR, 4, &[2, 3]),
             Inst {
                 result: None,
-                kind: InstKind::Call(SUBSTR_DROP, vec![v(2)]),
+                kind: InstKind::Call(
+                    torajs_core::ssa::CallTarget::post_settle(SUBSTR_DROP),
+                    vec![v(2)],
+                ),
                 origin: None,
             },
         ]);

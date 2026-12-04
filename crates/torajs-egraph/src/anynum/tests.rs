@@ -115,7 +115,10 @@ fn sum_loop(extra_body: Vec<Inst>) -> Module {
         block(
             0,
             vec![
-                inst(0, InstKind::Call(FuncId(0), vec![])),
+                inst(
+                    0,
+                    InstKind::Call(torajs_core::ssa::CallTarget::post_settle(FuncId(0)), vec![]),
+                ),
                 inst(1, InstKind::BoxInt32(Operand::ConstI64(0))),
                 inst(2, InstKind::Copy(Type::Any, v(1))),
                 inst(3, InstKind::Copy(Type::I64, Operand::ConstI64(0))),
@@ -133,7 +136,10 @@ fn sum_loop(extra_body: Vec<Inst>) -> Module {
         block(
             2,
             vec![
-                inst(6, InstKind::Call(FuncId(0), vec![])),
+                inst(
+                    6,
+                    InstKind::Call(torajs_core::ssa::CallTarget::post_settle(FuncId(0)), vec![]),
+                ),
                 inst(7, InstKind::AnyIsNumber(v(6))),
             ],
             cond(7, 3, 4),
@@ -142,7 +148,13 @@ fn sum_loop(extra_body: Vec<Inst>) -> Module {
         block(
             4,
             vec![
-                inst(14, InstKind::Call(FuncId(0), vec![v(2), v(6)])),
+                inst(
+                    14,
+                    InstKind::Call(
+                        torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
+                        vec![v(2), v(6)],
+                    ),
+                ),
                 inst(2, InstKind::Copy(Type::Any, v(14))),
             ],
             Terminator::Br(BlockId(5)),
@@ -158,7 +170,10 @@ fn sum_loop(extra_body: Vec<Inst>) -> Module {
         ),
         block(
             6,
-            vec![void(InstKind::Call(FuncId(0), vec![v(2)]))],
+            vec![void(InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
+                vec![v(2)],
+            ))],
             Terminator::Ret(None),
         ),
     ];
@@ -170,6 +185,7 @@ fn sum_loop(extra_body: Vec<Inst>) -> Module {
         blocks: vec![],
         values: vec![],
         current_origin: None,
+        origin: Default::default(),
     });
     m.funcs.push(torajs_core::ssa::Function {
         name: "f".into(),
@@ -178,6 +194,7 @@ fn sum_loop(extra_body: Vec<Inst>) -> Module {
         blocks,
         values,
         current_origin: None,
+        origin: Default::default(),
     });
     m
 }
@@ -241,7 +258,10 @@ fn the_sum_runs_in_lanes_and_boxes_back_on_every_way_out() {
 #[test]
 fn a_use_the_lanes_cannot_answer_leaves_the_loop_alone() {
     // the body hands the cell to a call every iteration
-    let mut m = sum_loop(vec![void(InstKind::Call(FuncId(0), vec![v(2)]))]);
+    let mut m = sum_loop(vec![void(InstKind::Call(
+        torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
+        vec![v(2)],
+    ))]);
     let before = m.funcs[1].blocks.len();
     let stats = unbox_loop_cells(&mut m);
     assert_eq!(stats.loops_versioned, 0);
@@ -263,7 +283,13 @@ fn a_web_cell_only_the_slow_part_defines_leaves_the_web() {
         .insts
         .push(inst(16, InstKind::Copy(Type::Any, v(1))));
     f.blocks[4].insts = vec![
-        inst(14, InstKind::Call(FuncId(0), vec![v(2), v(6)])),
+        inst(
+            14,
+            InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
+                vec![v(2), v(6)],
+            ),
+        ),
         inst(16, InstKind::Copy(Type::Any, v(14))),
         inst(2, InstKind::Copy(Type::Any, v(16))),
     ];
@@ -276,7 +302,10 @@ fn a_web_cell_only_the_slow_part_defines_leaves_the_web() {
 fn a_cell_a_call_stores_straight_into_is_an_opaque_def() {
     // the fast block's last def of the cell is a call's answer, not a
     // copy: the block is slow, and the fast part keeps no sum
-    let mut m = sum_loop(vec![inst(2, InstKind::Call(FuncId(0), vec![]))]);
+    let mut m = sum_loop(vec![inst(
+        2,
+        InstKind::Call(torajs_core::ssa::CallTarget::post_settle(FuncId(0)), vec![]),
+    )]);
     let before = m.funcs[1].blocks.len();
     let stats = unbox_loop_cells(&mut m);
     assert_eq!(stats.loops_versioned, 0);

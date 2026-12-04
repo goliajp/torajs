@@ -58,7 +58,7 @@ impl<'a> LowerCtx<'a> {
         let (tag, v) = self.heap_slot_tag_value(val);
         let b = self.f.append_inst(
             self.cur_block,
-            InstKind::Call(self.intrinsics.any_box, vec![tag, v]),
+            InstKind::call(self.intrinsics.any_box, vec![tag, v]),
             Type::Any,
             None,
         );

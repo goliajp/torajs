@@ -32,7 +32,7 @@ unsafe extern "C" {
     /// Resolved at link time to torajs-throw's record-pending-throw
     /// helper. The IR-emit layer in the SSA caller is responsible for
     /// translating "pending throw set" into the user-visible
-    /// `RangeError` via `emit_throw_check`.
+    /// `RangeError` via `check_kernel`.
     fn __torajs_throw_range_error(msg: *const u8);
 }
 

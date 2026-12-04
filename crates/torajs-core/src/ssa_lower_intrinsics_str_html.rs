@@ -6,23 +6,24 @@
 //! (big / blink / bold / fixed / italics / small / strike / sub /
 //! sup) take `(Str) -> Str`.
 
-use crate::ssa::{FuncId, Module, Type};
+use crate::ssa::Kernel;
+use crate::ssa::{Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
 pub(crate) struct StrHtmlIds {
-    pub str_anchor: FuncId,
-    pub str_fontcolor: FuncId,
-    pub str_fontsize: FuncId,
-    pub str_link: FuncId,
-    pub str_big: FuncId,
-    pub str_blink: FuncId,
-    pub str_bold: FuncId,
-    pub str_fixed: FuncId,
-    pub str_italics: FuncId,
-    pub str_small: FuncId,
-    pub str_strike: FuncId,
-    pub str_sub: FuncId,
-    pub str_sup: FuncId,
+    pub str_anchor: Kernel,
+    pub str_fontcolor: Kernel,
+    pub str_fontsize: Kernel,
+    pub str_link: Kernel,
+    pub str_big: Kernel,
+    pub str_blink: Kernel,
+    pub str_bold: Kernel,
+    pub str_fixed: Kernel,
+    pub str_italics: Kernel,
+    pub str_small: Kernel,
+    pub str_strike: Kernel,
+    pub str_sub: Kernel,
+    pub str_sup: Kernel,
 }
 
 pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> StrHtmlIds {

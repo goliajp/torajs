@@ -80,7 +80,7 @@ fn read_then_call(
     // (`ast::class_globals_register`); a 0 would read as no base object
     let raw = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.proto_cell_raw,
             vec![Operand::ConstI64(i64::from(tag))],
         ),
@@ -97,7 +97,7 @@ fn read_then_call(
     let key_box = ctx.box_to_any(Operand::Value(key));
     let f = Operand::Value(ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.super_prop_get,
             vec![Operand::Value(base), key_box, this_box],
         ),
@@ -111,13 +111,13 @@ fn read_then_call(
     let arr_id = crate::ssa_lower::intern_arr_layout(ctx.arr_layouts, Type::Any);
     let arr = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.arr_alloc_any, vec![argc]),
+        InstKind::call(ctx.intrinsics.arr_alloc_any, vec![argc]),
         Type::Arr(arr_id),
         None,
     );
     ctx.f.append_void(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.arr_any_push,
             vec![
                 Operand::Value(arr),
@@ -131,7 +131,7 @@ fn read_then_call(
     let list = ctx.box_to_any(Operand::Value(arr));
     let r = Operand::Value(ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.reflect_apply, vec![f, this_box, list]),
+        InstKind::call(ctx.intrinsics.reflect_apply, vec![f, this_box, list]),
         Type::Any,
         None,
     ));

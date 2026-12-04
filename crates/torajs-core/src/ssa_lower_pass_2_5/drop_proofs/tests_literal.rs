@@ -48,7 +48,12 @@ fn list_case(body: impl FnOnce(&mut Function, BlockId)) -> bool {
 /// `{ next }`: a fresh cell whose field is `next`.
 fn lit(f: &mut Function, b: BlockId, next: Operand) -> Operand {
     let size = vec![Operand::ConstI64(40)];
-    let c = Operand::Value(f.append_inst(b, InstKind::Call(ALLOC, size), own(), None));
+    let c = Operand::Value(f.append_inst(
+        b,
+        InstKind::Call(crate::ssa::CallTarget::post_settle(ALLOC), size),
+        own(),
+        None,
+    ));
     f.append_void(b, InstKind::Store(next, c, NEXT));
     c
 }
@@ -147,7 +152,12 @@ fn a_private_cell_goes_only_into_a_slot_whose_address_stays_home() {
         let ok = list_case(|f, b| {
             let s = slot(f, b);
             if escapes {
-                f.append_inst(b, InstKind::Call(READS, vec![s]), Type::Ptr, None);
+                f.append_inst(
+                    b,
+                    InstKind::Call(crate::ssa::CallTarget::post_settle(READS), vec![s]),
+                    Type::Ptr,
+                    None,
+                );
             }
             let a = lit(f, b, Operand::ConstPtrNull);
             f.append_void(b, InstKind::Store(a, s, 0));
@@ -184,7 +194,12 @@ fn leaf_case(sid: u32, stamped: bool, boxed: bool) -> (Operand, BlockId, BlockId
     let b = f.add_block();
     let [leg, test, defer, free, after] = [(); 5].map(|_| f.add_block());
     let size = vec![Operand::ConstI64(40)];
-    let c = Operand::Value(f.append_inst(b, InstKind::Call(ALLOC, size), ty, None));
+    let c = Operand::Value(f.append_inst(
+        b,
+        InstKind::Call(crate::ssa::CallTarget::post_settle(ALLOC), size),
+        ty,
+        None,
+    ));
     if stamped {
         let tag = Operand::ConstI64(sid as i64 + 1);
         f.append_void(b, InstKind::Store(tag, c, OBJ_CLASS_TAG_OFF));
@@ -209,7 +224,10 @@ fn leaf_case(sid: u32, stamped: bool, boxed: bool) -> (Operand, BlockId, BlockId
             else_blk,
         },
     );
-    f.append_void(leg, InstKind::Call(FuncId(1), vec![c]));
+    f.append_void(
+        leg,
+        InstKind::Call(crate::ssa::CallTarget::post_settle(FuncId(1)), vec![c]),
+    );
     f.set_term(leg, Terminator::Br(test));
     let word = f.append_inst(test, InstKind::Load(Type::I32, c, 4), Type::I32, None);
     let flag = Operand::ConstI32(((torajs_abi::FLAG_BUFFERED as u32) << 16) as i32);
@@ -235,7 +253,10 @@ fn leaf_case(sid: u32, stamped: bool, boxed: bool) -> (Operand, BlockId, BlockId
     );
     f.append_void(defer, InstKind::Store(Operand::Value(w), c, 4));
     f.set_term(defer, Terminator::Br(after));
-    f.append_void(free, InstKind::Call(FuncId(2), vec![c]));
+    f.append_void(
+        free,
+        InstKind::Call(crate::ssa::CallTarget::post_settle(FuncId(2)), vec![c]),
+    );
     f.set_term(free, Terminator::Br(after));
     f.set_term(after, Terminator::Ret(None));
     m.funcs.push(f);

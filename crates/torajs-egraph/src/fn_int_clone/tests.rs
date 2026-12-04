@@ -27,6 +27,7 @@ fn func(name: &str, params: u32, tys: &[Type], ret: Type, blocks: Vec<Block>) ->
             })
             .collect(),
         current_origin: None,
+        origin: Default::default(),
     }
 }
 
@@ -49,9 +50,21 @@ fn module(second: InstKind, extra: Option<Inst>) -> Module {
             2,
             InstKind::BinOp(BinOp::FSub, v(0), Operand::ConstF64(1.0)),
         ),
-        inst(3, InstKind::Call(FuncId(0), vec![v(2)])),
+        inst(
+            3,
+            InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
+                vec![v(2)],
+            ),
+        ),
         inst(4, second),
-        inst(5, InstKind::Call(FuncId(0), vec![v(4)])),
+        inst(
+            5,
+            InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
+                vec![v(4)],
+            ),
+        ),
         inst(6, InstKind::BinOp(BinOp::FAdd, v(3), v(5))),
     ];
     body.extend(extra);
@@ -101,8 +114,17 @@ fn module(second: InstKind, extra: Option<Inst>) -> Module {
         vec![Block {
             id: BlockId(0),
             insts: vec![
-                inst(0, InstKind::Call(FuncId(2), vec![])),
-                inst(1, InstKind::Call(FuncId(0), vec![v(0)])),
+                inst(
+                    0,
+                    InstKind::Call(torajs_core::ssa::CallTarget::post_settle(FuncId(2)), vec![]),
+                ),
+                inst(
+                    1,
+                    InstKind::Call(
+                        torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
+                        vec![v(0)],
+                    ),
+                ),
             ],
             term: Terminator::Ret(Some(v(1))),
         }],
@@ -162,7 +184,7 @@ fn an_argument_that_is_not_affine_keeps_the_function_whole() {
 fn a_function_reading_arguments_is_not_cloned() {
     let mark = Inst {
         result: None,
-        kind: InstKind::Call(FuncId(3), vec![]),
+        kind: InstKind::Call(torajs_core::ssa::CallTarget::post_settle(FuncId(3)), vec![]),
         origin: None,
     };
     let mut m = module(fsub(2.0), Some(mark));

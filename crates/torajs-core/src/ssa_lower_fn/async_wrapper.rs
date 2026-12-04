@@ -111,7 +111,7 @@ pub(crate) fn build_wrapper(
     let b = f.add_block();
     let frame = f.append_inst(
         b,
-        InstKind::Call(
+        InstKind::call(
             intrinsics.obj_alloc,
             vec![Operand::ConstI64(shape.size_placeholder)],
         ),
@@ -136,7 +136,7 @@ pub(crate) fn build_wrapper(
     );
     let result = f.append_inst(
         b,
-        InstKind::Call(shape.calls.result_alloc, vec![Operand::ConstI64(ret_repr)]),
+        InstKind::call(shape.calls.result_alloc, vec![Operand::ConstI64(ret_repr)]),
         Type::Promise,
         Some("result"),
     );
@@ -162,7 +162,10 @@ pub(crate) fn build_wrapper(
     }
     // the caller's reference; the frame keeps its own
     crate::ssa_lower_rc_emit::emit_rc_inc_in_fn(&mut f, b, res, Type::Promise);
-    f.append_void(b, InstKind::Call(shape.resume, vec![fr]));
+    // a throw in the body settles the result promise
+    f.call_user(b, shape.resume, vec![fr], None)
+        .group
+        .settles_inside();
     f.set_term(b, Terminator::Ret(Some(res)));
     f
 }
@@ -220,7 +223,7 @@ pub(crate) fn build_drop(
             else_blk: tail,
         },
     );
-    f.append_void(unwind, InstKind::Call(shape.calls.unwind, vec![fr]));
+    f.append_void(unwind, InstKind::call(shape.calls.unwind, vec![fr]));
     f.set_term(unwind, Terminator::Br(tail));
     for (i, (pname, ty)) in shape.params.iter().enumerate() {
         if !param_held(pname, *ty) {
@@ -238,9 +241,9 @@ pub(crate) fn build_drop(
             load_ty,
             None,
         );
-        f.append_void(tail, InstKind::Call(drop_fid, vec![Operand::Value(v)]));
+        f.append_void(tail, InstKind::call(drop_fid, vec![Operand::Value(v)]));
     }
-    f.append_void(tail, InstKind::Call(shape.calls.release_links, vec![fr]));
+    f.append_void(tail, InstKind::call(shape.calls.release_links, vec![fr]));
     crate::ssa_lower_env_drop_and_ret_ty::emit_env_free_or_defer(
         &mut f,
         tail,

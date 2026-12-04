@@ -17,7 +17,7 @@ pub(crate) fn materialize_fresh_views(
     let cur_block = ctx.cur_block;
     let owned = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(ctx.intrinsics.arr_substr_materialize_owned, vec![v]),
+        InstKind::call(ctx.intrinsics.arr_substr_materialize_owned, vec![v]),
         slot_ty,
         None,
     );
@@ -70,7 +70,7 @@ pub(crate) fn copy_views_out(ctx: &mut LowerCtx<'_>, slot_ty: Type, v: Operand) 
     );
     let copy = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.arr_slice,
             vec![v, Operand::ConstI64(0), Operand::Value(len)],
         ),

@@ -40,7 +40,7 @@ fn emit_expando_probe(
     let cur_block = ctx.cur_block;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(target, vec![boxed, key]),
+        InstKind::call(target, vec![boxed, key]),
         Type::I64,
         None,
     );
@@ -90,7 +90,7 @@ pub(crate) fn emit_obj_has_own_property(
         let cur_block = ctx.cur_block;
         let v = ctx.f.append_inst(
             cur_block,
-            InstKind::Call(target, vec![*recv_op]),
+            InstKind::call(target, vec![*recv_op]),
             Type::Bool,
             None,
         );
@@ -174,7 +174,7 @@ pub(crate) fn emit_obj_has_own_property(
         };
         let eq = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(cmp_target, vec![key_op, Operand::Value(lit)]),
+            InstKind::call(cmp_target, vec![key_op, Operand::Value(lit)]),
             Type::Bool,
             None,
         );

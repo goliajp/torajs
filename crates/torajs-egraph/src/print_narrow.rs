@@ -79,10 +79,9 @@ fn narrow_in_function(
     seed: Seed,
     stats: &mut PrintNarrowStats,
 ) {
-    let prints =
-        func.blocks.iter().flat_map(|b| &b.insts).any(
-            |i| matches!(&i.kind, InstKind::Call(fid, _) if pairs.iter().any(|(f, _)| f == fid)),
-        );
+    let prints = func.blocks.iter().flat_map(|b| &b.insts).any(
+        |i| matches!(&i.kind, InstKind::Call(fid, _) if pairs.iter().any(|(f, _)| *f == fid.fid())),
+    );
     if prints {
         narrow_calls(func, pairs, names, seed, stats);
     }
@@ -110,7 +109,7 @@ fn narrow_calls(
             let InstKind::Call(fid, args) = &inst.kind else {
                 continue;
             };
-            let Some((_, twin)) = pairs.iter().find(|(f, _)| f == fid) else {
+            let Some((_, twin)) = pairs.iter().find(|(f, _)| *f == fid.fid()) else {
                 continue;
             };
             let [Operand::Value(v)] = args.as_slice() else {
@@ -134,7 +133,10 @@ fn narrow_calls(
         }
     }
     for ((bi, ii), twin, w) in rewrites {
-        func.blocks[bi].insts[ii].kind = InstKind::Call(twin, vec![Operand::Value(w)]);
+        func.blocks[bi].insts[ii].kind = InstKind::Call(
+            torajs_core::ssa::CallTarget::post_settle(twin),
+            vec![Operand::Value(w)],
+        );
         stats.narrowed += 1;
     }
 }
@@ -267,7 +269,10 @@ mod tests {
                 id: BlockId(3),
                 insts: vec![
                     inst(5, InstKind::SiToFp(v(0))),
-                    void(InstKind::Call(FuncId(0), vec![v(5)])),
+                    void(InstKind::Call(
+                        torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
+                        vec![v(5)],
+                    )),
                 ],
                 term: Terminator::Ret(None),
             },
@@ -282,6 +287,7 @@ mod tests {
                 .map(|ty| ValueInfo { ty, name: None })
                 .collect(),
             current_origin: None,
+            origin: Default::default(),
         });
         m
     }
@@ -294,7 +300,9 @@ mod tests {
         assert_eq!(stats.bridges_removed, 1);
         let exit = &m.funcs[2].blocks[3].insts;
         assert_eq!(exit.len(), 1);
-        assert!(matches!(&exit[0].kind, InstKind::Call(FuncId(1), a) if a == &vec![v(0)]));
+        assert!(
+            matches!(&exit[0].kind, InstKind::Call(tgt, a) if tgt.fid() == FuncId(1) && a == &vec![v(0)])
+        );
     }
 
     #[test]
@@ -305,7 +313,6 @@ mod tests {
         assert_eq!(stats.narrowed, 0);
         assert!(matches!(
             &m.funcs[2].blocks[3].insts[1].kind,
-            InstKind::Call(FuncId(0), _)
-        ));
+            InstKind::Call(tgt, _) if tgt.fid() == FuncId(0)));
     }
 }

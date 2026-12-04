@@ -263,9 +263,9 @@ pub(crate) fn answer(ctx: &mut LowerCtx<'_>, v: ValueId, ret_ty: Type) -> Operan
     let tok = ctx.push_throw_temp(got, Type::Any);
     let line = crate::ssa_lower_checked_cast::site_line(CastSlot::Return, shown);
     let site = Operand::Value(ctx.intern_string_literal(line.as_str()));
-    let call = InstKind::Call(kernel, vec![got, site]);
+    let call = InstKind::call(kernel, vec![got, site]);
     let out = Operand::Value(ctx.f.append_inst(ctx.cur_block, call, ty, None));
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     ctx.pop_throw_temp(tok);
     ctx.emit_drop_value(got, Type::Any);
     match ret_ty {

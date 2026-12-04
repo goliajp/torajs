@@ -23,7 +23,7 @@
 //!      queued jobs, then the report).
 //!    - **other fns** → drop owned locals + ret a typed sentinel
 //!      (0 / 0.0 / false / null) so the caller's
-//!      `emit_throw_check` picks up the propagate.
+//!      `emit_throw_check_inner` picks up the propagate.
 //!
 //! Tag packing:
 //! - `Undefined` (frontend-distinguished from null) → ANY_UNDEF=5,
@@ -119,13 +119,13 @@ pub(crate) fn lower(ctx: &mut LowerCtx, eid: ExprId) {
                 // double-counted by the separate inc and leaked).
                 let tag_v = ctx.f.append_inst(
                     ctx.cur_block,
-                    InstKind::Call(ctx.intrinsics.any_unbox_tag, vec![v]),
+                    InstKind::call(ctx.intrinsics.any_unbox_tag, vec![v]),
                     Type::I64,
                     None,
                 );
                 let val_v = ctx.f.append_inst(
                     ctx.cur_block,
-                    InstKind::Call(ctx.intrinsics.any_unbox_value_owned, vec![v]),
+                    InstKind::call(ctx.intrinsics.any_unbox_value_owned, vec![v]),
                     Type::I64,
                     None,
                 );
@@ -191,7 +191,7 @@ pub(crate) fn lower(ctx: &mut LowerCtx, eid: ExprId) {
     };
     ctx.f.append_void(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.throw_set, vec![tag_op, val_op]),
+        InstKind::call(ctx.intrinsics.throw_set, vec![tag_op, val_op]),
     );
     if let Some(handler) = ctx.try_stack.last().copied() {
         // RFC 20260901-scope-exit-drops — the thrown value already
@@ -205,8 +205,7 @@ pub(crate) fn lower(ctx: &mut LowerCtx, eid: ExprId) {
         ctx.f.set_term(cb, Terminator::Br(handler.blk));
     } else if ctx.is_main_fn && !ctx.suspend_body {
         crate::ssa_lower_for_of_teardown::emit_closes_from(ctx, 0, true);
-        crate::ssa_lower_main_exit::emit_uncaught_process_end(ctx);
-        crate::ssa_lower_main_exit::emit_uncaught_end(ctx);
+        crate::ssa_lower_main_exit::emit_uncaught(ctx);
     } else {
         crate::ssa_lower_for_of_teardown::emit_closes_from(ctx, 0, true);
         if ctx.is_main_fn {

@@ -2,7 +2,7 @@
 //! CallIndirect through a code address, no env prefix.
 
 use crate::ast::{Expr, ExprId, type_ann::marker};
-use crate::ssa::{InstKind, Operand, Type};
+use crate::ssa::{Operand, Type};
 use crate::ssa_lower::LowerCtx;
 
 /// A FnSig callee value (`mk()(x)`, `none()!(x)`): the direct
@@ -99,20 +99,16 @@ pub(crate) fn emit_fnsig_callee(
     // T-28 — missing trailing Any args pad with ANY_UNDEF (see
     // pad_trailing_undef doc; short argv = garbage-register reads).
     crate::ssa_lower_call_terminal::pad_trailing_undef(ctx, eid, &target_params, &mut argv);
+    let callee = (sig_id, Operand::Value(fn_ptr));
+    let unknown = crate::ssa::Callee::Unknown;
     if ret_ty == Type::Void {
-        ctx.f.append_void(
-            ctx.cur_block,
-            InstKind::CallIndirect(sig_id, Operand::Value(fn_ptr), argv),
-        );
-        temps.check_and_release(ctx);
+        let called = ctx.call_user_indirect(callee, argv, None, unknown);
+        temps.check_and_release(ctx, called.group);
         return Operand::ConstPtrNull;
     }
-    let v = ctx.f.append_inst(
-        ctx.cur_block,
-        InstKind::CallIndirect(sig_id, Operand::Value(fn_ptr), argv),
-        ret_ty,
-        None,
-    );
-    temps.check_and_release(ctx);
+    let (v, group) = ctx
+        .call_user_indirect(callee, argv, Some(ret_ty), unknown)
+        .split();
+    temps.check_and_release(ctx, group);
     Operand::Value(v)
 }

@@ -53,7 +53,7 @@ unsafe extern "C" {
     fn __torajs_anyv_unbox_value(v: u64) -> i64;
 
     /// Cross-tier — torajs-throw. Raises a catchable RangeError;
-    /// the caller's SSA-level emit_throw_check propagates it.
+    /// the caller's SSA-level check_kernel propagates it.
     fn __torajs_throw_range_error(msg: *const u8);
 
     /// Cross-tier — torajs-throw catchable TypeError (chunk 624,

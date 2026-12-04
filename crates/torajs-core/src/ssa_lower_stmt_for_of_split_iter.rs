@@ -95,7 +95,7 @@ pub(crate) fn lower(ctx: &mut LowerCtx, var_name: &str, parent: ExprId, sep: Exp
     let (parent_op, minted) = if ctx.operand_ty(&parent_op) == Type::Substr {
         let owned = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.substr_to_owned, vec![parent_op]),
+            InstKind::call(ctx.intrinsics.substr_to_owned, vec![parent_op]),
             Type::Str,
             None,
         );
@@ -185,7 +185,7 @@ pub(crate) fn lower(ctx: &mut LowerCtx, var_name: &str, parent: ExprId, sep: Exp
     } else {
         ctx.f.append_void(
             ctx.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.split_iter_init,
                 vec![Operand::Value(iter_slot), parent_op, sep_op],
             ),
@@ -194,7 +194,7 @@ pub(crate) fn lower(ctx: &mut LowerCtx, var_name: &str, parent: ExprId, sep: Exp
         ctx.cur_block = header;
         let ok = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.split_iter_next,
                 vec![Operand::Value(iter_slot), Operand::Value(sub_slot)],
             ),
@@ -400,7 +400,7 @@ pub(crate) fn try_view_char_code_at(
     );
     let v = ctx.f.append_inst(
         wide_blk,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.substr_char_code_at,
             vec![Operand::Value(part), idx],
         ),

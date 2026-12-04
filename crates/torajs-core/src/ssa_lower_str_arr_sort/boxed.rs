@@ -36,7 +36,7 @@ pub(super) fn emit_boxed_cmp_sort(
     let name = ctx.intern_string_literal("sort");
     let sorted = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.any_method_call,
             vec![
                 recv,

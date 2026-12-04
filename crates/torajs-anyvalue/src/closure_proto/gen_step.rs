@@ -233,7 +233,7 @@ unsafe fn receiver_is_gen_instance(recv: u64, kind: usize) -> bool {
 /// that backs every runtime TypeError: raise it, then take it back
 /// out of the pending-throw slot so it can settle the promise rather
 /// than unwind. Taking also clears the active flag, which this path
-/// requires — it returns a value, so the caller's `emit_throw_check`
+/// requires — it returns a value, so the caller's `check_kernel`
 /// must find a clean slot.
 unsafe fn rejected_type_error_promise() -> u64 {
     unsafe {

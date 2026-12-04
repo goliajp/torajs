@@ -24,17 +24,13 @@ use std::collections::{HashMap, HashSet};
 use super::desugar_names::CLASS_EXPR;
 use super::{Ast, Expr, ExprId, StaticInit, Stmt};
 
-/// `__new_ReferenceError("Cannot access '<name>' before initialization.")`,
-/// the injected native-error factory call.
+/// `__torajs_tdz_raise("<name>")`, the runtime dead-zone raiser, as the
+/// operand of the `throw` that stands for the class: the call records
+/// the pending ReferenceError and its throw check carries it out, so the
+/// `throw` itself is never reached. No class has to exist for it.
 pub(crate) fn tdz_reference_error(ast: &mut Ast, name: &str) -> ExprId {
-    let msg = ast.add_expr(Expr::String(
-        format!("Cannot access '{name}' before initialization.").into(),
-    ));
-    let factory = ast.add_expr(Expr::Ident("__new_ReferenceError".to_string()));
-    ast.add_expr(Expr::Call {
-        callee: factory,
-        args: vec![msg],
-    })
+    let name = ast.add_expr(Expr::String(name.into()));
+    super::dflt_param_tdz::tdz_raise_call(ast, name)
 }
 
 /// Rewrites every class whose definition can never complete (see the

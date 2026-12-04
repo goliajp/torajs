@@ -65,11 +65,18 @@ fn inst(f: &mut Function, kind: InstKind, ty: Type) -> Operand {
 }
 
 fn call(f: &mut Function, g: FuncId, args: Vec<Operand>, ty: Type) -> Operand {
-    inst(f, InstKind::Call(g, args), ty)
+    inst(
+        f,
+        InstKind::Call(torajs_core::ssa::CallTarget::post_settle(g), args),
+        ty,
+    )
 }
 
 fn call_v(f: &mut Function) {
-    f.append_void(f.blocks[0].id, InstKind::Call(V, Vec::new()));
+    f.append_void(
+        f.blocks[0].id,
+        InstKind::Call(torajs_core::ssa::CallTarget::post_settle(V), Vec::new()),
+    );
 }
 
 fn unhex(s: &str) -> Vec<u8> {

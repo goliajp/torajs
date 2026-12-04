@@ -22,7 +22,7 @@ pub(super) fn lower_regex_last_index_assign(
         let cur_block = ctx.cur_block;
         let f = ctx.f.append_inst(
             cur_block,
-            InstKind::Call(ctx.intrinsics.any_to_number, vec![v_raw]),
+            InstKind::call(ctx.intrinsics.any_to_number, vec![v_raw]),
             Type::F64,
             None,
         );
@@ -33,7 +33,7 @@ pub(super) fn lower_regex_last_index_assign(
     let cur_block = ctx.cur_block;
     ctx.f.append_void(
         cur_block,
-        InstKind::Call(ctx.intrinsics.regex_set_last_index, vec![obj_val, v_f64]),
+        InstKind::call(ctx.intrinsics.regex_set_last_index, vec![obj_val, v_f64]),
     );
     if transfers && v_ty.is_refcounted() {
         ctx.emit_drop_value(v_keep, v_ty);

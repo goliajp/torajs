@@ -9,7 +9,7 @@ use crate::ssa_lower::LowerCtx;
 /// dispatch. The local slot holds an SSA value whose type is
 /// `Type::FnSig(sig)`; load it, build per-arg argv (with Type::Any
 /// boxing where target param is Type::Any), emit `CallIndirect`,
-/// `emit_throw_check`, return the result.
+/// `check_always`, return the result.
 pub(super) fn try_lower_local_fnsig(
     ctx: &mut LowerCtx<'_>,
     eid: ExprId,
@@ -79,20 +79,16 @@ pub(super) fn try_lower_local_fnsig(
     // pad_trailing_undef doc; short argv = garbage-register reads).
     crate::ssa_lower_call_terminal::pad_trailing_undef(ctx, eid, &target_params, &mut argv);
     let ret_ty = ctx.fn_sigs[sig_id.0 as usize].1;
+    let callee = (sig_id, Operand::Value(fn_ptr));
+    let unknown = crate::ssa::Callee::Unknown;
     if ret_ty == Type::Void {
-        ctx.f.append_void(
-            ctx.cur_block,
-            InstKind::CallIndirect(sig_id, Operand::Value(fn_ptr), argv),
-        );
-        temps.check_and_release(ctx);
+        let called = ctx.call_user_indirect(callee, argv, None, unknown);
+        temps.check_and_release(ctx, called.group);
         return Some(Operand::ConstPtrNull);
     }
-    let v = ctx.f.append_inst(
-        ctx.cur_block,
-        InstKind::CallIndirect(sig_id, Operand::Value(fn_ptr), argv),
-        ret_ty,
-        None,
-    );
-    temps.check_and_release(ctx);
+    let (v, group) = ctx
+        .call_user_indirect(callee, argv, Some(ret_ty), unknown)
+        .split();
+    temps.check_and_release(ctx, group);
     Some(Operand::Value(v))
 }

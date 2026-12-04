@@ -93,7 +93,7 @@ impl LowerCtx<'_> {
             (Type::Str, Type::Substr) => {
                 let owned = self.f.append_inst(
                     self.cur_block,
-                    InstKind::Call(self.intrinsics.substr_to_owned, vec![v]),
+                    InstKind::call(self.intrinsics.substr_to_owned, vec![v]),
                     Type::Str,
                     None,
                 );

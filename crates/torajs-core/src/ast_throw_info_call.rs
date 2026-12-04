@@ -25,7 +25,7 @@ pub(crate) fn scan_call(sc: &mut Scan<'_>, eid: ExprId, callee: ExprId, args: &[
         // arm the IIFE call fell out of the analysis entirely, so
         // a throw inside `(function () { throw x; })()` nested in
         // a named fn was swallowed at the caller's caller (the
-        // caller's emit_throw_check was pruned as never-throwing).
+        // caller's check_pending was pruned as never-throwing).
         Expr::Closure { fn_name, .. } => sc.record(fn_name),
         // Chained call `f(0)(5)` / direct arrow-IIFE — the target
         // is statically unknown: conservative may-throw (mirrors

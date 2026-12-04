@@ -21,17 +21,17 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::ast::{Ast, PropKey};
-use crate::ssa::{self, FuncId, Module, StructId, Type};
+use crate::ssa::{self, FuncId, Module, RtBody, StructId, Type};
 use crate::ssa_lower::{LowerCtx, intern_fn_sig};
 
 pub(crate) struct ClassDropFn {
     pub sid: StructId,
-    pub fid: FuncId,
+    pub fid: RtBody,
     pub name: String,
 }
 
 /// The pre-registered `__drop_` fn for `sid`, if the sid has one.
-pub(crate) fn class_drop_fid(ctx: &LowerCtx<'_>, sid: StructId) -> Option<FuncId> {
+pub(crate) fn class_drop_fid(ctx: &LowerCtx<'_>, sid: StructId) -> Option<RtBody> {
     ctx.class_drop_fids.get(&sid.0).copied()
 }
 
@@ -73,11 +73,12 @@ pub(crate) fn run(
         let fid = FuncId(module.funcs.len() as u32);
         let sig = intern_fn_sig(fn_sigs, vec![Type::Ptr], Type::Void);
         fn_sig_ids.insert(fid, sig);
-        module.funcs.push(ssa::Function::new(&name, Type::Void));
+        let rt = RtBody::push(module, ssa::Function::new(&name, Type::Void));
+        debug_assert_eq!(rt.fid(), fid);
         module.class_drop_fns.push(fid);
         out.push(ClassDropFn {
             sid: *sid,
-            fid,
+            fid: rt,
             name,
         });
     }

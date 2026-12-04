@@ -73,7 +73,7 @@ fn box_nullish_ptr(
     let (tag, v) = ctx.heap_slot_tag_value(val);
     let b = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.any_box, vec![tag, v]),
+        InstKind::call(ctx.intrinsics.any_box, vec![tag, v]),
         Type::Any,
         None,
     );

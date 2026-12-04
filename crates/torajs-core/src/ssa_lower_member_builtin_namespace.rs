@@ -142,7 +142,7 @@ fn try_lower_ns_static_value(
     let cur_block = ctx.cur_block;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(ctx.intrinsics.ns_static_cell, vec![Operand::ConstI64(id)]),
+        InstKind::call(ctx.intrinsics.ns_static_cell, vec![Operand::ConstI64(id)]),
         Type::Closure(sig),
         None,
     );
@@ -181,7 +181,7 @@ fn lower_proto_method_value(ctx: &mut LowerCtx<'_>, tag: i64, name: &str) -> Ope
     let cur_block = ctx.cur_block;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.builtin_proto_method_value,
             vec![Operand::ConstI64(tag), Operand::Value(key)],
         ),
@@ -192,7 +192,7 @@ fn lower_proto_method_value(ctx: &mut LowerCtx<'_>, tag: i64, name: &str) -> Ope
     // off its prototype brand-checks (§10.1.8.1 [[Get]] with the
     // singleton as receiver) — so the pending throw must divert here
     // for try/catch to see it.
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Operand::Value(v)
 }
 
@@ -298,7 +298,7 @@ fn any_boxed_builtin_proto(ctx: &mut LowerCtx<'_>, tag: i64) -> Operand {
     let cur_block = ctx.cur_block;
     let proto = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.get_builtin_prototype,
             vec![Operand::ConstI64(tag)],
         ),

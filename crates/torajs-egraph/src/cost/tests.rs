@@ -80,7 +80,13 @@ fn opcode_costs_match_pipeline_units() {
         ALU_COST
     );
     assert_eq!(
-        cost_of_kind(&InstKind::Call(torajs_core::ssa::FuncId(0), vec![]), T),
+        cost_of_kind(
+            &InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(torajs_core::ssa::FuncId(0)),
+                vec![]
+            ),
+            T
+        ),
         CALL_COST
     );
 

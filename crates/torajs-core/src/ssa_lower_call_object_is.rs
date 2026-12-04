@@ -112,7 +112,7 @@ pub(crate) fn try_lower(
         let cur_block = ctx.cur_block;
         let r = ctx.f.append_inst(
             cur_block,
-            InstKind::Call(ctx.intrinsics.object_is_any, vec![a_arg, b_arg]),
+            InstKind::call(ctx.intrinsics.object_is_any, vec![a_arg, b_arg]),
             Type::Bool,
             None,
         );
@@ -160,7 +160,7 @@ pub(crate) fn try_lower(
             let b_f = widen(ctx, b_op, b_ty);
             let r = ctx.f.append_inst(
                 cur_block,
-                InstKind::Call(ctx.intrinsics.object_is_f64, vec![a_f, b_f]),
+                InstKind::call(ctx.intrinsics.object_is_f64, vec![a_f, b_f]),
                 Type::Bool,
                 None,
             );
@@ -188,7 +188,7 @@ pub(crate) fn try_lower(
         Type::F64 => {
             let plain = ctx.f.append_inst(
                 cur_block,
-                InstKind::Call(ctx.intrinsics.object_is_f64, vec![a_op, b_op]),
+                InstKind::call(ctx.intrinsics.object_is_f64, vec![a_op, b_op]),
                 Type::Bool,
                 None,
             );
@@ -257,7 +257,7 @@ fn lower_single_arg(ctx: &mut LowerCtx<'_>, arg: ExprId) -> Operand {
     );
     let r = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.object_is_any,
             vec![a_any, Operand::Value(undef)],
         ),

@@ -64,8 +64,14 @@ pub(super) fn build_thunk(
         call_inner_closure(&mut f, fn_sigs, entry, inner, v_in, (p_ty, r_ty))
     } else {
         let callee_sig = crate::ssa_lower::intern_fn_sig(fn_sigs, vec![p_ty], r_ty);
-        let call = InstKind::CallIndirect(callee_sig, Operand::Value(inner), vec![v_in]);
-        (entry, f.append_inst(entry, call, r_ty, None))
+        let callee = (callee_sig, Operand::Value(inner));
+        let unknown = crate::ssa::Callee::Unknown;
+        // the thunk hands the answer, and a throw, to the reaction job
+        let (v, group) = f
+            .call_user_indirect(entry, callee, vec![v_in], Some(r_ty), unknown)
+            .split();
+        group.forwarded();
+        (entry, v)
     };
     let out = if r {
         f.append_inst(
@@ -136,7 +142,11 @@ fn call_inner_closure(
         let tys = [vec![Type::Ptr, Type::I64], user_tys].concat();
         let sig = crate::ssa_lower::intern_fn_sig(fn_sigs, tys, r_ty);
         let args = [vec![cell, Operand::ConstI64(1)], user_args].concat();
-        let v = f.append_inst(blk, InstKind::CallIndirect(sig, fnp, args), r_ty, None);
+        let unknown = crate::ssa::Callee::Unknown;
+        let (v, group) = f
+            .call_user_indirect(blk, (sig, fnp), args, Some(r_ty), unknown)
+            .split();
+        group.forwarded();
         f.append_void(
             blk,
             InstKind::Store(Operand::Value(v), Operand::Value(out), 0),
@@ -163,9 +173,9 @@ pub(super) fn build_env_drop(
     fn_table: &mut crate::ssa::FnTable,
     fn_sigs: &mut crate::ssa::FnSigs,
     fn_sig_ids: &mut HashMap<FuncId, ssa::SigId>,
-    obj_drop_sized_id: FuncId,
-    value_drop_heap_id: Option<FuncId>,
-    cycle_unbuffer_id: FuncId,
+    obj_drop_sized_id: crate::ssa::Kernel,
+    value_drop_heap_id: Option<crate::ssa::Kernel>,
+    cycle_unbuffer_id: crate::ssa::Kernel,
 ) -> (FuncId, ssa::SigId) {
     let name = if value_drop_heap_id.is_some() {
         "__pthunk_env_drop_c"
@@ -181,7 +191,7 @@ pub(super) fn build_env_drop(
     let entry = f.add_block();
     f.append_void(
         entry,
-        InstKind::Call(cycle_unbuffer_id, vec![Operand::Value(env)]),
+        InstKind::call(cycle_unbuffer_id, vec![Operand::Value(env)]),
     );
     if let Some(drop_heap) = value_drop_heap_id {
         let inner = f.append_inst(
@@ -192,12 +202,12 @@ pub(super) fn build_env_drop(
         );
         f.append_void(
             entry,
-            InstKind::Call(drop_heap, vec![Operand::Value(inner)]),
+            InstKind::call(drop_heap, vec![Operand::Value(inner)]),
         );
     }
     f.append_void(
         entry,
-        InstKind::Call(
+        InstKind::call(
             obj_drop_sized_id,
             vec![
                 Operand::Value(env),
@@ -206,6 +216,7 @@ pub(super) fn build_env_drop(
         ),
     );
     f.set_term(entry, Terminator::Ret(None));
+    crate::ssa::RtBody::mark(&mut f);
     module.funcs.push(f);
     (fid, sig)
 }

@@ -4,9 +4,7 @@
 //! the tag test of `tag_gate`. The parent keeps the per-type dispatch
 //! and the shared `nullish_skip_cond`.
 
-use crate::ssa::{
-    BinOp as SsaBinOp, BlockId, FuncId, IPred, InstKind, Operand, Terminator, Type, ValueId,
-};
+use crate::ssa::{BinOp as SsaBinOp, BlockId, IPred, InstKind, Operand, Terminator, Type, ValueId};
 use crate::ssa_lower::{LowerCtx, OBJ_HEADER_SIZE, OBJ_PROPS_OFF};
 
 use super::nullish_skip_cond;
@@ -22,7 +20,7 @@ pub(super) fn emit_drop_obj(ctx: &mut LowerCtx, val: Operand, sid: crate::ssa::S
     if ctx.drop_inline_stack.contains(&sid.0) || ctx.inst_memo.is_deferred(sid) {
         ctx.f.append_void(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.value_drop_heap, vec![val]),
+            InstKind::call(ctx.intrinsics.value_drop_heap, vec![val]),
         );
         return;
     }
@@ -84,7 +82,7 @@ pub(super) fn emit_drop_obj(ctx: &mut LowerCtx, val: Operand, sid: crate::ssa::S
     } else {
         ctx.f.append_void(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.cycle_buffer, vec![val]),
+            InstKind::call(ctx.intrinsics.cycle_buffer, vec![val]),
         );
     }
     ctx.f.set_term(ctx.cur_block, Terminator::Br(after));
@@ -128,7 +126,7 @@ pub(super) fn emit_drop_obj(ctx: &mut LowerCtx, val: Operand, sid: crate::ssa::S
     let obj_block_size = OBJ_HEADER_SIZE + (layout.len() as u64) * 8;
     ctx.f.append_void(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.obj_drop_sized,
             vec![
                 val,
@@ -161,7 +159,7 @@ pub(crate) fn emit_weak_notice_at(
     f: &mut crate::ssa::Function,
     blk: BlockId,
     val: Operand,
-    dying: FuncId,
+    dying: crate::ssa::Kernel,
 ) -> BlockId {
     let active_ptr = f.append_inst(
         blk,
@@ -191,7 +189,7 @@ pub(crate) fn emit_weak_notice_at(
             else_blk: cont_blk,
         },
     );
-    f.append_void(notify_blk, InstKind::Call(dying, vec![val]));
+    f.append_void(notify_blk, InstKind::call(dying, vec![val]));
     f.set_term(notify_blk, Terminator::Br(cont_blk));
     cont_blk
 }
@@ -269,7 +267,12 @@ fn emit_defer_free_if_buffered(ctx: &mut LowerCtx, hdr: Operand, after: BlockId)
 
 /// `if (ptr != NULL) fid(ptr)` — leaves `cur_block` on the join.
 /// `if (ptr != NULL) fid(arg)` — leaves `cur_block` on the join.
-fn emit_if_nonnull_call_arg(ctx: &mut LowerCtx, ptr: ValueId, fid: FuncId, arg: Operand) {
+fn emit_if_nonnull_call_arg(
+    ctx: &mut LowerCtx,
+    ptr: ValueId,
+    fid: crate::ssa::Kernel,
+    arg: Operand,
+) {
     let nonnull = ctx.f.append_inst(
         ctx.cur_block,
         InstKind::ICmp(IPred::Ne, Operand::Value(ptr), Operand::ConstPtrNull),
@@ -281,7 +284,7 @@ fn emit_if_nonnull_call_arg(ctx: &mut LowerCtx, ptr: ValueId, fid: FuncId, arg: 
 
 /// `if (hdr.flags & flag) fid(hdr)` — the u16 `flags` at +6 read as
 /// the high half of the u32 at +4; leaves `cur_block` on the join.
-fn emit_cond_call(ctx: &mut LowerCtx, cond: ValueId, fid: FuncId, arg: Operand) {
+fn emit_cond_call(ctx: &mut LowerCtx, cond: ValueId, fid: crate::ssa::Kernel, arg: Operand) {
     let call_blk = ctx.f.add_block();
     let join_blk = ctx.f.add_block();
     ctx.f.set_term(
@@ -294,7 +297,7 @@ fn emit_cond_call(ctx: &mut LowerCtx, cond: ValueId, fid: FuncId, arg: Operand) 
     );
     ctx.cur_block = call_blk;
     ctx.f
-        .append_void(ctx.cur_block, InstKind::Call(fid, vec![arg]));
+        .append_void(ctx.cur_block, InstKind::call(fid, vec![arg]));
     ctx.f.set_term(ctx.cur_block, Terminator::Br(join_blk));
     ctx.cur_block = join_blk;
 }

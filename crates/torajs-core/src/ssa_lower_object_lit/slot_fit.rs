@@ -113,7 +113,7 @@ pub(super) fn store_unspelled(
         let leg = ctx.intrinsics.obj_field_set_exotic;
         ctx.f.append_void(
             ctx.cur_block,
-            crate::ssa::InstKind::Call(
+            crate::ssa::InstKind::call(
                 leg,
                 vec![
                     Operand::Value(obj),
@@ -124,7 +124,7 @@ pub(super) fn store_unspelled(
                 ],
             ),
         );
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         ctx.emit_drop_value(boxed, Type::Any);
     }
 }

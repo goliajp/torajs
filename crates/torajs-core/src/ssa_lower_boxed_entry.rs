@@ -40,50 +40,50 @@ pub(crate) const MAX_BOXED_PARAMS: usize = 8;
 /// `Intrinsics` so Pass 1 doesn't need the whole table.
 pub(crate) struct BoxedEntryIntrinsics {
     /// `__torajs_anyv_box_from_pair(tag, value) -> AnyValue`.
-    pub(crate) any_box: FuncId,
+    pub(crate) any_box: crate::ssa::Kernel,
     /// `__torajs_anyv_to_number(v) -> f64` (ES ToNumber).
-    pub(crate) any_to_number: FuncId,
+    pub(crate) any_to_number: crate::ssa::Kernel,
     /// `__torajs_anyv_to_f64_slot(v) -> f64` — ToNumber, except that
     /// `undefined` keeps the F64 sentinel (a `number` parameter slot).
-    pub(crate) any_to_f64_slot: FuncId,
+    pub(crate) any_to_f64_slot: crate::ssa::Kernel,
     /// `__torajs_anyv_to_bool(v) -> bool` (ES ToBoolean).
-    pub(crate) any_to_bool: FuncId,
+    pub(crate) any_to_bool: crate::ssa::Kernel,
     /// `__torajs_anyv_unbox_tag(v) -> i64` (5 = undefined) — the
     /// mono adapter's lossy-slot test ahead of its unboxes.
-    pub(crate) any_unbox_tag: FuncId,
+    pub(crate) any_unbox_tag: crate::ssa::Kernel,
     /// `__torajs_anyv_unbox_value(v) -> i64` (cell ptr bits).
-    pub(crate) any_unbox_value: FuncId,
+    pub(crate) any_unbox_value: crate::ssa::Kernel,
     /// `__torajs_anyv_unbox_settle(v, raw)` — reclaims the ShortStr
     /// materialization a borrow-shaped `any_unbox_value` minted
     /// (no-op otherwise); the heap/ptr param legs emit it after the
     /// body call so the borrow stays live across it.
-    pub(crate) any_unbox_settle: FuncId,
+    pub(crate) any_unbox_settle: crate::ssa::Kernel,
     /// `__torajs_str_drop(s)` — releases the Str-param ToString
     /// temps (see `anyv_to_str` below, declared lazily — the
     /// intrinsics table only carries the pair-ABI
     /// `__torajs_anyv_to_str_pair`).
-    pub(crate) str_drop: FuncId,
+    pub(crate) str_drop: crate::ssa::Kernel,
     /// `__torajs_arr_alloc_any(cap) -> Ptr` — the rest-param
     /// adapter's fresh Arr<Any>.
-    pub(crate) arr_alloc_any: FuncId,
+    pub(crate) arr_alloc_any: crate::ssa::Kernel,
     /// `__torajs_arr_any_push(arr, argv, argc, recv_slot) -> len` —
     /// fills it from the trailing argv window (incs stored cells;
     /// argv slots stay borrowed).
-    pub(crate) arr_any_push: FuncId,
+    pub(crate) arr_any_push: crate::ssa::Kernel,
     /// `__torajs_anyv_or_default(v, tag, bits)` — the S2.39
     /// literal-default substitution kernel, shared with the
     /// direct-call terminal (S3.8) through the intrinsics table.
-    pub(crate) anyv_or_default: FuncId,
+    pub(crate) anyv_or_default: crate::ssa::Kernel,
     /// `__torajs_arr_mark_kind(arr, chain)` — stamps a typed array's
     /// element-kind chain so the any lane can decode its slots. The
     /// adapter's array RETURN needs it for the same reason an array
     /// ARGUMENT does (RFC 20260823-proxy-substrate 刀 4b).
-    pub(crate) arr_mark_kind: FuncId,
+    pub(crate) arr_mark_kind: crate::ssa::Kernel,
     /// `__torajs_anyv_box_str_slot(s) -> AnyValue` — a Str RETURN
     /// crosses into the any world through the slot's own encoding,
     /// so the undefined sentinel a string slot carries comes out as
     /// `undefined`, not as a heap box of the sentinel cell.
-    pub(crate) anyv_box_str_slot: FuncId,
+    pub(crate) anyv_box_str_slot: crate::ssa::Kernel,
 }
 
 /// Walk the lifted closure fns and synthesize one adapter each.
@@ -254,7 +254,7 @@ fn twin_reroute_of(
     entries: &HashMap<FuncId, (FuncId, ssa::SigId)>,
     t: &targets::BoxedEntryTarget,
     slots: &[SlotTest],
-    invoke: FuncId,
+    invoke: crate::ssa::Kernel,
 ) -> Option<TwinReroute> {
     let argc_fixed = fixed_argc_of(ast, &t.name);
     let (adapter, sig) = twin_adapter_of(ast, fn_table, entries, &t.name)

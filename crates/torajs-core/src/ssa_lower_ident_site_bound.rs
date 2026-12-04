@@ -48,9 +48,9 @@ pub(crate) fn emit_sync(
     let cur_block = ctx.cur_block;
     ctx.f.append_void(
         cur_block,
-        InstKind::Call(sync, vec![Operand::Value(key), Operand::Value(slot)]),
+        InstKind::call(sync, vec![Operand::Value(key), Operand::Value(slot)]),
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
 }
 
 /// `typeof` on one of these names: the object answers, absent or not
@@ -65,7 +65,7 @@ pub(crate) fn try_typeof(ctx: &mut LowerCtx<'_>, name: &str) -> Option<Operand> 
     let cur_block = ctx.cur_block;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(f, vec![Operand::Value(key)]),
+        InstKind::call(f, vec![Operand::Value(key)]),
         Type::Str,
         None,
     );

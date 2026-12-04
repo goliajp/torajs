@@ -66,7 +66,7 @@ pub(super) fn emit_inner_walk(
     let inner_elem = if dst_elem_ty == Type::Any && !typed_into_any {
         ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.arr_get_any_owned,
                 vec![Operand::Value(inner_arr), Operand::Value(j_now)],
             ),
@@ -99,7 +99,7 @@ pub(super) fn emit_inner_walk(
     let inner_elem = if inner_elem_ty == Type::Substr {
         ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.substr_to_owned,
                 vec![Operand::Value(inner_elem)],
             ),
@@ -143,7 +143,7 @@ pub(super) fn emit_inner_walk(
     let push_elem = ctx.raw_slot_arg(Operand::Value(inner_elem));
     let new_dst = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.arr_push,
             vec![Operand::Value(cur_dst), push_elem],
         ),
@@ -221,7 +221,7 @@ pub(super) fn emit_scalar_push_and_close(
     let push_ret = ctx.raw_slot_arg(scalar);
     let new_dst = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.arr_push,
             vec![Operand::Value(cur_dst), push_ret],
         ),
@@ -325,7 +325,7 @@ pub(super) fn emit_dynamic_push_and_close(
     let join_blk = ctx.f.add_block();
     let is_arr = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.any_is_arr, vec![Operand::Value(cb_ret)]),
+        InstKind::call(ctx.intrinsics.any_is_arr, vec![Operand::Value(cb_ret)]),
         Type::Bool,
         None,
     );
@@ -343,7 +343,7 @@ pub(super) fn emit_dynamic_push_and_close(
     ctx.cur_block = spread_blk;
     let inner_ptr = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.any_unbox_value, vec![Operand::Value(cb_ret)]),
+        InstKind::call(ctx.intrinsics.any_unbox_value, vec![Operand::Value(cb_ret)]),
         Type::I64,
         None,
     );
@@ -361,7 +361,7 @@ pub(super) fn emit_dynamic_push_and_close(
     let push_bits = ctx.raw_slot_arg(Operand::Value(cb_ret));
     let new_dst = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.arr_push,
             vec![Operand::Value(cur_dst), push_bits],
         ),

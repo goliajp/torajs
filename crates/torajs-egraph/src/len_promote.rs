@@ -203,7 +203,7 @@ fn qualifies(
                         return false;
                     }
                 }
-                InstKind::CallIndirect(_, callee, args)
+                InstKind::CallIndirect(_, _, callee, args)
                     if names_array(callee, a, classes)
                         || args.iter().any(|x| names_array(x, a, classes)) =>
                 {
@@ -397,6 +397,7 @@ mod tests {
             blocks: vec![],
             values: vec![],
             current_origin: None,
+            origin: Default::default(),
         }
     }
     fn v(i: u32) -> Operand {
@@ -419,7 +420,10 @@ mod tests {
                 id: BlockId(0),
                 insts: vec![inst(
                     Some(ValueId(0)),
-                    InstKind::Call(FuncId(0), vec![Operand::ConstI64(8)]),
+                    InstKind::Call(
+                        torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
+                        vec![Operand::ConstI64(8)],
+                    ),
                 )],
                 term: Terminator::Br(BlockId(1)),
             },
@@ -472,6 +476,7 @@ mod tests {
                         ty(Type::Ptr),
                     ],
                     current_origin: None,
+                    origin: Default::default(),
                 },
                 decl("__torajs_arr_push_cold"),
             ],
@@ -514,7 +519,10 @@ mod tests {
     fn a_push_in_the_loop_leaves_it_in_memory() {
         let push = inst(
             Some(ValueId(4)),
-            InstKind::Call(FuncId(1), vec![v(0), Operand::ConstI64(1)]),
+            InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(FuncId(1)),
+                vec![v(0), Operand::ConstI64(1)],
+            ),
         );
         let mut m = pop_loop(vec![push], vec![]);
         assert_eq!(promote(&mut m).cells_promoted, 0);
@@ -529,12 +537,18 @@ mod tests {
 
     #[test]
     fn a_guard_call_sees_the_word_and_is_followed_by_a_reread() {
-        let guard = inst(None, InstKind::Call(FuncId(2), vec![v(0)]));
+        let guard = inst(
+            None,
+            InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(FuncId(2)),
+                vec![v(0)],
+            ),
+        );
         let mut m = pop_loop(vec![guard], vec![]);
         assert_eq!(promote(&mut m).cells_promoted, 1);
         let b = &m.funcs[4].blocks[2].insts;
         assert!(is_len_store(&b[0]));
-        assert!(matches!(b[1].kind, InstKind::Call(FuncId(2), _)));
+        assert!(matches!(&b[1].kind, InstKind::Call(tgt, _) if tgt.fid() == FuncId(2)));
         assert!(is_len_load(&b[2]));
         assert!(matches!(b[3].kind, InstKind::Copy(..)));
     }
@@ -547,7 +561,10 @@ mod tests {
         );
         let push = inst(
             Some(ValueId(5)),
-            InstKind::Call(FuncId(5), vec![v(0), v(4)]),
+            InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(FuncId(5)),
+                vec![v(0), v(4)],
+            ),
         );
         let mut m = pop_loop(vec![bits, push], vec![]);
         let vals = &mut m.funcs[4].values;
@@ -561,7 +578,7 @@ mod tests {
         // the bit move stays ahead of the write-back
         assert!(matches!(b[0].kind, InstKind::BitCastF64ToI64(_)));
         assert!(is_len_store(&b[1]));
-        assert!(matches!(b[2].kind, InstKind::Call(FuncId(5), _)));
+        assert!(matches!(&b[2].kind, InstKind::Call(tgt, _) if tgt.fid() == FuncId(5)));
         assert!(is_len_load(&b[3]));
         assert!(matches!(b[4].kind, InstKind::Copy(..)));
     }
@@ -570,14 +587,17 @@ mod tests {
     fn an_unrelated_call_after_the_store_sees_the_new_length() {
         let print = inst(
             None,
-            InstKind::Call(FuncId(3), vec![Operand::ConstF64(1.0)]),
+            InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(FuncId(3)),
+                vec![Operand::ConstF64(1.0)],
+            ),
         );
         let mut m = pop_loop(vec![], vec![print]);
         assert_eq!(promote(&mut m).cells_promoted, 1);
         let b = &m.funcs[4].blocks[2].insts;
         let n = b.len();
         assert!(is_len_store(&b[n - 2]));
-        assert!(matches!(b[n - 1].kind, InstKind::Call(FuncId(3), _)));
+        assert!(matches!(&b[n - 1].kind, InstKind::Call(tgt, _) if tgt.fid() == FuncId(3)));
         assert!(!is_len_load(&b[n - 1]));
     }
 }

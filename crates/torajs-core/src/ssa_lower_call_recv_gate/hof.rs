@@ -142,7 +142,7 @@ pub(crate) fn call_hof_cb(
     args: Vec<Operand>,
     recv: Option<&HofRecv>,
     spec_argc: i64,
-) -> crate::ssa::ValueId {
+) -> (crate::ssa::ValueId, crate::ssa::CallGroup) {
     match recv.and_then(|r| r.gate) {
         Some(is_recv) => call_gated(ctx, fn_val, fn_ty, args, is_recv, spec_argc),
         None => ctx.call_fn_value(fn_val, fn_ty, args, usize::from(recv.is_some()), spec_argc),
@@ -161,7 +161,7 @@ fn call_gated(
     mut args: Vec<Operand>,
     is_recv: Operand,
     spec_argc: i64,
-) -> crate::ssa::ValueId {
+) -> (crate::ssa::ValueId, crate::ssa::CallGroup) {
     let gate = Some((args.remove(0), is_recv));
     let (args, drops) = ctx.materialize_call_args(fn_ty, args, 0);
     let ret = ctx.call_fn_value_raw(fn_val, fn_ty, args, 0, spec_argc, gate);

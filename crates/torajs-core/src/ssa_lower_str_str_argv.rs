@@ -262,7 +262,7 @@ pub(crate) fn populate_argv(
                 let raw_owned = raw_ty.is_refcounted() && ctx.expr_is_fresh_owned(a);
                 let raw_tok = raw_owned.then(|| ctx.push_throw_temp(raw, raw_ty));
                 ctx.park_argv_owned(s, Type::Str);
-                ctx.emit_throw_check(None);
+                ctx.check_kernel();
                 ctx.unpark_owned_temp(raw_tok);
                 if raw_owned {
                     ctx.emit_drop_value(raw, raw_ty);

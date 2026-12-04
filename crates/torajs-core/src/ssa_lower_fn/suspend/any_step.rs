@@ -53,7 +53,7 @@ pub(crate) fn any_close(
     ];
     let cb = ctx.cur_block;
     ctx.f
-        .append_void(cb, InstKind::Call(calls.any_close_defer, args));
+        .append_void(cb, InstKind::call(calls.any_close_defer, args));
     if !abrupt {
         // the cancel throw of an await in it takes its own exit
         let aside = super::held::aside(ctx);
@@ -68,7 +68,7 @@ pub(crate) fn close_rejected_step(ctx: &mut LowerCtx<'_>, src: Operand, iter_slo
     let close = ctx.intrinsics.any_iter_close_abrupt;
     let cb = ctx.cur_block;
     let args = vec![src, Operand::Value(iter_slot)];
-    ctx.f.append_void(cb, InstKind::Call(close, args));
+    ctx.f.append_void(cb, InstKind::call(close, args));
     super::close_sync_iter(ctx, true);
 }
 
@@ -91,9 +91,9 @@ pub(crate) fn any_await_step(
     let code = if in_place::in_module_body(ctx) {
         let calls = ModuleCalls::of(ctx);
         let cb = ctx.cur_block;
-        let code = InstKind::Call(calls.any_next_defer, args);
+        let code = InstKind::call(calls.any_next_defer, args);
         let code = ctx.f.append_inst(cb, code, Type::I64, None);
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         code
     } else {
         any_frame::next_step(ctx, args)
@@ -144,9 +144,9 @@ fn await_result(ctx: &mut LowerCtx<'_>, out_slot: ValueId) -> Operand {
     let p = load_any(ctx, out_slot);
     let step = await_any_in(ctx, p, Type::Any, false);
     let cb = ctx.cur_block;
-    let read = InstKind::Call(result_step, vec![step, Operand::Value(out_slot)]);
+    let read = InstKind::call(result_step, vec![step, Operand::Value(out_slot)]);
     let got = ctx.f.append_inst(cb, read, Type::I64, None);
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Operand::Value(got)
 }
 

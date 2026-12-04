@@ -97,7 +97,7 @@ impl Kernels {
     /// The kernel behind `inst` when it is a two-operand call to one.
     pub fn call<'a>(&self, inst: &'a Inst) -> Option<(&Kernel, &'a [Operand])> {
         match &inst.kind {
-            InstKind::Call(fid, args) if args.len() == 2 => Some((self.get(*fid)?, args)),
+            InstKind::Call(fid, args) if args.len() == 2 => Some((self.get((*fid).fid())?, args)),
             _ => None,
         }
     }
@@ -125,7 +125,7 @@ impl Kernels {
     pub fn dropped<'a>(&self, inst: &'a Inst) -> Option<&'a Operand> {
         match &inst.kind {
             InstKind::Call(fid, args)
-                if inst.result.is_none() && args.len() == 1 && self.is_drop(*fid) =>
+                if inst.result.is_none() && args.len() == 1 && self.is_drop((*fid).fid()) =>
             {
                 Some(&args[0])
             }

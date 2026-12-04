@@ -10,20 +10,20 @@ use crate::ast::desugar_generators_tdz_flag::Site;
 use crate::ast::type_ann::kw;
 use crate::ast::{Ast, BinOp, Expr, ExprId, Param, Stmt};
 
-/// `function <raise>(m: string): boolean { throw __new_ReferenceError(m) }`
+/// `function <raise>(m: string): boolean { __torajs_tdz_raise(m); throw
+/// false }`, `m` the binding's name: the runtime raiser records the
+/// pending ReferenceError and the call's throw check carries it out, so
+/// the `throw` is never reached.
 pub(super) fn raise_decl(ast: &mut Ast, raise: &str) -> Stmt {
-    let factory = ast.add_expr(Expr::Ident("__new_ReferenceError".to_string()));
-    let msg = ast.add_expr(Expr::Ident("m".to_string()));
-    let err = ast.add_expr(Expr::Call {
-        callee: factory,
-        args: vec![msg],
-    });
+    let m = ast.add_expr(Expr::Ident("m".to_string()));
+    let call = crate::ast::dflt_param_tdz::tdz_raise_call(ast, m);
+    let unreached = ast.add_expr(Expr::Bool(false));
     Stmt::FnDecl {
         name: raise.to_string(),
         type_params: Vec::new(),
         params: vec![param("m", kw::STRING)],
         return_type: Some(kw::boolean()),
-        body: vec![Stmt::Throw(err)],
+        body: vec![Stmt::Expr(call), Stmt::Throw(unreached)],
         is_generator: false,
         span: crate::lexer::Span { start: 0, end: 0 },
     }
@@ -40,12 +40,10 @@ fn param(name: &str, ty: &str) -> Param {
 
 fn raise_call(ast: &mut Ast, raise: &str, name: &str) -> ExprId {
     let callee = ast.add_expr(Expr::Ident(raise.to_string()));
-    let msg = ast.add_expr(Expr::String(
-        format!("Cannot access '{name}' before initialization.").into(),
-    ));
+    let name = ast.add_expr(Expr::String(name.into()));
     ast.add_expr(Expr::Call {
         callee,
-        args: vec![msg],
+        args: vec![name],
     })
 }
 

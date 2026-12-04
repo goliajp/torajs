@@ -55,7 +55,7 @@ pub(super) fn try_split_string(
     let (s, minted) = if ctx.operand_ty(&v) == Type::Substr {
         let owned = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.substr_to_owned, vec![v]),
+            InstKind::call(ctx.intrinsics.substr_to_owned, vec![v]),
             Type::Str,
             None,
         );
@@ -84,7 +84,7 @@ impl LowerCtx<'_> {
         let arr_ty = Type::Arr(intern_arr_layout(self.arr_layouts, Type::Str));
         let arr = self.f.append_inst(
             self.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 self.intrinsics.arr_from_string,
                 vec![s, Operand::ConstI64(limit)],
             ),
@@ -134,11 +134,11 @@ fn emit_nullish_throw(ctx: &mut LowerCtx, s: Operand) {
     let raiser = ctx.intrinsics.throw_type_error_str;
     let _ = ctx.f.append_inst(
         throw_blk,
-        InstKind::Call(raiser, vec![Operand::Value(msg)]),
+        InstKind::call(raiser, vec![Operand::Value(msg)]),
         Type::Void,
         None,
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     ctx.f.set_term(ctx.cur_block, Terminator::Br(live_blk));
     ctx.cur_block = live_blk;
 }

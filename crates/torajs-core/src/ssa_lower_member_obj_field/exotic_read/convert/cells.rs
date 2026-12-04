@@ -20,7 +20,10 @@ pub(super) fn same_cell(
         }
         None => Operand::ConstPtrNull,
     };
-    let f = ctx.fn_table[SAME_CELL];
+    let f = ctx
+        .fn_table
+        .kernel(SAME_CELL)
+        .expect("declared with its kernel");
     call(ctx, f, vec![got, slot, site], field_ty)
 }
 
@@ -45,9 +48,12 @@ pub(super) fn fn_cell(
     branch(ctx, is_cell, cell, other);
 
     ctx.cur_block = cell;
-    let check = ctx.fn_table[crate::ssa_lower_intrinsics_any_cast::CHECK_FN];
-    (ctx.f).append_void(cell, InstKind::Call(check, vec![got, site]));
-    ctx.emit_throw_check(None);
+    let check = ctx
+        .fn_table
+        .kernel(crate::ssa_lower_intrinsics_any_cast::CHECK_FN)
+        .expect("declared with its kernel");
+    (ctx.f).append_void(cell, InstKind::call(check, vec![got, site]));
+    ctx.check_kernel();
     let ptr = InstKind::IntToPtr(Operand::Value(bits));
     let p = Operand::Value(ctx.f.append_inst(ctx.cur_block, ptr, field_ty, None));
     ctx.emit_rc_inc(p);
@@ -100,11 +106,17 @@ pub(super) fn any_cell(
     ctx.cur_block = other;
     let v = match nullish {
         true => {
-            let f = ctx.fn_table[SAME_CELL];
+            let f = ctx
+                .fn_table
+                .kernel(SAME_CELL)
+                .expect("declared with its kernel");
             call(ctx, f, vec![got, Operand::ConstPtrNull, site], field_ty)
         }
         false => {
-            let f = ctx.fn_table[REFUSE];
+            let f = ctx
+                .fn_table
+                .kernel(REFUSE)
+                .expect("declared with its kernel");
             call(ctx, f, vec![got, site], field_ty)
         }
     };

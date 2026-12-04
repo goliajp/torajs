@@ -204,7 +204,10 @@ mod tests {
         let mut callee = two_block_void();
         callee.blocks[1].term = Terminator::Unreachable;
         let mut caller = caller_with_call(
-            void_inst(InstKind::Call(FuncId(1), vec![])),
+            void_inst(InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(FuncId(1)),
+                vec![],
+            )),
             Type::Void,
             Terminator::Ret(None),
         );
@@ -223,7 +226,10 @@ mod tests {
         let mut caller = caller_with_call(
             val_inst(
                 ValueId(0),
-                InstKind::Call(FuncId(1), vec![Operand::ConstI64(1), Operand::ConstI64(2)]),
+                InstKind::Call(
+                    torajs_core::ssa::CallTarget::post_settle(FuncId(1)),
+                    vec![Operand::ConstI64(1), Operand::ConstI64(2)],
+                ),
             ),
             Type::I64,
             Terminator::Ret(Some(Operand::Value(ValueId(0)))),
@@ -256,9 +262,13 @@ mod tests {
             }],
             values: vec![],
             current_origin: None,
+            origin: Default::default(),
         };
         let mut caller = caller_with_call(
-            void_inst(InstKind::Call(FuncId(1), vec![])),
+            void_inst(InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(FuncId(1)),
+                vec![],
+            )),
             Type::Void,
             Terminator::Ret(None),
         );
@@ -274,7 +284,10 @@ mod tests {
         let mut caller = caller_with_call(
             val_inst(
                 ValueId(0),
-                InstKind::Call(FuncId(1), vec![Operand::ConstI64(1)]),
+                InstKind::Call(
+                    torajs_core::ssa::CallTarget::post_settle(FuncId(1)),
+                    vec![Operand::ConstI64(1)],
+                ),
             ),
             Type::I64,
             Terminator::Ret(Some(Operand::Value(ValueId(0)))),

@@ -126,8 +126,9 @@ fn share_in_function(func: &mut Function, fids: &Fids, stats: &mut MapFindCseSta
                 (Some(m), Some(k)) => (m, k),
                 _ => continue,
             };
-            let is_find = *fid == fids.find && inst.result.is_some();
-            let is_unhinted_set = *fid == fids.set && args.get(2) == Some(&Operand::ConstI64(-1));
+            let is_find = fid.fid() == fids.find && inst.result.is_some();
+            let is_unhinted_set =
+                fid.fid() == fids.set && args.get(2) == Some(&Operand::ConstI64(-1));
             if !(is_find || is_unhinted_set) {
                 continue;
             }
@@ -201,7 +202,7 @@ fn earlier_find(
     loop {
         for inst in func.blocks[bi].insts[..end].iter().rev() {
             if let InstKind::Call(fid, args) = &inst.kind {
-                if *fid == fids.find && args.first() == Some(m) && args.get(1) == Some(k) {
+                if fid.fid() == fids.find && args.first() == Some(m) && args.get(1) == Some(k) {
                     return inst.result;
                 }
                 if stop_at_calls && !fids.transparent.contains(fid) {
@@ -253,7 +254,7 @@ mod tests {
     fn call(r: Option<u32>, f: FuncId, args: Vec<Operand>) -> Inst {
         Inst {
             result: r.map(ValueId),
-            kind: InstKind::Call(f, args),
+            kind: InstKind::Call(torajs_core::ssa::CallTarget::post_settle(f), args),
             origin: None,
         }
     }
@@ -309,6 +310,7 @@ mod tests {
             ],
             values: (0..6).map(|_| ty(Type::I64)).collect(),
             current_origin: None,
+            origin: Default::default(),
         }
     }
 
@@ -329,7 +331,7 @@ mod tests {
         assert_eq!(
             bb1[0].kind,
             InstKind::Call(
-                SET_F,
+                torajs_core::ssa::CallTarget::post_settle(SET_F),
                 vec![v(0), v(1), v(2), Operand::ConstI64(2), Operand::ConstI64(7)]
             )
         );

@@ -27,7 +27,7 @@
 //!    / `Index` source means we don't own the heap.
 //! 5. **bigint throw-check** — `P7.4-a-b`: a bigint Div/Mod/Pow/Shl/
 //!    Shr helper may have called `__torajs_throw_range_error`. Emit
-//!    `emit_throw_check(None)` AFTER operands are dropped (block
+//!    `check_kernel()` AFTER operands are dropped (block
 //!    split before drops would strand the refcounted a/b).
 
 use crate::ast::{BinOp as AstBinOp, Expr, ExprId};
@@ -160,7 +160,7 @@ pub(crate) fn lower(
     // the entry block so the post-split scope-end drop's load still
     // resolves.
     if std::mem::take(&mut ctx.bigint_op_may_throw) {
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
     }
     str_check::finish(ctx, str_deferred, result);
     result

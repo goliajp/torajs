@@ -235,10 +235,12 @@ fn call_handler(
     calls: ModuleCalls,
 ) -> Operand {
     let arg = pv::cast_promise_value(ctx, raw, Some(fused.param));
-    let b = ctx.cur_block;
-    let r = InstKind::Call(fused.fid, vec![Operand::Value(arg)]);
-    let r = ctx.f.append_inst(b, r, fused.ret, None);
-    rethrow_after_yield(ctx, fused.fid, calls, src);
+    let called = ctx.call_user(fused.fid, vec![Operand::Value(arg)], Some(fused.ret));
+    let (r, group) = called.split();
+    // until the calls are settled, the prediction is asked about the
+    // handler by its name
+    let group = group.asking(vec![crate::ssa::Ask::Name(ctx.f_name_of(fused.fid))]);
+    ctx.check_pending_with(group, |ctx| rethrow_after_yield(ctx, calls, src));
     yield_now(ctx, calls);
     Operand::Value(r)
 }
@@ -247,16 +249,12 @@ fn call_handler(
 fn yield_now(ctx: &mut LowerCtx<'_>, calls: ModuleCalls) {
     let b = ctx.cur_block;
     ctx.f
-        .append_void(b, InstKind::Call(calls.yield_direct, Vec::new()));
+        .append_void(b, InstKind::call(calls.yield_direct, Vec::new()));
 }
 
-/// A throw out of `f` rejects D: the jobs ahead of C run before the
-/// await raises it (the throw is kept aside meanwhile).
-fn rethrow_after_yield(ctx: &mut LowerCtx<'_>, fid: FuncId, calls: ModuleCalls, src: Operand) {
-    let callee = ctx.f_name_of(fid);
-    if !ctx.may_throw_fns.contains(&callee) {
-        return;
-    }
+/// A throw out of the handler rejects D: the jobs ahead of C run
+/// before the await raises it (the throw is kept aside meanwhile).
+fn rethrow_after_yield(ctx: &mut LowerCtx<'_>, calls: ModuleCalls, src: Operand) {
     let active = ctx.emit_throw_active_load();
     let b = ctx.cur_block;
     let thrown = InstKind::ICmp(IPred::Ne, Operand::Value(active), Operand::ConstI64(0));
@@ -270,7 +268,7 @@ fn rethrow_after_yield(ctx: &mut LowerCtx<'_>, fid: FuncId, calls: ModuleCalls, 
     };
     ctx.f.set_term(b, term);
     ctx.cur_block = raise;
-    let call = InstKind::Call(calls.yield_rethrow, Vec::new());
+    let call = InstKind::call(calls.yield_rethrow, Vec::new());
     ctx.f.append_void(raise, call);
     ctx.emit_throw_check_owned(None, src, Type::Promise);
     let end = ctx.cur_block;

@@ -41,7 +41,7 @@ pub(crate) fn note_capture_site(ctx: &mut LowerCtx, name: &str, site: (String, u
 pub(super) fn open_box(ctx: &mut LowerCtx, name: &str, ty: Type) -> crate::ssa::ValueId {
     let cur_depth = ctx.scope_stack.len() - 1;
     let alloc = ctx.intrinsics.capture_box_alloc[BoxKind::Copy as usize];
-    let alloc = InstKind::Call(alloc, vec![Operand::ConstI64(0)]);
+    let alloc = InstKind::call(alloc, vec![Operand::ConstI64(0)]);
     let slot = ctx.f.append_inst(ctx.cur_block, alloc, Type::Ptr, None);
     ctx.boxed_noncopy_lets.insert(name.to_string());
     if let Some(prev) = ctx.locals.get(name).copied()
@@ -145,7 +145,7 @@ pub(crate) fn fill_forward_box(
     // stored, with no call between the two for a collect to run in
     let kind = BoxKind::of(ty).flags() as i64;
     let retype = vec![Operand::Value(slot), Operand::ConstI64(kind)];
-    let retype = InstKind::Call(ctx.intrinsics.capture_box_retype, retype);
+    let retype = InstKind::call(ctx.intrinsics.capture_box_retype, retype);
     ctx.f.append_void(ctx.cur_block, retype);
     let store = InstKind::Store(init_val, Operand::Value(slot), 0);
     ctx.f.append_void(ctx.cur_block, store);

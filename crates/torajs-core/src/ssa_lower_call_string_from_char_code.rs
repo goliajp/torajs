@@ -15,7 +15,7 @@
 //!   §22.1.2.2. Accepts full codepoint `[0, 0x10FFFF]` (surrogate-
 //!   pair encodes supplementary plane), raises catchable
 //!   `RangeError` on out-of-range. The per-arg
-//!   `emit_throw_check(None)` after each call propagates the throw
+//!   `check_kernel()` after each call propagates the throw
 //!   before the concat consumes the (possibly invalid) result.
 //!
 //! **Spec carve-outs preserved**:
@@ -31,7 +31,7 @@
 //! - **S340** — same path covers `fromCodePoint(Any)`; runtime
 //!   helper `__torajs_str_from_code_point` still throws RangeError
 //!   on non-finite / OOR, propagated by the per-arg
-//!   `emit_throw_check` below for `is_from_code_point`.
+//!   `check_kernel` below for `is_from_code_point`.
 //!
 //! Returns `Some(op)` on hit; `None` on miss (callee not the
 //! `String.fromCharCode` / `String.fromCodePoint` Member-Ident
@@ -93,12 +93,12 @@ pub(crate) fn try_lower(
         let cur_block = ctx.cur_block;
         let one = ctx.f.append_inst(
             cur_block,
-            InstKind::Call(intrinsic, vec![n]),
+            InstKind::call(intrinsic, vec![n]),
             Type::Str,
             None,
         );
         if is_from_code_point {
-            ctx.emit_throw_check(None);
+            ctx.check_kernel();
         }
         let one_op = Operand::Value(one);
         acc = Some(match acc {
@@ -107,7 +107,7 @@ pub(crate) fn try_lower(
                 let cur_block = ctx.cur_block;
                 let cat = ctx.f.append_inst(
                     cur_block,
-                    InstKind::Call(ctx.intrinsics.str_concat, vec![prev, one_op]),
+                    InstKind::call(ctx.intrinsics.str_concat, vec![prev, one_op]),
                     Type::Str,
                     None,
                 );

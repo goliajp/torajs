@@ -242,7 +242,7 @@ pub unsafe extern "C" fn __torajs_str_replace_all_regex(
     // §22.1.5 — String.prototype.replaceAll throws a TypeError when the
     // RegExp searchValue lacks the `g` flag (mirrors matchAll §22.1.3.13).
     // The kernel records the pending throw; the caller's post-call
-    // emit_throw_check propagates it and discards this returned string.
+    // check_kernel propagates it and discards this returned string.
     if re.flags & RE_FLAG_G == 0 {
         unsafe {
             __torajs_throw_type_error(

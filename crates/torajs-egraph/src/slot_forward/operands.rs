@@ -17,7 +17,7 @@ pub(crate) fn rewrite_operands(kind: &mut InstKind, replace: &HashMap<ValueId, O
             r(b);
         }
         InstKind::Call(_, args) => args.iter_mut().for_each(r),
-        InstKind::CallIndirect(_, p, args) => {
+        InstKind::CallIndirect(_, _, p, args) => {
             r(p);
             args.iter_mut().for_each(r);
         }

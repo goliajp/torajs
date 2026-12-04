@@ -233,8 +233,8 @@ impl<'a> Reader<'a> {
                 .map(|(s, _)| (s, "bits".into()))
                 .into_iter()
                 .collect(),
-            InstKind::Call(fid, a) => self.call(*fid, a),
-            InstKind::CallIndirect(sig, _, a) => {
+            InstKind::Call(fid, a) => self.call(fid.fid(), a),
+            InstKind::CallIndirect(_, sig, _, a) => {
                 let params = (self.module.signatures.get(sig.0 as usize)).map(|s| s.0.as_slice());
                 self.args(params.unwrap_or_default(), a, "an indirect call", |_| false)
             }

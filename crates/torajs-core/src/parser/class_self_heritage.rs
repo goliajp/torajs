@@ -10,9 +10,9 @@
 //! `name-binding/in-extends-expression` tr-timeout). The rewrite
 //! happens HERE, at parse time, before any hoisting moves the decl
 //! away from its evaluation point: the declaration becomes a plain
-//! `throw __new_ReferenceError(...)` statement (the
-//! `dflt_param_tdz` factory-call shape), which throws exactly where
-//! the class definition would have been evaluated.
+//! `throw __torajs_tdz_raise(...)` statement (the runtime dead-zone
+//! raiser `dflt_param_tdz` calls), which throws exactly where the
+//! class definition would have been evaluated.
 
 use super::Parser;
 use crate::ast::type_ann::kw;
@@ -51,8 +51,7 @@ pub(super) fn expr_self_extends(ast: &crate::ast::Ast, stmt: &Stmt) -> Option<St
 
 impl Parser<'_> {
     /// Statement-position class declaration: a self-extending class
-    /// becomes `throw __new_ReferenceError("Cannot access '<name>'
-    /// before initialization")` in place.
+    /// becomes `throw __torajs_tdz_raise("<name>")` in place.
     pub(super) fn finish_class_decl_stmt(&mut self, stmt: Stmt) -> Stmt {
         match self_extends(&self.ast, &stmt) {
             Some(name) => Stmt::Throw(self.tdz_reference_error(&name)),
@@ -193,10 +192,8 @@ impl Parser<'_> {
         })
     }
 
-    /// `__new_ReferenceError("Cannot access '<name>' before
-    /// initialization")` — the injected native-error factory call
-    /// (resolves at check time; `inject_builtin_classes` provides it
-    /// for every program).
+    /// `__torajs_tdz_raise("<name>")` — the runtime dead-zone raiser
+    /// (needs no class of the error hierarchy).
     fn tdz_reference_error(&mut self, name: &str) -> ExprId {
         crate::ast::class_heritage_tdz::tdz_reference_error(&mut self.ast, name)
     }

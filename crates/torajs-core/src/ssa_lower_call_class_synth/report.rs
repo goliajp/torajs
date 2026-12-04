@@ -65,9 +65,12 @@ pub(crate) fn try_lower(ctx: &mut LowerCtx<'_>, name: &str, args: &[ExprId]) -> 
         (MARK | HANDLED, []) => (name, Vec::new()),
         _ => return None,
     };
-    let f = ctx.fn_table[entry];
+    let f = ctx
+        .fn_table
+        .kernel(entry)
+        .expect("declared with its kernel");
     let cur_block = ctx.cur_block;
     ctx.f
-        .append_inst(cur_block, InstKind::Call(f, ops), Type::Void, None);
+        .append_inst(cur_block, InstKind::call(f, ops), Type::Void, None);
     Some(Operand::ConstI64(0))
 }

@@ -15,7 +15,7 @@ use torajs_rc::{FLAG_ARR_SPARSE_TAIL, HeapHeader};
 
 unsafe extern "C" {
     /// Cross-tier — torajs-throw. Records a catchable RangeError;
-    /// the caller's SSA-level emit_throw_check propagates it.
+    /// the caller's SSA-level check_kernel propagates it.
     fn __torajs_throw_range_error(msg: *const u8);
 }
 

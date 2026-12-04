@@ -173,6 +173,7 @@ mod tests {
                 .collect(),
             blocks,
             current_origin: None,
+            origin: Default::default(),
         }
     }
 

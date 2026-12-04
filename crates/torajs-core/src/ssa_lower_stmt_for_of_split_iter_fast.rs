@@ -118,7 +118,7 @@ pub(crate) fn emit_versioned_header(ctx: &mut LowerCtx, sl: &SplitLoop) -> Split
     );
     ctx.f.append_void(
         slow_init,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.split_iter_init,
             vec![Operand::Value(iter_slot), *parent_op, *sep_op],
         ),
@@ -317,7 +317,7 @@ struct SlowArm {
 fn emit_slow_arm(ctx: &mut LowerCtx, a: &SlowArm) {
     let ok = ctx.f.append_inst(
         a.head,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.split_iter_next,
             vec![Operand::Value(a.iter_slot), Operand::Value(a.sub_slot)],
         ),

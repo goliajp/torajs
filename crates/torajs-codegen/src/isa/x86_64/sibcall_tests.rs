@@ -71,7 +71,10 @@ fn tail(params: &[Type], first: bool, call: fn(&[Operand]) -> InstKind) -> Funct
         .collect();
     let b = f.add_block();
     if first {
-        f.append_void(b, InstKind::Call(DECL, Vec::new()));
+        f.append_void(
+            b,
+            InstKind::Call(torajs_core::ssa::CallTarget::post_settle(DECL), Vec::new()),
+        );
     }
     let r = f.append_inst(b, call(&ps), I, None);
     f.set_term(b, Terminator::Ret(Some(Operand::Value(r))));
@@ -81,7 +84,12 @@ fn tail(params: &[Type], first: bool, call: fn(&[Operand]) -> InstKind) -> Funct
 #[test]
 fn a_direct_sibling_call_swaps_its_arguments_and_jumps() {
     // f(a, b) { return g(b, a) }
-    let f = tail(&[I, I], false, |p| InstKind::Call(BODY, vec![p[1], p[0]]));
+    let f = tail(&[I, I], false, |p| {
+        InstKind::Call(
+            torajs_core::ssa::CallTarget::post_settle(BODY),
+            vec![p[1], p[0]],
+        )
+    });
     let c = compile(&f);
     let head = [
         push_r(X::Rbp),
@@ -106,7 +114,12 @@ fn a_direct_sibling_call_swaps_its_arguments_and_jumps() {
 fn a_fn_pointer_in_an_argument_register_is_parked_in_r11() {
     // f(p, a) { return (*p)(a) }
     let f = tail(&[Type::Ptr, I], false, |p| {
-        InstKind::CallIndirect(SigId(0), p[0], vec![p[1]])
+        InstKind::CallIndirect(
+            torajs_core::ssa::IndirectTag::post_settle(),
+            SigId(0),
+            p[0],
+            vec![p[1]],
+        )
     });
     let c = compile(&f);
     let want = [
@@ -130,7 +143,12 @@ fn a_fn_pointer_in_an_argument_register_is_parked_in_r11() {
 #[test]
 fn an_argument_in_a_callee_saved_register_is_read_before_the_epilogue() {
     // f(a, b) { h(); return g(a, b) }
-    let f = tail(&[I, I], true, |p| InstKind::Call(BODY, vec![p[0], p[1]]));
+    let f = tail(&[I, I], true, |p| {
+        InstKind::Call(
+            torajs_core::ssa::CallTarget::post_settle(BODY),
+            vec![p[0], p[1]],
+        )
+    });
     let c = compile(&f);
     let head = [
         push_r(X::Rbp),
@@ -169,7 +187,10 @@ fn a_seventh_integer_argument_on_the_stack_keeps_the_call() {
     // epilogue would release; arm64 keeps the call for a stack
     // argument too
     let f = tail(&[], false, |_| {
-        InstKind::Call(SEVEN, (1..=7).map(Operand::ConstI64).collect())
+        InstKind::Call(
+            torajs_core::ssa::CallTarget::post_settle(SEVEN),
+            (1..=7).map(Operand::ConstI64).collect(),
+        )
     });
     let c = compile(&f);
     let site = c.relocs[0].byte_offset as usize;
@@ -181,7 +202,9 @@ fn a_seventh_integer_argument_on_the_stack_keeps_the_call() {
 fn a_callee_without_a_body_keeps_the_call() {
     // f() { return DECL() } with DECL declared: a call site opened or
     // rewritten downstream
-    let f = tail(&[], false, |_| InstKind::Call(DECL, Vec::new()));
+    let f = tail(&[], false, |_| {
+        InstKind::Call(torajs_core::ssa::CallTarget::post_settle(DECL), Vec::new())
+    });
     let c = compile(&f);
     assert_eq!(c.bytes[c.relocs[0].byte_offset as usize - 1], 0xE8);
     assert_eq!(c.bytes.last(), Some(&0xC3));
@@ -191,7 +214,12 @@ fn a_callee_without_a_body_keeps_the_call() {
 fn a_stack_parameter_of_its_own_still_leaves_by_jmp() {
     // f(p0, ..., p6) { return g(p6, p0) }: p6 is copied out of the
     // caller's frame at entry, and that slot is the caller's to release
-    let f = tail(&[I; 7], false, |p| InstKind::Call(BODY, vec![p[6], p[0]]));
+    let f = tail(&[I; 7], false, |p| {
+        InstKind::Call(
+            torajs_core::ssa::CallTarget::post_settle(BODY),
+            vec![p[6], p[0]],
+        )
+    });
     ends_in_a_jmp_to(&compile(&f), BODY);
 }
 
@@ -202,7 +230,10 @@ fn a_stack_argument_goes_to_an_incoming_slot_the_function_may_overwrite() {
     // 16-byte outgoing area a call would use), the saved rbp and the
     // return address, and the call becomes a jmp
     let f = tail(&[I; 7], false, |_| {
-        InstKind::Call(SEVEN, (1..=7).map(Operand::ConstI64).collect())
+        InstKind::Call(
+            torajs_core::ssa::CallTarget::post_settle(SEVEN),
+            (1..=7).map(Operand::ConstI64).collect(),
+        )
     });
     let c = compile_reusing(&f, 1);
     let store = mov_mi32(slot(32), 7);
@@ -225,10 +256,16 @@ fn more_stack_arguments_than_reusable_slots_keep_the_call() {
     // overwrite one slot, and one taking one from a function no caller
     // is known to fill a slot for
     let f = tail(&[I; 7], false, |_| {
-        InstKind::Call(EIGHT, (1..=8).map(Operand::ConstI64).collect())
+        InstKind::Call(
+            torajs_core::ssa::CallTarget::post_settle(EIGHT),
+            (1..=8).map(Operand::ConstI64).collect(),
+        )
     });
     let g = tail(&[I; 7], false, |_| {
-        InstKind::Call(SEVEN, (1..=7).map(Operand::ConstI64).collect())
+        InstKind::Call(
+            torajs_core::ssa::CallTarget::post_settle(SEVEN),
+            (1..=7).map(Operand::ConstI64).collect(),
+        )
     });
     for c in [compile_reusing(&f, 1), compile_reusing(&g, 0)] {
         let site = c.relocs[0].byte_offset as usize;

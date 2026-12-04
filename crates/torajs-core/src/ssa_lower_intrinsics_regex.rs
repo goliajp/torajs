@@ -30,15 +30,16 @@
 //!   surface; `regex_exec` + non-global `s.match(re)` consult/update
 //!   the same field when the regex carries `g` or `y`.
 
-use crate::ssa::{FuncId, Module, Type};
+use crate::ssa::Kernel;
+use crate::ssa::{Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
 mod any_slot;
 
 pub(crate) struct RegexIds {
     /// ES2025 §22.2.5.1 RegExp.escape — strict-String any shell.
-    pub regexp_escape_any: FuncId,
-    pub regex_compile: FuncId,
+    pub regexp_escape_any: Kernel,
+    pub regex_compile: Kernel,
     /// `new RegExp(pattern, flags)` entry — wraps
     /// `__torajs_regex_compile` and records a catchable `SyntaxError`
     /// on the TLS pending-throw slot when the parser rejects the
@@ -48,71 +49,71 @@ pub(crate) struct RegexIds {
     /// silent never-match stub. Literal `/pat/flags` keeps calling
     /// the plain `regex_compile` — literal-time throw needs an
     /// entry-block-safe check shape (L3b).
-    pub regex_compile_or_throw: FuncId,
+    pub regex_compile_or_throw: Kernel,
     /// annexB §B.2.4.1 — in-place receiver re-init (rotation 447).
-    pub regex_compile_inplace: FuncId,
+    pub regex_compile_inplace: Kernel,
     /// §22.2.3.1 with boxed operands — a RegExp pattern copies
     /// source (+ flags when flags is undefined); everything else
     /// runs ToString (rotation 267; the RegExp call→construct
     /// rewrite exposed non-Str patterns).
-    pub regex_compile_any: FuncId,
+    pub regex_compile_any: Kernel,
     /// §22.1.3.{11,12,20} step 3 for a typed-receiver call whose
     /// pattern arrived in an `any` slot — a real RegExp cell passes
     /// through borrowed, everything else takes step 4's
     /// `RegExpCreate(ToString(P), F)`. Paired with
     /// [`RegexIds::regexp_drop_if_coerced`], which releases only what
     /// it minted.
-    pub regexp_from_any: FuncId,
-    pub regexp_drop_if_coerced: FuncId,
+    pub regexp_from_any: Kernel,
+    pub regexp_drop_if_coerced: Kernel,
     /// §22.1.3.{19,20} step 2 with the searchValue in an `any` slot —
     /// a RegExp cell rides the regex kernel, everything else is a
     /// literal search over `ToString(searchValue)`.
-    pub str_replace_any_pattern: FuncId,
+    pub str_replace_any_pattern: Kernel,
     /// §22.1.3.19 step 5 over an `any` replaceValue — runtime
     /// IsCallable picks the functional vs ToString kernels.
-    pub str_replace_any_repl: FuncId,
+    pub str_replace_any_repl: Kernel,
     /// The callback-replacer twin — `n_caps` is what the CALLBACK
     /// declares, since a pattern known only as `any` cannot be
     /// counted at compile time.
-    pub str_replace_any_pattern_fn: FuncId,
-    pub regex_compile_baked: FuncId,
-    pub regex_test: FuncId,
-    pub regex_drop: FuncId,
-    pub regex_match: FuncId,
-    pub str_match_len: FuncId,
+    pub str_replace_any_pattern_fn: Kernel,
+    pub regex_compile_baked: Kernel,
+    pub regex_test: Kernel,
+    pub regex_drop: Kernel,
+    pub regex_match: Kernel,
+    pub str_match_len: Kernel,
     /// §22.1.3.13 / §22.1.3.20 step 3 custom-matcher legs over an
     /// Any-typed pattern (torajs-anyvalue `str_match_custom`): the
     /// probe answers 1 when the pattern carries a non-nullish
     /// method under the well-known symbol index operand (6 =
     /// `@@match`, 9 = `@@search`), the invoke leg runs GetMethod +
     /// Call(matcher, pattern, «S»).
-    pub any_str_symbol_try: FuncId,
+    pub any_str_symbol_try: Kernel,
     /// §22.1.3.{7,8,23} steps 3-5 over an Any needle — the `IsRegExp`
     /// the startsWith / endsWith / includes slot runs BEFORE ToString.
     /// Raises and answers nothing; the caller throw-checks.
-    pub anyv_reject_regexp_needle: FuncId,
+    pub anyv_reject_regexp_needle: Kernel,
     /// Two-extra-argument twin — §22.1.3.19 `@@replace` calls
     /// «O, replaceValue» (8 = `@@replace`).
-    pub regex_replace: FuncId,
-    pub regex_replace_all: FuncId,
+    pub regex_replace: Kernel,
+    pub regex_replace_all: Kernel,
     /// §22.1.3.19 step 5 with the replacement in an `any` slot — the
     /// typed regex lane's own IsCallable, asked at run time. The
     /// capture count comes off the RegExp cell rather than from a
     /// declared callback shape, which is the one thing the static
     /// lane cannot supply for an unknown callable.
-    pub regex_replace_any_repl: FuncId,
-    pub regex_replace_fn: FuncId,
-    pub regex_replace_all_fn: FuncId,
-    pub regex_split: FuncId,
-    pub regex_search: FuncId,
-    pub regex_exec: FuncId,
-    pub regex_get_source: FuncId,
-    pub regex_get_flags: FuncId,
-    pub regex_to_string: FuncId,
-    pub regex_has_flag: FuncId,
-    pub regex_match_all: FuncId,
-    pub regex_get_last_index: FuncId,
-    pub regex_set_last_index: FuncId,
+    pub regex_replace_any_repl: Kernel,
+    pub regex_replace_fn: Kernel,
+    pub regex_replace_all_fn: Kernel,
+    pub regex_split: Kernel,
+    pub regex_search: Kernel,
+    pub regex_exec: Kernel,
+    pub regex_get_source: Kernel,
+    pub regex_get_flags: Kernel,
+    pub regex_to_string: Kernel,
+    pub regex_has_flag: Kernel,
+    pub regex_match_all: Kernel,
+    pub regex_get_last_index: Kernel,
+    pub regex_set_last_index: Kernel,
 }
 
 // CARVE-OUT: dispatch table — 33 back-to-back `declare_intrinsic` calls

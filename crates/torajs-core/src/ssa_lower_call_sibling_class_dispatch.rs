@@ -238,31 +238,42 @@ fn lower_member_call(
     let typed = move |ctx: &mut LowerCtx<'_>, argv: Vec<Operand>| {
         let ret_ty = ctx.f_ret_type_hint(fid);
         let miss = (miss.as_ref()).map(|(m, r)| cell_guard::Miss::Method(m, r.clone()));
-        let (v, may_throw) = match (slot, ctx.fn_sig_ids.get(&fid).copied(), vd) {
-            (_, _, Some(d)) => (Operand::Value(vd::call(ctx, d, argv, ret_ty)), true),
-            (Some(idx), Some(sig_id), None) => (
-                emit_vtable_call(ctx, (idx, sig_id), ret_ty, argv, miss),
+        match (slot, ctx.fn_sig_ids.get(&fid).copied(), vd) {
+            (_, _, Some(d)) => {
+                let (v, group) = vd::call(ctx, d, argv, ret_ty);
+                ctx.check_always(group, None);
+                Operand::Value(v)
+            }
+            (Some(idx), Some(sig_id), None) => {
                 // Any body the slot can resolve to at or below the static
                 // class may be the one that throws.
-                owners.iter().any(|o| {
-                    crate::ast::method_owner_is_in_chain(&ctx.ast.class_parents, &cname, o)
-                        && ctx
-                            .may_throw_fns
-                            .contains(&format!("__cm_{o}__{method_name}"))
-                }) || ctx.may_throw_fns.contains(&fn_name),
-            ),
-            _ => {
-                let (v, t) = crossing::call(ctx, crossing, (&fn_name, fid), (argv, own), ret_ty);
-                (Operand::Value(v), t)
+                let names: Vec<String> = (owners.iter())
+                    .filter(|o| {
+                        crate::ast::method_owner_is_in_chain(&ctx.ast.class_parents, &cname, o)
+                    })
+                    .map(|o| format!("__cm_{o}__{method_name}"))
+                    .chain(std::iter::once(fn_name.clone()))
+                    .collect();
+                let bodies = ctx.slot_of(&names);
+                let (v, group) = emit_vtable_call(ctx, (idx, sig_id), ret_ty, (argv, bodies), miss);
+                let asks = crate::ssa_lower::throw_calls::ask_names(&names);
+                ctx.check_pending(group.asking(asks), None);
+                v
             }
-        };
-        if may_throw {
-            ctx.emit_throw_check(None);
+            _ => {
+                let (v, group) =
+                    crossing::call(ctx, crossing, (&fn_name, fid), (argv, own), ret_ty);
+                ctx.check_pending(group, None);
+                Operand::Value(v)
+            }
         }
-        v
     };
     let v = match (rows, clone) {
-        (Some(w), _) => widened::slot_call(ctx, eid, &w, argv, typed),
+        (Some(w), _) => {
+            // the typed face checks its own calls
+            let face = |ctx: &mut LowerCtx<'_>, a| (typed(ctx, a), None);
+            widened::slot_call(ctx, eid, w, argv, face)
+        }
         (None, Some(c)) => widened::call_clone(ctx, eid, c, argv),
         _ => typed(ctx, argv),
     };

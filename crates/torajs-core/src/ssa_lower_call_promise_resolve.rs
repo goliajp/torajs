@@ -34,7 +34,7 @@ mod patched;
 use patched::lower_patched_call;
 
 use crate::ast::ExprId;
-use crate::ssa::{FuncId, InstKind, Operand, Terminator, Type};
+use crate::ssa::{InstKind, Operand, Terminator, Type};
 use crate::ssa_lower::LowerCtx;
 use crate::ssa_lower_promise_repr_mark as repr_mark;
 
@@ -57,7 +57,7 @@ pub(crate) fn lower_resolve_reject(
     let cur_block = ctx.cur_block;
     let probe = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.promise_ctor_patched,
             vec![Operand::ConstI64(name_id)],
         ),
@@ -161,7 +161,7 @@ fn lower_zero_arg(ctx: &mut LowerCtx<'_>, method: &str) -> Operand {
     let cur_block = ctx.cur_block;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(fid, vec![Operand::ConstI64(0)]),
+        InstKind::call(fid, vec![Operand::ConstI64(0)]),
         Type::Promise,
         None,
     );
@@ -255,7 +255,7 @@ fn lower_one_plus_op(
         let cur_block = ctx.cur_block;
         let v = ctx.f.append_inst(
             cur_block,
-            InstKind::Call(kernel, vec![boxed]),
+            InstKind::call(kernel, vec![boxed]),
             Type::Promise,
             None,
         );
@@ -275,7 +275,7 @@ fn lower_one_plus_op(
         let cur_block = ctx.cur_block;
         let v = ctx.f.append_inst(
             cur_block,
-            InstKind::Call(ctx.intrinsics.promise_resolve_any, vec![boxed]),
+            InstKind::call(ctx.intrinsics.promise_resolve_any, vec![boxed]),
             Type::Promise,
             None,
         );
@@ -286,7 +286,7 @@ fn lower_one_plus_op(
     let (arg_op, arg_ty, minted) = if arg_ty == Type::Substr {
         let owned = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.substr_to_owned, vec![arg_op]),
+            InstKind::call(ctx.intrinsics.substr_to_owned, vec![arg_op]),
             Type::Str,
             None,
         );
@@ -358,7 +358,7 @@ fn lower_one_plus_op(
 /// it at allocation, any other is stamped after.
 fn mint_settled(
     ctx: &mut LowerCtx<'_>,
-    fid: FuncId,
+    fid: crate::ssa::Kernel,
     method: &str,
     arg_i64: Operand,
     is_heap: bool,
@@ -372,7 +372,7 @@ fn mint_settled(
     let cur_block = ctx.cur_block;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(fid, vec![arg_i64]),
+        InstKind::call(fid, vec![arg_i64]),
         Type::Promise,
         None,
     );

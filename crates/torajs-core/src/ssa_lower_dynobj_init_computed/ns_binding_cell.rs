@@ -87,7 +87,7 @@ impl LowerCtx<'_> {
         };
         self.f.append_void(
             self.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 self.intrinsics.dynobj_define_binding,
                 vec![
                     Operand::Value(slot),

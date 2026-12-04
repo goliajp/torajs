@@ -24,10 +24,12 @@ pub(crate) fn class_flag_name(module: usize, class: &str) -> String {
 const FLAG_PREFIX: &str = "__tlacls";
 
 /// A name a guard of a class's own name reads: the flag, a top-level
-/// binding, and the error factories its raises call. None is a capture
+/// binding, and the raiser and error factories its raises call. None is a capture
 /// of a class declared where the guard stands.
 pub(crate) fn is_class_guard_name(n: &str) -> bool {
-    n.starts_with(FLAG_PREFIX) || n == "__new_ReferenceError" || n == "__new_TypeError"
+    n.starts_with(FLAG_PREFIX)
+        || n == crate::ast::dflt_param_tdz::TDZ_RAISE
+        || n == "__new_TypeError"
 }
 
 /// A name some dead-zone guard reads: a class flag's, or that of a

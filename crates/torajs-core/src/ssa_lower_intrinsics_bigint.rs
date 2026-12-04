@@ -20,56 +20,57 @@
 //! - Convert: `bigint_as_int_n(bits, b)`, `bigint_as_uint_n(bits, b)`.
 //! - Lifecycle: `bigint_clone`, `bigint_drop_rc`.
 
-use crate::ssa::{FuncId, Module, Type};
+use crate::ssa::Kernel;
+use crate::ssa::{Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
 pub(crate) struct BigIntIds {
-    pub bigint_from_decimal: FuncId,
-    pub bigint_from_hex: FuncId,
-    pub bigint_add: FuncId,
-    pub bigint_sub: FuncId,
-    pub bigint_mul: FuncId,
-    pub bigint_div: FuncId,
-    pub bigint_mod: FuncId,
-    pub bigint_pow: FuncId,
-    pub bigint_and: FuncId,
-    pub bigint_or: FuncId,
-    pub bigint_xor: FuncId,
-    pub bigint_not: FuncId,
-    pub bigint_shl: FuncId,
-    pub bigint_shr: FuncId,
-    pub bigint_from_str: FuncId,
-    pub bigint_from_number: FuncId,
+    pub bigint_from_decimal: Kernel,
+    pub bigint_from_hex: Kernel,
+    pub bigint_add: Kernel,
+    pub bigint_sub: Kernel,
+    pub bigint_mul: Kernel,
+    pub bigint_div: Kernel,
+    pub bigint_mod: Kernel,
+    pub bigint_pow: Kernel,
+    pub bigint_and: Kernel,
+    pub bigint_or: Kernel,
+    pub bigint_xor: Kernel,
+    pub bigint_not: Kernel,
+    pub bigint_shl: Kernel,
+    pub bigint_shr: Kernel,
+    pub bigint_from_str: Kernel,
+    pub bigint_from_number: Kernel,
     /// §21.2.1.1 over an Any operand (ToPrimitive → NumberToBigInt
     /// / ToBigInt split).
-    pub bigint_ctor_any: FuncId,
+    pub bigint_ctor_any: Kernel,
     /// §21.1.1.1 step 3 — `Number(bigint)` = 𝔽(ℝ(value)).
-    pub bigint_to_number: FuncId,
+    pub bigint_to_number: Kernel,
     /// The `Number(any)` pre-gate kernel (BigInt window + generic
     /// ToNumber delegate; torajs-anyvalue `number_ctor.rs`).
-    pub number_ctor_any: FuncId,
+    pub number_ctor_any: Kernel,
     /// §13.5.5 any-tier unary minus (BigInt leg + Number-lane 0-x;
     /// torajs-anyvalue `nanbox_encode/pair.rs`).
-    pub any_unary_neg: FuncId,
-    pub bigint_clone: FuncId,
-    pub bigint_neg: FuncId,
-    pub bigint_cmp: FuncId,
-    pub bigint_is_nonzero: FuncId,
-    pub bigint_to_string: FuncId,
-    pub bigint_to_string_radix: FuncId,
-    pub bigint_to_locale_string: FuncId,
-    pub bigint_as_int_n: FuncId,
-    pub bigint_as_uint_n: FuncId,
-    pub bigint_drop_rc: FuncId,
+    pub any_unary_neg: Kernel,
+    pub bigint_clone: Kernel,
+    pub bigint_neg: Kernel,
+    pub bigint_cmp: Kernel,
+    pub bigint_is_nonzero: Kernel,
+    pub bigint_to_string: Kernel,
+    pub bigint_to_string_radix: Kernel,
+    pub bigint_to_locale_string: Kernel,
+    pub bigint_as_int_n: Kernel,
+    pub bigint_as_uint_n: Kernel,
+    pub bigint_drop_rc: Kernel,
     /// RFC 20260716 刀 2 — Number wrapper alloc (torajs-wrapper).
     /// Same batch as BigInt because it's the primitive-adjacent
     /// substrate; own sub-group unnecessary for a single fn.
-    pub number_wrapper_new: FuncId,
+    pub number_wrapper_new: Kernel,
     /// RFC 20260716 刀 2b — String wrapper alloc (transfer-ownership
     /// of the inner Str cell).
-    pub string_wrapper_new: FuncId,
+    pub string_wrapper_new: Kernel,
     /// RFC 20260716 刀 2c — Boolean wrapper alloc.
-    pub boolean_wrapper_new: FuncId,
+    pub boolean_wrapper_new: Kernel,
 }
 
 pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> BigIntIds {

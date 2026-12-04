@@ -68,7 +68,7 @@ pub(crate) fn try_lower(
     let subs_argc = (args.len() - 1) as i64;
     let result = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.string_raw,
             vec![
                 tmpl_op,
@@ -92,6 +92,6 @@ pub(crate) fn try_lower(
     } else {
         ctx.release_owned_temp(tmpl_eid, &tmpl_op);
     }
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Some(Operand::Value(result))
 }

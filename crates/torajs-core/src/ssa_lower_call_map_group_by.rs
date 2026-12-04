@@ -78,7 +78,7 @@ pub(crate) fn try_lower(
     // encoding — IntToPtr in reverse of the fromEntries bridge).
     let any_bits = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.map_group_by, vec![items_op, cb_op]),
+        InstKind::call(ctx.intrinsics.map_group_by, vec![items_op, cb_op]),
         Type::Any,
         None,
     );
@@ -101,6 +101,6 @@ pub(crate) fn try_lower(
     } else {
         ctx.release_owned_temp(cb_eid, &cb_op);
     }
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Some(Operand::Value(as_map))
 }

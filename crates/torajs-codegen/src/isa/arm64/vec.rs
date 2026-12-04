@@ -442,7 +442,10 @@ mod tests {
         let (mut func, [_, a, c, ..]) = lanes_func();
         let call = Inst {
             result: None,
-            kind: InstKind::Call(FuncId(0), Vec::new()),
+            kind: InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
+                Vec::new(),
+            ),
             origin: None,
         };
         // between the loads and their use
@@ -515,7 +518,10 @@ mod tests {
         );
         f.blocks[b1.0 as usize].insts.push(Inst {
             result: None,
-            kind: InstKind::Call(FuncId(0), Vec::new()),
+            kind: InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
+                Vec::new(),
+            ),
             origin: None,
         });
         f.set_term(b1, Terminator::Ret(Some(Operand::ConstI64(0))));

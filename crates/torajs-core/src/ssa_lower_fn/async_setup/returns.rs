@@ -2,7 +2,7 @@
 //! form it settles the result in, and the element kind of an array it
 //! returns.
 
-use crate::ssa::{self, FuncId, Inst, InstKind, Operand, Type};
+use crate::ssa::{self, Inst, InstKind, Operand, Type};
 
 /// Each array the body returns marked with its element kind, as
 /// `Promise.resolve` marks the array it settles with: the result is
@@ -11,7 +11,7 @@ use crate::ssa::{self, FuncId, Inst, InstKind, Operand, Type};
 pub(super) fn mark_returned_arrays(
     f: &mut ssa::Function,
     arr_layouts: &ssa::ArrLayouts,
-    mark: FuncId,
+    mark: crate::ssa::Kernel,
 ) {
     for b in &mut f.blocks {
         let ssa::Terminator::Ret(Some(Operand::Value(v))) = b.term else {
@@ -26,7 +26,7 @@ pub(super) fn mark_returned_arrays(
             let args = vec![Operand::Value(v), Operand::ConstI64(chain as i64)];
             b.insts.push(Inst {
                 result: None,
-                kind: InstKind::Call(mark, args),
+                kind: InstKind::call(mark, args),
                 origin: None,
             });
         }

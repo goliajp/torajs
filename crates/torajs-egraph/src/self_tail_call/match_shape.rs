@@ -72,7 +72,7 @@ pub(super) fn match_sites(
         let probe = tail_probe(&block.insts, throw_fid);
         let call = &block.insts[probe.map_or(n - 3, |(ci, _)| ci)];
         let cmp = &block.insts[n - 1];
-        let InstKind::CallIndirect(sig, Operand::Value(fp), args) = &call.kind else {
+        let InstKind::CallIndirect(_, sig, Operand::Value(fp), args) = &call.kind else {
             continue;
         };
         // From here on this is a candidate; any bail is a counted skip.
@@ -162,7 +162,7 @@ pub(super) fn match_sites(
 /// an inline `rc_dec_any`.
 pub(super) fn released_by(inst: &Inst, dec_fid: Option<FuncId>) -> Option<Operand> {
     match &inst.kind {
-        InstKind::Call(f, a) if Some(*f) == dec_fid && a.len() == 1 => Some(a[0]),
+        InstKind::Call(f, a) if Some(f.fid()) == dec_fid && a.len() == 1 => Some(a[0]),
         InstKind::RcDecAny(v) => Some(*v),
         _ => None,
     }
@@ -219,7 +219,7 @@ fn tail_probe(insts: &[Inst], throw_fid: Option<FuncId>) -> Option<(usize, Value
     if n >= 3 {
         let tc = &insts[n - 2];
         if let (InstKind::Call(f, a), Some(t)) = (&tc.kind, tc.result)
-            && Some(*f) == throw_fid
+            && Some(f.fid()) == throw_fid
             && a.is_empty()
         {
             return Some((n - 3, t));

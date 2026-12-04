@@ -176,6 +176,7 @@ mod tests {
                 })
                 .collect(),
             current_origin: None,
+            origin: Default::default(),
         };
         Module {
             funcs: vec![f],

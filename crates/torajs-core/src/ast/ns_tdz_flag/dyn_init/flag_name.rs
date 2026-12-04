@@ -74,13 +74,13 @@ impl Ast {
     /// Whether `n` is a name the dead-zone guard of a binding
     /// initialized at its import reads: a counter (spelled
     /// [`FlagNames::fresh`]'s way after a binding it counts), the
-    /// function the guard raises through, or the `ReferenceError`
-    /// factory that function calls.
+    /// function the guard raises through, or the runtime raiser that
+    /// function calls.
     pub(crate) fn is_dyn_init_guard_name(&self, n: &str) -> bool {
         if self.deferred_inits.is_empty() {
             return false;
         }
-        if n == "__new_ReferenceError" || numbered(n, DYN_INIT_RAISE_FN) {
+        if n == crate::ast::dflt_param_tdz::TDZ_RAISE || numbered(n, DYN_INIT_RAISE_FN) {
             return true;
         }
         let Some(rest) = n.strip_prefix(PREFIX) else {

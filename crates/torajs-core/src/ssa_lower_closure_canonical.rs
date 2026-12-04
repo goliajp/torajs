@@ -105,7 +105,7 @@ pub(crate) fn canonical_cell(
                 .append_inst(ctx.cur_block, InstKind::FnAddr(target_fid), Type::Ptr, None);
         ctx.f.append_void(
             ctx.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.fnprops_bind_cell,
                 vec![Operand::Value(target_addr), Operand::Value(env_v)],
             ),
@@ -122,7 +122,7 @@ pub(crate) fn canonical_cell(
     {
         let proto_v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.proto_get,
                 vec![Operand::ConstI64(tag as i64)],
             ),
@@ -131,7 +131,7 @@ pub(crate) fn canonical_cell(
         );
         ctx.f.append_void(
             ctx.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.closure_install_gen_proto,
                 vec![Operand::Value(env_v), Operand::Value(proto_v)],
             ),

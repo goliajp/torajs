@@ -21,14 +21,15 @@
 //!   `throw_take` for `: any` catch slots that need to rebox via
 //!   `any_box(tag, value)`).
 
-use crate::ssa::{FuncId, Module, Type};
+use crate::ssa::Kernel;
+use crate::ssa::{Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
 pub(crate) struct ThrowIds {
-    pub throw_set: FuncId,
-    pub throw_check: FuncId,
-    pub throw_take: FuncId,
-    pub throw_take_tag: FuncId,
+    pub throw_set: Kernel,
+    pub throw_check: Kernel,
+    pub throw_take: Kernel,
+    pub throw_take_tag: Kernel,
 }
 
 pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> ThrowIds {

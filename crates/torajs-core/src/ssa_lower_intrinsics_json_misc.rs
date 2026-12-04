@@ -25,33 +25,34 @@
 //!   - `arr_fill(arr, val, start, end) -> Ptr`.
 //!   - `arr_copy_within(arr, target, start, end) -> Ptr`.
 
-use crate::ssa::{FuncId, Module, Type};
+use crate::ssa::Kernel;
+use crate::ssa::{Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
 pub(crate) struct JsonMiscIds {
-    pub json_quote_str: FuncId,
-    pub json_quote_str_top: FuncId,
-    pub jsb_new: FuncId,
-    pub jsb_push_byte: FuncId,
-    pub jsb_push_str_raw: FuncId,
-    pub jsb_push_str_quoted: FuncId,
-    pub jsb_push_i64: FuncId,
-    pub jsb_push_bool: FuncId,
-    pub jsb_finalize: FuncId,
-    pub jsb_begin_field: FuncId,
-    pub jsb_push_field_str: FuncId,
-    pub jsb_stringify_shape: FuncId,
-    pub json_obj_sep: FuncId,
-    pub json_indent: FuncId,
-    pub json_colon: FuncId,
-    pub json_close_indent: FuncId,
-    pub arr_flat: FuncId,
-    pub arr_flat_any: FuncId,
-    pub arr_extend_typed_into_any: FuncId,
-    pub arr_concat: FuncId,
-    pub arr_reverse: FuncId,
-    pub arr_fill: FuncId,
-    pub arr_copy_within: FuncId,
+    pub json_quote_str: Kernel,
+    pub json_quote_str_top: Kernel,
+    pub jsb_new: Kernel,
+    pub jsb_push_byte: Kernel,
+    pub jsb_push_str_raw: Kernel,
+    pub jsb_push_str_quoted: Kernel,
+    pub jsb_push_i64: Kernel,
+    pub jsb_push_bool: Kernel,
+    pub jsb_finalize: Kernel,
+    pub jsb_begin_field: Kernel,
+    pub jsb_push_field_str: Kernel,
+    pub jsb_stringify_shape: Kernel,
+    pub json_obj_sep: Kernel,
+    pub json_indent: Kernel,
+    pub json_colon: Kernel,
+    pub json_close_indent: Kernel,
+    pub arr_flat: Kernel,
+    pub arr_flat_any: Kernel,
+    pub arr_extend_typed_into_any: Kernel,
+    pub arr_concat: Kernel,
+    pub arr_reverse: Kernel,
+    pub arr_fill: Kernel,
+    pub arr_copy_within: Kernel,
 }
 
 // CARVE-OUT: dispatch table — back-to-back `declare_intrinsic` calls

@@ -111,7 +111,7 @@ fn fuse(module: &mut Module) -> ConcatNumFuseStats {
                 let InstKind::Call(fid, args) = &mut block.insts[i + 1].kind else {
                     unreachable!("concat_right_of matched a Call");
                 };
-                *fid = target_fid;
+                *fid = torajs_core::ssa::CallTarget::post_settle(target_fid);
                 args[1] = n;
                 block.insts.remove(i + 2);
                 block.insts.remove(i);
@@ -148,12 +148,12 @@ fn to_str_result(
     }
     let t = inst.result?;
     if let Some((to_str, target)) = i64_pair
-        && *fid == to_str
+        && fid.fid() == to_str
     {
         return Some((t, args[0], target, true));
     }
     if let Some((to_str, target)) = f64_pair
-        && *fid == to_str
+        && fid.fid() == to_str
     {
         return Some((t, args[0], target, false));
     }
@@ -168,7 +168,7 @@ fn to_str_result(
 fn concat_right_of(inst: &Inst, concat_fid: FuncId, t: ValueId) -> Option<()> {
     match &inst.kind {
         InstKind::Call(fid, args)
-            if *fid == concat_fid
+            if fid.fid() == concat_fid
                 && args.len() == 2
                 && args[1] == Operand::Value(t)
                 && args[0] != Operand::Value(t) =>
@@ -183,5 +183,5 @@ fn concat_right_of(inst: &Inst, concat_fid: FuncId, t: ValueId) -> Option<()> {
 fn drops_value(inst: &Inst, drop_fid: FuncId, t: ValueId) -> bool {
     inst.result.is_none()
         && matches!(&inst.kind, InstKind::Call(fid, args)
-            if *fid == drop_fid && args.len() == 1 && args[0] == Operand::Value(t))
+            if fid.fid() == drop_fid && args.len() == 1 && args[0] == Operand::Value(t))
 }

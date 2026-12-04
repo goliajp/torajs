@@ -25,7 +25,7 @@ pub(super) fn build_boxed_entry(
     fn_sigs: &mut crate::ssa::FnSigs,
     fn_sig_ids: &mut HashMap<FuncId, ssa::SigId>,
     intr: &BoxedEntryIntrinsics,
-    anyv_to_str: FuncId,
+    anyv_to_str: crate::ssa::Kernel,
     mut coerce: BoxedCoerceIntrinsics<'_>,
     body_name: &str,
     body_fid: FuncId,
@@ -40,7 +40,7 @@ pub(super) fn build_boxed_entry(
     dflt_lits: &[Option<DfltLit>],
     rest: bool,
     rest_kind: Option<i64>,
-    arr_any_to_typed: FuncId,
+    arr_any_to_typed: crate::ssa::Kernel,
     ret_arr_kind: Option<i64>,
     ret_undef: bool,
 ) -> (FuncId, ssa::SigId) {
@@ -79,7 +79,7 @@ pub(super) fn build_boxed_entry(
     if lead_undef {
         args.push(Operand::Value(f.append_inst(
             entry,
-            InstKind::Call(
+            InstKind::call(
                 intr.any_box,
                 vec![Operand::ConstI64(5), Operand::ConstI64(0)],
             ),
@@ -194,12 +194,12 @@ pub(super) fn build_boxed_entry(
     let temps = (&str_temps[..], &obj_temps[..], &settle_temps[..]);
     entry = super::build_cast::emit_cast_check(&mut f, entry, intr, &coerce, temps);
 
-    let r = if ret_ty == Type::Void {
-        f.append_void(entry, InstKind::Call(body_fid, args));
-        None
-    } else {
-        Some(f.append_inst(entry, InstKind::Call(body_fid, args), ret_ty, None))
-    };
+    // the entry hands a throw back to whoever entered it through its
+    // address
+    let ret = (ret_ty != Type::Void).then_some(ret_ty);
+    let called = f.call_user(entry, body_fid, args, ret);
+    called.group.forwarded();
+    let r = called.value;
     drop_str_temps(&mut f, entry, intr, &str_temps);
     drop_obj_temps(&mut f, entry, coerce.ids.anyv_rc_dec, &obj_temps);
     drop_settle_temps(&mut f, entry, intr.any_unbox_settle, &settle_temps);

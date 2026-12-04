@@ -35,7 +35,13 @@ pub(super) fn named_or(
     let res = ctx.alloca_in_entry(field_ty, Some("__named_cell"));
     let key = Operand::Value(ctx.intern_string_literal(name));
     let args = vec![got, obj_val, key, Operand::ConstI64(want as i64)];
-    let call = InstKind::Call(ctx.fn_table[NAMED_CELL], args);
+    let call = InstKind::Call(
+        ctx.fn_table
+            .kernel(NAMED_CELL)
+            .expect("declared with its kernel")
+            .into(),
+        args,
+    );
     let cell = Operand::Value(ctx.f.append_inst(ctx.cur_block, call, field_ty, None));
     let hit = ctx.cmp(IPred::Ne, cell, Operand::ConstPtrNull);
     let (own, other, done) = (ctx.f.add_block(), ctx.f.add_block(), ctx.f.add_block());

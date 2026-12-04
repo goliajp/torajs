@@ -122,7 +122,13 @@ mod tests {
     }
 
     fn call(v: u32) -> Inst {
-        inst(v, InstKind::Call(FuncId(0), Vec::new()))
+        inst(
+            v,
+            InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
+                Vec::new(),
+            ),
+        )
     }
 
     /// v0 crosses only the call of an arm that raises (cold), so the
@@ -192,6 +198,7 @@ mod tests {
                 },
             ],
             current_origin: None,
+            origin: Default::default(),
         };
         let a = allocate_linear_scan::<Arm64>(&func);
         let Reg::Gpr(g) = a.of(ValueId(0)) else {

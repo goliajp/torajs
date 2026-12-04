@@ -68,7 +68,7 @@ pub(crate) fn defer_rhs(ctx: &mut LowerCtx<'_>, name: &str, value: ExprId) {
 pub(crate) fn emit_deferred(ctx: &mut LowerCtx<'_>) {
     ctx.binop.str_check.defer_root = None;
     if std::mem::take(&mut ctx.binop.str_check.pending) && checks_here(ctx) {
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
     }
 }
 
@@ -94,7 +94,7 @@ pub(super) fn finish(ctx: &mut LowerCtx<'_>, deferred: bool, result: Operand) {
     }
     let ty = ctx.operand_ty(&result);
     if ty.is_copy() {
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
     } else {
         ctx.emit_throw_check_owned(None, result, ty);
     }

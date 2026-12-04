@@ -40,7 +40,7 @@ const TAG_SYMBOL: u16 = torajs_abi::Tag::Symbol as u16;
 
 unsafe extern "C" {
     /// torajs-throw — records the pending throw in TLS and returns;
-    /// the SSA-side caller's `emit_throw_check` propagates.
+    /// the SSA-side caller's `check_kernel` propagates.
     fn __torajs_throw_type_error(msg: *const core::ffi::c_char);
 
     /// torajs-str — 1 iff the Symbol lives in the `Symbol.for`

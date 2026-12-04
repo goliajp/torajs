@@ -62,7 +62,7 @@ pub(super) fn lower_any_arr(
         // the box is an rc-neutral encode of the borrowed array
         let boxed = ctx.box_to_any(val_op);
         let walked = super::emit_any_walk(ctx, boxed, gap, depth);
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         store_and_join(ctx, walked, out, done_blk);
 
         ctx.cur_block = done_blk;

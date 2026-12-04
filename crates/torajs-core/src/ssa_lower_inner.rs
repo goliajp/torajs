@@ -47,7 +47,7 @@ use std::collections::{HashMap, HashSet};
 
 use crate::ast::Ast;
 use crate::check_monomorph::MonoOutput;
-use crate::ssa::{self, FuncId, Module, TargetFacts, Type};
+use crate::ssa::{self, Module, TargetFacts, Type};
 use crate::ssa_lower_pass_2_5::cell_size;
 use crate::{ssa_lower_closure_order::CaptureFacts, ssa_lower_fn::async_setup, ssa_lower_pass_0_5};
 
@@ -217,7 +217,7 @@ fn lower_once(
         (&closure_decls, &mut scans, expr_types, num_f64_slots),
     );
 
-    let class_drop_fids: HashMap<u32, FuncId> =
+    let class_drop_fids: HashMap<u32, ssa::RtBody> =
         infra.class_drops.iter().map(|d| (d.sid.0, d.fid)).collect();
     let suspend = async_setup::preregister(ast, &mut module, &mut fn_table, &mut fn_sigs);
     let drop_hooks = body_passes::run(

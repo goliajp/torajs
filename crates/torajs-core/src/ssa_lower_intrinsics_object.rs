@@ -37,172 +37,173 @@
 //!   `anyv_is_extensible`, `anyv_seal`, `anyv_is_sealed`.
 //! - dynobj `has` / `delete` (continuing the dynobj group).
 
-use crate::ssa::{FuncId, Module, Type};
+use crate::ssa::Kernel;
+use crate::ssa::{Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
 pub(crate) struct ObjectIds {
-    pub dynobj_alloc: FuncId,
-    pub dynobj_mark_null_proto: FuncId,
-    pub get_builtin_prototype: FuncId,
-    pub instanceof_class_any_tag: FuncId,
-    pub instanceof_object_any: FuncId,
-    pub instanceof_generic_any: FuncId,
-    pub instanceof_generic_tag: FuncId,
-    pub instanceof_fn_value: FuncId,
-    pub instanceof_dynamic: FuncId,
-    pub in_op_any_num: FuncId,
-    pub in_op_any_str: FuncId,
-    pub any_is_arr: FuncId,
-    pub dynobj_get_tag: FuncId,
-    pub dynobj_get_value: FuncId,
-    pub dynobj_set: FuncId,
-    pub dynobj_set_fresh: FuncId,
+    pub dynobj_alloc: Kernel,
+    pub dynobj_mark_null_proto: Kernel,
+    pub get_builtin_prototype: Kernel,
+    pub instanceof_class_any_tag: Kernel,
+    pub instanceof_object_any: Kernel,
+    pub instanceof_generic_any: Kernel,
+    pub instanceof_generic_tag: Kernel,
+    pub instanceof_fn_value: Kernel,
+    pub instanceof_dynamic: Kernel,
+    pub in_op_any_num: Kernel,
+    pub in_op_any_str: Kernel,
+    pub any_is_arr: Kernel,
+    pub dynobj_get_tag: Kernel,
+    pub dynobj_get_value: Kernel,
+    pub dynobj_set: Kernel,
+    pub dynobj_set_fresh: Kernel,
     /// r503 — the fresh-literal store for a key the lowering cannot
     /// prove fresh (keeps the duplicate-key found path).
-    pub dynobj_set_fresh_dup: FuncId,
-    pub dynobj_define: FuncId,
-    pub dynobj_define_from_desc: FuncId,
-    pub accessor_pair_new: FuncId,
-    pub accessor_invoke_getter: FuncId,
-    pub get_property_descriptor: FuncId,
+    pub dynobj_set_fresh_dup: Kernel,
+    pub dynobj_define: Kernel,
+    pub dynobj_define_from_desc: Kernel,
+    pub accessor_pair_new: Kernel,
+    pub accessor_invoke_getter: Kernel,
+    pub get_property_descriptor: Kernel,
     /// §10.4.6 — give a freshly lowered namespace object the
     /// exotic attributes (null proto / non-extensible / sealed
     /// entries / `@@toStringTag`).
-    pub module_ns_finalize: FuncId,
+    pub module_ns_finalize: Kernel,
     /// `__torajs_dynobj_define_binding(obj_slot, key, slot_ptr, kind)`
     /// — a namespace field as a cell over the export's global slot.
-    pub dynobj_define_binding: FuncId,
-    pub throw_typeerror_if_not_object: FuncId,
-    pub throw_typeerror_if_not_desc_object: FuncId,
-    pub throw_typeerror_if_props_nullish: FuncId,
+    pub dynobj_define_binding: Kernel,
+    pub throw_typeerror_if_not_object: Kernel,
+    pub throw_typeerror_if_not_desc_object: Kernel,
+    pub throw_typeerror_if_props_nullish: Kernel,
     /// §20.1.2.2 `Object.create` step-3 outer gate — throws on
     /// `null` only (undefined skips the whole ObjectDefineProperties
     /// clause). Sibling of `throw_typeerror_if_props_nullish` which
     /// throws on both.
-    pub throw_typeerror_if_props_null_only: FuncId,
-    pub define_props_source_gate: FuncId,
-    pub arr_throw_reduce_empty: FuncId,
-    pub arr_throw_reduce_right_empty: FuncId,
-    pub throw_readonly_assign: FuncId,
-    pub arr_length_descriptor: FuncId,
-    pub str_length_descriptor: FuncId,
-    pub arr_index_strs: FuncId,
-    pub str_index_strs: FuncId,
-    pub arr_keys_only: FuncId,
-    pub arr_keys_only_of: FuncId,
-    pub str_keys_only: FuncId,
+    pub throw_typeerror_if_props_null_only: Kernel,
+    pub define_props_source_gate: Kernel,
+    pub arr_throw_reduce_empty: Kernel,
+    pub arr_throw_reduce_right_empty: Kernel,
+    pub throw_readonly_assign: Kernel,
+    pub arr_length_descriptor: Kernel,
+    pub str_length_descriptor: Kernel,
+    pub arr_index_strs: Kernel,
+    pub str_index_strs: Kernel,
+    pub arr_keys_only: Kernel,
+    pub arr_keys_only_of: Kernel,
+    pub str_keys_only: Kernel,
     /// RC-4 F1c — runtime chooser for keys/gOPN on struct receivers
     /// that may have been dynobj-converted by defineProperty.
-    pub obj_own_keys: FuncId,
+    pub obj_own_keys: Kernel,
     /// RC-4 F1c — any-receiver keys/gOPN: DynObj walk or struct arm.
-    pub anyv_own_keys: FuncId,
+    pub anyv_own_keys: Kernel,
     /// §28.1.11 — the string buckets AND the symbol bucket, the one
     /// walk `Reflect.ownKeys` needs; the two narrower faces each give
     /// only half of it.
-    pub anyv_own_keys_all: FuncId,
+    pub anyv_own_keys_all: Kernel,
     /// chunk B2 — for-in keys source: `anyv_own_keys` enumerable
     /// surface, but null / undefined enumerates nothing (§14.7.5).
-    pub anyv_forin_keys: FuncId,
-    pub anyv_own_symbols: FuncId,
-    pub str_to_char_arr: FuncId,
-    pub arr_entries_by_tag: FuncId,
-    pub str_entries: FuncId,
-    pub anyv_struct_keys: FuncId,
+    pub anyv_forin_keys: Kernel,
+    pub anyv_own_symbols: Kernel,
+    pub str_to_char_arr: Kernel,
+    pub arr_entries_by_tag: Kernel,
+    pub str_entries: Kernel,
+    pub anyv_struct_keys: Kernel,
     /// Chunk 706 — any-receiver values/entries chooser: DynObj
     /// walk (getter-invoking, ES order) or the struct arm.
-    pub anyv_own_values: FuncId,
-    pub anyv_own_entries: FuncId,
+    pub anyv_own_values: Kernel,
+    pub anyv_own_entries: Kernel,
     /// RFC 20260806-declared-field-redefine — "is this member hidden
     /// from the enumerable-only surfaces right now?", asked per member
     /// by a static unfold that has already failed the header-bit gate.
-    pub obj_key_is_nonenumerable: FuncId,
-    pub anyv_from_entries: FuncId,
+    pub obj_key_is_nonenumerable: Kernel,
+    pub anyv_from_entries: Kernel,
     /// `Object.groupBy(items, cb)` per ES §20.1.2.10 — Array items
     /// lane walker + kb dispatch through the uniform any-call ABI.
-    pub object_group_by: FuncId,
+    pub object_group_by: Kernel,
     /// `Map.groupBy(items, cb)` per ES §24.2.2.4 — sister to
     /// object_group_by; accumulator is a Map (SameValueZero keys).
-    pub map_group_by: FuncId,
+    pub map_group_by: Kernel,
     /// `Object.assign` any-target runtime walk (§20.1.2.1 [[Get]]/
     /// [[Set]] per own enumerable key; one source per call).
-    pub anyv_assign: FuncId,
+    pub anyv_assign: Kernel,
     /// §7.1.18 ToObject — the abstract operation, whose null /
     /// undefined arm THROWS (unlike `any_to_object`, which is
     /// §20.1.1.1 `Object(v)` and mints a fresh `{}` there).
     /// §20.1.2.1 step 1 is the caller. Answers an owned value.
-    pub anyv_to_object_strict: FuncId,
-    pub str_index_descriptor: FuncId,
-    pub anyv_prevent_extensions: FuncId,
-    pub anyv_reflect_prevent_extensions: FuncId,
-    pub anyv_is_extensible: FuncId,
-    pub anyv_seal: FuncId,
-    pub anyv_is_sealed: FuncId,
-    pub anyv_is_frozen: FuncId,
+    pub anyv_to_object_strict: Kernel,
+    pub str_index_descriptor: Kernel,
+    pub anyv_prevent_extensions: Kernel,
+    pub anyv_reflect_prevent_extensions: Kernel,
+    pub anyv_is_extensible: Kernel,
+    pub anyv_seal: Kernel,
+    pub anyv_is_sealed: Kernel,
+    pub anyv_is_frozen: Kernel,
     /// RFC 20260716 刀 24 — full `Object.freeze` (FLAG_FROZEN +
     /// FLAG_SEALED + FLAG_NON_EXTENSIBLE + per-entry writable /
     /// configurable clear). Replaces the header-only `obj_freeze` /
     /// `obj_freeze_any` for the SSA lower's `Object.freeze` route so
     /// downstream `getOwnPropertyDescriptor` / `isSealed` /
     /// `isExtensible` observe the frozen level correctly.
-    pub anyv_freeze: FuncId,
-    pub dynobj_has: FuncId,
-    pub dynobj_delete: FuncId,
+    pub anyv_freeze: Kernel,
+    pub dynobj_has: Kernel,
+    pub dynobj_delete: Kernel,
     /// §28.1.3 Reflect.deleteProperty — the OrdinaryDelete kernel's
     /// no-throw flavor (refusal answers 0 with no pending throw).
-    pub any_prop_delete_soft: FuncId,
+    pub any_prop_delete_soft: Kernel,
     /// §28.1.13 Reflect.set — the [[Set]] kernel's no-throw flavor
     /// (refusal answers 0 with no pending throw; setter throws
     /// still propagate). §13.15.2 sloppy assignment rides the same
     /// flavor (`ssa_lower_set_flavor`).
-    pub any_member_set_soft: FuncId,
+    pub any_member_set_soft: Kernel,
     /// The index-key twins of `any_member_set_soft` — the sloppy
     /// goal's `o[i] = v` / `o[k] = v`.
-    pub any_index_set_soft: FuncId,
-    pub any_index_set_keyed_soft: FuncId,
+    pub any_index_set_soft: Kernel,
+    pub any_index_set_keyed_soft: Kernel,
     /// §10.1.9.2 OrdinarySet with the lookup object and the write
     /// object pulled apart — `Reflect.set`'s four-argument form. The
     /// receiver rides a slot so a DynObj relocation writes back.
-    pub any_member_set_with_receiver: FuncId,
+    pub any_member_set_with_receiver: Kernel,
     /// §10.1.8.1 OrdinaryGet with an explicit receiver —
     /// `Reflect.get`'s three-argument form, and the general lane for
     /// every target shape the typed-struct fold does not cover.
-    pub any_member_get_with_receiver: FuncId,
+    pub any_member_get_with_receiver: Kernel,
     /// §28.1.12 Reflect.setPrototypeOf — boolean-answer flavor of
     /// the OrdinarySetPrototypeOf core (refusal = 0, no throw;
     /// invalid proto still throws).
-    pub reflect_set_prototype_of: FuncId,
+    pub reflect_set_prototype_of: Kernel,
     /// §28.1.2 Reflect.defineProperty — boolean-answer flavor of the
     /// runtime-descriptor define (refusal = 0, no throw; a
     /// ToPropertyDescriptor throw — getter-backed desc field,
     /// accessor/data mix — still records).
-    pub dynobj_define_from_desc_soft: FuncId,
+    pub dynobj_define_from_desc_soft: Kernel,
     /// §28.1.1 Reflect.apply — IsCallable gate + the
     /// Function.prototype.apply kernel (nullish argumentsList
     /// throws).
-    pub reflect_apply: FuncId,
+    pub reflect_apply: Kernel,
     /// §28.1.2 Reflect.construct — IsConstructor gates on target and
     /// newTarget, CreateListFromArrayLike, factory-adapter construct,
     /// newTarget [[Prototype]] re-wire (rotation 293).
-    pub reflect_construct: FuncId,
+    pub reflect_construct: Kernel,
     /// RFC 20260801-ns-object-value (Reflect extension) — the
     /// Reflect namespace singleton in a value position.
-    pub ns_object_reflect: FuncId,
+    pub ns_object_reflect: Kernel,
     /// §19.2.1 — the global `eval` cell in a value position
     /// (identity / typeof / reflection; the call face is the
     /// recorded loud TypeError).
-    pub global_eval_value: FuncId,
+    pub global_eval_value: Kernel,
     /// §7.3.25 CopyDataProperties into the dynobj lane's fresh
     /// literal (`{ ...anySrc }`, rotation 267) — pointer-slot form
     /// so a member_set resize writes the relocated block back.
-    pub dynobj_spread_from: FuncId,
+    pub dynobj_spread_from: Kernel,
     /// §13.15.5.4 rest with a computed sibling key — the excluded set
     /// arrives in two halves (static names, runtime property keys).
-    pub anyv_obj_rest: FuncId,
-    pub object_create_check_proto: FuncId,
-    pub object_create_link_proto: FuncId,
-    pub anyv_set_prototype_of: FuncId,
-    pub anyv_proto_member_set: FuncId,
-    pub dynobj_define_properties_from: FuncId,
+    pub anyv_obj_rest: Kernel,
+    pub object_create_check_proto: Kernel,
+    pub object_create_link_proto: Kernel,
+    pub anyv_set_prototype_of: Kernel,
+    pub anyv_proto_member_set: Kernel,
+    pub dynobj_define_properties_from: Kernel,
 }
 
 pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> ObjectIds {

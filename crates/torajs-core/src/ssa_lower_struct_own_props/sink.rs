@@ -113,7 +113,7 @@ pub(crate) fn emit_prop_store(
                 sig,
                 vec![value],
             );
-            ctx.emit_throw_check(None);
+            ctx.check_kernel();
             if owned && val_ty.is_refcounted() {
                 ctx.emit_drop_value(value, val_ty);
             }
@@ -127,9 +127,9 @@ pub(crate) fn emit_prop_store(
             let cur = ctx.cur_block;
             ctx.f.append_void(
                 cur,
-                InstKind::Call(ctx.intrinsics.throw_readonly_assign, vec![]),
+                InstKind::call(ctx.intrinsics.throw_readonly_assign, vec![]),
             );
-            ctx.emit_throw_check(None);
+            ctx.check_kernel();
         }
     }
 }
@@ -152,7 +152,7 @@ pub(crate) fn emit_prop_store_any(
     let leg = ctx.intrinsics.obj_field_set_exotic;
     ctx.f.append_void(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             leg,
             vec![
                 *obj,
@@ -163,7 +163,7 @@ pub(crate) fn emit_prop_store_any(
             ],
         ),
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     if owned {
         ctx.emit_drop_value(value, Type::Any);
     }

@@ -34,7 +34,7 @@ impl LowerCtx<'_> {
             Type::Str => {
                 let s = self.f.append_inst(
                     self.cur_block,
-                    InstKind::Call(self.intrinsics.substr_to_owned, vec![v]),
+                    InstKind::call(self.intrinsics.substr_to_owned, vec![v]),
                     Type::Str,
                     None,
                 );
@@ -44,7 +44,7 @@ impl LowerCtx<'_> {
                 let (tag, val) = self.substr_slot_pair_keep(v);
                 let b = self.f.append_inst(
                     self.cur_block,
-                    InstKind::Call(self.intrinsics.any_box, vec![tag, val]),
+                    InstKind::call(self.intrinsics.any_box, vec![tag, val]),
                     Type::Any,
                     None,
                 );
@@ -70,13 +70,13 @@ impl LowerCtx<'_> {
     fn substr_slot_pair_keep(&mut self, v: Operand) -> (Operand, Operand) {
         let tag = self.f.append_inst(
             self.cur_block,
-            InstKind::Call(self.intrinsics.anyv_substr_slot_tag, vec![v]),
+            InstKind::call(self.intrinsics.anyv_substr_slot_tag, vec![v]),
             Type::I64,
             None,
         );
         let val = self.f.append_inst(
             self.cur_block,
-            InstKind::Call(self.intrinsics.anyv_substr_slot_value, vec![v]),
+            InstKind::call(self.intrinsics.anyv_substr_slot_value, vec![v]),
             Type::I64,
             None,
         );

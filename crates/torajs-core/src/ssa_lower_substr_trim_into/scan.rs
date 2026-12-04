@@ -182,14 +182,14 @@ pub(crate) fn emit_kernel(ctx: &mut LowerCtx<'_>, at: BlockId, recv: Operand, ou
     let trim_into = ctx.intrinsics.substr_trim_into;
     ctx.f.append_void(
         at,
-        InstKind::Call(trim_into, vec![recv, Operand::Value(buf)]),
+        InstKind::call(trim_into, vec![recv, Operand::Value(buf)]),
     );
     if let Some(slot) = slot {
         let len = load(ctx, at, Type::I64, Operand::Value(buf), SUBSTR_LEN_OFF);
         store(ctx, at, Operand::Value(len), slot, 0);
         let drop = ctx.intrinsics.substr_drop;
         ctx.f
-            .append_void(at, InstKind::Call(drop, vec![Operand::Value(buf)]));
+            .append_void(at, InstKind::call(drop, vec![Operand::Value(buf)]));
     }
 }
 

@@ -76,7 +76,7 @@ pub(crate) fn lower_bare_spread(
     let arr_any_id = intern_arr_layout(ctx.arr_layouts, Type::Any);
     let result = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.any_call_spread, vec![recv, args_arr]),
+        InstKind::call(ctx.intrinsics.any_call_spread, vec![recv, args_arr]),
         Type::Any,
         None,
     );
@@ -184,20 +184,9 @@ fn try_lower_headless_argv_spread(
     let argv = ctx.emit_arr_data_ptr(args_arr);
     let ret_ty = ctx.f_ret_type_hint(target);
     let call_args = vec![Operand::Value(argc), argv];
-    let result = if ret_ty == Type::Void {
-        ctx.f
-            .append_void(ctx.cur_block, InstKind::Call(target, call_args));
-        Operand::ConstPtrNull
-    } else {
-        Operand::Value(ctx.f.append_inst(
-            ctx.cur_block,
-            InstKind::Call(target, call_args),
-            ret_ty,
-            None,
-        ))
-    };
+    let (result, group) = ctx.call_user_as(target, call_args, ret_ty);
     ctx.emit_drop_value(args_arr, Type::Arr(arr_any_id));
-    ctx.emit_throw_check(Some(target));
+    ctx.check_pending(group, None);
     Some(result)
 }
 
@@ -227,7 +216,7 @@ pub(crate) fn lower_method_spread(
     let arr_any_id = intern_arr_layout(ctx.arr_layouts, Type::Any);
     let result = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.any_method_call_spread,
             vec![
                 recv,
@@ -276,7 +265,7 @@ pub(crate) fn build_args_arr(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Operand
         .count() as i64;
     let mut arr = Operand::Value(ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.arr_alloc_any,
             vec![Operand::ConstI64(literal_count)],
         ),
@@ -303,7 +292,7 @@ pub(crate) fn build_args_arr(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Operand
             if matches!(src_ty, Type::Substr) {
                 let owned = ctx.f.append_inst(
                     ctx.cur_block,
-                    InstKind::Call(ctx.intrinsics.substr_to_owned, vec![src]),
+                    InstKind::call(ctx.intrinsics.substr_to_owned, vec![src]),
                     Type::Str,
                     None,
                 );
@@ -324,7 +313,7 @@ pub(crate) fn build_args_arr(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Operand
             if src_is_any_arr {
                 arr = Operand::Value(ctx.f.append_inst(
                     ctx.cur_block,
-                    InstKind::Call(ctx.intrinsics.arr_extend_any, vec![arr, src]),
+                    InstKind::call(ctx.intrinsics.arr_extend_any, vec![arr, src]),
                     Type::Arr(arr_any_id),
                     None,
                 ));
@@ -344,7 +333,7 @@ pub(crate) fn build_args_arr(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Operand
             ctx.release_owned_temp(inner, &src);
             arr = Operand::Value(ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.arr_extend_any, vec![arr, materialized]),
+                InstKind::call(ctx.intrinsics.arr_extend_any, vec![arr, materialized]),
                 Type::Arr(arr_any_id),
                 None,
             ));
@@ -362,7 +351,7 @@ pub(crate) fn build_args_arr(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Operand
             let (tag_op, value_op) = ctx.pack_any_elem(v, v_ty, Some(aid));
             arr = Operand::Value(ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.arr_push_any, vec![arr, tag_op, value_op]),
+                InstKind::call(ctx.intrinsics.arr_push_any, vec![arr, tag_op, value_op]),
                 Type::Arr(arr_any_id),
                 None,
             ));

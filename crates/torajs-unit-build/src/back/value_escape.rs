@@ -153,8 +153,8 @@ where
 
     fn inst(&mut self, kind: &InstKind, result: Option<ValueId>) {
         match kind {
-            InstKind::Call(fid, args) => self.call(*fid, args),
-            InstKind::CallIndirect(sig, callee, args) => self.call_indirect(sig.0, callee, args),
+            InstKind::Call(fid, args) => self.call(fid.fid(), args),
+            InstKind::CallIndirect(_, sig, callee, args) => self.call_indirect(sig.0, callee, args),
             InstKind::Store(..)
             | InstKind::Load(..)
             | InstKind::LoadDyn(..)

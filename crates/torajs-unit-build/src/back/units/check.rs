@@ -134,10 +134,11 @@ pub(super) fn signatures(
     }
     for f in &module.funcs {
         for i in f.blocks.iter().flat_map(|b| &b.insts) {
-            let InstKind::Call(FuncId(callee), args) = &i.kind else {
+            let InstKind::Call(target, args) = &i.kind else {
                 continue;
             };
-            let Some((symbol, params)) = filled.get(&(*callee as usize)) else {
+            let FuncId(callee) = target.fid();
+            let Some((symbol, params)) = filled.get(&(callee as usize)) else {
                 continue;
             };
             let fits = args.len() == params.len()

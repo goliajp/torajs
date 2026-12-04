@@ -239,7 +239,7 @@ fn measured_group(func: &Function, index: &Index, kernels: &Kernels, r: ValueId)
                     }
                     lens.insert(l, m);
                 }
-                (InstKind::Call(fid, _), None) if *fid == kernels.str_drop => {}
+                (InstKind::Call(fid, _), None) if fid.fid() == kernels.str_drop => {}
                 (InstKind::Copy(Type::Str, _), Some(v)) => todo.push(v),
                 _ => return None,
             }

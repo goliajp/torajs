@@ -70,7 +70,7 @@ pub(crate) fn try_lower(
         let cur_block = ctx.cur_block;
         let v = ctx.f.append_inst(
             cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.builtin_ctor_value,
                 vec![Operand::ConstI64(tag)],
             ),
@@ -98,7 +98,7 @@ pub(crate) fn try_lower(
         let cur_block = ctx.cur_block;
         let v = ctx.f.append_inst(
             cur_block,
-            InstKind::Call(ctx.intrinsics.symbol_description, vec![obj_val]),
+            InstKind::call(ctx.intrinsics.symbol_description, vec![obj_val]),
             Type::Str,
             None,
         );
@@ -126,7 +126,7 @@ pub(crate) fn try_lower(
         let cur_block = ctx.cur_block;
         let v = ctx.f.append_inst(
             cur_block,
-            InstKind::Call(ctx.intrinsics.map_size, vec![obj_val]),
+            InstKind::call(ctx.intrinsics.map_size, vec![obj_val]),
             Type::I64,
             None,
         );
@@ -174,7 +174,7 @@ pub(crate) fn try_lower(
         let cur_block = ctx.cur_block;
         let v = ctx.f.append_inst(
             cur_block,
-            InstKind::Call(ctx.intrinsics.closure_prototype_any, vec![obj_val]),
+            InstKind::call(ctx.intrinsics.closure_prototype_any, vec![obj_val]),
             Type::Any,
             None,
         );
@@ -302,7 +302,7 @@ fn lower_fn_length_or_name(
         let cur_block = ctx.cur_block;
         let v = ctx.f.append_inst(
             cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.closure_length_or,
                 vec![any_recv, Operand::ConstI64(static_count)],
             ),
@@ -333,7 +333,7 @@ fn lower_fn_length_or_name(
     let cur_block = ctx.cur_block;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(fid, vec![obj_val]),
+        InstKind::call(fid, vec![obj_val]),
         Type::Str,
         None,
     );

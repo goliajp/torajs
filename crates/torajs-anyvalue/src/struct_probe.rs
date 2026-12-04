@@ -353,7 +353,7 @@ pub unsafe extern "C" fn __torajs_struct_accessor_get(
 ///   `get v() { return this.a + 10 }` sees its `this`.
 ///
 /// The result is owned. A getter that throws records a pending throw
-/// the emitted `emit_throw_check` routes right after this call.
+/// the emitted `check_kernel` routes right after this call.
 ///
 /// # Safety
 /// `recv` is a live receiver (the probe just walked it); `key` is a

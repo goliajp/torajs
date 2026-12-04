@@ -31,7 +31,7 @@ pub(crate) fn emit_register(ctx: &mut LowerCtx<'_>, fn_name: &str, boxed_op: &Op
     );
     ctx.f.append_void(
         cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.new_target_register_entries,
             vec![*boxed_op, Operand::Value(face_addr)],
         ),

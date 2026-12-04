@@ -18,13 +18,15 @@
 //! Runtime semantics live in
 //! `torajs-promise::unhandled::__torajs_main_exit_code`.
 
-use crate::ssa::{BlockId, FuncId, IPred, InstKind, Module, Operand, Terminator, Type, ValueId};
+use crate::ssa::{
+    BlockId, CallGroup, FuncId, IPred, InstKind, Kernel, Module, Operand, Terminator, Type, ValueId,
+};
 use crate::ssa_lower::{LowerCtx, declare_intrinsic};
 
 const MAIN_EXIT_CODE_SYM: &str = "__torajs_main_exit_code";
 
 /// bug-327 C2.5 — uncaught-throw reporter and exit. Called from
-/// `emit_throw_check`'s main-frame propagate branch (a throw that
+/// `emit_throw_check_inner`'s main-frame propagate branch (a throw that
 /// escaped every user frame): reports the pending throw to stderr
 /// and leaves with 1. Runtime lives in torajs-throw.
 pub(crate) const UNCAUGHT_EXIT_SYM: &str = "__torajs_uncaught_exit";
@@ -58,12 +60,12 @@ pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) {
 /// sweeping after the registry stakes were dropped read freed proto
 /// cells (the rotation-348 promise-pool UAF / rc-underflow family).
 pub(crate) fn emit_exit_code(ctx: &mut LowerCtx) -> crate::ssa::ValueId {
-    let fid = *ctx
+    let fid = ctx
         .fn_table
-        .get(MAIN_EXIT_CODE_SYM)
+        .kernel(MAIN_EXIT_CODE_SYM)
         .expect("__torajs_main_exit_code must be declared before main emit");
     ctx.f
-        .append_inst(ctx.cur_block, InstKind::Call(fid, vec![]), Type::I32, None)
+        .append_inst(ctx.cur_block, InstKind::call(fid, vec![]), Type::I32, None)
 }
 
 /// Leave the process with `exit_code`: `call __torajs_process_exit`
@@ -81,7 +83,7 @@ pub(crate) fn emit_exit(ctx: &mut LowerCtx, exit_code: crate::ssa::ValueId) {
     );
     ctx.f.append_void(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.process_exit, vec![Operand::Value(wide)]),
+        InstKind::call(ctx.intrinsics.process_exit, vec![Operand::Value(wide)]),
     );
     let cb = ctx.cur_block;
     ctx.f.set_term(cb, Terminator::Unreachable);
@@ -101,17 +103,37 @@ pub(crate) fn emit_exit(ctx: &mut LowerCtx, exit_code: crate::ssa::ValueId) {
 /// (`__torajs_uncaught_end`), through the checkpoint the first queued
 /// job installed, so nothing is linked or run for a program that
 /// queues none. Under the teardown the locals drop after the jobs ran
-/// and before the report.
-pub(crate) fn emit_uncaught_end(ctx: &mut LowerCtx) {
+/// and before the report. Answers the kernel called first, which takes
+/// the pending throw.
+pub(crate) fn emit_uncaught_end(ctx: &mut LowerCtx) -> Kernel {
     if crate::ssa_lower_teardown::on() {
-        let run_jobs = ctx.fn_table[UNCAUGHT_RUN_JOBS_SYM];
+        let run_jobs = ctx
+            .fn_table
+            .kernel(UNCAUGHT_RUN_JOBS_SYM)
+            .expect("declared with its kernel");
         let b = ctx.cur_block;
-        ctx.f.append_void(b, InstKind::Call(run_jobs, vec![]));
+        ctx.f.append_void(b, InstKind::call(run_jobs, vec![]));
         crate::ssa_lower_teardown::emit_local_drops(ctx);
         emit_uncaught_exit(ctx);
-        return;
+        return run_jobs;
     }
-    emit_leave(ctx, ctx.fn_table[UNCAUGHT_END_SYM]);
+    let end = ctx
+        .fn_table
+        .kernel(UNCAUGHT_END_SYM)
+        .expect("declared with its kernel");
+    emit_leave(ctx, end);
+    end
+}
+
+/// A throw that escaped `main`: `emit_uncaught_process_end`, whose
+/// call of the end's listeners leaves a throw to the kernel
+/// [`emit_uncaught_end`] calls next.
+pub(crate) fn emit_uncaught(ctx: &mut LowerCtx) {
+    let listeners = emit_uncaught_process_end(ctx);
+    let taker = emit_uncaught_end(ctx);
+    if let Some(g) = listeners {
+        g.taken_by(taker);
+    }
 }
 
 /// The throw check after the program end's drain: a job that threw
@@ -148,17 +170,17 @@ pub(crate) fn emit_end_throw_check(ctx: &mut LowerCtx) {
 /// still open, and would append the statements after the throw and the
 /// whole program end to it.
 pub(crate) fn emit_uncaught_exit(ctx: &mut LowerCtx) {
-    let fid = *ctx
+    let fid = ctx
         .fn_table
-        .get(UNCAUGHT_EXIT_SYM)
+        .kernel(UNCAUGHT_EXIT_SYM)
         .expect("__torajs_uncaught_exit declared in module setup");
     emit_leave(ctx, fid);
 }
 
 /// `call fid` of a runtime exit that does not return, closing the block.
-fn emit_leave(ctx: &mut LowerCtx, fid: FuncId) {
+fn emit_leave(ctx: &mut LowerCtx, fid: crate::ssa::Kernel) {
     let cb = ctx.cur_block;
-    ctx.f.append_void(cb, InstKind::Call(fid, vec![]));
+    ctx.f.append_void(cb, InstKind::call(fid, vec![]));
     ctx.f
         .set_term(cb, Terminator::Ret(Some(Operand::ConstI32(1))));
 }
@@ -169,14 +191,15 @@ fn emit_leave(ctx: &mut LowerCtx, fid: FuncId) {
 /// the top-level locals drop, as a listener may read them; the
 /// [`emit_uncaught_end`] after it is reached only when a listener
 /// throws, and in every program without that end.
-pub(crate) fn emit_uncaught_process_end(ctx: &mut LowerCtx) {
-    let Some(end) = ctx.scans.process_end else {
-        return;
-    };
-    let report = ctx.fn_table[crate::ssa_lower_call_class_synth::procx::UNCAUGHT_REPORT];
+fn emit_uncaught_process_end(ctx: &mut LowerCtx) -> Option<CallGroup> {
+    let end = ctx.scans.process_end?;
+    let report = ctx
+        .fn_table
+        .kernel(crate::ssa_lower_call_class_synth::procx::UNCAUGHT_REPORT)
+        .expect("declared with its kernel");
     ctx.f
-        .append_void(ctx.cur_block, InstKind::Call(report, vec![]));
-    emit_process_end(ctx, end, Operand::ConstI32(1));
+        .append_void(ctx.cur_block, InstKind::call(report, vec![]));
+    Some(emit_process_end(ctx, end, Operand::ConstI32(1)))
 }
 
 /// Ahead of the queue drain at the program's end, in a program with the
@@ -197,19 +220,22 @@ pub(crate) fn begin_drain(ctx: &mut LowerCtx) -> Option<BlockId> {
 /// listener queued a job, as Node runs its loop again.
 pub(crate) fn emit_before_exit(ctx: &mut LowerCtx, head: BlockId, code: Operand) {
     let before = ctx.fn_table[crate::modules::load_builtin::PROCESS_BEFORE_EXIT];
-    let pending = ctx.fn_table[crate::ssa_lower_call_class_synth::procx::JOBS_PENDING];
+    let pending = ctx
+        .fn_table
+        .kernel(crate::ssa_lower_call_class_synth::procx::JOBS_PENDING)
+        .expect("declared with its kernel");
     let (emit, done) = (ctx.f.add_block(), ctx.f.add_block());
     let ok = InstKind::ICmp(IPred::Eq, code, Operand::ConstI32(0));
     let ok = ctx.f.append_inst(ctx.cur_block, ok, Type::Bool, None);
     let cb = ctx.cur_block;
     ctx.f.set_term(cb, cond_br(ok, emit, done));
     ctx.cur_block = emit;
-    ctx.f.append_void(emit, InstKind::Call(before, vec![]));
-    ctx.emit_throw_check(None);
+    let called = ctx.call_user(before, vec![], None);
+    ctx.check_always(called.group, None);
     let cb = ctx.cur_block;
     let n = ctx
         .f
-        .append_inst(cb, InstKind::Call(pending, vec![]), Type::I64, None);
+        .append_inst(cb, InstKind::call(pending, vec![]), Type::I64, None);
     let more = InstKind::ICmp(IPred::Ne, Operand::Value(n), Operand::ConstI64(0));
     let more = ctx.f.append_inst(cb, more, Type::Bool, None);
     ctx.f.set_term(cb, cond_br(more, head, done));
@@ -226,8 +252,9 @@ fn cond_br(cond: ValueId, then_blk: BlockId, else_blk: BlockId) -> Terminator {
 }
 
 /// Call the end `end` with the exit code `code`, an I32, widened to the
-/// width the end's one `number` parameter took.
-pub(crate) fn emit_process_end(ctx: &mut LowerCtx, end: FuncId, code: Operand) {
+/// width the end's one `number` parameter took. Answers the call's
+/// group.
+pub(crate) fn emit_process_end(ctx: &mut LowerCtx, end: FuncId, code: Operand) -> CallGroup {
     let sig = ctx.fn_sig_ids[&end];
     let param = ctx.fn_sigs[sig.0 as usize].0[0];
     let cb = ctx.cur_block;
@@ -241,7 +268,7 @@ pub(crate) fn emit_process_end(ctx: &mut LowerCtx, end: FuncId, code: Operand) {
         }
         _ => Operand::Value(wide),
     };
-    ctx.f.append_void(cb, InstKind::Call(end, vec![arg]));
+    ctx.f.call_user(cb, end, vec![arg], None).group
 }
 
 /// r505 (A12) — release the class object / prototype cells at exit
@@ -266,7 +293,7 @@ pub(crate) fn emit_class_cell_registry_release(ctx: &mut LowerCtx) {
         for raw_fid in [ctx.intrinsics.class_cell_raw, ctx.intrinsics.proto_cell_raw] {
             let raw = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(raw_fid, vec![Operand::ConstI64(tag as i64)]),
+                InstKind::call(raw_fid, vec![Operand::ConstI64(tag as i64)]),
                 Type::I64,
                 None,
             );
@@ -294,7 +321,7 @@ pub(crate) fn emit_class_cell_registry_release(ctx: &mut LowerCtx) {
             );
             ctx.f.append_void(
                 release_blk,
-                InstKind::Call(
+                InstKind::call(
                     ctx.intrinsics.class_cell_release,
                     vec![Operand::Value(cell)],
                 ),

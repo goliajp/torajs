@@ -89,7 +89,7 @@ unsafe fn write_str_to_stderr(str_ptr: *const u8) {
 
 /// Report the pending throw to stderr and yield exit code 1. Called
 /// by the synthesized main's throw-propagate branch (a throw that
-/// escaped every user frame — `emit_throw_check` with `is_main_fn`
+/// escaped every user frame — `emit_throw_check_inner` with `is_main_fn`
 /// and an empty try stack). Pre-fix that branch ret'd the I32
 /// sentinel 0: a crashing program exited clean and the silent-wrong
 /// poisoned every exit-code consumer (test262 runner included).

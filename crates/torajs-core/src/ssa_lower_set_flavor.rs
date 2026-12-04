@@ -10,7 +10,7 @@
 //! (§13.15.2 step 1.b ToObject), a private-brand miss (§7.3.32 — a
 //! TypeError, not a refusal), and a setter's own throw.
 
-use crate::ssa::{FuncId, InstKind, Operand, Type};
+use crate::ssa::{InstKind, Operand, Type};
 use crate::ssa_lower::LowerCtx;
 
 /// Whether the function being lowered is sloppy. Strictness has a
@@ -33,15 +33,15 @@ pub(crate) fn cur_fn_is_sloppy(ctx: &LowerCtx<'_>) -> bool {
 /// is dropped — sloppy code does not observe it).
 pub(crate) fn emit_any_set(
     ctx: &mut LowerCtx<'_>,
-    strict: FuncId,
-    soft: FuncId,
+    strict: crate::ssa::Kernel,
+    soft: crate::ssa::Kernel,
     args: Vec<Operand>,
 ) {
     let cur_block = ctx.cur_block;
     if cur_fn_is_sloppy(ctx) {
         ctx.f
-            .append_inst(cur_block, InstKind::Call(soft, args), Type::I64, None);
+            .append_inst(cur_block, InstKind::call(soft, args), Type::I64, None);
     } else {
-        ctx.f.append_void(cur_block, InstKind::Call(strict, args));
+        ctx.f.append_void(cur_block, InstKind::call(strict, args));
     }
 }

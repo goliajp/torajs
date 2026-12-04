@@ -148,7 +148,7 @@ fn plan(func: &Function, me: FuncId, mark: Option<usize>) -> Option<Vec<Option<W
     let mut self_calls: Vec<&[Operand]> = Vec::new();
     for inst in func.blocks.iter().flat_map(|b| &b.insts) {
         match &inst.kind {
-            InstKind::Call(f, args) if *f == me => self_calls.push(args),
+            InstKind::Call(f, args) if f.fid() == me => self_calls.push(args),
             // `arguments` reads the parameters as they arrived
             InstKind::Call(f, _) if Some(f.0 as usize) == mark => return None,
             // a suspending body needs its own frame layout and resume

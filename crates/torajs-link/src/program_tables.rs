@@ -159,6 +159,7 @@ impl PointerTables {
 
     /// Each table's bytes, `slots[i]` the values its pointer slots hold
     /// in [`Self::rebase_targets`]' order.
+    #[inline(never)]
     pub fn payloads(
         &self,
         regex_entries: &[UserBakedRegexEntry],

@@ -127,7 +127,7 @@ pub(crate) fn detach_from_owned_receiver(
             let cur = ctx.cur_block;
             Operand::Value(ctx.f.append_inst(
                 cur,
-                InstKind::Call(ctx.intrinsics.substr_share, vec![elem]),
+                InstKind::call(ctx.intrinsics.substr_share, vec![elem]),
                 Type::Substr,
                 None,
             ))

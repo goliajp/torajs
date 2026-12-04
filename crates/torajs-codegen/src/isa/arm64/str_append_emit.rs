@@ -116,7 +116,7 @@ pub(super) fn try_emit(
         write_u32(bytes, mov_x_reg(dst, acc));
     }
     let call = |code: &mut Vec<u8>, relocs: &mut Vec<Reloc>| {
-        slow_arm(code, relocs, (acc, dst), saves, *fid, lit);
+        slow_arm(code, relocs, (acc, dst), saves, (*fid).fid(), lit);
     };
     if tail.is_on() {
         tail.arm(slow, bytes.len(), call);

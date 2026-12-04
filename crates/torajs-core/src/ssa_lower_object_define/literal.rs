@@ -306,13 +306,13 @@ fn pack_tagged_value(
             ctx.emit_any_rc_inc_in(ctx.cur_block, v_raw);
             let tag = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.any_unbox_tag, vec![v_raw]),
+                InstKind::call(ctx.intrinsics.any_unbox_tag, vec![v_raw]),
                 Type::I64,
                 None,
             );
             let val = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.any_unbox_value, vec![v_raw]),
+                InstKind::call(ctx.intrinsics.any_unbox_value, vec![v_raw]),
                 Type::I64,
                 None,
             );
@@ -389,7 +389,7 @@ fn emit_define_arr_prop(
     };
     ctx.f.append_void(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.arr_define,
             vec![obj_op, key_op, tag, val_op, Operand::ConstI64(flags_byte)],
         ),
@@ -406,7 +406,7 @@ fn emit_define_arr_prop(
     if let Some((val_eid, v_raw)) = owned_val {
         ctx.release_owned_temp(val_eid, &v_raw);
     }
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
 }
 
 /// Dynobj-backed Any obj (or a typed Closure cell — the kernel's
@@ -456,7 +456,7 @@ pub(super) fn emit_define_dynobj(
     );
     ctx.f.append_void(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.dynobj_define,
             vec![
                 Operand::Value(slot),
@@ -479,7 +479,7 @@ pub(super) fn emit_define_dynobj(
     if let Some((val_eid, v_raw)) = owned_val {
         ctx.release_owned_temp(val_eid, &v_raw);
     }
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     if matches!(obj_ty, Type::Any) {
         ctx.emit_any_dynobj_writeback(receiver_ident, slot);
     }

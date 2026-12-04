@@ -107,14 +107,14 @@ pub(crate) fn try_lower(
             let boxed = ctx.box_to_any(v);
             ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.get_proto_of_any, vec![boxed]),
+                InstKind::call(ctx.intrinsics.get_proto_of_any, vec![boxed]),
                 Type::Any,
                 None,
             )
         }
         Type::Any => ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.get_proto_of_any, vec![v]),
+            InstKind::call(ctx.intrinsics.get_proto_of_any, vec![v]),
             Type::Any,
             None,
         ),
@@ -128,7 +128,7 @@ pub(crate) fn try_lower(
             let boxed = ctx.box_to_any(v);
             ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.get_proto_of_any, vec![boxed]),
+                InstKind::call(ctx.intrinsics.get_proto_of_any, vec![boxed]),
                 Type::Any,
                 None,
             )
@@ -149,7 +149,7 @@ pub(crate) fn try_lower(
             let boxed = ctx.box_to_any(v);
             ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.get_proto_of_any, vec![boxed]),
+                InstKind::call(ctx.intrinsics.get_proto_of_any, vec![boxed]),
                 Type::Any,
                 None,
             )
@@ -227,31 +227,31 @@ fn lower_nullish_or_any_gate(
     };
     ctx.f.append_void(
         ctx.cur_block,
-        InstKind::Call(gate_fid, vec![Operand::Value(boxed)]),
+        InstKind::call(gate_fid, vec![Operand::Value(boxed)]),
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     // For Nullable<T> the gate returns only when non-null, so the
     // Any-boxed value survives and we can go through the runtime
     // reflection path here. For nullish literal / uncaught-throw
-    // the emit_throw_check either propagates or (in main) exits.
+    // the check_kernel either propagates or (in main) exits.
     if is_any_shape {
         let proto = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.get_proto_of_any, vec![Operand::Value(boxed)]),
+            InstKind::call(ctx.intrinsics.get_proto_of_any, vec![Operand::Value(boxed)]),
             Type::Any,
             None,
         );
         // §10.5.1 — the kernel can now throw (a Proxy whose
         // getPrototypeOf trap answers a non-object, or a revoked
         // one), so the answer needs its own check.
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         ctx.release_owned_temp(arg0_eid, &Operand::Value(boxed));
         return Some(Operand::Value(proto));
     }
     // Nullish literal path — the throw is unconditional, but we
     // still need to yield a typed operand for the caller's IR
     // sequencing. Return a null Any-box; nothing reads it because
-    // emit_throw_check already re-routed control flow to the
+    // check_kernel already re-routed control flow to the
     // catch or the propagation ret.
     let v = ctx.f.append_inst(
         ctx.cur_block,

@@ -114,7 +114,7 @@ fn hit_value(
             if elem_ty == Type::Substr {
                 let owned = ctx.f.append_inst(
                     ctx.cur_block,
-                    InstKind::Call(ctx.intrinsics.substr_to_owned, vec![Operand::Value(elem)]),
+                    InstKind::call(ctx.intrinsics.substr_to_owned, vec![Operand::Value(elem)]),
                     Type::Str,
                     None,
                 );

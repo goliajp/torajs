@@ -151,7 +151,7 @@ pub(super) fn boxed_load(
         Some(n) => {
             let tag = ctx.f.append_inst(
                 blk,
-                InstKind::Call(ctx.intrinsics.any_unbox_tag, vec![got]),
+                InstKind::call(ctx.intrinsics.any_unbox_tag, vec![got]),
                 Type::I64,
                 None,
             );

@@ -75,7 +75,7 @@ fn try_bun_file_size(ctx: &mut LowerCtx<'_>, obj: ExprId) -> Option<Operand> {
     let cur_block = ctx.cur_block;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(ctx.intrinsics.fs_size_sync, vec![path_op]),
+        InstKind::call(ctx.intrinsics.fs_size_sync, vec![path_op]),
         Type::I64,
         None,
     );

@@ -307,7 +307,7 @@ fn split_undefined_needle(
     let end = load(ctx, end_slot);
     let r = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.arr_f64_index_of_undef,
             vec![*recv_op, start, end, Operand::ConstI64(want_last as i64)],
         ),
@@ -383,7 +383,7 @@ fn lower_any_index_of(
     };
     let r = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(fid, vec![recv_op, needle_box.op, from]),
+        InstKind::call(fid, vec![recv_op, needle_box.op, from]),
         Type::I64,
         None,
     );
@@ -418,7 +418,7 @@ fn emit_elem_load(
     if elem_ty == Type::Any {
         let tag = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.arr_get_any_tag,
                 vec![recv_op, Operand::Value(i_cur)],
             ),
@@ -427,7 +427,7 @@ fn emit_elem_load(
         );
         let value = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.arr_get_any_value,
                 vec![recv_op, Operand::Value(i_cur)],
             ),
@@ -436,7 +436,7 @@ fn emit_elem_load(
         );
         ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.any_box,
                 vec![Operand::Value(tag), Operand::Value(value)],
             ),

@@ -117,7 +117,13 @@ mod tests {
                 block(
                     0,
                     vec![
-                        inst(Some(0), InstKind::Call(FuncId(0), vec![c(8)])),
+                        inst(
+                            Some(0),
+                            InstKind::Call(
+                                torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
+                                vec![c(8)],
+                            ),
+                        ),
                         inst(None, InstKind::Store(c(8), v(0), 8)),
                         inst(Some(1), InstKind::Copy(Type::I64, c(0))),
                     ],
@@ -137,7 +143,10 @@ mod tests {
                     3,
                     vec![inst(
                         None,
-                        InstKind::Call(FuncId(oob), vec![v(0), v(2), c(0), c(0)]),
+                        InstKind::Call(
+                            torajs_core::ssa::CallTarget::post_settle(FuncId(oob)),
+                            vec![v(0), v(2), c(0), c(0)],
+                        ),
                     )],
                     Terminator::Br(BlockId(4)),
                 ),
@@ -159,6 +168,7 @@ mod tests {
                 })
                 .collect(),
             current_origin: None,
+            origin: Default::default(),
         }
     }
 

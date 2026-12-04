@@ -311,9 +311,9 @@ fn concat_of(inst: &Inst, ids: &Ids) -> Option<bool> {
         return None;
     };
     inst.result?;
-    if Some(*fid) == ids.concat_lit && args.len() == 3 {
+    if Some(fid.fid()) == ids.concat_lit && args.len() == 3 {
         Some(true)
-    } else if Some(*fid) == ids.concat && args.len() == 2 {
+    } else if Some(fid.fid()) == ids.concat && args.len() == 2 {
         Some(false)
     } else {
         None
@@ -395,7 +395,7 @@ impl Shape<'_> {
         };
         let old = load.result?;
         let releases_old = matches!(&drop.kind,
-        InstKind::Call(fid, a) if *fid == ids.drop && a.as_slice() == [Operand::Value(old)])
+        InstKind::Call(fid, a) if fid.fid() == ids.drop && a.as_slice() == [Operand::Value(old)])
             && drop.result.is_none();
         let stores_r = store.kind
             == InstKind::StoreDyn(Operand::Value(r), Operand::Value(base), Operand::Value(off));
@@ -436,7 +436,7 @@ fn rewrite(func: &mut Function, site: Site, over: FuncId) {
     call_args.extend(args);
     func.blocks[site.x].insts.push(Inst {
         result: concat.result,
-        kind: InstKind::Call(over, call_args),
+        kind: InstKind::Call(torajs_core::ssa::CallTarget::post_settle(over), call_args),
         origin: concat.origin,
     });
     let s = &mut func.blocks[site.s].insts;
@@ -464,7 +464,7 @@ mod tests {
         inst(
             Some(result),
             InstKind::Call(
-                STR_CONCAT_LIT,
+                torajs_core::ssa::CallTarget::post_settle(STR_CONCAT_LIT),
                 vec![v(a), Operand::ConstI64(BITS), Operand::ConstI64(META)],
             ),
         )
@@ -528,7 +528,7 @@ mod tests {
             inst(
                 Some(1),
                 InstKind::Call(
-                    over,
+                    torajs_core::ssa::CallTarget::post_settle(over),
                     vec![
                         v(8),
                         v(2),

@@ -69,7 +69,7 @@ pub(crate) fn try_lower(
     }
     let result = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.iterator_from, vec![value_op]),
+        InstKind::call(ctx.intrinsics.iterator_from, vec![value_op]),
         Type::Any,
         None,
     );
@@ -79,6 +79,6 @@ pub(crate) fn try_lower(
     } else {
         ctx.release_owned_temp(value_eid, &value_op);
     }
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Some(Operand::Value(result))
 }

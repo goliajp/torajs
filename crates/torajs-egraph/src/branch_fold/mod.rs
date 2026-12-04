@@ -58,7 +58,7 @@ use crate::interval::FactCache;
 use crate::interval::refine::{Constraint, Constraints};
 use crate::interval::transfer::{NumFact, POS_INF, op_const_int};
 use decide::decide;
-use point_eval::{PointEval, successors};
+use point_eval::PointEval;
 use sweep::sweep_dead_insts;
 use torajs_core::ssa::dominator::DominatorTree;
 use torajs_core::ssa::loop_analysis::LoopAnalysis;
@@ -238,62 +238,15 @@ fn edge_range(src: &Sources<'_>, v: ValueId, bi: usize) -> Option<NumFact> {
 }
 
 /// Drop blocks no longer reachable from the entry block and renumber
-/// the survivors (the `BlockId.0 == position` invariant the whole
-/// pipeline relies on).
-///
-/// Sound as a plain terminator remap because the IR has no phi nodes:
-/// a removed block's id appears only in `Terminator`s, all of which
-/// are rewritten here. `block_layout` calls it once more at the end
-/// of the pipeline — folding is not the only way a block loses its
-/// last predecessor (507-04).
+/// the survivors, answering how many were dropped. `block_layout`
+/// calls it once more at the end of the pipeline — folding is not the
+/// only way a block loses its last predecessor (507-04).
 pub(crate) fn sweep_unreachable_blocks(func: &mut Function) -> u32 {
     let n = func.blocks.len();
-    let mut reachable = vec![false; n];
-    let mut stack = vec![0usize];
-    while let Some(b) = stack.pop() {
-        if reachable[b] {
-            continue;
-        }
-        reachable[b] = true;
-        for t in successors(&func.blocks[b].term) {
-            stack.push(t.0 as usize);
-        }
+    match torajs_core::ssa::sweep_unreachable_blocks(func) {
+        Some(_) => (n - func.blocks.len()) as u32,
+        None => 0,
     }
-    if reachable.iter().all(|r| *r) {
-        return 0;
-    }
-    let mut remap = vec![u32::MAX; n]; // new id by old id, which is the position
-    let mut next = 0u32;
-    for (i, r) in reachable.iter().enumerate() {
-        if *r {
-            remap[func.blocks[i].id.0 as usize] = next;
-            next += 1;
-        }
-    }
-    let mut removed = 0u32;
-    let mut i = 0usize;
-    func.blocks.retain(|_| {
-        let keep = reachable[i];
-        i += 1;
-        if !keep {
-            removed += 1;
-        }
-        keep
-    });
-    for block in func.blocks.iter_mut() {
-        block.id = BlockId(remap[block.id.0 as usize]);
-        match &mut block.term {
-            Terminator::Br(t) => t.0 = remap[t.0 as usize],
-            Terminator::CondBr {
-                then_blk, else_blk, ..
-            } => {
-                then_blk.0 = remap[then_blk.0 as usize];
-                else_blk.0 = remap[else_blk.0 as usize];
-            }
-            _ => {}
-        }
-    }
-    removed
 }
 
 #[cfg(test)]
@@ -432,6 +385,7 @@ mod tests {
                 block(9, vec![], Terminator::Br(BlockId(7))),
             ],
             current_origin: None,
+            origin: Default::default(),
         }
     }
 
@@ -561,7 +515,15 @@ mod tests {
                 block(
                     0,
                     vec![
-                        inst(0, InstKind::Call(torajs_core::ssa::FuncId(0), vec![])),
+                        inst(
+                            0,
+                            InstKind::Call(
+                                torajs_core::ssa::CallTarget::post_settle(
+                                    torajs_core::ssa::FuncId(0),
+                                ),
+                                vec![],
+                            ),
+                        ),
                         inst(1, InstKind::ICmp(IPred::Sgt, v(0), c(5))),
                     ],
                     Terminator::CondBr {
@@ -574,6 +536,7 @@ mod tests {
                 block(2, vec![], Terminator::Ret(None)),
             ],
             current_origin: None,
+            origin: Default::default(),
         };
         let mut stats = BranchFoldStats::default();
         fold_in_function(&mut f, &[], None, &mut stats);
@@ -599,7 +562,15 @@ mod tests {
                 block(
                     0,
                     vec![
-                        inst(0, InstKind::Call(torajs_core::ssa::FuncId(0), vec![])),
+                        inst(
+                            0,
+                            InstKind::Call(
+                                torajs_core::ssa::CallTarget::post_settle(
+                                    torajs_core::ssa::FuncId(0),
+                                ),
+                                vec![],
+                            ),
+                        ),
                         inst(1, InstKind::ICmp(IPred::Ne, v(0), v(0))),
                     ],
                     Terminator::CondBr {
@@ -612,6 +583,7 @@ mod tests {
                 block(2, vec![], Terminator::Ret(None)),
             ],
             current_origin: None,
+            origin: Default::default(),
         };
         let mut stats = BranchFoldStats::default();
         fold_in_function(&mut f, &[], None, &mut stats);

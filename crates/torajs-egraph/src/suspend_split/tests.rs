@@ -58,7 +58,7 @@ fn body(ret: Type, params: &[Type]) -> (Function, ValueId, Vec<ValueId>) {
 
 fn calls_to(f: &Function, fid: FuncId) -> usize {
     (f.blocks.iter().flat_map(|b| &b.insts))
-        .filter(|i| matches!(&i.kind, InstKind::Call(g, _) if *g == fid))
+        .filter(|i| matches!(&i.kind, InstKind::Call(g, _) if g.fid() == fid))
         .count()
 }
 
@@ -152,7 +152,13 @@ fn a_promise_await_lands_with_the_settled_cell() {
         Type::Promise,
         None,
     );
-    f.append_void(b, InstKind::Call(FuncId(50), vec![Operand::Value(settled)]));
+    f.append_void(
+        b,
+        InstKind::Call(
+            torajs_core::ssa::CallTarget::post_settle(FuncId(50)),
+            vec![Operand::Value(settled)],
+        ),
+    );
     f.set_term(b, Terminator::Ret(None));
     let (_, size) = split_function(&mut f, &sfn(1, 7), &RT);
     assert_eq!(size, FRAME_PARAMS_OFF + 8, "nothing but the parameter");
@@ -177,7 +183,13 @@ fn an_escaping_buffer_moves_into_the_frame() {
     let (mut f, frame, _) = body(Type::Void, &[]);
     let b = f.blocks[0].id;
     let buf = f.append_inst(b, InstKind::AllocaBytes(20), Type::Ptr, None);
-    f.append_void(b, InstKind::Call(FuncId(50), vec![Operand::Value(buf)]));
+    f.append_void(
+        b,
+        InstKind::Call(
+            torajs_core::ssa::CallTarget::post_settle(FuncId(50)),
+            vec![Operand::Value(buf)],
+        ),
+    );
     f.append_void(
         b,
         InstKind::Suspend(
@@ -194,7 +206,13 @@ fn an_escaping_buffer_moves_into_the_frame() {
         Type::I64,
         None,
     );
-    f.append_void(b, InstKind::Call(FuncId(50), vec![Operand::Value(v)]));
+    f.append_void(
+        b,
+        InstKind::Call(
+            torajs_core::ssa::CallTarget::post_settle(FuncId(50)),
+            vec![Operand::Value(v)],
+        ),
+    );
     f.set_term(b, Terminator::Ret(None));
     let (_, size) = split_function(&mut f, &sfn(0, 7), &RT);
     assert_eq!(
@@ -222,9 +240,25 @@ fn a_value_read_after_a_loop_with_a_suspension_crosses_once() {
     let head = f.add_block();
     let looped = f.add_block();
     let exit = f.add_block();
-    let a = f.append_inst(entry, InstKind::Call(FuncId(51), vec![]), Type::I64, None);
+    let a = f.append_inst(
+        entry,
+        InstKind::Call(
+            torajs_core::ssa::CallTarget::post_settle(FuncId(51)),
+            vec![],
+        ),
+        Type::I64,
+        None,
+    );
     f.set_term(entry, Terminator::Br(head));
-    let c = f.append_inst(head, InstKind::Call(FuncId(52), vec![]), Type::Bool, None);
+    let c = f.append_inst(
+        head,
+        InstKind::Call(
+            torajs_core::ssa::CallTarget::post_settle(FuncId(52)),
+            vec![],
+        ),
+        Type::Bool,
+        None,
+    );
     f.set_term(
         head,
         Terminator::CondBr {
@@ -292,7 +326,15 @@ fn the_sizes_reach_the_allocation_and_the_drop_only() {
     let mut alloc = Function::new("w", Type::Void);
     let b = alloc.add_block();
     let ph = Operand::ConstI64(s.size_placeholder);
-    alloc.append_inst(b, InstKind::Call(RT.obj_alloc, vec![ph]), Type::Ptr, None);
+    alloc.append_inst(
+        b,
+        InstKind::Call(
+            torajs_core::ssa::CallTarget::post_settle(RT.obj_alloc),
+            vec![ph],
+        ),
+        Type::Ptr,
+        None,
+    );
     let p = alloc.add_param(Type::Ptr, "p");
     alloc.append_void(b, InstKind::Store(ph, Operand::Value(p), 0));
     alloc.set_term(b, Terminator::Ret(None));
@@ -342,7 +384,7 @@ fn the_trace_visits_the_words_of_the_parked_point() {
     );
     let idx: Vec<Operand> = (t.blocks.iter().flat_map(|b| &b.insts))
         .filter_map(|i| match &i.kind {
-            InstKind::CallIndirect(_, _, a) => Some(a[0]),
+            InstKind::CallIndirect(_, _, _, a) => Some(a[0]),
             _ => None,
         })
         .collect();

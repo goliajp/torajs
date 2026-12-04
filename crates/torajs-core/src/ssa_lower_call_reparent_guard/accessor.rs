@@ -71,7 +71,7 @@ pub(crate) fn guarded_setter(
     crate::ssa_lower_assign_member_any::emit_any_member_set(
         ctx, boxed, field, tag, val, &None, false,
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     store_and_join(ctx, None, Operand::ConstI64(0), join_blk);
     ctx.cur_block = join_blk;
 }

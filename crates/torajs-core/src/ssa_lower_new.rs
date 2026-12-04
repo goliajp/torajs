@@ -109,12 +109,12 @@ fn lower_arraybuffer(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Operand {
     let cur_block = ctx.cur_block;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(ctx.intrinsics.arraybuffer_create, argv),
+        InstKind::call(ctx.intrinsics.arraybuffer_create, argv),
         Type::Any,
         None,
     );
     release_borrowed_any_pair(ctx, ops);
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Operand::Value(v)
 }
 
@@ -129,12 +129,12 @@ fn lower_proxy(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Operand {
     let cur_block = ctx.cur_block;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(ctx.intrinsics.proxy_create, argv),
+        InstKind::call(ctx.intrinsics.proxy_create, argv),
         Type::Any,
         None,
     );
     release_borrowed_any_pair(ctx, ops);
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Operand::Value(v)
 }
 
@@ -231,11 +231,11 @@ fn lower_iterator_ctor_throw(ctx: &mut LowerCtx<'_>) -> Operand {
     let cur_block = ctx.cur_block;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(ctx.intrinsics.iterator_ctor_throw, Vec::new()),
+        InstKind::call(ctx.intrinsics.iterator_ctor_throw, Vec::new()),
         Type::Any,
         None,
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Operand::Value(v)
 }
 
@@ -255,7 +255,7 @@ fn lower_number_wrapper(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Operand {
     let cur_block = ctx.cur_block;
     let ptr_v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(ctx.intrinsics.number_wrapper_new, vec![f64_op]),
+        InstKind::call(ctx.intrinsics.number_wrapper_new, vec![f64_op]),
         Type::Ptr,
         None,
     );
@@ -274,7 +274,7 @@ fn lower_boolean_wrapper(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Operand {
     let cur_block = ctx.cur_block;
     let ptr_v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(ctx.intrinsics.boolean_wrapper_new, vec![bool_op]),
+        InstKind::call(ctx.intrinsics.boolean_wrapper_new, vec![bool_op]),
         Type::Ptr,
         None,
     );
@@ -299,7 +299,7 @@ fn lower_string_wrapper(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Operand {
     let cur_block = ctx.cur_block;
     let ptr_v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(ctx.intrinsics.string_wrapper_new, vec![str_op]),
+        InstKind::call(ctx.intrinsics.string_wrapper_new, vec![str_op]),
         Type::Ptr,
         None,
     );
@@ -329,7 +329,7 @@ fn lower_weakref(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Operand {
     let cur_block = ctx.cur_block;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(ctx.intrinsics.weakref_new_checked, vec![target_op]),
+        InstKind::call(ctx.intrinsics.weakref_new_checked, vec![target_op]),
         Type::WeakRef,
         None,
     );
@@ -343,7 +343,7 @@ fn lower_weakref(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Operand {
 
 fn lower_simple_create(
     ctx: &mut LowerCtx<'_>,
-    intrinsic: crate::ssa::FuncId,
+    intrinsic: crate::ssa::Kernel,
     result_ty: Type,
     args: &[ExprId],
     kind: i64,
@@ -351,7 +351,7 @@ fn lower_simple_create(
     let cur_block = ctx.cur_block;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(intrinsic, vec![]),
+        InstKind::call(intrinsic, vec![]),
         result_ty,
         None,
     );
@@ -394,14 +394,14 @@ fn lower_array_n(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Operand {
         ("__torajs_arr_alloc_any_holes", ctx.coerce_to_i64(arg_val))
     };
     let arr_id = intern_arr_layout(ctx.arr_layouts, Type::Any);
-    let fid = *ctx
+    let fid = ctx
         .fn_table
-        .get(alloc_name)
+        .kernel(alloc_name)
         .expect("arr alloc intrinsic missing");
     let cur_block = ctx.cur_block;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(fid, vec![alloc_arg]),
+        InstKind::call(fid, vec![alloc_arg]),
         Type::Arr(arr_id),
         None,
     );
@@ -413,7 +413,7 @@ fn lower_array_n(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Operand {
     }
     // RC-4 F5 — the alloc arms a RangeError for lengths outside
     // [0, 2^32-1] and returns NULL; divert before the NULL is used.
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Operand::Value(v)
 }
 
@@ -452,7 +452,7 @@ fn lower_regexp(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Operand {
         let cur_block = ctx.cur_block;
         ctx.f.append_inst(
             cur_block,
-            InstKind::Call(ctx.intrinsics.regex_compile_or_throw, vec![pat_op, flag_op]),
+            InstKind::call(ctx.intrinsics.regex_compile_or_throw, vec![pat_op, flag_op]),
             Type::RegExp,
             None,
         )
@@ -479,7 +479,7 @@ fn lower_regexp(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Operand {
         let cur_block = ctx.cur_block;
         ctx.f.append_inst(
             cur_block,
-            InstKind::Call(ctx.intrinsics.regex_compile_any, vec![pat_any, flag_any]),
+            InstKind::call(ctx.intrinsics.regex_compile_any, vec![pat_any, flag_any]),
             Type::RegExp,
             None,
         )

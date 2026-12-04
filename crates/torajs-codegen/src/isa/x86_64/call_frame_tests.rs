@@ -14,7 +14,7 @@ const I: Type = Type::I64;
 fn call(result: Option<u32>, args: Vec<Operand>) -> Inst {
     Inst {
         result: result.map(ValueId),
-        kind: InstKind::Call(FuncId(1), args),
+        kind: InstKind::Call(torajs_core::ssa::CallTarget::post_settle(FuncId(1)), args),
         origin: None,
     }
 }

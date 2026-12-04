@@ -292,7 +292,7 @@ fn dispatch_method(
     {
         let owned = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.substr_to_owned, vec![recv_op]),
+            InstKind::call(ctx.intrinsics.substr_to_owned, vec![recv_op]),
             Type::Str,
             None,
         );
@@ -306,7 +306,7 @@ fn dispatch_method(
         );
         ctx.f.append_void(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.str_drop, vec![Operand::Value(owned)]),
+            InstKind::call(ctx.intrinsics.str_drop, vec![Operand::Value(owned)]),
         );
         return v;
     }

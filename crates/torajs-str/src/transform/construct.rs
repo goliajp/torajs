@@ -34,7 +34,7 @@
 //!   `[0, 0x10FFFF]` per spec §22.1.2.2; values above 0xFFFF
 //!   surrogate-pair encode to 2 UTF-16 LE code units. Out-of-range
 //!   inputs raise a catchable `RangeError` via
-//!   `__torajs_throw_range_error` — the SSA-side `emit_throw_check`
+//!   `__torajs_throw_range_error` — the SSA-side `check_kernel`
 //!   after the call propagates.
 //!
 //! IR-side surface (declared in `ssa_lower::lower`):
@@ -52,7 +52,7 @@ use torajs_rc::HeapHeader;
 unsafe extern "C" {
     /// `torajs-throw`'s cross-TU `RangeError` raise — records a
     /// pending throw via TLS and returns normally; the SSA-emitted
-    /// `emit_throw_check` at the call site propagates to user
+    /// `check_kernel` at the call site propagates to user
     /// `try/catch`. Used by `__torajs_str_from_code_point` for
     /// invalid codepoints (ES §22.1.2.2).
     fn __torajs_throw_range_error(msg: *const u8);
@@ -254,7 +254,7 @@ pub unsafe extern "C" fn __torajs_str_from_char_code(n: i64) -> *mut u8 {
 /// non-integer — caller path is typed `i64`, so fractional inputs
 /// can't reach us, but negative values can) raises a catchable
 /// `RangeError` via the cross-TU `__torajs_throw_range_error`
-/// helper. The SSA-side `emit_throw_check` after our call propagates.
+/// helper. The SSA-side `check_kernel` after our call propagates.
 ///
 /// Encoding picks:
 /// - BMP, `n ≤ 0xFF` → Latin-1 1 code unit
@@ -267,7 +267,7 @@ pub unsafe extern "C" fn __torajs_str_from_char_code(n: i64) -> *mut u8 {
 ///   - `low  = 0xDC00 + ((n - 0x10000) & 0x3FF)`
 ///
 /// On invalid input, returns an empty string sentinel — caller's
-/// `emit_throw_check` makes the value unreachable in well-formed
+/// `check_kernel` makes the value unreachable in well-formed
 /// programs, so the actual payload doesn't matter, only that the
 /// return is type-correct (`*mut u8`).
 ///
@@ -490,7 +490,7 @@ mod tests {
         // ES §22.1.3.16 — `n == 0` yields empty Str; `n < 0` raises
         // a RangeError. In production (tr build) the runtime calls
         // `__torajs_throw_range_error` which sets a TLS pending throw
-        // for the caller's emit_throw_check. In cargo test we use the
+        // for the caller's check_kernel. In cargo test we use the
         // lib.rs stub which flips `STUB_THROW_RAISED` instead — same
         // observable effect for the unit-test invariant.
         use core::sync::atomic::Ordering;

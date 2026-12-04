@@ -25,7 +25,7 @@
 //! ([`crate::alloc_canonical::alloc_units_canonical`] narrows an
 //! all-narrow UTF-16 result to Latin-1); the throw path records the
 //! pending URIError (torajs-throw slot 6) and answers the empty
-//! Str, which the lowerer's `emit_throw_check` discards.
+//! Str, which the lowerer's `check_kernel` discards.
 
 use alloc::vec::Vec;
 

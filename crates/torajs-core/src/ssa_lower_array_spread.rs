@@ -65,7 +65,7 @@ pub(crate) fn lower_spread(
     let cur_block = ctx.cur_block;
     let arr_ptr = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(ctx.intrinsics.arr_alloc, vec![total]),
+        InstKind::call(ctx.intrinsics.arr_alloc, vec![total]),
         Type::Arr(arr_id),
         None,
     );
@@ -161,7 +161,7 @@ fn lower_spread_elements(
             let (v, v_ty) = if v_ty == Type::Substr {
                 let owned = ctx.f.append_inst(
                     ctx.cur_block,
-                    InstKind::Call(ctx.intrinsics.substr_to_owned, vec![v]),
+                    InstKind::call(ctx.intrinsics.substr_to_owned, vec![v]),
                     Type::Str,
                     None,
                 );
@@ -250,7 +250,7 @@ fn lower_spread_source(ctx: &mut LowerCtx<'_>, inner: ExprId) -> (Operand, Type,
         let cur_block = ctx.cur_block;
         let owned = ctx.f.append_inst(
             cur_block,
-            InstKind::Call(ctx.intrinsics.substr_to_owned, vec![v]),
+            InstKind::call(ctx.intrinsics.substr_to_owned, vec![v]),
             Type::Str,
             None,
         );
@@ -435,7 +435,7 @@ fn fill_arr_from_items(
                 let cur_block = ctx.cur_block;
                 ctx.f.append_void(
                     cur_block,
-                    InstKind::Call(
+                    InstKind::call(
                         ctx.intrinsics.arr_push_unchecked,
                         vec![Operand::Value(arr_ptr), push_arg],
                     ),
@@ -464,7 +464,7 @@ fn fill_arr_from_items(
                 let cur_block = ctx.cur_block;
                 ctx.f.append_void(
                     cur_block,
-                    InstKind::Call(
+                    InstKind::call(
                         ctx.intrinsics.arr_extend_unchecked,
                         vec![Operand::Value(arr_ptr), src, fill],
                     ),

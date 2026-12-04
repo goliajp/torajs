@@ -7,7 +7,7 @@ use crate::float_demote::cfg::successors;
 use torajs_core::ssa::Block;
 
 fn calls(f: u32) -> impl Fn(&InstKind) -> bool {
-    move |k| matches!(k, InstKind::Call(FuncId(g), _) if *g == f)
+    move |k| matches!(k, InstKind::Call(tgt, _) if tgt.fid().0 == f)
 }
 
 fn tests_cell(cell: u32) -> impl Fn(&InstKind) -> bool {
@@ -73,7 +73,10 @@ fn two_cell_loop(pred: IPred) -> Module {
         ],
     );
     f.blocks[0].insts.extend([
-        inst(10, InstKind::Call(FuncId(2), vec![])),
+        inst(
+            10,
+            InstKind::Call(torajs_core::ssa::CallTarget::post_settle(FuncId(2)), vec![]),
+        ),
         inst(11, InstKind::Load(Type::I64, v(10), 0)),
         inst(
             12,
@@ -90,7 +93,10 @@ fn two_cell_loop(pred: IPred) -> Module {
     };
     let kernel = Inst {
         result: None,
-        kind: InstKind::Call(FuncId(3), vec![v(10)]),
+        kind: InstKind::Call(
+            torajs_core::ssa::CallTarget::post_settle(FuncId(3)),
+            vec![v(10)],
+        ),
         origin: None,
     };
     f.blocks.extend([
@@ -211,7 +217,10 @@ fn string_loop_then_store_loop() -> Module {
         ],
     );
     f.blocks[0].insts.extend([
-        inst(10, InstKind::Call(FuncId(2), vec![])),
+        inst(
+            10,
+            InstKind::Call(torajs_core::ssa::CallTarget::post_settle(FuncId(2)), vec![]),
+        ),
         inst(11, InstKind::Load(Type::I64, v(10), 0)),
         inst(
             12,

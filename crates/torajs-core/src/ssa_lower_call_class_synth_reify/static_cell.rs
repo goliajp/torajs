@@ -40,7 +40,7 @@ pub(super) fn define(ctx: &mut LowerCtx<'_>, tag: u32, name_op: Operand, slot: E
     let define = ctx.intrinsics.static_field_define;
     ctx.f.append_void(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             define,
             vec![Operand::ConstI64(i64::from(tag)), name_op, vtag, vvalue],
         ),
@@ -65,10 +65,13 @@ fn try_bind(ctx: &mut LowerCtx<'_>, tag: u32, name_op: Operand, slot: ExprId) ->
     let ptr = ctx
         .f
         .append_inst(ctx.cur_block, InstKind::GlobalRef(slot), Type::Ptr, None);
-    let bind = ctx.fn_table[STATIC_FIELD_BIND];
+    let bind = ctx
+        .fn_table
+        .kernel(STATIC_FIELD_BIND)
+        .expect("declared with its kernel");
     ctx.f.append_void(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             bind,
             vec![
                 Operand::ConstI64(i64::from(tag)),

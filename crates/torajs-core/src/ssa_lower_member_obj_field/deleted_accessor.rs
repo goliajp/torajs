@@ -133,7 +133,7 @@ pub(crate) fn branch_gone(ctx: &mut LowerCtx<'_>, obj_val: Operand, name: &str) 
 pub(crate) fn own_value(ctx: &mut LowerCtx<'_>, obj_val: Operand, name_str: Operand) -> Operand {
     let blk = ctx.cur_block;
     let got = call(ctx, blk, PROTO_GET, vec![obj_val, name_str], Type::Any);
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     got
 }
 
@@ -148,9 +148,18 @@ pub(crate) fn box_getter_answer(ctx: &mut LowerCtx<'_>, v: Operand) -> Operand {
 }
 
 fn call(ctx: &mut LowerCtx<'_>, blk: BlockId, leg: &str, args: Vec<Operand>, ty: Type) -> Operand {
-    let v = ctx
-        .f
-        .append_inst(blk, InstKind::Call(ctx.fn_table[leg], args), ty, None);
+    let v = ctx.f.append_inst(
+        blk,
+        InstKind::Call(
+            ctx.fn_table
+                .kernel(leg)
+                .expect("declared with its kernel")
+                .into(),
+            args,
+        ),
+        ty,
+        None,
+    );
     Operand::Value(v)
 }
 

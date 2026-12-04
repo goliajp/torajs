@@ -2,7 +2,13 @@ use super::*;
 
 #[test]
 fn self_recursive_call_is_rejected_at_depth_zero() {
-    let main = caller("main", vec![void_inst(InstKind::Call(FuncId(0), vec![]))]);
+    let main = caller(
+        "main",
+        vec![void_inst(InstKind::Call(
+            torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
+            vec![],
+        ))],
+    );
     let mut m = module_of(vec![main]);
     let budget = InlineBudget {
         max_recursion_depth: 0,
@@ -52,11 +58,17 @@ fn fib_like() -> Function {
                 insts: vec![
                     val_inst(
                         ValueId(2),
-                        InstKind::Call(FuncId(0), vec![Operand::Value(ValueId(0))]),
+                        InstKind::Call(
+                            torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
+                            vec![Operand::Value(ValueId(0))],
+                        ),
                     ),
                     val_inst(
                         ValueId(3),
-                        InstKind::Call(FuncId(0), vec![Operand::Value(ValueId(0))]),
+                        InstKind::Call(
+                            torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
+                            vec![Operand::Value(ValueId(0))],
+                        ),
                     ),
                     val_inst(
                         ValueId(4),
@@ -93,6 +105,7 @@ fn fib_like() -> Function {
             },
         ],
         current_origin: None,
+        origin: Default::default(),
     }
 }
 
@@ -111,7 +124,7 @@ fn self_recursive_sites_inline_one_level_from_snapshot() {
         .blocks
         .iter()
         .flat_map(|b| &b.insts)
-        .filter(|i| matches!(i.kind, InstKind::Call(FuncId(0), _)))
+        .filter(|i| matches!(&i.kind, InstKind::Call(tgt, _) if tgt.fid() == FuncId(0)))
         .count();
     assert_eq!(
         recursive_sites, 4,
@@ -136,7 +149,7 @@ fn self_recursive_sites_inline_two_levels_from_snapshot() {
         .blocks
         .iter()
         .flat_map(|b| &b.insts)
-        .filter(|i| matches!(i.kind, InstKind::Call(FuncId(0), _)))
+        .filter(|i| matches!(&i.kind, InstKind::Call(tgt, _) if tgt.fid() == FuncId(0)))
         .count();
     assert_eq!(
         recursive_sites, 8,

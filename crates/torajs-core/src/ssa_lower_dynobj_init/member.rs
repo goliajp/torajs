@@ -117,13 +117,13 @@ impl<'a> LowerCtx<'a> {
         };
         self.f.append_void(
             self.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 self.intrinsics.dynobj_spread_from,
                 vec![Operand::Value(slot), src_any, excluded],
             ),
         );
         self.release_owned_temp(fval_eid, &src);
-        self.emit_throw_check(None);
+        self.check_kernel();
     }
 
     /// A data member that is not a spread, an accessor or `__proto__`.

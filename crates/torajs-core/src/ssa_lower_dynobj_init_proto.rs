@@ -30,7 +30,7 @@ impl<'a> LowerCtx<'a> {
             let dynobj = self.load_dynobj(slot);
             self.f.append_void(
                 self.cur_block,
-                InstKind::Call(
+                InstKind::call(
                     self.intrinsics.dynobj_mark_null_proto,
                     vec![Operand::Value(dynobj)],
                 ),
@@ -47,7 +47,7 @@ impl<'a> LowerCtx<'a> {
         let dynobj = self.load_dynobj(slot);
         let obj_boxed = self.f.append_inst(
             self.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 self.intrinsics.any_box,
                 vec![Operand::ConstI64(4 /* ANY_HEAP */), Operand::Value(dynobj)],
             ),
@@ -56,7 +56,7 @@ impl<'a> LowerCtx<'a> {
         );
         self.f.append_void(
             self.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 self.intrinsics.anyv_proto_member_set,
                 vec![Operand::Value(obj_boxed), v_boxed],
             ),

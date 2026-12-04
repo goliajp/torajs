@@ -318,13 +318,13 @@ fn emit_body_and_step(
                 ctx, &fn_val, fn_ty, pred_args, sig_skip, 3,
             );
         } else {
-            let _ = call_hof_cb(ctx, fn_val, fn_ty, pred_args, this_arg, 3);
+            let (_, group) = call_hof_cb(ctx, fn_val, fn_ty, pred_args, this_arg, 3);
             // 550-01 — §23.1.3.{8-11,30} step 5.c ReturnIfAbrupt: a
             // throwing predicate ends the walk. This lane had no check
             // on its direct-call paths (`a(i).find(x => x > boom())`
             // caught once in three; the argv face's variadic conv
             // carries its own).
-            ctx.emit_throw_check(None);
+            ctx.check_always(group, None);
         }
         Operand::ConstBool(false)
     } else {
@@ -333,8 +333,8 @@ fn emit_body_and_step(
                 ctx, &fn_val, fn_ty, pred_args, sig_skip, 3,
             )
         } else {
-            let v = call_hof_cb(ctx, fn_val, fn_ty, pred_args, this_arg, 3);
-            ctx.emit_throw_check(None);
+            let (v, group) = call_hof_cb(ctx, fn_val, fn_ty, pred_args, this_arg, 3);
+            ctx.check_always(group, None);
             v
         };
         // rotation 284 — the predicate return folds through ToBoolean

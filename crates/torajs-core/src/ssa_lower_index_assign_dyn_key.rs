@@ -85,11 +85,11 @@ impl<'a> LowerCtx<'a> {
                 let cur_block = self.cur_block;
                 let p = self.f.append_inst(
                     cur_block,
-                    crate::ssa::InstKind::Call(self.intrinsics.anyv_to_property_key, vec![k_raw]),
+                    crate::ssa::InstKind::call(self.intrinsics.anyv_to_property_key, vec![k_raw]),
                     Type::Ptr,
                     None,
                 );
-                self.emit_throw_check(None);
+                self.check_kernel();
                 if transfers {
                     self.emit_drop_value(k_raw, Type::Any);
                 }
@@ -124,9 +124,9 @@ impl<'a> LowerCtx<'a> {
         let cur_block = self.cur_block;
         self.f.append_void(
             cur_block,
-            crate::ssa::InstKind::Call(self.intrinsics.anyv_require_object_coercible, vec![*recv]),
+            crate::ssa::InstKind::call(self.intrinsics.anyv_require_object_coercible, vec![*recv]),
         );
-        self.emit_throw_check(None);
+        self.check_kernel();
     }
 
     /// Release the cell [`Self::pin_logical_assign_key`] pinned (when
@@ -250,7 +250,7 @@ impl<'a> LowerCtx<'a> {
                 soft,
                 vec![obj_val, k, tag_op, value_op, recv_slot],
             );
-            self.emit_throw_check(None);
+            self.check_kernel();
             return v_raw;
         }
         let k_raw = crate::ssa_lower_index_any_key::lower_any_key(self, index);
@@ -276,12 +276,12 @@ impl<'a> LowerCtx<'a> {
             let cur_block = self.cur_block;
             let p = self.f.append_inst(
                 cur_block,
-                crate::ssa::InstKind::Call(self.intrinsics.anyv_to_property_key, vec![k_raw]),
+                crate::ssa::InstKind::call(self.intrinsics.anyv_to_property_key, vec![k_raw]),
                 Type::Ptr,
                 None,
             );
             // NULL answer = the key's ToString threw; propagate.
-            self.emit_throw_check(None);
+            self.check_kernel();
             if key_transfers {
                 self.emit_drop_value(k_raw, Type::Any);
             }
@@ -319,7 +319,7 @@ impl<'a> LowerCtx<'a> {
             soft,
             vec![obj_val, k_final, tag_op, value_op, recv_slot],
         );
-        self.emit_throw_check(None);
+        self.check_kernel();
         // The coerced cell carries the to_property_key +1 (its box is
         // a pure encode) — release it; the uncoerced path keeps the
         // original owned-temp contract.

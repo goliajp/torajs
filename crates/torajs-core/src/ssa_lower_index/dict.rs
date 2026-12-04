@@ -69,17 +69,19 @@ pub(crate) fn declare(
 /// asked ([`super::dict_entry`]).
 pub(crate) fn get(ctx: &mut LowerCtx<'_>, recv: &Operand, index: ExprId, key: ValueId) -> Operand {
     let callee = if super::dict_entry::answer(ctx, index) {
-        ctx.fn_table[GET_ENTRY]
+        ctx.fn_table
+            .kernel(GET_ENTRY)
+            .expect("declared with its kernel")
     } else {
-        ctx.fn_table[GET]
+        ctx.fn_table.kernel(GET).expect("declared with its kernel")
     };
     let v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(callee, vec![*recv, Operand::Value(key)]),
+        InstKind::call(callee, vec![*recv, Operand::Value(key)]),
         Type::Any,
         None,
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Operand::Value(v)
 }
 
@@ -183,7 +185,7 @@ pub(crate) fn box_value(
         // a borrowed inline view is copied out, as the owned unbox does
         Type::Any => Some(Operand::Value(ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.anyv_retain, vec![*v_raw]),
+            InstKind::call(ctx.intrinsics.anyv_retain, vec![*v_raw]),
             Type::Any,
             None,
         ))),
@@ -218,9 +220,12 @@ pub(crate) fn set(
         boxed,
         Operand::ConstBool(strict),
     ];
-    let callee = ctx.fn_table[if after_entry { SET_ENTRY } else { SET }];
+    let callee = ctx
+        .fn_table
+        .kernel(if after_entry { SET_ENTRY } else { SET })
+        .expect("declared with its kernel");
     ctx.f
-        .append_void(ctx.cur_block, InstKind::Call(callee, args));
-    ctx.emit_throw_check(None);
+        .append_void(ctx.cur_block, InstKind::call(callee, args));
+    ctx.check_kernel();
     crate::ssa_lower_assign_member_any::write_back_recv(ctx, slot, recv_ident);
 }

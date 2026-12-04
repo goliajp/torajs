@@ -20,7 +20,7 @@ fn module(funcs: Vec<Function>) -> Module {
 }
 
 fn call(i: u32) -> InstKind {
-    InstKind::Call(FuncId(i), Vec::new())
+    InstKind::Call(crate::ssa::CallTarget::post_settle(FuncId(i)), Vec::new())
 }
 
 #[test]

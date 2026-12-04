@@ -35,9 +35,9 @@ pub(super) fn rewrite_inst_kind(kind: &InstKind, map: &HashMap<ValueId, Operand>
         InstKind::BinOp(op, a, b) => InstKind::BinOp(*op, r(a), r(b)),
         InstKind::ICmp(p, a, b) => InstKind::ICmp(*p, r(a), r(b)),
         InstKind::FCmp(p, a, b) => InstKind::FCmp(*p, r(a), r(b)),
-        InstKind::Call(fid, args) => InstKind::Call(*fid, args.iter().map(r).collect()),
-        InstKind::CallIndirect(sig, ptr, args) => {
-            InstKind::CallIndirect(*sig, r(ptr), args.iter().map(r).collect())
+        InstKind::Call(fid, args) => InstKind::Call(fid.clone(), args.iter().map(r).collect()),
+        InstKind::CallIndirect(tag, sig, ptr, args) => {
+            InstKind::CallIndirect(tag.clone(), *sig, r(ptr), args.iter().map(r).collect())
         }
         InstKind::Alloca(ty) => InstKind::Alloca(*ty),
         InstKind::AllocaBytes(n) => InstKind::AllocaBytes(*n),

@@ -64,7 +64,7 @@ pub(crate) fn lower_float_path(
         AstBinOp::Pow => {
             let v = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.math_pow, vec![af, bf]),
+                InstKind::call(ctx.intrinsics.math_pow, vec![af, bf]),
                 Type::F64,
                 None,
             );

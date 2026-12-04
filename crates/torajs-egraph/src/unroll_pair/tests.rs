@@ -107,6 +107,7 @@ pub(super) fn trial_loop() -> Function {
             .map(|t| ValueInfo { ty: *t, name: None })
             .collect(),
         current_origin: None,
+        origin: Default::default(),
     }
 }
 
@@ -294,7 +295,10 @@ fn a_call_in_the_body_keeps_the_loop() {
         0,
         Inst {
             result: None,
-            kind: InstKind::Call(torajs_core::ssa::FuncId(0), Vec::new()),
+            kind: InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(torajs_core::ssa::FuncId(0)),
+                Vec::new(),
+            ),
             origin: None,
         },
     );

@@ -26,7 +26,7 @@ fn ls_spills_when_gpr_pool_exhausted() {
         });
         insts.push(Inst {
             result: Some(ValueId(i as u32)),
-            kind: InstKind::Call(f0, Vec::new()),
+            kind: InstKind::Call(torajs_core::ssa::CallTarget::post_settle(f0), Vec::new()),
             origin: None,
         });
     }
@@ -55,6 +55,7 @@ fn ls_spills_when_gpr_pool_exhausted() {
             term: Terminator::Ret(Some(acc)),
         }],
         current_origin: None,
+        origin: Default::default(),
     };
     let alloc = allocate_linear_scan::<Arm64>(&func);
 
@@ -120,7 +121,7 @@ fn ls_spills_self_when_new_arrival_has_furthest_end() {
         });
         insts.push(Inst {
             result: Some(ValueId(i)),
-            kind: InstKind::Call(f0, Vec::new()),
+            kind: InstKind::Call(torajs_core::ssa::CallTarget::post_settle(f0), Vec::new()),
             origin: None,
         });
     }
@@ -152,6 +153,7 @@ fn ls_spills_self_when_new_arrival_has_furthest_end() {
             term: Terminator::Ret(Some(acc)),
         }],
         current_origin: None,
+        origin: Default::default(),
     };
     let alloc = allocate_linear_scan::<Arm64>(&func);
 
@@ -228,6 +230,7 @@ fn ls_spills_when_fpr_pool_exhausted() {
             term: Terminator::Ret(Some(acc)),
         }],
         current_origin: None,
+        origin: Default::default(),
     };
     let alloc = allocate_linear_scan::<Arm64>(&func);
 

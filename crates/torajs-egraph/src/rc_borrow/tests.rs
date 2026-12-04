@@ -1,6 +1,10 @@
 use super::*;
 use torajs_core::ssa::{BinOp, Block, BlockId, FuncId, HEADER_WORD_ARR_ANY, IPred, ValueInfo};
 
+fn call_to(f: FuncId, args: Vec<Operand>) -> InstKind {
+    InstKind::Call(torajs_core::ssa::CallTarget::post_settle(f), args)
+}
+
 const LENGTH_GET_FID: FuncId = FuncId(0);
 const ALLOC_FID: FuncId = FuncId(1);
 const PRINT_FID: FuncId = FuncId(2);
@@ -38,6 +42,7 @@ fn declaration(name: &str) -> Function {
         blocks: vec![],
         values: vec![],
         current_origin: None,
+        origin: Default::default(),
     }
 }
 
@@ -68,10 +73,7 @@ fn fixture(tail: Vec<Inst>, header_const: i64) -> Module {
     let bb0 = Block {
         id: BlockId(0),
         insts: vec![
-            inst(
-                Some(ARR),
-                InstKind::Call(ALLOC_FID, vec![Operand::ConstI64(0)]),
-            ),
+            inst(Some(ARR), call_to(ALLOC_FID, vec![Operand::ConstI64(0)])),
             inst(Some(WORD), InstKind::Load(Type::I64, v(ARR), 0)),
             inst(
                 Some(FLAGS),
@@ -107,7 +109,7 @@ fn fixture(tail: Vec<Inst>, header_const: i64) -> Module {
     let bb2 = Block {
         id: BlockId(2),
         insts: vec![
-            inst(Some(SLOW), InstKind::Call(SLOW_FID, vec![])),
+            inst(Some(SLOW), call_to(SLOW_FID, vec![])),
             inst(Some(X), InstKind::Copy(Type::Any, v(SLOW))),
         ],
         term: Terminator::Br(BlockId(3)),
@@ -127,6 +129,7 @@ fn fixture(tail: Vec<Inst>, header_const: i64) -> Module {
         blocks: vec![bb0, bb1, bb2, bb3],
         values,
         current_origin: None,
+        origin: Default::default(),
     };
     Module {
         funcs: vec![
@@ -219,7 +222,7 @@ fn element_read_borrowed_slow_arm_retained() {
 
 #[test]
 fn opaque_call_in_window_keeps_pair() {
-    let mut tail = vec![inst(None, InstKind::Call(SLOW_FID, vec![]))];
+    let mut tail = vec![inst(None, call_to(SLOW_FID, vec![]))];
     tail.extend(read_len());
     let mut m = fixture(tail, HEADER_WORD_ARR_ANY);
     let stats = borrow_array_elems(&mut m);
@@ -230,7 +233,7 @@ fn opaque_call_in_window_keeps_pair() {
 
 #[test]
 fn readonly_print_in_window_is_transparent() {
-    let mut tail = vec![inst(None, InstKind::Call(PRINT_FID, vec![v(ARR)]))];
+    let mut tail = vec![inst(None, call_to(PRINT_FID, vec![v(ARR)]))];
     tail.extend(read_len());
     let mut m = fixture(tail, HEADER_WORD_ARR_ANY);
     assert_eq!(borrow_array_elems(&mut m).webs_borrowed, 1);
@@ -263,7 +266,7 @@ fn other_header_test_is_not_an_array_read() {
 
 #[test]
 fn length_call_is_wrapped_as_last_use() {
-    let tail = vec![inst(Some(LEN), InstKind::Call(LENGTH_GET_FID, vec![v(X)]))];
+    let tail = vec![inst(Some(LEN), call_to(LENGTH_GET_FID, vec![v(X)]))];
     let mut m = fixture(tail, HEADER_WORD_ARR_ANY);
     assert_eq!(borrow_array_elems(&mut m).webs_borrowed, 1);
     let f = body(&m);
@@ -275,21 +278,21 @@ fn length_call_is_wrapped_as_last_use() {
                 ..
             },
             Inst {
-                kind: InstKind::Call(LENGTH_GET_FID, _),
+                kind: InstKind::Call(tgt, _),
                 ..
             },
             Inst {
                 kind: InstKind::RcDecAny(Operand::Value(X)),
                 ..
             },
-        ]
+        ] if tgt.fid() == LENGTH_GET_FID
     ));
     assert!(matches!(f.blocks[3].term, Terminator::CondBr { .. }));
 }
 
 #[test]
 fn use_after_length_call_keeps_pair() {
-    let mut tail = vec![inst(Some(LEN), InstKind::Call(LENGTH_GET_FID, vec![v(X)]))];
+    let mut tail = vec![inst(Some(LEN), call_to(LENGTH_GET_FID, vec![v(X)]))];
     tail.extend(read_len());
     let mut m = fixture(tail, HEADER_WORD_ARR_ANY);
     assert_eq!(borrow_array_elems(&mut m).webs_borrowed, 0);
@@ -297,7 +300,7 @@ fn use_after_length_call_keeps_pair() {
 
 #[test]
 fn holder_passed_to_other_call_keeps_pair() {
-    let tail = vec![inst(None, InstKind::Call(SLOW_FID, vec![v(X)]))];
+    let tail = vec![inst(None, call_to(SLOW_FID, vec![v(X)]))];
     let mut m = fixture(tail, HEADER_WORD_ARR_ANY);
     assert_eq!(borrow_array_elems(&mut m).webs_borrowed, 0);
 }
@@ -341,7 +344,7 @@ fn pointer_read_through_holder_live_across_call_keeps_pair() {
     // the pointer the element holds dies with it: a call that may
     // drop the slot while that pointer is still to be read is a hazard
     for (ty, dyn_read) in [(Type::Ptr, false), (Type::Any, false), (Type::Any, true)] {
-        let call = vec![inst(None, InstKind::Call(SLOW_FID, vec![]))];
+        let call = vec![inst(None, call_to(SLOW_FID, vec![]))];
         let mut m = read_through(ty, dyn_read, call);
         assert_eq!(borrow_array_elems(&mut m).webs_borrowed, 0, "{ty:?}");
     }
@@ -355,7 +358,7 @@ fn pointer_read_through_holder_used_before_call_is_borrowed() {
     let at = f.blocks[3].insts.len() - 1;
     f.blocks[3]
         .insts
-        .insert(at, inst(None, InstKind::Call(SLOW_FID, vec![])));
+        .insert(at, inst(None, call_to(SLOW_FID, vec![])));
     assert_eq!(borrow_array_elems(&mut m).webs_borrowed, 1);
 }
 

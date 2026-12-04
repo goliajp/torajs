@@ -2,7 +2,7 @@
 
 use super::crossing::Own;
 use crate::ast::ExprId;
-use crate::ssa::{FuncId, InstKind, Operand, Type};
+use crate::ssa::{FuncId, Operand, Type};
 use crate::ssa_lower::LowerCtx;
 use crate::ssa_lower_call_vtable_dispatch::widened::{Rows, Wide};
 
@@ -42,23 +42,14 @@ pub(super) fn call_clone(
     c: FuncId,
     argv: Vec<Operand>,
 ) -> Operand {
-    // the throw check reads the face that may throw, as the direct
-    // call's split does
-    let (v, thrower) = match crate::ssa_lower_call_terminal::any_split::emit(ctx, eid, c, &argv) {
+    let (v, group) = match crate::ssa_lower_call_terminal::any_split::emit(ctx, eid, c, &argv) {
         Some(split) => split,
         None => {
             let ret_ty = ctx.f_ret_type_hint(c);
-            let call = InstKind::Call(c, argv);
-            let v = if ret_ty == crate::ssa::Type::Void {
-                ctx.f.append_void(ctx.cur_block, call);
-                Operand::ConstPtrNull
-            } else {
-                Operand::Value(ctx.f.append_inst(ctx.cur_block, call, ret_ty, None))
-            };
-            (v, c)
+            ctx.call_user_as(c, argv, ret_ty)
         }
     };
-    ctx.emit_throw_check(Some(thrower));
+    ctx.check_pending(group, None);
     v
 }
 
@@ -67,14 +58,14 @@ pub(super) fn call_clone(
 pub(super) fn slot_call(
     ctx: &mut LowerCtx<'_>,
     eid: ExprId,
-    w: &Rows,
+    w: Rows,
     argv: Vec<Operand>,
-    typed: impl FnOnce(&mut LowerCtx<'_>, Vec<Operand>) -> Operand,
+    typed: impl FnOnce(&mut LowerCtx<'_>, Vec<Operand>) -> (Operand, Option<crate::ssa::CallGroup>),
 ) -> Operand {
-    let v = crate::ssa_lower_call_vtable_dispatch::widened::emit(ctx, eid, w, argv, typed);
-    if w.throws {
-        ctx.emit_throw_check(None);
-    }
+    let (v, group) =
+        crate::ssa_lower_call_vtable_dispatch::widened::emit(ctx, eid, &w, argv, typed);
+    let group = group.expect("the rows are direct calls");
+    ctx.check_pending(group.asking(w.asks()), None);
     v
 }
 

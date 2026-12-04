@@ -177,18 +177,24 @@ pub(super) fn emit_do_call(
             }
         })
         .collect::<Vec<_>>();
-    let r = match known_fid {
-        Some(fid) => ctx.call_fn_value_devirt(fid, *fn_val, fn_ty, args, sig_skip, spec_argc),
-        None => {
-            crate::ssa_lower_call_recv_gate::call_hof_cb(ctx, *fn_val, fn_ty, args, recv, spec_argc)
-        }
-    };
     // §23.1.3.15 step 5.c ReturnIfAbrupt — a throwing callback ends
     // the iteration; without this the loop ran every remaining
     // element and swallowed the throw. Devirt'd callbacks ride the
     // may-throw gate (verified-non-throwing fns skip the check).
-    ctx.emit_throw_check(known_fid);
-    r
+    match known_fid {
+        Some(fid) => {
+            let (r, group) =
+                ctx.call_fn_value_devirt(fid, *fn_val, fn_ty, args, sig_skip, spec_argc);
+            ctx.check_pending(group, None);
+            r
+        }
+        None => {
+            let hof = crate::ssa_lower_call_recv_gate::call_hof_cb;
+            let (r, group) = hof(ctx, *fn_val, fn_ty, args, recv, spec_argc);
+            ctx.check_always(group, None);
+            r
+        }
+    }
 }
 
 /// Release a callback result the caller discards (`forEach`): it

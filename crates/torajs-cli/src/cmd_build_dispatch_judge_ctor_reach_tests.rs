@@ -31,7 +31,10 @@ fn read_with(
     let read = m.add_function(Function::new(reader, Type::Any));
     let answer = f.append_inst(
         b,
-        InstKind::Call(read, vec![Operand::Value(o), Operand::Value(key)]),
+        InstKind::Call(
+            torajs_core::ssa::CallTarget::post_settle(read),
+            vec![Operand::Value(o), Operand::Value(key)],
+        ),
         Type::Any,
         None,
     );
@@ -84,12 +87,20 @@ fn pair_read_in(ret: bool, hand_out: bool, stack: bool) -> bool {
     };
     let read = m.add_function(Function::new("__torajs_any_member_get_pair", Type::I64));
     let args = vec![Operand::Value(o), Operand::Value(k), Operand::Value(slot)];
-    f.append_inst(b, InstKind::Call(read, args), Type::I64, None);
+    f.append_inst(
+        b,
+        InstKind::Call(torajs_core::ssa::CallTarget::post_settle(read), args),
+        Type::I64,
+        None,
+    );
     let load = InstKind::Load(Type::I64, Operand::Value(slot), 0);
     let value = f.append_inst(b, load, Type::I64, None);
     if hand_out {
         let user = m.add_function(Function::new("user_fn", Type::Any));
-        let call = InstKind::Call(user, vec![Operand::Value(slot)]);
+        let call = InstKind::Call(
+            torajs_core::ssa::CallTarget::post_settle(user),
+            vec![Operand::Value(slot)],
+        );
         f.append_inst(b, call, Type::Any, None);
     }
     f.set_term(b, Terminator::Ret(ret.then_some(Operand::Value(value))));
@@ -123,7 +134,10 @@ fn boxed_lit(m: &mut Module, f: &mut Function, s: &str) -> ValueId {
     let boxer = m.add_function(Function::new("__torajs_anyv_box_str_slot", Type::Any));
     f.append_inst(
         BlockId(0),
-        InstKind::Call(boxer, vec![Operand::Value(lit)]),
+        InstKind::Call(
+            torajs_core::ssa::CallTarget::post_settle(boxer),
+            vec![Operand::Value(lit)],
+        ),
         Type::Any,
         None,
     )
@@ -155,7 +169,12 @@ fn hooks_with(
     let callee = m.add_function(Function::new(entry, Type::Any));
     let mut args = vec![Operand::Value(o); at];
     args.push(Operand::Value(key));
-    f.append_inst(b, InstKind::Call(callee, args), Type::Any, None);
+    f.append_inst(
+        b,
+        InstKind::Call(torajs_core::ssa::CallTarget::post_settle(callee), args),
+        Type::Any,
+        None,
+    );
     f.set_term(b, Terminator::Ret(None));
     m.add_function(f);
     hooks_fixed(&m, &vec![true; m.funcs.len()], false)

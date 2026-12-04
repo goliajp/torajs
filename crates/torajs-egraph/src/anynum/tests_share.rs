@@ -76,7 +76,10 @@ fn result_cell_loop(latch: Vec<Inst>) -> Module {
         block(
             0,
             vec![
-                inst(0, InstKind::Call(FuncId(0), vec![])),
+                inst(
+                    0,
+                    InstKind::Call(torajs_core::ssa::CallTarget::post_settle(FuncId(0)), vec![]),
+                ),
                 inst(1, InstKind::BoxInt32(Operand::ConstI64(0))),
                 inst(2, InstKind::Copy(Any, v(1))),
                 inst(3, InstKind::Copy(I64, Operand::ConstI64(0))),
@@ -94,7 +97,10 @@ fn result_cell_loop(latch: Vec<Inst>) -> Module {
         block(
             2,
             vec![
-                inst(6, InstKind::Call(FuncId(0), vec![])),
+                inst(
+                    6,
+                    InstKind::Call(torajs_core::ssa::CallTarget::post_settle(FuncId(0)), vec![]),
+                ),
                 inst(7, InstKind::AnyIsInt32(v(2))),
                 inst(8, InstKind::AnyIsInt32(v(6))),
                 inst(9, InstKind::BinOp(BinOp::And, v(7), v(8))),
@@ -128,7 +134,13 @@ fn result_cell_loop(latch: Vec<Inst>) -> Module {
         block(
             6,
             vec![
-                inst(23, InstKind::Call(FuncId(0), vec![v(2), v(6)])),
+                inst(
+                    23,
+                    InstKind::Call(
+                        torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
+                        vec![v(2), v(6)],
+                    ),
+                ),
                 inst(25, InstKind::Copy(Any, v(23))),
             ],
             br(7),
@@ -138,7 +150,10 @@ fn result_cell_loop(latch: Vec<Inst>) -> Module {
             8,
             vec![Inst {
                 result: None,
-                kind: InstKind::Call(FuncId(0), vec![v(2)]),
+                kind: InstKind::Call(
+                    torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
+                    vec![v(2)],
+                ),
                 origin: None,
             }],
             Terminator::Ret(None),
@@ -163,6 +178,7 @@ fn result_cell_loop(latch: Vec<Inst>) -> Module {
             blocks,
             values,
             current_origin: None,
+            origin: Default::default(),
         });
     }
     m

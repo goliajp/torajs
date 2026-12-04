@@ -96,7 +96,7 @@ pub(crate) fn try_lower(
     let cur_block = ctx.cur_block;
     let r = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(ctx.intrinsics.math_sqrt, vec![sum]),
+        InstKind::call(ctx.intrinsics.math_sqrt, vec![sum]),
         Type::F64,
         None,
     );

@@ -20,7 +20,7 @@
 //! observing a cell while it runs, and the notice re-reads the count
 //! itself.
 
-use crate::ssa::{self, BlockId, FuncId, IPred, InstKind, Operand, Terminator, Type};
+use crate::ssa::{self, BlockId, IPred, InstKind, Operand, Terminator, Type};
 use crate::ssa_lower_emit_drop_value::class_drop::{Cx, branch};
 
 /// Stack slots before a push falls back to a call.
@@ -28,7 +28,7 @@ const STACK_SLOTS: u64 = 32;
 
 pub(crate) struct Worklist {
     pub sid: u32,
-    fid: FuncId,
+    fid: crate::ssa::RtBody,
     stack: Operand,
     sp: Operand,
     pub next: Operand,
@@ -50,7 +50,7 @@ pub(crate) fn alloc(
     f: &mut ssa::Function,
     prelude: BlockId,
     sid: u32,
-    fid: FuncId,
+    fid: crate::ssa::RtBody,
     p: Operand,
 ) -> Worklist {
     let stack = f.append_inst(
@@ -178,7 +178,7 @@ pub(crate) fn emit_push(
     cx.defer(move |f| {
         let call_blk = f.add_block();
         branch(f, room_blk, Operand::Value(full), call_blk, push_blk);
-        f.append_void(call_blk, InstKind::Call(fid, vec![val]));
+        f.append_void(call_blk, InstKind::call(fid, vec![val]));
         f.set_term(call_blk, Terminator::Br(after));
     });
     after

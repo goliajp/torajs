@@ -103,6 +103,7 @@ fn sum_loop(elem_guard: InstKind, body_extra: Vec<Inst>) -> Function {
         blocks,
         values,
         current_origin: None,
+        origin: Default::default(),
     }
 }
 
@@ -153,7 +154,7 @@ fn guarded_sum_loop_is_widened_in_front_of_the_scalar_loop() {
 fn call_in_the_body_keeps_the_loop_scalar() {
     let call = Inst {
         result: None,
-        kind: InstKind::Call(FuncId(0), vec![]),
+        kind: InstKind::Call(torajs_core::ssa::CallTarget::post_settle(FuncId(0)), vec![]),
         origin: None,
     };
     let (n, f) = widened(sum_loop(high_bits_guard(), vec![call]));

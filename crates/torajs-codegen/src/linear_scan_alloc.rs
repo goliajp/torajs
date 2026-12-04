@@ -252,7 +252,10 @@ mod tests {
         };
         let call = Inst {
             result: None,
-            kind: InstKind::Call(FuncId(0), Vec::new()),
+            kind: InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
+                Vec::new(),
+            ),
             origin: None,
         };
         let func = Function {
@@ -280,6 +283,7 @@ mod tests {
                 block(3, Vec::new(), Terminator::Ret(None)),
             ],
             current_origin: None,
+            origin: Default::default(),
         };
         let a = allocate_linear_scan::<Arm64>(&func);
         let Reg::Gpr(g) = a.of(v1) else {

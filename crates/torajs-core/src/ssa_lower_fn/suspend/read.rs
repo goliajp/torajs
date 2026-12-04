@@ -90,7 +90,7 @@ fn read_settled_call(
     let cb = ctx.cur_block;
     let raw = ctx.f.append_inst(
         cb,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.promise_get_value_as,
             vec![settled, Operand::ConstI64(want_repr)],
         ),

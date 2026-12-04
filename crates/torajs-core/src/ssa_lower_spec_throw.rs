@@ -51,11 +51,11 @@ pub(crate) fn try_emit(
     let cur_block = ctx.cur_block;
     let _ = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(raiser, vec![Operand::Value(msg_str)]),
+        InstKind::call(raiser, vec![Operand::Value(msg_str)]),
         Type::Void,
         None,
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Some(dead_value_shaped_like(ctx, eid))
 }
 

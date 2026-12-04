@@ -78,7 +78,7 @@ fn lower_uri(ctx: &mut LowerCtx<'_>, args: &[ExprId], encode: bool, component: b
         let cur_block = ctx.cur_block;
         let v = ctx.f.append_inst(
             cur_block,
-            InstKind::Call(undef_str, vec![]),
+            InstKind::call(undef_str, vec![]),
             Type::Str,
             None,
         );
@@ -97,11 +97,11 @@ fn lower_uri(ctx: &mut LowerCtx<'_>, args: &[ExprId], encode: bool, component: b
     let cur_block = ctx.cur_block;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(kernel, vec![s, Operand::ConstI64(component as i64)]),
+        InstKind::call(kernel, vec![s, Operand::ConstI64(component as i64)]),
         Type::Str,
         None,
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Operand::Value(v)
 }
 
@@ -127,19 +127,19 @@ fn decode_any_to_str(ctx: &mut LowerCtx<'_>, raw: Operand) -> Operand {
     }
     let tag = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.any_unbox_tag, vec![raw]),
+        InstKind::call(ctx.intrinsics.any_unbox_tag, vec![raw]),
         Type::I64,
         None,
     );
     let val = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.any_unbox_value, vec![raw]),
+        InstKind::call(ctx.intrinsics.any_unbox_value, vec![raw]),
         Type::I64,
         None,
     );
     let s_val = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.any_to_str,
             vec![Operand::Value(tag), Operand::Value(val)],
         ),
@@ -150,7 +150,7 @@ fn decode_any_to_str(ctx: &mut LowerCtx<'_>, raw: Operand) -> Operand {
     // materialized temp (no-op otherwise).
     ctx.f.append_void(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.any_unbox_settle,
             vec![raw, Operand::Value(val)],
         ),
@@ -159,7 +159,7 @@ fn decode_any_to_str(ctx: &mut LowerCtx<'_>, raw: Operand) -> Operand {
     // toString threw / both hooks answered objects) — propagate to
     // the caller's try/catch instead of leaking the pending throw
     // (0-check audit, rotation 130 L3b).
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Operand::Value(s_val)
 }
 
@@ -221,7 +221,7 @@ pub(crate) fn lower_parse_int(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Operan
     }
     let v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.num_parse_int, vec![s, r]),
+        InstKind::call(ctx.intrinsics.num_parse_int, vec![s, r]),
         Type::F64,
         None,
     );
@@ -262,7 +262,7 @@ fn lower_parse_float(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Operand {
     }
     let v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.num_parse_float, vec![s]),
+        InstKind::call(ctx.intrinsics.num_parse_float, vec![s]),
         Type::F64,
         None,
     );
@@ -320,7 +320,7 @@ fn lower_is_nan_or_finite(ctx: &mut LowerCtx<'_>, name: &str, args: &[ExprId]) -
             // the Number() ctor and S327/S330/S336/S342 family use.
             let f = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.any_to_number, vec![arg_op]),
+                InstKind::call(ctx.intrinsics.any_to_number, vec![arg_op]),
                 Type::F64,
                 None,
             );
@@ -330,7 +330,7 @@ fn lower_is_nan_or_finite(ctx: &mut LowerCtx<'_>, name: &str, args: &[ExprId]) -
             // must propagate; without this check the pending throw was
             // stashed while a NaN garbage value fed the predicate and
             // downstream consumers, ending in SIGSEGV.
-            ctx.emit_throw_check(None);
+            ctx.check_kernel();
             if ctx.expr_is_fresh_owned(args[0]) {
                 ctx.emit_drop_value(arg_op, Type::Any);
             }
@@ -345,7 +345,7 @@ fn lower_is_nan_or_finite(ctx: &mut LowerCtx<'_>, name: &str, args: &[ExprId]) -
             // ledger #3, 32B/iter probe).
             let v = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.str_to_number, vec![arg_op]),
+                InstKind::call(ctx.intrinsics.str_to_number, vec![arg_op]),
                 Type::F64,
                 None,
             );
@@ -373,11 +373,11 @@ fn lower_is_nan_or_finite(ctx: &mut LowerCtx<'_>, name: &str, args: &[ExprId]) -
                 let boxed = ctx.box_to_any_from_expr(args[0], arg_op);
                 let f = ctx.f.append_inst(
                     ctx.cur_block,
-                    InstKind::Call(ctx.intrinsics.any_to_number, vec![boxed]),
+                    InstKind::call(ctx.intrinsics.any_to_number, vec![boxed]),
                     Type::F64,
                     None,
                 );
-                ctx.emit_throw_check(None);
+                ctx.check_kernel();
                 if arg_ty.is_refcounted() && ctx.expr_is_fresh_owned(args[0]) {
                     ctx.emit_drop_value(arg_op, arg_ty);
                 }
@@ -403,7 +403,7 @@ fn lower_is_nan_or_finite(ctx: &mut LowerCtx<'_>, name: &str, args: &[ExprId]) -
     };
     let v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(target, vec![coerced]),
+        InstKind::call(target, vec![coerced]),
         Type::Bool,
         None,
     );
@@ -435,7 +435,7 @@ fn lower_queue_microtask(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Operand {
     };
     ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(intrinsic, vec![cb_op]),
+        InstKind::call(intrinsic, vec![cb_op]),
         Type::Void,
         None,
     );

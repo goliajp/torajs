@@ -50,6 +50,7 @@ fn decl(name: &str) -> Function {
         blocks: vec![],
         values: vec![],
         current_origin: None,
+        origin: Default::default(),
     }
 }
 
@@ -88,6 +89,7 @@ pub(crate) fn module_with_blocks(blocks: Vec<Vec<Inst>>, last: Terminator) -> Mo
         blocks,
         values,
         current_origin: None,
+        origin: Default::default(),
     };
     let mut funcs: Vec<Function> = KERNELS.iter().map(|n| decl(n)).collect();
     funcs.push(body);
@@ -100,7 +102,10 @@ pub(crate) fn module_with_blocks(blocks: Vec<Vec<Inst>>, last: Terminator) -> Mo
 pub(crate) fn call(fid: FuncId, result: u32, args: &[u32]) -> Inst {
     Inst {
         result: Some(ValueId(result)),
-        kind: InstKind::Call(fid, args.iter().map(|&a| v(a)).collect()),
+        kind: InstKind::Call(
+            torajs_core::ssa::CallTarget::post_settle(fid),
+            args.iter().map(|&a| v(a)).collect(),
+        ),
         origin: None,
     }
 }
@@ -112,7 +117,10 @@ pub(crate) fn concat(result: u32, left: u32, right: u32) -> Inst {
 pub(crate) fn drop_of(x: u32) -> Inst {
     Inst {
         result: None,
-        kind: InstKind::Call(STR_DROP, vec![v(x)]),
+        kind: InstKind::Call(
+            torajs_core::ssa::CallTarget::post_settle(STR_DROP),
+            vec![v(x)],
+        ),
         origin: None,
     }
 }
@@ -133,7 +141,7 @@ pub(crate) fn calls(m: &Module, blk: usize) -> Vec<(FuncId, Option<u32>, Vec<u32
         .iter()
         .filter_map(|i| match &i.kind {
             InstKind::Call(fid, args) => Some((
-                *fid,
+                fid.fid(),
                 i.result.map(|r| r.0),
                 args.iter()
                     .map(|a| match a {

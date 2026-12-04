@@ -71,7 +71,7 @@ pub(crate) fn emit_any_member_set(
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn emit_any_member_set_dyn(
     ctx: &mut LowerCtx<'_>,
-    kernel: crate::ssa::FuncId,
+    kernel: crate::ssa::Kernel,
     obj_val: Operand,
     key_str: crate::ssa::ValueId,
     hint: i64,
@@ -89,7 +89,7 @@ pub(crate) fn emit_any_member_set_dyn(
 /// slot and the key spelled out (`tail`), for a kernel taking more.
 pub(crate) fn emit_any_member_set_with(
     ctx: &mut LowerCtx<'_>,
-    kernel: crate::ssa::FuncId,
+    kernel: crate::ssa::Kernel,
     (obj_val, obj_ident, recv_owned): (Operand, &Option<String>, bool),
     key_str: crate::ssa::ValueId,
     tail: Vec<Operand>,
@@ -107,10 +107,10 @@ pub(crate) fn emit_any_member_set_with(
         crate::ssa_lower_set_flavor::emit_any_set(ctx, kernel, soft, args);
     } else {
         let cur_block = ctx.cur_block;
-        ctx.f.append_void(cur_block, InstKind::Call(kernel, args));
+        ctx.f.append_void(cur_block, InstKind::call(kernel, args));
     }
     // P3.attribute-flag-tracking + the tag-gate boundary TypeErrors.
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     if recv_owned {
         // An owned receiver has no binding to write back to; its box
         // stake releases here instead (see the fn doc). Sits after the

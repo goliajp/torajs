@@ -116,7 +116,7 @@ pub(crate) fn lower_has_property(
         let key_i64 = ctx.coerce_to_i64(key_op);
         let live = ctx.f.append_inst(
             cur_block,
-            InstKind::Call(ctx.intrinsics.arr_has_index, vec![obj_op, key_i64]),
+            InstKind::call(ctx.intrinsics.arr_has_index, vec![obj_op, key_i64]),
             Type::I64,
             None,
         );
@@ -196,7 +196,7 @@ pub(crate) fn lower_has_property(
             let key_i64 = ctx.coerce_to_i64(key_op);
             let r = ctx.f.append_inst(
                 cur_block,
-                InstKind::Call(ctx.intrinsics.in_op_any_num, vec![obj_op, key_i64]),
+                InstKind::call(ctx.intrinsics.in_op_any_num, vec![obj_op, key_i64]),
                 Type::Bool,
                 None,
             );
@@ -204,7 +204,7 @@ pub(crate) fn lower_has_property(
             // (§13.10.1 step 5) and still returns a bool, so without
             // this the throw would sit pending and `"q" in undefined`
             // would answer false instead of throwing.
-            ctx.emit_throw_check(None);
+            ctx.check_kernel();
             return Operand::Value(r);
         }
         // §6.1.7 — a Symbol key rides the same kernel as a Str key,
@@ -214,12 +214,12 @@ pub(crate) fn lower_has_property(
         if matches!(key_ty, Type::Str | Type::Symbol) {
             let r = ctx.f.append_inst(
                 cur_block,
-                InstKind::Call(ctx.intrinsics.in_op_any_str, vec![obj_op, key_op]),
+                InstKind::call(ctx.intrinsics.in_op_any_str, vec![obj_op, key_op]),
                 Type::Bool,
                 None,
             );
             // See the num arm — same pending-throw contract.
-            ctx.emit_throw_check(None);
+            ctx.check_kernel();
             return Operand::Value(r);
         }
         return in_any_resolved_key(ctx, obj_op, (key_op, key_ty, key_expr));
@@ -249,7 +249,7 @@ fn in_any_resolved_key(
     let key_any = (!matches!(key_ty, Type::Any)).then(|| ctx.box_op_for_read(key_op));
     let k = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.anyv_to_property_key,
             vec![key_any.as_ref().map_or(key_op, |b| b.op)],
         ),
@@ -260,10 +260,10 @@ fn in_any_resolved_key(
         ctx.release_read_box(b);
     }
     ctx.release_owned_temp(key_expr, &key_op);
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     let r = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.in_op_any_str,
             vec![obj_op, Operand::Value(k)],
         ),
@@ -272,12 +272,12 @@ fn in_any_resolved_key(
     );
     ctx.f.append_void(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.anyv_property_key_drop,
             vec![Operand::Value(k)],
         ),
     );
     // the same pending-throw contract as the numeric key's lane
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Operand::Value(r)
 }

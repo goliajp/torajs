@@ -130,7 +130,7 @@ pub(crate) fn emit_nullish_cond(
     if matches!(obj_ty, Type::Any) {
         let tag = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.any_unbox_tag, vec![*obj_op]),
+            InstKind::call(ctx.intrinsics.any_unbox_tag, vec![*obj_op]),
             Type::I64,
             None,
         );
@@ -200,7 +200,7 @@ pub(crate) fn emit_nullish_cond(
         // only against NULL, so it called the method on the sentinel.
         let is_undef = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.is_undef_cell, vec![*obj_op]),
+            InstKind::call(ctx.intrinsics.is_undef_cell, vec![*obj_op]),
             Type::Bool,
             None,
         );
@@ -253,11 +253,11 @@ fn lower_any_hit(ctx: &mut LowerCtx<'_>, eid: ExprId, obj_op: Operand, index: Ex
         let key = crate::ssa_lower_index_any_key::lower_any_key(ctx, index);
         let v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.any_index_get_keyed, vec![obj_op, key]),
+            InstKind::call(ctx.intrinsics.any_index_get_keyed, vec![obj_op, key]),
             Type::Any,
             None,
         );
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         ctx.owned_member_reads.insert(eid);
         if ctx.expr_transfers_ownership(index) {
             ctx.emit_drop_value(key, Type::Any);
@@ -265,7 +265,7 @@ fn lower_any_hit(ctx: &mut LowerCtx<'_>, eid: ExprId, obj_op: Operand, index: Ex
         return Operand::Value(v);
     }
     let v = crate::ssa_lower_index_any_key::AnyNumericKey::lower(ctx, index).emit_get(ctx, obj_op);
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     ctx.owned_member_reads.insert(eid);
     Operand::Value(v)
 }

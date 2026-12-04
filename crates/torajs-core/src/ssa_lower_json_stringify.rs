@@ -66,7 +66,7 @@ pub(crate) fn lower_top(
         Type::Str => {
             let v = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.json_quote_str_top, vec![val_op]),
+                InstKind::call(ctx.intrinsics.json_quote_str_top, vec![val_op]),
                 Type::Str,
                 None,
             );
@@ -78,13 +78,13 @@ pub(crate) fn lower_top(
             // sees it; drop of the sentinel intermediate is a no-op.
             let owned = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.substr_to_owned, vec![val_op]),
+                InstKind::call(ctx.intrinsics.substr_to_owned, vec![val_op]),
                 Type::Str,
                 None,
             );
             let v = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(
+                InstKind::call(
                     ctx.intrinsics.json_quote_str_top,
                     vec![Operand::Value(owned)],
                 ),
@@ -126,7 +126,7 @@ pub(crate) fn lower_keyed(
     }
     if let (Type::Any, Some(key)) = (ty, key) {
         let v = emit_keyed_walk(ctx, val_op, key, gap, depth);
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         return v;
     }
     lower_shape(ctx, val_op, ty, fe, gap, depth)
@@ -167,7 +167,7 @@ fn lower_shape(
         Type::I64 => {
             let v = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.i64_to_str, vec![val_op]),
+                InstKind::call(ctx.intrinsics.i64_to_str, vec![val_op]),
                 Type::Str,
                 None,
             );
@@ -178,7 +178,7 @@ fn lower_shape(
         Type::Str => {
             let v = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.json_quote_str, vec![val_op]),
+                InstKind::call(ctx.intrinsics.json_quote_str, vec![val_op]),
                 Type::Str,
                 None,
             );
@@ -187,13 +187,13 @@ fn lower_shape(
         Type::Substr => {
             let owned = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.substr_to_owned, vec![val_op]),
+                InstKind::call(ctx.intrinsics.substr_to_owned, vec![val_op]),
                 Type::Str,
                 None,
             );
             let v = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.json_quote_str, vec![Operand::Value(owned)]),
+                InstKind::call(ctx.intrinsics.json_quote_str, vec![Operand::Value(owned)]),
                 Type::Str,
                 None,
             );
@@ -209,13 +209,13 @@ fn lower_shape(
         Type::Date => {
             let iso = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.date_to_json, vec![val_op]),
+                InstKind::call(ctx.intrinsics.date_to_json, vec![val_op]),
                 Type::Str,
                 None,
             );
             let v = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.json_quote_str, vec![Operand::Value(iso)]),
+                InstKind::call(ctx.intrinsics.json_quote_str, vec![Operand::Value(iso)]),
                 Type::Str,
                 None,
             );
@@ -255,7 +255,7 @@ fn lower_shape(
             // entry's getter, the depth-cap cycle TypeError) — route
             // it into the caller's catch machinery like every other
             // throwing kernel call.
-            ctx.emit_throw_check(None);
+            ctx.check_kernel();
             v
         }
         // §25.5.2.4 — these classes carry no own enumerable
@@ -287,7 +287,7 @@ fn lower_shape(
         Type::BigInt | Type::Symbol | Type::Obj(_) => {
             let boxed = ctx.box_to_any(val_op);
             let v = emit_any_walk(ctx, boxed, gap, depth);
-            ctx.emit_throw_check(None);
+            ctx.check_kernel();
             v
         }
         other => panic!("ssa-lower: JSON.stringify on type {other:?} not yet supported"),
@@ -300,7 +300,7 @@ fn lower_shape(
 fn lower_f64(ctx: &mut LowerCtx, val_op: Operand) -> Operand {
     let is_finite = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.num_is_finite_f, vec![val_op]),
+        InstKind::call(ctx.intrinsics.num_is_finite_f, vec![val_op]),
         Type::Bool,
         None,
     );
@@ -319,7 +319,7 @@ fn lower_f64(ctx: &mut LowerCtx, val_op: Operand) -> Operand {
     ctx.cur_block = finite_blk;
     let s = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.f64_to_str, vec![val_op]),
+        InstKind::call(ctx.intrinsics.f64_to_str, vec![val_op]),
         Type::Str,
         None,
     );

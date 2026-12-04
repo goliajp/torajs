@@ -95,7 +95,7 @@ pub(crate) fn call_operands_by_name(
         ctx.f.append_void(ctx.cur_block, store);
     }
     let name_str = ctx.intern_string_literal(name);
-    let call = InstKind::Call(
+    let call = InstKind::call(
         ctx.intrinsics.any_method_call,
         vec![
             recv,

@@ -98,7 +98,7 @@ pub unsafe extern "C" fn __torajs_arr_alloc_any_filled(n: u64) -> *mut u8 {
 /// (test262-bug-corpus RC-4 F5: `new Array(-1)` arrives as 0xFFFF..FF
 /// u64 and SIGSEGVd through the overflowed malloc). Message matches
 /// bun/JSC for uncaught-print byte parity. The throw helper RETURNS;
-/// ssa_lower's emit_throw_check right after the call diverts before
+/// ssa_lower's check_kernel right after the call diverts before
 /// the NULL is touched.
 fn length_in_range(n: u64) -> bool {
     const MAX_ARRAY_LEN: u64 = u32::MAX as u64;

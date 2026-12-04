@@ -28,7 +28,7 @@ pub(crate) fn lower_keyed(ctx: &mut LowerCtx<'_>, method: &str, args: &[ExprId])
     let cur_block = ctx.cur_block;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(fid, vec![boxed]),
+        InstKind::call(fid, vec![boxed]),
         Type::Promise,
         None,
     );

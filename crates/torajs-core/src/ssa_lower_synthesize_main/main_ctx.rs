@@ -28,7 +28,7 @@ pub(crate) struct MainEnv<'a> {
     pub(crate) closure_capture_facts:
         &'a mut HashMap<String, crate::ssa_lower_closure_order::CaptureFacts>,
     pub(crate) call_retargets: &'a CallRetargets,
-    pub(crate) may_throw_fns: &'a HashSet<String>,
+    pub(crate) may_throw_fns: &'a crate::ssa_lower::throw_calls::Predicted,
     pub(crate) facts: &'a crate::ssa_lower::proofs::ProgramFactsRc,
     pub(crate) class_name_to_tag: &'a HashMap<String, u32>,
     pub(crate) anon_stamp_pool: &'a crate::ssa_lower_anon_stamp::AnonStampPoolCell,
@@ -38,7 +38,7 @@ pub(crate) struct MainEnv<'a> {
     pub(crate) contextual_any: &'a HashSet<ExprId>,
     pub(crate) num_f64_slots: &'a crate::num_width::WidthTable,
     pub(crate) promise_thunks: &'a crate::ssa_lower_promise_thunk::PromiseThunks,
-    pub(crate) class_drop_fids: &'a HashMap<u32, FuncId>,
+    pub(crate) class_drop_fids: &'a HashMap<u32, crate::ssa::RtBody>,
     pub(crate) boxed_entries: &'a HashMap<FuncId, (FuncId, ssa::SigId)>,
 }
 

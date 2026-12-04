@@ -154,6 +154,7 @@ mod tests {
                 })
                 .collect(),
             current_origin: None,
+            origin: Default::default(),
         }
     }
 
@@ -188,8 +189,13 @@ mod tests {
     #[test]
     fn every_call_site_ends_the_run() {
         let calls = [
-            InstKind::Call(FuncId(0), vec![]),
-            InstKind::CallIndirect(SigId(0), v(9), vec![]),
+            InstKind::Call(torajs_core::ssa::CallTarget::post_settle(FuncId(0)), vec![]),
+            InstKind::CallIndirect(
+                torajs_core::ssa::IndirectTag::post_settle(),
+                SigId(0),
+                v(9),
+                vec![],
+            ),
             InstKind::BinOp(BinOp::FRem, v(9), v(9)),
             InstKind::CtpopRangeSum(v(9), v(9), v(9)),
             InstKind::RcDecAny(v(9)),
@@ -215,7 +221,10 @@ mod tests {
         let mut f = one_block(
             vec![
                 val(0, sym("n")),
-                void(InstKind::Call(FuncId(0), vec![])),
+                void(InstKind::Call(
+                    torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
+                    vec![],
+                )),
                 val(2, sym("n")),
                 val(3, sym("n")),
                 val(4, load(3)),

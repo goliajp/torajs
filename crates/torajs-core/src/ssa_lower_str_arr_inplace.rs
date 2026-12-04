@@ -39,13 +39,13 @@ pub(crate) fn try_dispatch(
         eval_discard(ctx, args);
         let v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.arr_reverse, vec![recv_op]),
+            InstKind::call(ctx.intrinsics.arr_reverse, vec![recv_op]),
             Type::Arr(arr_id),
             None,
         );
         // The kernel refuses a frozen receiver (`__torajs_arr_frozen_guard`)
         // and is an intrinsic, so the check is forced with `None`.
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         // RFC 20260705 owned-result invariant: the chaining result
         // carries its own ref; the receiver binding keeps its own.
         ctx.emit_rc_inc(Operand::Value(v));
@@ -78,11 +78,11 @@ pub(crate) fn try_dispatch(
         if elem_ty == Type::Any {
             let v = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.arr_any_to_reversed, vec![recv_op]),
+                InstKind::call(ctx.intrinsics.arr_any_to_reversed, vec![recv_op]),
                 Type::Arr(arr_id),
                 None,
             );
-            ctx.emit_throw_check(None);
+            ctx.check_kernel();
             return Some(Operand::Value(v));
         }
         // A copy out of an `Arr<Substr>` is `Arr<Str>` (views do not
@@ -91,7 +91,7 @@ pub(crate) fn try_dispatch(
         let fill = hole_fill_for(ctx, elem_ty);
         let v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.arr_to_reversed, vec![recv_op, fill]),
+            InstKind::call(ctx.intrinsics.arr_to_reversed, vec![recv_op, fill]),
             Type::Arr(out_id),
             None,
         );
@@ -188,7 +188,7 @@ pub(crate) fn try_dispatch(
         let fill = hole_fill_for(ctx, elem_layout);
         let v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.arr_with, vec![recv_op, i_val, v_val, fill]),
+            InstKind::call(ctx.intrinsics.arr_with, vec![recv_op, i_val, v_val, fill]),
             Type::Arr(out_id),
             None,
         );
@@ -196,7 +196,7 @@ pub(crate) fn try_dispatch(
         // RangeError. The runtime helper records a pending throw via
         // TLS and returns a null ptr; propagate immediately so the
         // following rc-inc walk never touches the null result.
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         let elem_ty = ctx.arr_layouts[arr_id.0 as usize];
         if elem_ty.is_refcounted() {
             let len = ctx.f.append_inst(
@@ -303,10 +303,10 @@ pub(crate) fn emit_arr_lock_bits_guard(
     ctx.cur_block = throw_blk;
     let raiser = ctx.intrinsics.throw_readonly_assign;
     ctx.f
-        .append_void(ctx.cur_block, InstKind::Call(raiser, vec![]));
+        .append_void(ctx.cur_block, InstKind::call(raiser, vec![]));
     match owned {
         Some((v, ty)) => ctx.emit_throw_check_owned(None, v, ty),
-        None => ctx.emit_throw_check(None),
+        None => ctx.check_kernel(),
     }
     // The check's fall-through can never run (the raiser always arms
     // the flag) and is terminated as such — a `Br` back to the

@@ -123,7 +123,7 @@ pub(super) fn settle(
                 frees.by_row
             };
             let heap = f.add_block();
-            f.append_void(heap, InstKind::Call(release, vec![g.cell]));
+            f.append_void(heap, InstKind::call(release, vec![g.cell]));
             f.set_term(heap, Terminator::Br(g.heap));
             g.heap = heap;
             let test = &mut f.blocks[g.blk.0 as usize];
@@ -171,12 +171,12 @@ pub(super) fn settle_unit(
 }
 
 /// The stand-in tests left anywhere in the module.
-pub(super) fn marks_left(module: &Module, mark: FuncId) -> usize {
+pub(super) fn marks_left(module: &Module, mark: crate::ssa::Kernel) -> usize {
     let insts = (module.funcs.iter())
         .flat_map(|f| &f.blocks)
         .flat_map(|b| &b.insts);
     insts
-        .filter(|i| matches!(&i.kind, InstKind::Call(fid, _) if *fid == mark))
+        .filter(|i| matches!(&i.kind, InstKind::Call(fid, _) if *fid == mark.into()))
         .count()
 }
 
@@ -215,7 +215,7 @@ pub(super) struct Gate {
 /// `mark` on the cell and branches on the answer. Nothing between
 /// lowering and here rewrites one; a call of `mark` in any other block
 /// is left for the count the caller holds it to.
-fn gates(f: &Function, func: usize, mark: FuncId) -> Vec<Gate> {
+fn gates(f: &Function, func: usize, mark: crate::ssa::Kernel) -> Vec<Gate> {
     let mut out = Vec::new();
     for (b, blk) in f.blocks.iter().enumerate() {
         let [call] = blk.insts.as_slice() else {
@@ -224,7 +224,7 @@ fn gates(f: &Function, func: usize, mark: FuncId) -> Vec<Gate> {
         let InstKind::Call(fid, args) = &call.kind else {
             continue;
         };
-        if *fid != mark {
+        if fid.fid() != mark {
             continue;
         }
         let gate = match (args.as_slice(), &blk.term) {

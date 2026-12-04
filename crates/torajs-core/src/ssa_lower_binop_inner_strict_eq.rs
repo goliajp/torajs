@@ -52,7 +52,7 @@ pub(crate) fn try_lower(
         let result = if matches!(a_ty, Type::Any) && matches!(b_ty, Type::Any) {
             let r = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.any_any_strict_eq, vec![a, b]),
+                InstKind::call(ctx.intrinsics.any_any_strict_eq, vec![a, b]),
                 Type::Bool,
                 None,
             );
@@ -135,7 +135,7 @@ pub(crate) fn try_lower(
                 };
                 let r = ctx.f.append_inst(
                     ctx.cur_block,
-                    InstKind::Call(
+                    InstKind::call(
                         ctx.intrinsics.any_strict_eq,
                         vec![any_box, Operand::ConstI64(tag), value],
                     ),
@@ -238,7 +238,7 @@ fn fn_against_cell(
         },
     );
     ctx.cur_block = look;
-    let lookup = InstKind::Call(ctx.intrinsics.fnprops_cell, vec![f]);
+    let lookup = InstKind::call(ctx.intrinsics.fnprops_cell, vec![f]);
     let cell = Operand::Value(ctx.f.append_inst(ctx.cur_block, lookup, Type::Ptr, None));
     let same = ctx.cmp(IPred::Eq, cell, c);
     let bound = ctx.cmp(IPred::Ne, cell, Operand::ConstPtrNull);

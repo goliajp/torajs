@@ -143,21 +143,14 @@ fn boxed_entry_call(
         args,
         crate::ssa_lower_boxed_entry::MAX_BOXED_PARAMS,
     );
-    let result = ctx.f.append_inst(
-        ctx.cur_block,
-        InstKind::Call(
-            bfid,
-            vec![
-                env,
-                Operand::Value(packed.argv),
-                Operand::ConstI64(source_argc(ctx.ast, eid, args) as i64),
-            ],
-        ),
-        Type::Any,
-        None,
-    );
+    let argv = vec![
+        env,
+        Operand::Value(packed.argv),
+        Operand::ConstI64(source_argc(ctx.ast, eid, args) as i64),
+    ];
+    let (result, group) = ctx.call_user(bfid, argv, Some(Type::Any)).split();
     packed.release(ctx);
-    ctx.emit_throw_check(None);
+    ctx.check_always(group, None);
     coerce_any_result(ctx, result, ret_ty)
 }
 
@@ -199,18 +192,9 @@ fn native_call(
         ));
     }
     crate::ssa_lower_call_terminal::pad_trailing_undef(ctx, eid, user_params, &mut argv);
-    let result = if ret_ty == Type::Void {
-        ctx.f
-            .append_void(ctx.cur_block, InstKind::Call(target, argv));
-        None
-    } else {
-        Some(Operand::Value(ctx.f.append_inst(
-            ctx.cur_block,
-            InstKind::Call(target, argv),
-            ret_ty,
-            None,
-        )))
-    };
-    temps.check_and_release(ctx);
+    let ret = (ret_ty != Type::Void).then_some(ret_ty);
+    let called = ctx.call_user(target, argv, ret);
+    let result = called.value.map(Operand::Value);
+    temps.check_and_release(ctx, called.group);
     result.unwrap_or(Operand::ConstPtrNull)
 }

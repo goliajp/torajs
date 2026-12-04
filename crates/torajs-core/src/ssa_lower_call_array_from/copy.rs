@@ -31,7 +31,7 @@ pub(crate) fn copy_array_from(
     let fill = crate::ssa_lower_str_arr_inplace::hole_fill_for(ctx, elem_ty);
     let cloned = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.arr_copy_get, vec![arg_op, fill]),
+        InstKind::call(ctx.intrinsics.arr_copy_get, vec![arg_op, fill]),
         // A copy out of an `Arr<Substr>` is `Arr<Str>` (views do
         // not leave their split block).
         Type::Arr(out_id),
@@ -67,7 +67,7 @@ fn copy_any_from(
 ) -> (Operand, Operand) {
     let cloned = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.arr_any_slice,
             vec![arg_op, start, Operand::Value(len)],
         ),

@@ -120,7 +120,7 @@ fn delete_record(ctx: &mut LowerCtx<'_>, obj: ValueId, name: &PropKey) {
     let key = ctx.intern_string_literal(name);
     ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.struct_expando.obj_field_delete,
             vec![Operand::Value(obj), Operand::Value(key)],
         ),

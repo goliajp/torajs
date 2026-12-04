@@ -124,9 +124,9 @@ pub(crate) fn lower(
             Operand::Value(iter_slot),
             Operand::Value(out_slot),
         ];
-        let call = InstKind::Call(step_fid, args);
+        let call = InstKind::call(step_fid, args);
         let live = ctx.f.append_inst(ctx.cur_block, call, Type::I64, None);
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         live
     };
     let done = ctx.f.append_inst(

@@ -89,11 +89,11 @@ fn try_join(
         if is_locale && (matches!(elem_ty, Type::Any) || !kernel) {
             let s = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.arr_any_to_locale_string, vec![recv_op]),
+                InstKind::call(ctx.intrinsics.arr_any_to_locale_string, vec![recv_op]),
                 Type::Str,
                 None,
             );
-            ctx.emit_throw_check(None);
+            ctx.check_kernel();
             return Some(Operand::Value(s));
         }
         // RFC 20260721 刀 11 G13 — the primitive-element lanes take
@@ -114,14 +114,14 @@ fn try_join(
                 ctx.emit_arr_mark_kind(&recv_op);
                 let s = ctx.f.append_inst(
                     ctx.cur_block,
-                    InstKind::Call(
+                    InstKind::call(
                         ctx.intrinsics.arr_typed_to_locale_string,
                         vec![recv_op, Operand::ConstI64(p)],
                     ),
                     Type::Str,
                     None,
                 );
-                ctx.emit_throw_check(None);
+                ctx.check_kernel();
                 return Some(Operand::Value(s));
             }
         }
@@ -186,7 +186,7 @@ fn try_join(
         argv.push(sep);
         let v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(join_fid, argv),
+            InstKind::call(join_fid, argv),
             Type::Str,
             None,
         );
@@ -243,11 +243,11 @@ fn try_flat(
             let any_id = crate::ssa_lower::intern_arr_layout(ctx.arr_layouts, Type::Any);
             let v = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.arr_flat_runtime_depth, vec![recv_op, d_any]),
+                InstKind::call(ctx.intrinsics.arr_flat_runtime_depth, vec![recv_op, d_any]),
                 Type::Arr(any_id),
                 None,
             );
-            ctx.emit_throw_check(None);
+            ctx.check_kernel();
             return Some(Operand::Value(v));
         } else if let Expr::Number(d) = ctx.ast.get_expr(args[0]) {
             *d as i64
@@ -294,7 +294,7 @@ fn try_flat(
             if matches!(outer_elem, Type::Any) {
                 let v = ctx.f.append_inst(
                     ctx.cur_block,
-                    InstKind::Call(ctx.intrinsics.arr_flat_any, vec![cur]),
+                    InstKind::call(ctx.intrinsics.arr_flat_any, vec![cur]),
                     cur_ty,
                     None,
                 );
@@ -311,7 +311,7 @@ fn try_flat(
             };
             let v = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.arr_flat, vec![cur]),
+                InstKind::call(ctx.intrinsics.arr_flat, vec![cur]),
                 outer_elem,
                 None,
             );
@@ -343,7 +343,7 @@ fn emit_flat_leaf_copy(ctx: &mut LowerCtx<'_>, op: Operand, ty: Type) -> Operand
     };
     let v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.arr_flat_present, vec![op]),
+        InstKind::call(ctx.intrinsics.arr_flat_present, vec![op]),
         out_ty,
         None,
     );

@@ -41,11 +41,11 @@ impl<'a> LowerCtx<'a> {
     pub(crate) fn emit_arr_species_guard(&mut self, recv: Operand) {
         self.f.append_inst(
             self.cur_block,
-            InstKind::Call(self.intrinsics.arr_species_guard, vec![recv]),
+            InstKind::call(self.intrinsics.arr_species_guard, vec![recv]),
             Type::I64,
             None,
         );
-        self.emit_throw_check(None);
+        self.check_kernel();
     }
 
     /// §23.1.3.{20,29} pop/shift length-write lock (RFC 20260713
@@ -107,11 +107,11 @@ impl<'a> LowerCtx<'a> {
         self.cur_block = locked_blk;
         self.f.append_inst(
             self.cur_block,
-            InstKind::Call(raiser, vec![arr]),
+            InstKind::call(raiser, vec![arr]),
             Type::I64,
             None,
         );
-        self.emit_throw_check(None);
+        self.check_kernel();
         let after_throw = self.cur_block;
         self.f.set_term(after_throw, Terminator::Br(ok_blk));
         self.cur_block = ok_blk;
@@ -351,7 +351,7 @@ impl<'a> LowerCtx<'a> {
         if src_elem_ty == Type::Substr {
             self.f.append_void(
                 self.cur_block,
-                InstKind::Call(
+                InstKind::call(
                     self.intrinsics.arr_substr_adopt_copied,
                     vec![arr, start, end],
                 ),

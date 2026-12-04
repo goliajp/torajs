@@ -118,7 +118,7 @@ fn bridge_uses(f: &mut Function, aff: &HashMap<ValueId, Affine>, me: FuncId, nar
             }
             let mut readers: Vec<ValueId> = Vec::new();
             match &inst.kind {
-                InstKind::Call(callee, args) if *callee == me => {
+                InstKind::Call(callee, args) if callee.fid() == me => {
                     for (i, a) in args.iter().enumerate() {
                         if let Operand::Value(v) = a
                             && !narrowed[i]
@@ -141,7 +141,7 @@ fn bridge_uses(f: &mut Function, aff: &HashMap<ValueId, Affine>, me: FuncId, nar
             }
             if !map.is_empty() {
                 if let InstKind::Call(callee, args) = &mut inst.kind
-                    && *callee == me
+                    && callee.fid() == me
                 {
                     for (i, a) in args.iter_mut().enumerate() {
                         match a {

@@ -17,16 +17,17 @@
 //! - `process_argv() -> Ptr` — returns Array<Str> built from the
 //!   captured globals. Called by `process.argv` / `Bun.argv`.
 
-use crate::ssa::{FuncId, Module, Type};
+use crate::ssa::Kernel;
+use crate::ssa::{Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
 pub(crate) struct ProcessIds {
-    pub process_exit: FuncId,
-    pub process_cwd: FuncId,
-    pub process_platform: FuncId,
-    pub process_getenv: FuncId,
-    pub argv_init: FuncId,
-    pub process_argv: FuncId,
+    pub process_exit: Kernel,
+    pub process_cwd: Kernel,
+    pub process_platform: Kernel,
+    pub process_getenv: Kernel,
+    pub argv_init: Kernel,
+    pub process_argv: Kernel,
 }
 
 pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> ProcessIds {

@@ -35,7 +35,7 @@
 //! 6. After — drop iter if we minted it.
 
 use crate::ast::Stmt;
-use crate::ssa::{FuncId, IPred, InstKind, Operand, Terminator, Type, ValueId};
+use crate::ssa::{IPred, InstKind, Operand, Terminator, Type, ValueId};
 use crate::ssa_lower::{LowerCtx, intern_arr_layout};
 use crate::ssa_lower_stmt_for_of::{bind_scoped_local, close_body_scope};
 
@@ -49,12 +49,12 @@ fn resolve_map_like_iter(
     ctx: &mut LowerCtx,
     src_op: Operand,
     src_ty: Type,
-) -> (Operand, bool, Type, Type, FuncId) {
+) -> (Operand, bool, Type, Type, crate::ssa::Kernel) {
     match src_ty {
         Type::Map => {
             let v = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.map_iter_create_entries, vec![src_op]),
+                InstKind::call(ctx.intrinsics.map_iter_create_entries, vec![src_op]),
                 Type::MapIter,
                 None,
             );
@@ -70,7 +70,7 @@ fn resolve_map_like_iter(
         Type::Set => {
             let v = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.map_iter_create_keys, vec![src_op]),
+                InstKind::call(ctx.intrinsics.map_iter_create_keys, vec![src_op]),
                 Type::MapIter,
                 None,
             );
@@ -133,7 +133,7 @@ fn load_loop_value(
             );
             ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(
+                InstKind::call(
                     ctx.intrinsics.any_box,
                     vec![Operand::Value(tag_v), Operand::Value(pv)],
                 ),
@@ -220,7 +220,7 @@ pub(crate) fn lower_for_of_map_like(
     };
     let live = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(step_fid, step_args),
+        InstKind::call(step_fid, step_args),
         Type::I64,
         None,
     );

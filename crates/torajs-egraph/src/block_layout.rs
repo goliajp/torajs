@@ -340,6 +340,7 @@ mod tests {
             values: vec![],
             blocks,
             current_origin: None,
+            origin: Default::default(),
         }
     }
 
@@ -384,6 +385,7 @@ mod tests {
                 block(4, vec![], Terminator::Br(BlockId(1))),
             ],
             current_origin: None,
+            origin: Default::default(),
         };
         let (sunk, latches, _) = layout_function(&mut f);
         assert_eq!(sunk, 1);
@@ -445,6 +447,7 @@ mod tests {
                 block(3, vec![], Terminator::Ret(None)),
             ],
             current_origin: None,
+            origin: Default::default(),
         };
         assert_eq!(layout_function(&mut f), (0, 0, 0));
         for (i, b) in f.blocks.iter().enumerate() {
@@ -504,6 +507,7 @@ mod tests {
                 block(4, vec![], Terminator::Ret(None)),
             ],
             current_origin: None,
+            origin: Default::default(),
         };
         assert_eq!(
             layout_function(&mut f),
@@ -546,7 +550,10 @@ mod tests {
         };
         let call = Inst {
             result: None,
-            kind: InstKind::Call(torajs_core::ssa::FuncId(0), vec![]),
+            kind: InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(torajs_core::ssa::FuncId(0)),
+                vec![],
+            ),
             origin: None,
         };
         let mut f = Function {
@@ -569,6 +576,7 @@ mod tests {
                 block(5, vec![], Terminator::Ret(None)),
             ],
             current_origin: None,
+            origin: Default::default(),
         };
         assert_eq!(layout_function(&mut f), (0, 0, 1));
         // new order: b0, hdr, guard, continuation (latch), call arm, exit
@@ -606,7 +614,10 @@ mod tests {
         };
         let call = Inst {
             result: None,
-            kind: InstKind::Call(torajs_core::ssa::FuncId(0), vec![]),
+            kind: InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(torajs_core::ssa::FuncId(0)),
+                vec![],
+            ),
             origin: None,
         };
         let mut f = void_fn(vec![
@@ -718,6 +729,7 @@ mod tests {
                 block(6, vec![], Terminator::Ret(None)),
             ],
             current_origin: None,
+            origin: Default::default(),
         };
         layout_function(&mut f);
         // b0, hdr, guard, then the in-bounds arm (no insts)

@@ -89,7 +89,7 @@ pub(crate) fn run(
     closure_captures: &mut HashMap<String, Vec<(String, Type, bool, bool)>>,
     closure_capture_facts: &mut HashMap<String, crate::ssa_lower_closure_order::CaptureFacts>,
     call_retargets: &HashMap<ExprId, String>,
-    may_throw: &std::collections::HashSet<String>,
+    may_throw: &crate::ssa_lower::throw_calls::Predicted,
     facts: &crate::ssa_lower::proofs::ProgramFactsRc,
     class_name_to_tag: &HashMap<String, u32>,
     anon_stamp_pool: &crate::ssa_lower_anon_stamp::AnonStampPoolCell,
@@ -99,7 +99,7 @@ pub(crate) fn run(
     contextual_any: &std::collections::HashSet<ExprId>,
     num_f64_slots: &WidthTable,
     promise_thunks: &crate::ssa_lower_promise_thunk::PromiseThunks,
-    class_drop_fids: &std::collections::HashMap<u32, crate::ssa::FuncId>,
+    class_drop_fids: &std::collections::HashMap<u32, crate::ssa::RtBody>,
     boxed_entries: &HashMap<FuncId, (FuncId, ssa::SigId)>,
     scans: &crate::ssa_lower_ctx_state::ModuleScans,
 ) {

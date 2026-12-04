@@ -279,7 +279,7 @@ pub(super) fn coerce_for_local(
         let cur_block = ctx.cur_block;
         let owned = ctx.f.append_inst(
             cur_block,
-            InstKind::Call(ctx.intrinsics.substr_to_owned, vec![v]),
+            InstKind::call(ctx.intrinsics.substr_to_owned, vec![v]),
             Type::Str,
             None,
         );

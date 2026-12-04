@@ -84,7 +84,7 @@ pub(super) fn emit_inner_shift_loop(
     // Without: directly compare prev > cur using the
     // element-type-aware predicate (Sgt for I64,
     // Ogt for F64, str_locale_compare for Str).
-    let pred_v = pred::emit_sort_pred(ctx, cmp_val, cmp_ty, prev, cur_cmp, elem_ty, route);
+    let (pred_v, group) = pred::emit_sort_pred(ctx, cmp_val, cmp_ty, prev, cur_cmp, elem_ty, route);
     // A comparator that threw ends the shift here: `cur` still has
     // to go back into the hole before the caller propagates, or the
     // slot it left keeps a duplicate of its neighbour.
@@ -103,21 +103,30 @@ pub(super) fn emit_inner_shift_loop(
     );
     if shift_blk != inner_body {
         ctx.cur_block = shift_blk;
-        let active = ctx.emit_throw_active_load();
-        let threw = ctx.f.append_inst(
-            ctx.cur_block,
-            InstKind::ICmp(IPred::Ne, Operand::Value(active), Operand::ConstI64(0)),
-            Type::Bool,
-            None,
-        );
-        ctx.f.set_term(
-            ctx.cur_block,
-            Terminator::CondBr {
-                cond: Operand::Value(threw),
-                then_blk: inner_after,
-                else_blk: inner_body,
-            },
-        );
+        // the check after the comparator's call: the read of the flag
+        let read = |ctx: &mut LowerCtx<'_>| {
+            let active = ctx.emit_throw_active_load();
+            let threw = ctx.f.append_inst(
+                ctx.cur_block,
+                InstKind::ICmp(IPred::Ne, Operand::Value(active), Operand::ConstI64(0)),
+                Type::Bool,
+                None,
+            );
+            ctx.f.set_term(
+                ctx.cur_block,
+                Terminator::CondBr {
+                    cond: Operand::Value(threw),
+                    then_blk: inner_after,
+                    else_blk: inner_body,
+                },
+            );
+        };
+        match group {
+            Some(group) => ctx.check_always_with(group, read),
+            None => read(ctx),
+        }
+    } else {
+        debug_assert!(group.is_none(), "no comparator, no call");
     }
     // inner body: xs[j] = xs[j-1]; j--
     ctx.cur_block = inner_body;

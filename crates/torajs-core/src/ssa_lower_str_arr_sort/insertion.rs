@@ -112,7 +112,7 @@ pub(super) fn emit_insertion_sort(
     // §23.1.3.30.2 step 3 — the comparator's abrupt completion ends
     // the sort; the array is whole again at this point
     if cmp_val.is_some() {
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
     }
     // i++
     let i_next = ctx.f.append_inst(

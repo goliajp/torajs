@@ -168,7 +168,10 @@ fn expand(
         let Some((v, j)) = inner else {
             let drop = consumed.then(|| Inst {
                 result: None,
-                kind: InstKind::Call(kernels.str_drop, vec![op]),
+                kind: InstKind::Call(
+                    torajs_core::ssa::CallTarget::post_settle(kernels.str_drop),
+                    vec![op],
+                ),
                 origin: insts[i].origin,
             });
             plan.pieces.push(Piece { op, kind, drop });
@@ -248,7 +251,10 @@ fn apply(
         };
         seq.push(Inst {
             result: Some(result),
-            kind: InstKind::Call(fid, vec![acc, piece.op]),
+            kind: InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(fid),
+                vec![acc, piece.op],
+            ),
             origin,
         });
         seq.extend(piece.drop);
@@ -426,7 +432,10 @@ mod tests {
         let mut insts = callback_two_pieces();
         let between = Inst {
             result: None,
-            kind: InstKind::Call(FuncId(BODY as u32), vec![v(1)]),
+            kind: InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(FuncId(BODY as u32)),
+                vec![v(1)],
+            ),
             origin: None,
         };
         insts.insert(4, between);

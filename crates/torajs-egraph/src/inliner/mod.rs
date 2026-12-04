@@ -222,7 +222,7 @@ fn classify_caller_sites(
                     if !self_only || callee_id.0 as usize == caller_idx =>
                 {
                     let callee_ix = callee_id.0 as usize;
-                    if let Some(reason) = never_inlined(module, *callee_id, parks) {
+                    if let Some(reason) = never_inlined(module, (*callee_id).fid(), parks) {
                         decisions.push((blk_idx, site_idx, InlineDecision::Skip(reason)));
                         continue;
                     }
@@ -259,7 +259,7 @@ fn classify_caller_sites(
                     caller_spent = projected;
                     decisions.push((blk_idx, site_idx, InlineDecision::Inline { callee_cost }));
                 }
-                InstKind::CallIndirect(_, _, _) if !self_only => {
+                InstKind::CallIndirect(_, _, _, _) if !self_only => {
                     decisions.push((
                         blk_idx,
                         site_idx,

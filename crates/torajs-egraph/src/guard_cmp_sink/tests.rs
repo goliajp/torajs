@@ -78,6 +78,7 @@ fn guarded(cold_reads: bool) -> Function {
             block(5, vec![], Terminator::Ret(None)),
         ],
         current_origin: None,
+        origin: Default::default(),
     }
 }
 

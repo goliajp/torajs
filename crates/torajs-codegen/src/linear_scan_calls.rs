@@ -70,7 +70,7 @@ fn outgoing_arg_bytes<I: Isa>(func: &Function) -> u32 {
     let (mut shadow, mut above) = (0, 0);
     for block in &func.blocks {
         for inst in &block.insts {
-            if let InstKind::Call(_, args) | InstKind::CallIndirect(_, _, args) = &inst.kind {
+            if let InstKind::Call(_, args) | InstKind::CallIndirect(_, _, _, args) = &inst.kind {
                 let past = args.len().saturating_sub(in_regs) as u32;
                 outgoing_slots = outgoing_slots.max(past);
                 if I::SHADOW_BYTES > 0 && past > 0 && matches!(inst.kind, InstKind::Call(..)) {

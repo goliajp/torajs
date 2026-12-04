@@ -154,6 +154,7 @@ mod tests {
                 name: None,
             }],
             current_origin: None,
+            origin: Default::default(),
         };
         let e = Entered {
             test: BlockId(0),

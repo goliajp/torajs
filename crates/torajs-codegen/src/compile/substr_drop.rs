@@ -38,6 +38,6 @@ impl SubstrDrop {
     /// Whether `kind` is a release of a value [`crate::isa::arm64::substr_drop_emit::try_emit`] opens.
     pub(crate) fn matches(self, kind: &InstKind) -> bool {
         matches!(kind, InstKind::Call(fid, args)
-            if *fid == self.func && matches!(args.as_slice(), [Operand::Value(_)]))
+            if fid.fid() == self.func && matches!(args.as_slice(), [Operand::Value(_)]))
     }
 }

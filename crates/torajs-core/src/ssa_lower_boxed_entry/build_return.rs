@@ -30,7 +30,7 @@ pub(super) fn box_return(
     let Some(r) = r else {
         return f.append_inst(
             *entry,
-            InstKind::Call(
+            InstKind::call(
                 intr.any_box,
                 vec![Operand::ConstI64(5), Operand::ConstI64(0)],
             ),
@@ -52,7 +52,7 @@ pub(super) fn box_return(
             }
             f.append_inst(
                 *entry,
-                InstKind::Call(
+                InstKind::call(
                     intr.any_box,
                     vec![Operand::ConstI64(3), Operand::Value(bits)],
                 ),
@@ -69,14 +69,14 @@ pub(super) fn box_return(
             );
             f.append_inst(
                 *entry,
-                InstKind::Call(intr.any_box, vec![Operand::ConstI64(1), Operand::Value(z)]),
+                InstKind::call(intr.any_box, vec![Operand::ConstI64(1), Operand::Value(z)]),
                 Type::Any,
                 None,
             )
         }
         Type::I64 | Type::I32 => f.append_inst(
             *entry,
-            InstKind::Call(intr.any_box, vec![Operand::ConstI64(2), Operand::Value(r)]),
+            InstKind::call(intr.any_box, vec![Operand::ConstI64(2), Operand::Value(r)]),
             Type::Any,
             None,
         ),
@@ -85,7 +85,7 @@ pub(super) fn box_return(
         // its +1 through the box like the heap arm below).
         Type::Str => f.append_inst(
             *entry,
-            InstKind::Call(intr.anyv_box_str_slot, vec![Operand::Value(r)]),
+            InstKind::call(intr.anyv_box_str_slot, vec![Operand::Value(r)]),
             Type::Any,
             None,
         ),
@@ -98,7 +98,7 @@ pub(super) fn box_return(
             if let Some(chain) = ret_arr_kind {
                 f.append_void(
                     *entry,
-                    InstKind::Call(
+                    InstKind::call(
                         intr.arr_mark_kind,
                         vec![Operand::Value(r), Operand::ConstI64(chain)],
                     ),
@@ -106,7 +106,7 @@ pub(super) fn box_return(
             }
             f.append_inst(
                 *entry,
-                InstKind::Call(intr.any_box, vec![Operand::ConstI64(4), Operand::Value(r)]),
+                InstKind::call(intr.any_box, vec![Operand::ConstI64(4), Operand::Value(r)]),
                 Type::Any,
                 None,
             )
@@ -156,7 +156,7 @@ fn box_f64_or_undef(
     ] {
         let v = f.append_inst(
             blk,
-            InstKind::Call(intr.any_box, vec![Operand::ConstI64(tag), payload]),
+            InstKind::call(intr.any_box, vec![Operand::ConstI64(tag), payload]),
             Type::Any,
             None,
         );

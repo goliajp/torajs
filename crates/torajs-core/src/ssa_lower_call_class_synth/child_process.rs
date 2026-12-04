@@ -68,11 +68,11 @@ pub(crate) fn try_lower(ctx: &mut LowerCtx<'_>, name: &str, args: &[ExprId]) -> 
         let flags = ctx.lower_expr(args[4]);
         ops.push(ctx.coerce_to_f64(flags));
     }
-    let f = ctx.fn_table[name];
+    let f = ctx.fn_table.kernel(name).expect("declared with its kernel");
     let cur_block = ctx.cur_block;
     let v = ctx
         .f
-        .append_inst(cur_block, InstKind::Call(f, ops), ret, None);
+        .append_inst(cur_block, InstKind::call(f, ops), ret, None);
     for (arg, raw, made) in lowered {
         if let Some(made) = made {
             ctx.emit_drop_value(made, Type::Str);

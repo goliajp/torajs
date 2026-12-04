@@ -3,7 +3,7 @@
 //! lane's miss guard.
 
 use crate::ast::ExprId;
-use crate::ssa::{FuncId, IPred, InstKind, Operand, Terminator, Type};
+use crate::ssa::{IPred, InstKind, Operand, Terminator, Type};
 use crate::ssa_lower::LowerCtx;
 use crate::ssa_lower_intrinsics_str_b::STR_UNDEF_CELL_SYM;
 
@@ -74,7 +74,7 @@ pub(crate) fn try_index(ctx: &mut LowerCtx<'_>, eid: ExprId) -> Option<Operand> 
     let subject = load_subject(ctx, rec);
     let v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.exec_record.str_group_span,
             vec![subject, start, end],
         ),
@@ -116,7 +116,7 @@ pub(crate) fn try_parse_int(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Option<O
     }
     let v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.exec_record.num_parse_int_span,
             vec![subject, start, end, r],
         ),
@@ -164,7 +164,7 @@ fn emit_hit_guard(ctx: &mut LowerCtx<'_>, m: ExprId) {
 fn emit_cold_throw(
     ctx: &mut LowerCtx<'_>,
     cond: Operand,
-    fid: FuncId,
+    fid: crate::ssa::Kernel,
     arg: impl FnOnce(&mut LowerCtx<'_>) -> Operand,
 ) {
     let cold = ctx.f.add_block();
@@ -181,8 +181,8 @@ fn emit_cold_throw(
     ctx.cur_block = cold;
     let arg = arg(ctx);
     ctx.f
-        .append_void(ctx.cur_block, InstKind::Call(fid, vec![arg]));
-    ctx.emit_throw_check(None);
+        .append_void(ctx.cur_block, InstKind::call(fid, vec![arg]));
+    ctx.check_kernel();
     let end = ctx.cur_block;
     ctx.f.set_term(end, Terminator::Br(cont));
     ctx.cur_block = cont;

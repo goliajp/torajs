@@ -27,7 +27,7 @@ pub(super) fn lower_obj_jsb(
         .sum::<u64>();
     let sb = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.jsb_new,
             vec![Operand::ConstI64(initial_cap as i64)],
         ),
@@ -37,7 +37,7 @@ pub(super) fn lower_obj_jsb(
     let sb_op = Operand::Value(sb);
     ctx.f.append_void(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.jsb_push_byte,
             vec![sb_op, Operand::ConstI64(b'{' as i64)],
         ),
@@ -61,7 +61,7 @@ pub(super) fn lower_obj_jsb(
             // the runtime helper (skips everything on undefined).
             ctx.f.append_void(
                 ctx.cur_block,
-                InstKind::Call(
+                InstKind::call(
                     ctx.intrinsics.jsb_push_field_str,
                     vec![sb_op, Operand::Value(key_str), Operand::Value(field_v)],
                 ),
@@ -70,11 +70,11 @@ pub(super) fn lower_obj_jsb(
         }
         ctx.f.append_void(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.jsb_begin_field, vec![sb_op]),
+            InstKind::call(ctx.intrinsics.jsb_begin_field, vec![sb_op]),
         );
         ctx.f.append_void(
             ctx.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.jsb_push_str_raw,
                 vec![sb_op, Operand::Value(key_str)],
             ),
@@ -83,7 +83,7 @@ pub(super) fn lower_obj_jsb(
             Type::I64 => {
                 ctx.f.append_void(
                     ctx.cur_block,
-                    InstKind::Call(
+                    InstKind::call(
                         ctx.intrinsics.jsb_push_i64,
                         vec![sb_op, Operand::Value(field_v)],
                     ),
@@ -92,7 +92,7 @@ pub(super) fn lower_obj_jsb(
             Type::Bool => {
                 ctx.f.append_void(
                     ctx.cur_block,
-                    InstKind::Call(
+                    InstKind::call(
                         ctx.intrinsics.jsb_push_bool,
                         vec![sb_op, Operand::Value(field_v)],
                     ),
@@ -103,14 +103,14 @@ pub(super) fn lower_obj_jsb(
     }
     ctx.f.append_void(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.jsb_push_byte,
             vec![sb_op, Operand::ConstI64(b'}' as i64)],
         ),
     );
     let result = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.jsb_finalize, vec![sb_op]),
+        InstKind::call(ctx.intrinsics.jsb_finalize, vec![sb_op]),
         Type::Str,
         None,
     );
@@ -167,7 +167,7 @@ fn try_lower_obj_shape(
     let desc_lit = ctx.intern_string_literal(&desc);
     let result = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.jsb_stringify_shape,
             vec![Operand::Value(desc_lit), Operand::Value(obj_ptr)],
         ),

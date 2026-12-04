@@ -81,7 +81,7 @@ pub(crate) fn emit(
             ];
             let result = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.any_method_call, call),
+                InstKind::call(ctx.intrinsics.any_method_call, call),
                 Type::Any,
                 None,
             );
@@ -120,13 +120,11 @@ pub(crate) fn emit(
         mid,
         name_str,
     ];
-    let result = ctx.f.append_inst(
-        ctx.cur_block,
-        InstKind::CallIndirect(sig, entry, call),
-        Type::Any,
-        None,
-    );
-    emit_bare_probe(ctx);
+    let unknown = crate::ssa::Callee::Unknown;
+    let (result, group) = ctx
+        .call_user_indirect((sig, entry), call, Some(Type::Any), unknown)
+        .split();
+    ctx.check_always_with(group, emit_bare_probe);
     ctx.temps.tail.taken = true;
     Ok(Operand::Value(result))
 }
@@ -181,10 +179,6 @@ fn call_global(
 ) -> ValueId {
     let f = global(ctx, sym);
     let sig = crate::ssa_lower::intern_fn_sig(ctx.fn_sigs, params, ret);
-    ctx.f.append_inst(
-        ctx.cur_block,
-        InstKind::CallIndirect(sig, Operand::Value(f), args),
-        ret,
-        None,
-    )
+    let v = ctx.call_rt_indirect((sig, Operand::Value(f)), args, Some(ret));
+    v.expect("made with a result type")
 }

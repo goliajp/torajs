@@ -87,7 +87,7 @@ pub(crate) fn emit_nullable_to_string(
     ctx.cur_block = null_blk;
     let n = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.null_to_str, vec![]),
+        InstKind::call(ctx.intrinsics.null_to_str, vec![]),
         Type::Str,
         None,
     );

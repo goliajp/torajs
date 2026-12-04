@@ -123,7 +123,7 @@ pub(crate) fn lower_split(
     if args.is_empty() || split_1arg_undef {
         let v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.str_split_no_sep, argv[..1].to_vec()),
+            InstKind::call(ctx.intrinsics.str_split_no_sep, argv[..1].to_vec()),
             Type::Arr(arr_id),
             None,
         );
@@ -143,7 +143,7 @@ pub(crate) fn lower_split(
     {
         let no_sep_v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.str_split_no_sep, argv[..1].to_vec()),
+            InstKind::call(ctx.intrinsics.str_split_no_sep, argv[..1].to_vec()),
             Type::Arr(arr_id),
             None,
         );
@@ -192,7 +192,7 @@ pub(crate) fn lower_split(
     if args.len() >= 2 {
         let split_v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(split_fid, argv[..2].to_vec()),
+            InstKind::call(split_fid, argv[..2].to_vec()),
             Type::Arr(arr_id),
             None,
         );
@@ -208,7 +208,10 @@ pub(crate) fn lower_split(
         }
         let n = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(twin(ctx, ctx.intrinsics.str_split_count, &mut argv), argv),
+            InstKind::Call(
+                twin(ctx, ctx.intrinsics.str_split_count, &mut argv).into(),
+                argv,
+            ),
             Type::I64,
             None,
         );
@@ -219,7 +222,7 @@ pub(crate) fn lower_split(
     // site (`(ctx.intrinsics.str_split, Type::Arr(arr_id))`).
     let v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(split_fid, argv),
+        InstKind::call(split_fid, argv),
         Type::Arr(arr_id),
         None,
     );
@@ -300,7 +303,7 @@ fn copy_prefix(
     let out_id = ctx.copied_arr_layout(arr_id);
     let v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.arr_slice,
             vec![Operand::Value(src), Operand::ConstI64(0), take],
         ),

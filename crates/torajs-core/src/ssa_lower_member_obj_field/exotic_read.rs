@@ -125,14 +125,17 @@ pub(super) fn branch(
 /// The any-lane [[Get]] of `name` on the instance, owned.
 pub(super) fn emit_get(ctx: &mut LowerCtx<'_>, obj_val: Operand, name: &str) -> Operand {
     let name_str = ctx.intern_string_literal(name);
-    let leg = ctx.fn_table[GET_LEG];
+    let leg = ctx
+        .fn_table
+        .kernel(GET_LEG)
+        .expect("declared with its kernel");
     let got = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(leg, vec![obj_val, Operand::Value(name_str)]),
+        InstKind::call(leg, vec![obj_val, Operand::Value(name_str)]),
         Type::Any,
         None,
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Operand::Value(got)
 }
 

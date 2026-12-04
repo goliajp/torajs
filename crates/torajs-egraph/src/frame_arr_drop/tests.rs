@@ -21,6 +21,7 @@ fn decl(name: &str) -> Function {
         blocks: vec![],
         values: vec![],
         current_origin: None,
+        origin: Default::default(),
     }
 }
 
@@ -47,7 +48,13 @@ fn module(size: u64, ty: Type, released: Operand) -> Module {
         Block {
             id: BlockId(1),
             insts: vec![
-                mk(None, InstKind::Call(FuncId(0), vec![released])),
+                mk(
+                    None,
+                    InstKind::Call(
+                        torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
+                        vec![released],
+                    ),
+                ),
                 mk(Some(2), InstKind::Copy(Type::I64, Operand::ConstI64(7))),
             ],
             term: Terminator::Br(BlockId(2)),
@@ -69,6 +76,7 @@ fn module(size: u64, ty: Type, released: Operand) -> Module {
                 blocks,
                 values: vec![info(ty), info(Type::Bool), info(Type::I64)],
                 current_origin: None,
+                origin: Default::default(),
             },
         ],
         ..Default::default()

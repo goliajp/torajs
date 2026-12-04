@@ -59,8 +59,8 @@ pub(super) fn finish(ctx: &mut LowerCtx<'_>, this: Option<(Operand, usize)>) {
     }
 }
 
-pub(super) fn call_fn(ctx: &LowerCtx<'_>) -> crate::ssa::FuncId {
-    *ctx.fn_table
-        .get(CALL_WITH_THIS)
+pub(super) fn call_fn(ctx: &LowerCtx<'_>) -> crate::ssa::Kernel {
+    ctx.fn_table
+        .kernel(CALL_WITH_THIS)
         .expect("declared where an optional call on a member is")
 }

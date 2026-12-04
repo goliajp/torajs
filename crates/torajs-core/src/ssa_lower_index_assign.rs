@@ -191,7 +191,7 @@ impl<'a> LowerCtx<'a> {
             self.emit_arr_set_any(writeback, arr_val, arr_ty, idx_val, tag_op, value_op);
             // Both entries can raise (dense-limit / temporary-receiver
             // RangeError) — propagate.
-            self.emit_throw_check(None);
+            self.check_kernel();
             if let Some(done) = refusal {
                 let sb = self.cur_block;
                 self.f.set_term(sb, Terminator::Br(done));
@@ -289,7 +289,7 @@ impl<'a> LowerCtx<'a> {
             Some(wb) => {
                 let new_arr = self.f.append_inst(
                     self.cur_block,
-                    InstKind::Call(
+                    InstKind::call(
                         self.intrinsics.arr_set_any_grow,
                         vec![arr_val, idx_val, tag_op, value_op],
                     ),
@@ -302,7 +302,7 @@ impl<'a> LowerCtx<'a> {
             None => {
                 self.f.append_void(
                     self.cur_block,
-                    InstKind::Call(
+                    InstKind::call(
                         self.intrinsics.arr_set_any,
                         vec![arr_val, idx_val, tag_op, value_op],
                     ),
@@ -463,7 +463,7 @@ impl<'a> LowerCtx<'a> {
         // Stake before the store (see the Any-slot site above).
         mint_index_assign_value(self, eid, &v_raw);
         key.emit_set(self, arr_val, tag_op, value_op, recv_slot);
-        self.emit_throw_check(None);
+        self.check_kernel();
         v_raw
     }
 }

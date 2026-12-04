@@ -40,12 +40,12 @@ pub(crate) fn lower_index_any_keyed(
         let cur_block = ctx.cur_block;
         let kp = ctx.f.append_inst(
             cur_block,
-            InstKind::Call(ctx.intrinsics.anyv_to_property_key, vec![k_raw]),
+            InstKind::call(ctx.intrinsics.anyv_to_property_key, vec![k_raw]),
             Type::Ptr,
             None,
         );
         // NULL answer = the key's ToString threw; propagate.
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         if key_transfers {
             ctx.emit_drop_value(k_raw, Type::Any);
         }
@@ -81,20 +81,20 @@ pub(crate) fn lower_index_any_keyed(
     let cur_block = ctx.cur_block;
     let old_box = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.any_index_get_keyed,
             vec![recv, Operand::Value(k)],
         ),
         Type::Any,
         None,
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     let old_slot = ctx.alloca(Type::Any, Some("__incr_old"));
     let flag = Operand::ConstI64(if step.is_inc { 1 } else { 0 });
     let cur_block = ctx.cur_block;
     let new_v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.anyv_incr_value,
             vec![Operand::Value(old_box), flag, Operand::Value(old_slot)],
         ),
@@ -103,20 +103,20 @@ pub(crate) fn lower_index_any_keyed(
     );
     ctx.emit_drop_value(Operand::Value(old_box), Type::Any);
     // A throwing ToNumeric leaves both answers undefined: no PutValue.
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     // Owned unbox (tag, payload+1) transfers into the keyed store —
     // the `lower_member_any` contract; the surplus box stake releases
     // after it.
     let cur_block = ctx.cur_block;
     let tag_v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(ctx.intrinsics.any_unbox_tag, vec![Operand::Value(new_v)]),
+        InstKind::call(ctx.intrinsics.any_unbox_tag, vec![Operand::Value(new_v)]),
         Type::I64,
         None,
     );
     let val_v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.any_unbox_value_owned,
             vec![Operand::Value(new_v)],
         ),
@@ -139,7 +139,7 @@ pub(crate) fn lower_index_any_keyed(
             Operand::ConstPtrNull,
         ],
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     // The coerced cell carries the to_property_key +1 (its box is a
     // pure encode), a view's box its own stake; a boxed number carries
     // nothing — either way the drop is the balanced release. Then the

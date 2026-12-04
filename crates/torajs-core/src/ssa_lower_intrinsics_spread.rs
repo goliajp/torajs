@@ -6,21 +6,22 @@
 //! `any_method_call` twins cannot express. Own group per the
 //! any_substrate declare's no-growth ledger entry (rotation 245).
 
-use crate::ssa::{FuncId, Module, Type};
+use crate::ssa::Kernel;
+use crate::ssa::{Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
 pub(crate) struct SpreadCallIds {
     /// `(callee_any, args_arr)` — bare `f(a, ...xs)`; answers an
     /// owned Any, TypeError pending for a non-callable callee.
-    pub any_call_spread: FuncId,
+    pub any_call_spread: Kernel,
     /// `(recv_any, mid, name_str, name_len, recv_slot, args_arr)` —
     /// `recv.name(a, ...xs)`; same dispatch tail as
     /// `any_method_call` (inner + proto-patch consult + TypeError).
-    pub any_method_call_spread: FuncId,
+    pub any_method_call_spread: Kernel,
     /// `(callee_any, args_arr)` — `new callee(a, ...xs)`; enters the
     /// fixed-argc `anyv_construct` (IsConstructor gate + construct
     /// paths) with the runtime argc read off the array.
-    pub anyv_construct_spread: FuncId,
+    pub anyv_construct_spread: Kernel,
 }
 
 pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> SpreadCallIds {

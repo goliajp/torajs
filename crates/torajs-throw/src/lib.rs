@@ -143,7 +143,7 @@ pub unsafe extern "C" fn __torajs_throw_set(tag: i64, value: i64) {
 }
 
 /// Read the `active` flag — non-zero iff a throw is in flight.
-/// Used by ssa_lower's `emit_throw_check` after every runtime-
+/// Used by ssa_lower's `check_kernel` after every runtime-
 /// intrinsic call that may raise (bigint div-by-zero, dynobj
 /// frozen-set, etc.).
 ///
@@ -211,7 +211,7 @@ pub(crate) const ANY_TAG_HEAP: i64 = torajs_abi::AnySlotTag::Heap as i64;
 /// - If a factory is registered for this slot, call it to build a
 ///   real Error-subclass instance, then `throw_set(HEAP, instance)`.
 /// - Otherwise fall back to throwing the bare Str (legacy behavior
-///   for unregistered slots — the call site's `emit_throw_check`
+///   for unregistered slots — the call site's `check_kernel`
 ///   propagates either way).
 ///
 /// `slot` accepts `0`/`1`/`2` (Error/TypeError/RangeError); out-

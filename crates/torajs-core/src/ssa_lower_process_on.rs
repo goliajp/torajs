@@ -90,11 +90,11 @@ pub(crate) fn try_lower(
         Type::FnSig(_) => REG_SIMPLE_SYM,
         _ => panic!("ssa-lower: process.on cb expected Closure or FnSig, got {cb_ty:?}"),
     };
-    let fid = *ctx
+    let fid = ctx
         .fn_table
-        .get(sym)
+        .kernel(sym)
         .expect("process.on register intrinsic must be declared");
     ctx.f
-        .append_void(ctx.cur_block, InstKind::Call(fid, vec![cb_op]));
+        .append_void(ctx.cur_block, InstKind::call(fid, vec![cb_op]));
     Some(Operand::ConstI64(0))
 }

@@ -111,7 +111,7 @@ pub(super) fn emit_variadic_call_ret(
     ret_ty: Type,
 ) -> Operand {
     let call = match this_arg {
-        Some(this) => InstKind::Call(
+        Some(this) => InstKind::call(
             ctx.intrinsics.closure_call_with_this,
             vec![
                 env_ptr,
@@ -120,7 +120,7 @@ pub(super) fn emit_variadic_call_ret(
                 Operand::ConstI64(argc),
             ],
         ),
-        None => InstKind::Call(
+        None => InstKind::call(
             ctx.intrinsics.closure_call_variadic,
             vec![
                 env_ptr,
@@ -131,6 +131,6 @@ pub(super) fn emit_variadic_call_ret(
     };
     let result = ctx.f.append_inst(ctx.cur_block, call, Type::Any, None);
     packed.release(ctx);
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     coerce_any_result(ctx, result, ret_ty)
 }

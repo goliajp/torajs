@@ -74,11 +74,11 @@ pub(crate) fn try_dispatch(
                     let v_tok = ctx.park_owned_temp(a, &v);
                     let s = ctx.f.append_inst(
                         ctx.cur_block,
-                        InstKind::Call(ctx.intrinsics.any_to_str_box, vec![v]),
+                        InstKind::call(ctx.intrinsics.any_to_str_box, vec![v]),
                         Type::Str,
                         None,
                     );
-                    ctx.emit_throw_check(None);
+                    ctx.check_kernel();
                     ctx.unpark_owned_temp(v_tok);
                     ctx.release_owned_temp(a, &v);
                     other_fresh = true;
@@ -100,7 +100,7 @@ pub(crate) fn try_dispatch(
             };
             let v = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(kernel, vec![acc, other]),
+                InstKind::call(kernel, vec![acc, other]),
                 Type::Str,
                 None,
             );

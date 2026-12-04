@@ -68,7 +68,7 @@ pub(super) fn lower_guarded(
     };
     let result = ctx
         .f
-        .append_inst(ctx.cur_block, InstKind::Call(f, call_args), Type::Any, None);
+        .append_inst(ctx.cur_block, InstKind::call(f, call_args), Type::Any, None);
     packed.release(ctx);
     ctx.unpark_owned_temp(callee_tok);
     super::this::finish(ctx, this);

@@ -20,18 +20,19 @@
 //!   future `fs.statSync(p).size`)
 
 use crate::ast::{Ast, Expr};
-use crate::ssa::{FuncId, Module, Type};
+use crate::ssa::Kernel;
+use crate::ssa::{Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
 pub(crate) struct FsIds {
-    pub fs_read_file_sync: FuncId,
-    pub fs_write_file_sync: FuncId,
-    pub fs_exists_sync: FuncId,
-    pub fs_append_file_sync: FuncId,
-    pub fs_unlink_sync: FuncId,
-    pub fs_mkdir_sync: FuncId,
-    pub fs_readdir_sync: FuncId,
-    pub fs_size_sync: FuncId,
+    pub fs_read_file_sync: Kernel,
+    pub fs_write_file_sync: Kernel,
+    pub fs_exists_sync: Kernel,
+    pub fs_append_file_sync: Kernel,
+    pub fs_unlink_sync: Kernel,
+    pub fs_mkdir_sync: Kernel,
+    pub fs_readdir_sync: Kernel,
+    pub fs_size_sync: Kernel,
 }
 
 pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> FsIds {

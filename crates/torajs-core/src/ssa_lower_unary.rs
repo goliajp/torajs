@@ -115,7 +115,7 @@ impl LowerCtx<'_> {
                     // (which uses the same identity).
                     let r = self.f.append_inst(
                         self.cur_block,
-                        InstKind::Call(self.intrinsics.bigint_not, vec![v]),
+                        InstKind::call(self.intrinsics.bigint_not, vec![v]),
                         Type::BigInt,
                         None,
                     );
@@ -181,13 +181,13 @@ impl LowerCtx<'_> {
     fn lower_unary_any_arith(&mut self, op: UnaryOp, v: Operand) -> Operand {
         let r_tag = self.f.append_inst(
             self.cur_block,
-            InstKind::Call(self.intrinsics.any_unbox_tag, vec![v]),
+            InstKind::call(self.intrinsics.any_unbox_tag, vec![v]),
             Type::I64,
             None,
         );
         let r_value = self.f.append_inst(
             self.cur_block,
-            InstKind::Call(self.intrinsics.any_unbox_value, vec![v]),
+            InstKind::call(self.intrinsics.any_unbox_value, vec![v]),
             Type::I64,
             None,
         );
@@ -199,7 +199,7 @@ impl LowerCtx<'_> {
             // TypeError on a BigInt operand.
             let r = self.f.append_inst(
                 self.cur_block,
-                InstKind::Call(
+                InstKind::call(
                     self.intrinsics.any_unary_neg,
                     vec![Operand::Value(r_tag), Operand::Value(r_value)],
                 ),
@@ -213,7 +213,7 @@ impl LowerCtx<'_> {
             // without changing value.
             let r = self.f.append_inst(
                 self.cur_block,
-                InstKind::Call(
+                InstKind::call(
                     self.intrinsics.any_arith,
                     vec![
                         Operand::ConstI64(1), // op=Mul
@@ -232,7 +232,7 @@ impl LowerCtx<'_> {
         // materialized temp (no-op for every other input).
         self.f.append_void(
             self.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 self.intrinsics.any_unbox_settle,
                 vec![v, Operand::Value(r_value)],
             ),
@@ -242,7 +242,7 @@ impl LowerCtx<'_> {
         // without this check the undefined placeholder leaked out as
         // the result and the stranded throw poisoned the next entry
         // (rotation 370: `+b` over any(bigint) printed `undefined`).
-        self.emit_throw_check(None);
+        self.check_kernel();
         result
     }
 
@@ -255,19 +255,19 @@ impl LowerCtx<'_> {
     fn lower_unary_any_bitnot(&mut self, v: Operand) -> Operand {
         let r_tag = self.f.append_inst(
             self.cur_block,
-            InstKind::Call(self.intrinsics.any_unbox_tag, vec![v]),
+            InstKind::call(self.intrinsics.any_unbox_tag, vec![v]),
             Type::I64,
             None,
         );
         let r_value = self.f.append_inst(
             self.cur_block,
-            InstKind::Call(self.intrinsics.any_unbox_value, vec![v]),
+            InstKind::call(self.intrinsics.any_unbox_value, vec![v]),
             Type::I64,
             None,
         );
         let r = self.f.append_inst(
             self.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 self.intrinsics.any_bitnot,
                 vec![Operand::Value(r_tag), Operand::Value(r_value)],
             ),
@@ -278,14 +278,14 @@ impl LowerCtx<'_> {
         // materialized temp (no-op for every other input).
         self.f.append_void(
             self.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 self.intrinsics.any_unbox_settle,
                 vec![v, Operand::Value(r_value)],
             ),
         );
         // §7.1.4 pending throws (Symbol reject / OrdinaryToPrimitive
         // both-objects) — same leak the arith twin had (rotation 370).
-        self.emit_throw_check(None);
+        self.check_kernel();
         Operand::Value(r)
     }
 
@@ -311,7 +311,7 @@ impl LowerCtx<'_> {
         {
             let boxed = self.box_to_any(v);
             let n = self.coerce_any_to_number(boxed, Type::F64);
-            self.emit_throw_check(None);
+            self.check_kernel();
             return n;
         }
         match op {
@@ -328,7 +328,7 @@ impl LowerCtx<'_> {
                     // up and emits the sign-preserving FSub.
                     let r = self.f.append_inst(
                         self.cur_block,
-                        InstKind::Call(self.intrinsics.str_to_number, vec![v]),
+                        InstKind::call(self.intrinsics.str_to_number, vec![v]),
                         Type::F64,
                         None,
                     );
@@ -347,7 +347,7 @@ impl LowerCtx<'_> {
                     // parse failures.
                     let r = self.f.append_inst(
                         self.cur_block,
-                        InstKind::Call(self.intrinsics.str_to_number, vec![v]),
+                        InstKind::call(self.intrinsics.str_to_number, vec![v]),
                         Type::F64,
                         None,
                     );
@@ -369,7 +369,7 @@ impl LowerCtx<'_> {
                     // NaN → 0 → -1 (matches bun's `~'abc' === -1`).
                     let r = self.f.append_inst(
                         self.cur_block,
-                        InstKind::Call(self.intrinsics.str_to_number, vec![v]),
+                        InstKind::call(self.intrinsics.str_to_number, vec![v]),
                         Type::F64,
                         None,
                     );
@@ -395,7 +395,7 @@ impl LowerCtx<'_> {
                 // arithmetic path (caller side).
                 let r = self.f.append_inst(
                     self.cur_block,
-                    InstKind::Call(self.intrinsics.bigint_neg, vec![v]),
+                    InstKind::call(self.intrinsics.bigint_neg, vec![v]),
                     Type::BigInt,
                     None,
                 );

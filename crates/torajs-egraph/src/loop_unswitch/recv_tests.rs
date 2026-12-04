@@ -62,7 +62,13 @@ fn nested_callback_loop(cell_ty: Type, mask: i64) -> Module {
             block(
                 0,
                 vec![
-                    inst(0, InstKind::Call(FuncId(0), vec![])),
+                    inst(
+                        0,
+                        InstKind::Call(
+                            torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
+                            vec![],
+                        ),
+                    ),
                     inst(9, InstKind::Copy(Type::I64, zero())),
                 ],
                 br(1),
@@ -97,8 +103,22 @@ fn nested_callback_loop(cell_ty: Type, mask: i64) -> Module {
                 cond_br(6, 4, 7),
             ),
             block(4, vec![], cond_br(4, 5, 6)),
-            block(5, vec![inst(7, InstKind::Call(FuncId(1), vec![]))], br(9)),
-            block(6, vec![inst(8, InstKind::Call(FuncId(2), vec![]))], br(9)),
+            block(
+                5,
+                vec![inst(
+                    7,
+                    InstKind::Call(torajs_core::ssa::CallTarget::post_settle(FuncId(1)), vec![]),
+                )],
+                br(9),
+            ),
+            block(
+                6,
+                vec![inst(
+                    8,
+                    InstKind::Call(torajs_core::ssa::CallTarget::post_settle(FuncId(2)), vec![]),
+                )],
+                br(9),
+            ),
             block(
                 7,
                 vec![
@@ -119,6 +139,7 @@ fn nested_callback_loop(cell_ty: Type, mask: i64) -> Module {
         ],
         values,
         current_origin: None,
+        origin: Default::default(),
     };
     Module {
         funcs: vec![f],
@@ -142,7 +163,7 @@ fn a_receiver_test_is_decided_in_a_nested_loop() {
     let calls = |fid: u32| {
         (m.funcs[0].blocks.iter())
             .flat_map(|b| &b.insts)
-            .filter(|i| matches!(i.kind, InstKind::Call(FuncId(f), _) if f == fid))
+            .filter(|i| matches!(&i.kind, InstKind::Call(tgt, _) if tgt.fid().0 == fid))
             .count()
     };
     assert_eq!((calls(1), calls(2)), (1, 1));
@@ -186,9 +207,10 @@ fn with_second_receiver_test(m: &mut Module) {
     ] {
         f.values.push(ValueInfo { ty, name: None });
     }
-    f.blocks[0]
-        .insts
-        .push(inst(12, InstKind::Call(FuncId(0), vec![])));
+    f.blocks[0].insts.push(inst(
+        12,
+        InstKind::Call(torajs_core::ssa::CallTarget::post_settle(FuncId(0)), vec![]),
+    ));
     f.blocks[2].insts.extend([
         inst(13, InstKind::Load(Type::I64, v(12), 0)),
         inst(
@@ -204,7 +226,10 @@ fn with_second_receiver_test(m: &mut Module) {
     };
     f.blocks.push(block(
         10,
-        vec![inst(16, InstKind::Call(FuncId(3), vec![]))],
+        vec![inst(
+            16,
+            InstKind::Call(torajs_core::ssa::CallTarget::post_settle(FuncId(3)), vec![]),
+        )],
         Terminator::Br(BlockId(9)),
     ));
     f.blocks.push(block(11, vec![], Terminator::Br(BlockId(9))));

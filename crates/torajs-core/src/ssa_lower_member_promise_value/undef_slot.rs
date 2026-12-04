@@ -41,7 +41,7 @@ pub(crate) fn keep_undefined(
 ) -> ValueId {
     let cb = ctx.cur_block;
     let any = Operand::ConstI64(crate::ssa_lower_promise_repr_mark::REPR_ANY);
-    let read = InstKind::Call(ctx.intrinsics.promise_get_value_as, vec![cell, any]);
+    let read = InstKind::call(ctx.intrinsics.promise_get_value_as, vec![cell, any]);
     let boxed = ctx.f.append_inst(cb, read, Type::I64, None);
     let undef = torajs_abi::nanbox::VALUE_UNDEFINED as i64;
     let is_undef = ctx.cmp(IPred::Eq, Operand::Value(boxed), Operand::ConstI64(undef));

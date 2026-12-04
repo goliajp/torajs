@@ -49,7 +49,7 @@ pub(crate) fn coerce_undefable_f64(ctx: &mut LowerCtx, v: Operand) -> (Operand, 
     ctx.cur_block = num_blk;
     let r = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.f64_to_str, vec![v]),
+        InstKind::call(ctx.intrinsics.f64_to_str, vec![v]),
         Type::Str,
         None,
     );
@@ -109,7 +109,7 @@ pub(crate) fn coerce_nullable_ptr_to_str(ctx: &mut LowerCtx, v: Operand) -> (Ope
     ctx.cur_block = null_blk;
     let n = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.null_to_str, vec![]),
+        InstKind::call(ctx.intrinsics.null_to_str, vec![]),
         Type::Str,
         None,
     );
@@ -151,7 +151,7 @@ pub(crate) fn coerce_nullable_ptr_to_str(ctx: &mut LowerCtx, v: Operand) -> (Ope
         ctx.cur_block = undef_blk;
         let u = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.undefined_to_str, vec![]),
+            InstKind::call(ctx.intrinsics.undefined_to_str, vec![]),
             Type::Str,
             None,
         );
@@ -198,7 +198,7 @@ pub(crate) fn coerce_to_str(ctx: &mut LowerCtx, v: Operand, undefable: bool) -> 
         Type::Substr => {
             let r = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.substr_to_owned, vec![v]),
+                InstKind::call(ctx.intrinsics.substr_to_owned, vec![v]),
                 Type::Str,
                 None,
             );
@@ -207,7 +207,7 @@ pub(crate) fn coerce_to_str(ctx: &mut LowerCtx, v: Operand, undefable: bool) -> 
         Type::I64 => {
             let r = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.i64_to_str, vec![v]),
+                InstKind::call(ctx.intrinsics.i64_to_str, vec![v]),
                 Type::Str,
                 None,
             );
@@ -219,7 +219,7 @@ pub(crate) fn coerce_to_str(ctx: &mut LowerCtx, v: Operand, undefable: bool) -> 
             }
             let r = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.f64_to_str, vec![v]),
+                InstKind::call(ctx.intrinsics.f64_to_str, vec![v]),
                 Type::Str,
                 None,
             );
@@ -228,7 +228,7 @@ pub(crate) fn coerce_to_str(ctx: &mut LowerCtx, v: Operand, undefable: bool) -> 
         Type::Bool => {
             let r = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.bool_to_str, vec![v]),
+                InstKind::call(ctx.intrinsics.bool_to_str, vec![v]),
                 Type::Str,
                 None,
             );
@@ -240,7 +240,7 @@ pub(crate) fn coerce_to_str(ctx: &mut LowerCtx, v: Operand, undefable: bool) -> 
             // (rc-managed; helper handles the inc).
             let r = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.bigint_to_string, vec![v]),
+                InstKind::call(ctx.intrinsics.bigint_to_string, vec![v]),
                 Type::Str,
                 None,
             );
@@ -252,7 +252,7 @@ pub(crate) fn coerce_to_str(ctx: &mut LowerCtx, v: Operand, undefable: bool) -> 
             // V3-18 m1.d — ToString(null) is "null".
             let r = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.null_to_str, vec![]),
+                InstKind::call(ctx.intrinsics.null_to_str, vec![]),
                 Type::Str,
                 None,
             );
@@ -336,13 +336,13 @@ fn heap_cell_to_str(ctx: &mut LowerCtx, v: Operand) -> (Operand, bool) {
 fn any_to_str(ctx: &mut LowerCtx, v: Operand) -> (Operand, bool) {
     let tag = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.any_unbox_tag, vec![v]),
+        InstKind::call(ctx.intrinsics.any_unbox_tag, vec![v]),
         Type::I64,
         None,
     );
     let raw = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.any_unbox_value, vec![v]),
+        InstKind::call(ctx.intrinsics.any_unbox_value, vec![v]),
         Type::I64,
         None,
     );
@@ -357,16 +357,16 @@ fn prim_pair_to_str(
 ) -> (Operand, bool) {
     let s = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.any_to_str_prim, vec![tag, raw]),
+        InstKind::call(ctx.intrinsics.any_to_str_prim, vec![tag, raw]),
         Type::Str,
         None,
     );
     if let Some(src) = settle {
         ctx.f.append_void(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.any_unbox_settle, vec![src, raw]),
+            InstKind::call(ctx.intrinsics.any_unbox_settle, vec![src, raw]),
         );
     }
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     (Operand::Value(s), true)
 }

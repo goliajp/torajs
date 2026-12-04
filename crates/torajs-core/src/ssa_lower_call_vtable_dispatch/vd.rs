@@ -17,7 +17,7 @@
 //! for (no body on its class's chain has a signature) keeps the slot.
 
 use crate::ast::ExprId;
-use crate::ssa::{FuncId, InstKind, Operand, SigId, Type, ValueId};
+use crate::ssa::{FuncId, Operand, SigId, Type, ValueId};
 use crate::ssa_lower::LowerCtx;
 
 pub(crate) const DECL_PREFIX: &str = "__vd_";
@@ -112,9 +112,15 @@ pub(crate) fn decl(ctx: &LowerCtx<'_>, class: &str, method: &str, sig: SigId) ->
     Some(fid)
 }
 
-/// The call of declaration `d` with `argv`.
-pub(crate) fn call(ctx: &mut LowerCtx<'_>, d: FuncId, argv: Vec<Operand>, ret: Type) -> ValueId {
-    (ctx.f).append_inst(ctx.cur_block, InstKind::Call(d, argv), ret, None)
+/// The call of declaration `d` with `argv`. Another module can still
+/// bind a body to `d`, so the check after it always stays.
+pub(crate) fn call(
+    ctx: &mut LowerCtx<'_>,
+    d: FuncId,
+    argv: Vec<Operand>,
+    ret: Type,
+) -> (ValueId, crate::ssa::CallGroup) {
+    ctx.call_user(d, argv, Some(ret)).split()
 }
 
 /// `v`, unless it is `None` for a call through an open class (`open`):

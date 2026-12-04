@@ -113,7 +113,7 @@ fn compare_value(
                     };
                     ctx.f.append_inst(
                         cmp_blk,
-                        InstKind::Call(intrinsic, vec![scrut_val, v]),
+                        InstKind::call(intrinsic, vec![scrut_val, v]),
                         Type::Bool,
                         None,
                     )
@@ -126,7 +126,7 @@ fn compare_value(
                 };
                 ctx.f.append_inst(
                     cmp_blk,
-                    InstKind::Call(intrinsic, vec![scrut_val, v]),
+                    InstKind::call(intrinsic, vec![scrut_val, v]),
                     Type::Bool,
                     None,
                 )

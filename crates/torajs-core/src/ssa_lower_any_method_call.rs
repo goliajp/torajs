@@ -139,7 +139,7 @@ pub(crate) fn emit_any_method_call(
     let argc = args.len();
     let result = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.any_method_call,
             vec![
                 recv,

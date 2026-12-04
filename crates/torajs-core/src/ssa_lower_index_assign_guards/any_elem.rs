@@ -132,7 +132,7 @@ impl<'a> LowerCtx<'a> {
             Operand::ConstI64(t) if t != ANY_HEAP_TAG => {}
             Operand::ConstI64(_) => {
                 self.f
-                    .append_void(self.cur_block, InstKind::Call(drop, vec![value]));
+                    .append_void(self.cur_block, InstKind::call(drop, vec![value]));
             }
             _ => {
                 let heap = self.f.append_inst(
@@ -145,7 +145,7 @@ impl<'a> LowerCtx<'a> {
                 let after = self.f.add_block();
                 self.cond_br(Operand::Value(heap), drop_blk, after);
                 self.f
-                    .append_void(drop_blk, InstKind::Call(drop, vec![value]));
+                    .append_void(drop_blk, InstKind::call(drop, vec![value]));
                 self.f.set_term(drop_blk, Terminator::Br(after));
                 self.cur_block = after;
             }
@@ -155,9 +155,9 @@ impl<'a> LowerCtx<'a> {
             let raiser = self.intrinsics.throw_type_error_str;
             self.f.append_void(
                 self.cur_block,
-                InstKind::Call(raiser, vec![Operand::Value(msg)]),
+                InstKind::call(raiser, vec![Operand::Value(msg)]),
             );
-            self.emit_throw_check(None);
+            self.check_kernel();
         }
         let cb = self.cur_block;
         self.f.set_term(cb, Terminator::Br(done));
@@ -197,10 +197,10 @@ impl<'a> LowerCtx<'a> {
     }
 
     fn call_index_leg(&mut self, leg: &str, (arr, idx): (Operand, Operand), ret: Type) -> Operand {
-        let leg = self.fn_table[leg];
+        let leg = self.fn_table.kernel(leg).expect("declared with its kernel");
         Operand::Value(self.f.append_inst(
             self.cur_block,
-            InstKind::Call(leg, vec![arr, idx]),
+            InstKind::call(leg, vec![arr, idx]),
             ret,
             None,
         ))

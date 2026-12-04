@@ -3,7 +3,7 @@
 //! helper call, a may-throw lower of a sibling subexpression), moved
 //! out of `ssa_lower_ctx_struct.rs` as their own state family.
 
-use crate::ssa::{FuncId, Operand, Type, ValueId};
+use crate::ssa::{Operand, Type, ValueId};
 
 #[derive(Default)]
 pub(crate) struct TempScratch {
@@ -22,7 +22,7 @@ pub(crate) struct TempScratch {
     /// A consumer holding an owned temp while it emits anything
     /// that can raise parks it (`LowerCtx::push_throw_temp`) and
     /// unparks (`pop_throw_temp`) at its normal-path release site;
-    /// every `emit_throw_check`'s throw path drops the live slots
+    /// every `emit_throw_check_inner`'s throw path drops the live slots
     /// (newest first) before branching to the catch / propagate
     /// destination — neither destination can know about a value
     /// that never reached a local. Slots are `Option` so unpark
@@ -69,7 +69,7 @@ pub(crate) enum ThrowTemp {
     /// A stack record a kernel holds resources through (the replace
     /// walk's transcoded subject): the throw path calls its close
     /// kernel on the record, the normal path calls it at the exit.
-    Close(FuncId, ValueId),
+    Close(crate::ssa::Kernel, ValueId),
     /// Rotation 550 — a typed alloca whose current pointee is the
     /// temp (a HOF loop's growing dst array, a reduce accumulator):
     /// the throw path loads it with its type and runs the typed drop.

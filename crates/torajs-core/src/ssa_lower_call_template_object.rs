@@ -42,7 +42,7 @@ pub(crate) fn try_lower(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Option<Opera
     let cur_block = ctx.cur_block;
     ctx.f.append_void(
         cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.template_object_begin,
             vec![Operand::ConstI64(site), Operand::ConstI64(n)],
         ),
@@ -61,7 +61,7 @@ pub(crate) fn try_lower(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Option<Opera
         let cur_block = ctx.cur_block;
         ctx.f.append_void(
             cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.template_object_str,
                 vec![Operand::Value(cv), Operand::Value(rv)],
             ),
@@ -70,7 +70,7 @@ pub(crate) fn try_lower(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Option<Opera
     let cur_block = ctx.cur_block;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(ctx.intrinsics.template_object_end, vec![]),
+        InstKind::call(ctx.intrinsics.template_object_end, vec![]),
         Type::Any,
         None,
     );

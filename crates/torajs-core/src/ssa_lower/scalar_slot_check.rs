@@ -54,7 +54,7 @@ fn first_raw_any(module: &Module, f: &Function) -> Option<String> {
                         ));
                     }
                 }
-                InstKind::CallIndirect(sig, _, args) => {
+                InstKind::CallIndirect(_, sig, _, args) => {
                     let mut params = module.signatures[sig.0 as usize].0.iter().copied();
                     if let Some(i) = bool_param(&mut params, args) {
                         return Some(format!(

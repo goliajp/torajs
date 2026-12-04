@@ -445,6 +445,7 @@ mod tests {
                 .map(|ty| ValueInfo { ty, name: None })
                 .collect(),
             current_origin: None,
+            origin: Default::default(),
         }
     }
 

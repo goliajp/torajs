@@ -94,6 +94,7 @@ mod tests {
                 term: Terminator::Ret(Some(v(3))),
             }],
             current_origin: None,
+            origin: Default::default(),
         };
         Module {
             funcs: vec![f],

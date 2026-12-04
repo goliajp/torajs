@@ -148,7 +148,7 @@ pub(crate) fn begin_loop(
         );
         let reserved = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.arr_reserve,
                 vec![Operand::Value(cur_dst), Operand::Value(len)],
             ),

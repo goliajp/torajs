@@ -138,7 +138,10 @@ pub(super) fn reserve_accumulators(module: &mut Module) -> u32 {
                 i,
                 Inst {
                     result: Some(cell),
-                    kind: InstKind::Call(fid, vec![Operand::ConstI64(bytes)]),
+                    kind: InstKind::Call(
+                        torajs_core::ssa::CallTarget::post_settle(fid),
+                        vec![Operand::ConstI64(bytes)],
+                    ),
                     origin,
                 },
             );
@@ -217,7 +220,7 @@ mod tests {
         Inst {
             result: Some(ValueId(result)),
             kind: InstKind::Call(
-                STR_APPEND_LIT,
+                torajs_core::ssa::CallTarget::post_settle(STR_APPEND_LIT),
                 vec![v(acc), Operand::ConstI64(120), Operand::ConstI64(meta)],
             ),
             origin: None,
@@ -274,7 +277,7 @@ mod tests {
                 if args == &[Operand::ConstI64(SEED_UNITS)]
                     || args == &[Operand::ConstI64(SEED_UNITS * 2)] =>
             {
-                Some(*fid)
+                Some(fid.fid())
             }
             _ => None,
         }

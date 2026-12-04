@@ -47,14 +47,14 @@ pub(crate) fn try_dispatch(
             let v = if recv_ty == Type::Str {
                 ctx.f.append_inst(
                     ctx.cur_block,
-                    InstKind::Call(ctx.intrinsics.str_char_at, vec![recv_op, idx_val]),
+                    InstKind::call(ctx.intrinsics.str_char_at, vec![recv_op, idx_val]),
                     Type::Substr,
                     None,
                 )
             } else {
                 ctx.f.append_inst(
                     ctx.cur_block,
-                    InstKind::Call(
+                    InstKind::call(
                         ctx.intrinsics.substr_slice,
                         vec![recv_op, idx_val, Operand::ConstI64(1)],
                     ),
@@ -89,7 +89,7 @@ pub(crate) fn try_dispatch(
         };
         let v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(target, vec![recv_op, idx_val]),
+            InstKind::call(target, vec![recv_op, idx_val]),
             ret,
             None,
         );
@@ -136,7 +136,7 @@ pub(crate) fn try_dispatch(
             // bytes from past the parent's data.
             ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.str_char_at, vec![recv_op, idx_val]),
+                InstKind::call(ctx.intrinsics.str_char_at, vec![recv_op, idx_val]),
                 Type::Substr,
                 None,
             )
@@ -149,7 +149,7 @@ pub(crate) fn try_dispatch(
             );
             ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(
+                InstKind::call(
                     ctx.intrinsics.substr_slice,
                     vec![recv_op, idx_val, Operand::Value(end)],
                 ),

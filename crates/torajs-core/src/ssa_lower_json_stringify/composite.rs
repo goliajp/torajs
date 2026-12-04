@@ -104,7 +104,7 @@ pub(super) fn with_null_gate(
 fn coerce_sentinel_to_null(ctx: &mut LowerCtx, s: Operand) -> Operand {
     let is_undef = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.str_is_undef, vec![s]),
+        InstKind::call(ctx.intrinsics.str_is_undef, vec![s]),
         Type::Bool,
         None,
     );
@@ -173,7 +173,7 @@ pub(super) fn concat_indent(
 ) -> Operand {
     let indent = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.json_indent,
             vec![*gap, Operand::ConstI64(depth as i64)],
         ),
@@ -182,7 +182,7 @@ pub(super) fn concat_indent(
     );
     let out = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.str_concat, vec![acc, Operand::Value(indent)]),
+        InstKind::call(ctx.intrinsics.str_concat, vec![acc, Operand::Value(indent)]),
         Type::Str,
         None,
     );
@@ -206,7 +206,7 @@ pub(super) fn concat_close_indent(
 ) -> Operand {
     let out = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.json_close_indent,
             vec![acc, *gap, Operand::ConstI64(depth as i64)],
         ),
@@ -303,7 +303,7 @@ fn emit_elem_separator(
     );
     let with_sep = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.str_concat,
             vec![Operand::Value(acc_now), Operand::Value(comma)],
         ),
@@ -399,7 +399,7 @@ pub(super) fn lower_arr_walk(
     // lane only knows at runtime (the walk is a loop, not an unfold).
     let idx_key = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.i64_to_str, vec![Operand::Value(i_now)]),
+        InstKind::call(ctx.intrinsics.i64_to_str, vec![Operand::Value(i_now)]),
         Type::Str,
         None,
     );
@@ -443,7 +443,7 @@ pub(super) fn lower_arr_walk(
     };
     let with_elem = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.str_concat, vec![acc_now2, elem_str]),
+        InstKind::call(ctx.intrinsics.str_concat, vec![acc_now2, elem_str]),
         Type::Str,
         None,
     );
@@ -480,7 +480,7 @@ pub(super) fn lower_arr_walk(
     };
     let result = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.str_concat,
             vec![acc_final, Operand::Value(rbrack)],
         ),

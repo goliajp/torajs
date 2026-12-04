@@ -41,7 +41,7 @@ pub(crate) fn run(
         &mut HashMap<FuncId, ssa::SigId>,
     ),
     init_a: &InitA,
-    weakref_target_dying: FuncId,
+    weakref_target_dying: crate::ssa::Kernel,
 ) -> EnvDropSetup {
     let mut env_drop_fids: Vec<(String, FuncId, ssa::SigId)> = Vec::new();
     let mut env_trace_fids: Vec<(String, FuncId)> = Vec::new();
@@ -110,6 +110,7 @@ pub(crate) fn run(
             crate::ssa_lower::CLOSURE_DROP_FN_OFF,
             init_a.obj_capture.obj_drop_sized,
         );
+        ssa::RtBody::mark(&mut f);
         module.funcs.push(f);
         (fid, sig)
     };

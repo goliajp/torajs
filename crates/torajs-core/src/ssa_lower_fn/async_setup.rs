@@ -33,17 +33,17 @@ use crate::ssa_lower_synthesize_main::declare_intrinsic;
 /// The runtime calls of the frame code.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct FrameCalls {
-    pub(crate) result_alloc: FuncId,
-    pub(crate) await_promise: FuncId,
-    pub(crate) await_direct: FuncId,
-    pub(crate) ret: FuncId,
-    pub(crate) throw: FuncId,
-    pub(crate) unwind: FuncId,
+    pub(crate) result_alloc: crate::ssa::Kernel,
+    pub(crate) await_promise: crate::ssa::Kernel,
+    pub(crate) await_direct: crate::ssa::Kernel,
+    pub(crate) ret: crate::ssa::Kernel,
+    pub(crate) throw: crate::ssa::Kernel,
+    pub(crate) unwind: crate::ssa::Kernel,
     /// The placeholder the body asks whether its frame is cancelled
     /// through (`suspend::cancel`); [`frame_body`] reads the word.
-    pub(crate) cancelled: FuncId,
-    pub(crate) release_links: FuncId,
-    pub(crate) trace_links: FuncId,
+    pub(crate) cancelled: crate::ssa::Kernel,
+    pub(crate) release_links: crate::ssa::Kernel,
+    pub(crate) trace_links: crate::ssa::Kernel,
     /// The trace visit callback's signature.
     pub(crate) visit_sig: SigId,
 }
@@ -149,7 +149,7 @@ fn frame_trace(name: &str, calls: &FrameCalls, traced: &[u32]) -> ssa::Function 
         .map(|n| Operand::Value(f.add_param(Type::Ptr, n)))
         .collect();
     let b = f.add_block();
-    f.append_void(b, InstKind::Call(calls.trace_links, args.clone()));
+    f.append_void(b, InstKind::call(calls.trace_links, args.clone()));
     for &i in traced {
         let off = FRAME_PARAMS_OFF + 8 * u64::from(i);
         let base = f.append_inst(b, InstKind::PtrToInt(args[0]), Type::I64, None);
@@ -163,9 +163,10 @@ fn frame_trace(name: &str, calls: &FrameCalls, traced: &[u32]) -> ssa::Function 
         let child = f.append_inst(b, InstKind::Load(Type::Ptr, args[0], off), Type::Ptr, None);
         let idx = Operand::ConstI64((off / 8) as i64);
         let visit = vec![idx, Operand::Value(child), Operand::Value(addr), args[2]];
-        f.append_void(b, InstKind::CallIndirect(calls.visit_sig, args[1], visit));
+        f.call_rt_indirect(b, (calls.visit_sig, args[1]), visit, None);
     }
     f.set_term(b, ssa::Terminator::Ret(None));
+    crate::ssa::RtBody::mark(&mut f);
     f
 }
 
@@ -241,14 +242,14 @@ pub(crate) fn install(
         ret_repr,
     });
     module.suspend_runtime = Some(SuspendRuntime {
-        trace_links: calls.trace_links,
+        trace_links: calls.trace_links.fid(),
         visit_sig: calls.visit_sig,
-        await_promise: calls.await_promise,
-        await_direct: calls.await_direct,
-        ret: calls.ret,
-        throw: calls.throw,
-        obj_alloc: intrinsics.obj_alloc,
-        obj_drop_sized: intrinsics.obj_drop_sized,
+        await_promise: calls.await_promise.fid(),
+        await_direct: calls.await_direct.fid(),
+        ret: calls.ret.fid(),
+        throw: calls.throw.fid(),
+        obj_alloc: intrinsics.obj_alloc.fid(),
+        obj_drop_sized: intrinsics.obj_drop_sized.fid(),
     });
 }
 
@@ -257,7 +258,7 @@ pub(crate) fn install(
 /// parameter area on entry, under the value it had, and each call of
 /// the `cancelled` placeholder becomes the read of the frame's cancel
 /// word.
-fn frame_body(mut f: ssa::Function, name: &str, cancelled: FuncId) -> ssa::Function {
+fn frame_body(mut f: ssa::Function, name: &str, cancelled: crate::ssa::Kernel) -> ssa::Function {
     f.name = format!("__async_resume_{name}").into();
     let params = std::mem::take(&mut f.params);
     let frame = f.add_param(Type::Ptr, "__frame");
@@ -273,7 +274,7 @@ fn frame_body(mut f: ssa::Function, name: &str, cancelled: FuncId) -> ssa::Funct
     let loads: Vec<Inst> = loads.collect();
     f.blocks[0].insts.splice(0..0, loads);
     for i in f.blocks.iter_mut().flat_map(|b| b.insts.iter_mut()) {
-        if matches!(&i.kind, InstKind::Call(fid, _) if *fid == cancelled) {
+        if matches!(&i.kind, InstKind::Call(fid, _) if *fid == cancelled.into()) {
             i.kind = InstKind::Load(Type::I64, Operand::Value(frame), FRAME_DIRECT_OFF);
         }
     }

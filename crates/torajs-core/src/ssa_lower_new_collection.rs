@@ -34,12 +34,12 @@ pub(crate) fn lower_iterable_init(
     let cur_block = ctx.cur_block;
     ctx.f.append_void(
         cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.collection_init_from_iterable,
             vec![target_any, src_any, Operand::ConstI64(kind)],
         ),
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     // Rotation 325 — the init consumes an OWNED source temp; an
     // ident-bound borrow keeps its binding's stake (dropping it here
     // stole that stake, and the binding's scope-end release then dec'd
@@ -56,7 +56,7 @@ pub(crate) fn lower_map(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Operand {
     let cur_block = ctx.cur_block;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(ctx.intrinsics.map_create, vec![]),
+        InstKind::call(ctx.intrinsics.map_create, vec![]),
         Type::Map,
         None,
     );
@@ -155,7 +155,7 @@ fn lower_map_clone(
     let cur_block = ctx.cur_block;
     let cloned = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(ctx.intrinsics.map_clone, vec![arg_op]),
+        InstKind::call(ctx.intrinsics.map_clone, vec![arg_op]),
         Type::Map,
         None,
     );
@@ -178,7 +178,7 @@ pub(crate) fn lower_set(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Operand {
     let cur_block = ctx.cur_block;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(ctx.intrinsics.set_create, vec![]),
+        InstKind::call(ctx.intrinsics.set_create, vec![]),
         Type::Set,
         None,
     );
@@ -260,14 +260,14 @@ fn lower_static_adder(ctx: &mut LowerCtx<'_>, target: &Operand, kind: i64) -> Op
     let cur_block = ctx.cur_block;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.collection_adder_resolve,
             vec![target_any, Operand::ConstI64(kind)],
         ),
         Type::Any,
         None,
     );
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Operand::Value(v)
 }
 
@@ -284,7 +284,7 @@ fn emit_static_add(
     let cur_block = ctx.cur_block;
     ctx.f.append_void(
         cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.collection_add_static,
             vec![
                 target_any,
@@ -305,7 +305,7 @@ fn emit_static_add(
 /// kernel skips the rest of the literal once a record is pending, so
 /// one check covers the whole initializer.
 fn finish_static_adder(ctx: &mut LowerCtx<'_>, adder: Operand) {
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     ctx.emit_drop_value(adder, Type::Any);
 }
 
@@ -319,7 +319,7 @@ fn lower_set_clone(
     let cur_block = ctx.cur_block;
     let cloned = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.set_union,
             vec![arg_op, Operand::ConstPtrNull],
         ),

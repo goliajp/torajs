@@ -117,12 +117,12 @@ pub(crate) fn try_lower(
                 // property that is there.
                 let k = ctx.f.append_inst(
                     ctx.cur_block,
-                    InstKind::Call(ctx.intrinsics.anyv_to_property_key, vec![k_raw]),
+                    InstKind::call(ctx.intrinsics.anyv_to_property_key, vec![k_raw]),
                     Type::Ptr,
                     None,
                 );
                 ctx.release_owned_temp(args[1], &k_raw);
-                ctx.emit_throw_check(None);
+                ctx.check_kernel();
                 resolved_key = true;
                 (k, None)
             } else {
@@ -142,18 +142,18 @@ pub(crate) fn try_lower(
         }
         let ans = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.struct_expando.any_own_prop_has,
                 vec![obj_op, Operand::Value(key_v)],
             ),
             Type::I64,
             None,
         );
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         if resolved_key {
             ctx.f.append_void(
                 ctx.cur_block,
-                InstKind::Call(
+                InstKind::call(
                     ctx.intrinsics.anyv_property_key_drop,
                     vec![Operand::Value(key_v)],
                 ),

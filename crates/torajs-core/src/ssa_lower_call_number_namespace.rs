@@ -85,19 +85,19 @@ fn lower_parse_float(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Operand {
     let s = if raw_ty == Type::Any {
         let tag = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.any_unbox_tag, vec![raw]),
+            InstKind::call(ctx.intrinsics.any_unbox_tag, vec![raw]),
             Type::I64,
             None,
         );
         let val = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.any_unbox_value, vec![raw]),
+            InstKind::call(ctx.intrinsics.any_unbox_value, vec![raw]),
             Type::I64,
             None,
         );
         let s_val = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.any_to_str,
                 vec![Operand::Value(tag), Operand::Value(val)],
             ),
@@ -108,21 +108,21 @@ fn lower_parse_float(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Operand {
         // materialized temp (no-op otherwise).
         ctx.f.append_void(
             ctx.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.any_unbox_settle,
                 vec![raw, Operand::Value(val)],
             ),
         );
         // Pending-throw propagation — see the bare-globals twin
         // (0-check audit, rotation 130 L3b).
-        ctx.emit_throw_check(None);
+        ctx.check_kernel();
         Operand::Value(s_val)
     } else {
         raw
     };
     let v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.num_parse_float, vec![s]),
+        InstKind::call(ctx.intrinsics.num_parse_float, vec![s]),
         Type::F64,
         None,
     );
@@ -156,13 +156,13 @@ fn lower_is_predicate(ctx: &mut LowerCtx<'_>, m_name: &str, args: &[ExprId]) -> 
     if matches!(arg_ty, Type::Any) {
         let tag = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.any_unbox_tag, vec![arg_op]),
+            InstKind::call(ctx.intrinsics.any_unbox_tag, vec![arg_op]),
             Type::I64,
             None,
         );
         let val = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.any_unbox_value, vec![arg_op]),
+            InstKind::call(ctx.intrinsics.any_unbox_value, vec![arg_op]),
             Type::I64,
             None,
         );
@@ -178,7 +178,7 @@ fn lower_is_predicate(ctx: &mut LowerCtx<'_>, m_name: &str, args: &[ExprId]) -> 
         };
         let v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(target, vec![Operand::Value(tag), Operand::Value(val)]),
+            InstKind::call(target, vec![Operand::Value(tag), Operand::Value(val)]),
             Type::Bool,
             None,
         );
@@ -188,7 +188,7 @@ fn lower_is_predicate(ctx: &mut LowerCtx<'_>, m_name: &str, args: &[ExprId]) -> 
         // pattern is still a valid tag probe here).
         ctx.f.append_void(
             ctx.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.any_unbox_settle,
                 vec![arg_op, Operand::Value(val)],
             ),
@@ -218,7 +218,7 @@ fn lower_is_predicate(ctx: &mut LowerCtx<'_>, m_name: &str, args: &[ExprId]) -> 
     };
     let v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(target, vec![arg_op]),
+        InstKind::call(target, vec![arg_op]),
         Type::Bool,
         None,
     );

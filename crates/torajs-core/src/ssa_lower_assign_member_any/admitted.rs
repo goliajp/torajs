@@ -94,10 +94,13 @@ fn lower_any_into_arr_slot(
         let call = InstKind::Call(f, vec![v_raw]);
         Operand::Value(ctx.f.append_inst(ctx.cur_block, call, Type::I64, None))
     };
-    let tag = unbox(ctx, ctx.intrinsics.any_unbox_tag);
-    let val = unbox(ctx, ctx.intrinsics.any_unbox_value_owned);
+    let tag = unbox(ctx, ctx.intrinsics.any_unbox_tag.into());
+    let val = unbox(ctx, ctx.intrinsics.any_unbox_value_owned.into());
     let key = ctx.intern_string_literal(field);
-    let entry = ctx.fn_table[crate::ssa_lower_intrinsics_any_cast::ARR_SLOT_SET];
+    let entry = ctx
+        .fn_table
+        .kernel(crate::ssa_lower_intrinsics_any_cast::ARR_SLOT_SET)
+        .expect("declared with its kernel");
     let strict = i64::from(!crate::ssa_lower_set_flavor::cur_fn_is_sloppy(ctx));
     let tail = vec![
         tag,
@@ -122,7 +125,10 @@ pub(crate) fn emit_admitted_set(
     tag: Operand,
     val: Operand,
 ) {
-    let entry = ctx.fn_table[crate::ssa_lower_intrinsics_any_cast::ADMITTED_SET];
+    let entry = ctx
+        .fn_table
+        .kernel(crate::ssa_lower_intrinsics_any_cast::ADMITTED_SET)
+        .expect("declared with its kernel");
     // the entry's last operand is the goal (a refusal throws when it is
     // non-zero), where the ordinary kernels take a hint
     let strict = i64::from(!crate::ssa_lower_set_flavor::cur_fn_is_sloppy(ctx));

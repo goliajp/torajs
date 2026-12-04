@@ -199,6 +199,7 @@ mod tests {
                 .map(|t| ValueInfo { ty: *t, name: None })
                 .collect(),
             current_origin: None,
+            origin: Default::default(),
         });
         m
     }
@@ -217,7 +218,13 @@ mod tests {
     }
 
     fn call() -> Inst {
-        inst(None, InstKind::Call(FuncId(0), vec![v(0)]))
+        inst(
+            None,
+            InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
+                vec![v(0)],
+            ),
+        )
     }
 
     /// The int arm proves `%0` a number, the call arm does not: the

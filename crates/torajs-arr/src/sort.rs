@@ -32,7 +32,7 @@
 //! `__torajs_throw_check`; on a pending throw the sort unwinds to a
 //! *complete permutation* of the original elements (no slot lost or
 //! duplicated — refcount balance is preserved) and returns early so
-//! the caller's SSA `emit_throw_check` propagates the throw.
+//! the caller's SSA `check_kernel` propagates the throw.
 
 use core::ffi::c_void;
 
@@ -187,7 +187,7 @@ unsafe fn sort_range<C: SortCmp>(
 /// Pure slot permutation: element bits move between slots of the
 /// same array, so refcounts are untouched. On a comparator throw the
 /// array is left as a complete (partially sorted) permutation and
-/// the pending throw propagates via the caller's `emit_throw_check`.
+/// the pending throw propagates via the caller's `check_kernel`.
 ///
 /// # Safety
 /// `extern "C"` ABI. `arr` must be a live `Array<T>` heap block with

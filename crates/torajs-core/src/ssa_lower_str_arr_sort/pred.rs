@@ -6,7 +6,7 @@
 //! `*_to_str` intrinsics feeding `str_sort_cmp` (undefined-last +
 //! null-as-"null" per §23.1.3.30.2 before the byte compare).
 
-use crate::ssa::{FPred, IPred, InstKind, Operand, Terminator, Type, ValueId};
+use crate::ssa::{CallGroup, FPred, IPred, InstKind, Operand, Terminator, Type, ValueId};
 use crate::ssa_lower::LowerCtx;
 use crate::ssa_lower_call_recv_gate::{HofRecv, call_hof_cb};
 
@@ -21,7 +21,8 @@ pub(super) struct CmpRoute {
 }
 
 /// Emit the `cmp(prev, cur) > 0` (or default-compare `prev > cur`)
-/// predicate in the current block and return its Bool value.
+/// predicate in the current block and return its Bool value, with the
+/// group of the comparator's call when the predicate made one.
 pub(super) fn emit_sort_pred(
     ctx: &mut LowerCtx<'_>,
     cmp_val: &Option<Operand>,
@@ -30,25 +31,10 @@ pub(super) fn emit_sort_pred(
     cur: ValueId,
     elem_ty: Type,
     route: &CmpRoute,
-) -> ValueId {
-    match (cmp_val, cmp_ty) {
+) -> (ValueId, Option<CallGroup>) {
+    let v = match (cmp_val, cmp_ty) {
         (Some(cv), Some(ct)) => {
-            // §23.1.3.30.2 steps 5-8 fire BEFORE the comparator — an
-            // undefined element sorts last without ever reaching the
-            // callback. The Str slot shapes carry the sentinel repr,
-            // pointer slots the generic cell (a hole a copy read as
-            // undefined); an Any slot carries the tag-5 immediate (刀 7
-            // G8a).
-            if elem_ty == Type::Substr || crate::ssa_lower_index_undef::has_undef_spelling(elem_ty)
-            {
-                let pre_fid = ctx.intrinsics.str_sort_undef_pre;
-                return emit_user_cmp_undef_pre(ctx, cv, ct, prev, cur, pre_fid, route);
-            }
-            if matches!(elem_ty, Type::Any) {
-                let pre_fid = ctx.intrinsics.any_sort_undef_pre;
-                return emit_user_cmp_undef_pre(ctx, cv, ct, prev, cur, pre_fid, route);
-            }
-            emit_user_cmp_pred(ctx, cv, ct, prev, cur, route)
+            return emit_user_sort_pred(ctx, (cv, ct), prev, cur, elem_ty, route);
         }
         _ => {
             // ES §23.1.3.30 SortCompare with no comparator =
@@ -70,7 +56,7 @@ pub(super) fn emit_sort_pred(
                 Type::I64 => Some((
                     ctx.f.append_inst(
                         ctx.cur_block,
-                        InstKind::Call(ctx.intrinsics.i64_to_str, vec![Operand::Value(v)]),
+                        InstKind::call(ctx.intrinsics.i64_to_str, vec![Operand::Value(v)]),
                         Type::Str,
                         None,
                     ),
@@ -79,7 +65,7 @@ pub(super) fn emit_sort_pred(
                 Type::F64 => Some((
                     ctx.f.append_inst(
                         ctx.cur_block,
-                        InstKind::Call(ctx.intrinsics.f64_to_str, vec![Operand::Value(v)]),
+                        InstKind::call(ctx.intrinsics.f64_to_str, vec![Operand::Value(v)]),
                         Type::Str,
                         None,
                     ),
@@ -88,7 +74,7 @@ pub(super) fn emit_sort_pred(
                 Type::Bool => Some((
                     ctx.f.append_inst(
                         ctx.cur_block,
-                        InstKind::Call(ctx.intrinsics.bool_to_str, vec![Operand::Value(v)]),
+                        InstKind::call(ctx.intrinsics.bool_to_str, vec![Operand::Value(v)]),
                         Type::Str,
                         None,
                     ),
@@ -103,19 +89,19 @@ pub(super) fn emit_sort_pred(
                 Type::Any => {
                     let tag = ctx.f.append_inst(
                         ctx.cur_block,
-                        InstKind::Call(ctx.intrinsics.any_unbox_tag, vec![Operand::Value(v)]),
+                        InstKind::call(ctx.intrinsics.any_unbox_tag, vec![Operand::Value(v)]),
                         Type::I64,
                         None,
                     );
                     let raw = ctx.f.append_inst(
                         ctx.cur_block,
-                        InstKind::Call(ctx.intrinsics.any_unbox_value, vec![Operand::Value(v)]),
+                        InstKind::call(ctx.intrinsics.any_unbox_value, vec![Operand::Value(v)]),
                         Type::I64,
                         None,
                     );
                     let s = ctx.f.append_inst(
                         ctx.cur_block,
-                        InstKind::Call(
+                        InstKind::call(
                             ctx.intrinsics.any_to_str,
                             vec![Operand::Value(tag), Operand::Value(raw)],
                         ),
@@ -127,7 +113,7 @@ pub(super) fn emit_sort_pred(
                     // the coerce_to_str Any arm's settle idiom.
                     ctx.f.append_void(
                         ctx.cur_block,
-                        InstKind::Call(
+                        InstKind::call(
                             ctx.intrinsics.any_unbox_settle,
                             vec![Operand::Value(v), Operand::Value(raw)],
                         ),
@@ -144,7 +130,7 @@ pub(super) fn emit_sort_pred(
                     Some((
                         ctx.f.append_inst(
                             ctx.cur_block,
-                            InstKind::Call(ctx.intrinsics.any_to_str, vec![tag, value]),
+                            InstKind::call(ctx.intrinsics.any_to_str, vec![tag, value]),
                             Type::Str,
                             None,
                         ),
@@ -159,12 +145,12 @@ pub(super) fn emit_sort_pred(
             // OrdinaryToPrimitive — a throwing user hook aborts the
             // sort (0-check audit, rotation 130 L3b).
             if matches!(elem_ty, Type::Any | Type::Obj(_) | Type::Arr(_)) {
-                ctx.emit_throw_check(None);
+                ctx.check_kernel();
             }
             if let (Some((ps, ps_minted)), Some((cs, cs_minted))) = (prev_s, cur_s) {
                 let r = ctx.f.append_inst(
                     ctx.cur_block,
-                    InstKind::Call(
+                    InstKind::call(
                         ctx.intrinsics.str_sort_cmp,
                         vec![Operand::Value(ps), Operand::Value(cs)],
                     ),
@@ -192,7 +178,33 @@ pub(super) fn emit_sort_pred(
                 )
             }
         }
+    };
+    (v, None)
+}
+
+/// The predicate of a user comparator.
+fn emit_user_sort_pred(
+    ctx: &mut LowerCtx<'_>,
+    (cv, ct): (&Operand, &Type),
+    prev: ValueId,
+    cur: ValueId,
+    elem_ty: Type,
+    route: &CmpRoute,
+) -> (ValueId, Option<CallGroup>) {
+    // §23.1.3.30.2 steps 5-8 fire BEFORE the comparator — an
+    // undefined element sorts last without ever reaching the
+    // callback. The Str slot shapes carry the sentinel repr,
+    // pointer slots the generic cell (a hole a copy read as
+    // undefined); an Any slot carries the tag-5 immediate.
+    if elem_ty == Type::Substr || crate::ssa_lower_index_undef::has_undef_spelling(elem_ty) {
+        let pre_fid = ctx.intrinsics.str_sort_undef_pre;
+        return emit_user_cmp_undef_pre(ctx, cv, ct, prev, cur, pre_fid, route);
     }
+    if matches!(elem_ty, Type::Any) {
+        let pre_fid = ctx.intrinsics.any_sort_undef_pre;
+        return emit_user_cmp_undef_pre(ctx, cv, ct, prev, cur, pre_fid, route);
+    }
+    emit_user_cmp_pred(ctx, cv, ct, prev, cur, route)
 }
 
 /// `cmp(prev, cur) > 0` — invoke the user comparator and widen its
@@ -204,7 +216,7 @@ fn emit_user_cmp_pred(
     prev: ValueId,
     cur: ValueId,
     route: &CmpRoute,
-) -> ValueId {
+) -> (ValueId, Option<CallGroup>) {
     // RFC 20260726-array-elem-width knife 11 — the elements' width and
     // the comparator's parameter width answer to two different classes,
     // and the wiring that ties them is a one-way width edge (elements
@@ -233,13 +245,16 @@ fn emit_user_cmp_pred(
     // variadic pack (the direct call would land «x, y» in the
     // reshaped sig's argv-pointer slot); the pack boxes each side,
     // so the F64 param alignment above is a no-op on this route.
-    let cmp_ret = if route.argv_face {
-        crate::ssa_lower_call_arr_ho_loop::emit_argv_face_call(ctx, cv, *ct, args, sig_skip, 2)
+    // the argv face's variadic conv checks on its own
+    let (cmp_ret, group) = if route.argv_face {
+        let f = crate::ssa_lower_call_arr_ho_loop::emit_argv_face_call;
+        (f(ctx, cv, *ct, args, sig_skip, 2), None)
     } else {
-        call_hof_cb(ctx, *cv, *ct, args, route.this_arg.as_ref(), 2)
+        let (v, group) = call_hof_cb(ctx, *cv, *ct, args, route.this_arg.as_ref(), 2);
+        (v, Some(group))
     };
     let cmp_ret_ty = ctx.f.value_type(cmp_ret);
-    match cmp_ret_ty {
+    let v = match cmp_ret_ty {
         // A comparator that returns nothing answers undefined, and
         // §23.1.3.30.2 reads ToNumber(undefined) = NaN as +0: never
         // "greater", so no shift. The predicate is still true when the
@@ -266,7 +281,7 @@ fn emit_user_cmp_pred(
         Type::Any => {
             let d = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.any_to_number, vec![Operand::Value(cmp_ret)]),
+                InstKind::call(ctx.intrinsics.any_to_number, vec![Operand::Value(cmp_ret)]),
                 Type::F64,
                 None,
             );
@@ -283,7 +298,8 @@ fn emit_user_cmp_pred(
             Type::Bool,
             None,
         ),
-    }
+    };
+    (v, group)
 }
 
 /// User-comparator predicate wrapped in the §23.1.3.30.2 undefined
@@ -298,13 +314,13 @@ fn emit_user_cmp_undef_pre(
     ct: &Type,
     prev: ValueId,
     cur: ValueId,
-    pre_fid: crate::ssa::FuncId,
+    pre_fid: crate::ssa::Kernel,
     route: &CmpRoute,
-) -> ValueId {
+) -> (ValueId, Option<CallGroup>) {
     let slot = ctx.alloca_in_entry(Type::Bool, Some("__sort_pred"));
     let pre = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(pre_fid, vec![Operand::Value(prev), Operand::Value(cur)]),
+        InstKind::call(pre_fid, vec![Operand::Value(prev), Operand::Value(cur)]),
         Type::I64,
         None,
     );
@@ -338,17 +354,18 @@ fn emit_user_cmp_undef_pre(
     );
     ctx.f.set_term(ctx.cur_block, Terminator::Br(after_blk));
     ctx.cur_block = cb_blk;
-    let cb_pred = emit_user_cmp_pred(ctx, cv, ct, prev, cur, route);
+    let (cb_pred, group) = emit_user_cmp_pred(ctx, cv, ct, prev, cur, route);
     ctx.f.append_void(
         ctx.cur_block,
         InstKind::Store(Operand::Value(cb_pred), Operand::Value(slot), 0),
     );
     ctx.f.set_term(ctx.cur_block, Terminator::Br(after_blk));
     ctx.cur_block = after_blk;
-    ctx.f.append_inst(
+    let v = ctx.f.append_inst(
         ctx.cur_block,
         InstKind::Load(Type::Bool, Operand::Value(slot), 0),
         Type::Bool,
         None,
-    )
+    );
+    (v, group)
 }

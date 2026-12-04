@@ -23,7 +23,7 @@ pub(crate) fn emit(ctx: &mut LowerCtx, set_op: Operand) -> Operand {
     let arr_id = intern_arr_layout(ctx.arr_layouts, Type::Any);
     let mut dst = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.arr_alloc_any, vec![Operand::ConstI64(0)]),
+        InstKind::call(ctx.intrinsics.arr_alloc_any, vec![Operand::ConstI64(0)]),
         Type::Arr(arr_id),
         None,
     );
@@ -46,7 +46,7 @@ pub(crate) fn emit(ctx: &mut LowerCtx, set_op: Operand) -> Operand {
     ctx.cur_block = header_blk;
     let live = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.map_iter_next,
             vec![
                 set_op,
@@ -94,7 +94,7 @@ pub(crate) fn emit(ctx: &mut LowerCtx, set_op: Operand) -> Operand {
     // → no-op), letting us skip the inline ICmp + branch.
     ctx.f.append_void(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.any_payload_rc_inc,
             vec![Operand::Value(kt_v), Operand::Value(kv_v)],
         ),
@@ -107,7 +107,7 @@ pub(crate) fn emit(ctx: &mut LowerCtx, set_op: Operand) -> Operand {
     );
     let new_dst = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.arr_push_any,
             vec![
                 Operand::Value(cur_dst),

@@ -22,39 +22,40 @@
 //! chunk 113 continuation of the Pass 0 multi-sub-sibling split
 //! (chunks 110/111/112).
 
-use crate::ssa::{FuncId, Module, Type};
+use crate::ssa::Kernel;
+use crate::ssa::{Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
 pub(crate) struct StrAIds {
-    pub str_repeat: FuncId,
-    pub str_to_upper: FuncId,
-    pub str_to_lower: FuncId,
-    pub str_trim: FuncId,
-    pub str_trim_start: FuncId,
-    pub str_trim_end: FuncId,
-    pub str_pad_start: FuncId,
-    pub str_pad_end: FuncId,
-    pub str_from_char_code: FuncId,
+    pub str_repeat: Kernel,
+    pub str_to_upper: Kernel,
+    pub str_to_lower: Kernel,
+    pub str_trim: Kernel,
+    pub str_trim_start: Kernel,
+    pub str_trim_end: Kernel,
+    pub str_pad_start: Kernel,
+    pub str_pad_end: Kernel,
+    pub str_from_char_code: Kernel,
     /// §22.1.2.1's `ToUint16` over the Number itself — ±∞ and NaN
     /// map to +0, which an i64 parameter cannot express.
-    pub str_from_char_code_f64: FuncId,
-    pub str_from_code_point: FuncId,
+    pub str_from_char_code_f64: Kernel,
+    pub str_from_code_point: Kernel,
     /// §22.1.2.2's step over the Number itself — rejects a
     /// non-integral code point, which the i64 sibling cannot see.
-    pub str_from_code_point_f64: FuncId,
-    pub string_raw: FuncId,
-    pub str_normalize: FuncId,
-    pub str_is_well_formed: FuncId,
-    pub str_to_well_formed: FuncId,
-    pub str_to_locale_upper: FuncId,
-    pub str_to_locale_lower: FuncId,
-    pub str_locale_case_arr: FuncId,
-    pub str_locale_case_any: FuncId,
-    pub str_at: FuncId,
-    pub str_replace: FuncId,
-    pub str_replace_all: FuncId,
-    pub str_replace_fn: FuncId,
-    pub str_replace_all_fn: FuncId,
+    pub str_from_code_point_f64: Kernel,
+    pub string_raw: Kernel,
+    pub str_normalize: Kernel,
+    pub str_is_well_formed: Kernel,
+    pub str_to_well_formed: Kernel,
+    pub str_to_locale_upper: Kernel,
+    pub str_to_locale_lower: Kernel,
+    pub str_locale_case_arr: Kernel,
+    pub str_locale_case_any: Kernel,
+    pub str_at: Kernel,
+    pub str_replace: Kernel,
+    pub str_replace_all: Kernel,
+    pub str_replace_fn: Kernel,
+    pub str_replace_all_fn: Kernel,
 }
 
 pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> StrAIds {

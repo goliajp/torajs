@@ -84,7 +84,13 @@ fn char_sum_loop(extra: Vec<Inst>, ret: Operand) -> Module {
             block(
                 0,
                 vec![
-                    inst(0, InstKind::Call(FuncId(0), vec![])),
+                    inst(
+                        0,
+                        InstKind::Call(
+                            torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
+                            vec![],
+                        ),
+                    ),
                     inst(1, InstKind::Load(Type::I64, v(0), 0)),
                     inst(
                         2,
@@ -138,6 +144,7 @@ fn char_sum_loop(extra: Vec<Inst>, ret: Operand) -> Module {
         ],
         values,
         current_origin: None,
+        origin: Default::default(),
     };
     Module {
         funcs: vec![f],
@@ -190,7 +197,13 @@ fn nested_char_loops(outer_on_width: bool) -> Module {
             block(
                 0,
                 vec![
-                    inst(0, InstKind::Call(FuncId(0), vec![])),
+                    inst(
+                        0,
+                        InstKind::Call(
+                            torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
+                            vec![],
+                        ),
+                    ),
                     inst(1, InstKind::Load(Type::I64, v(0), 0)),
                     inst(
                         2,
@@ -276,6 +289,7 @@ fn nested_char_loops(outer_on_width: bool) -> Module {
         ],
         values,
         current_origin: None,
+        origin: Default::default(),
     };
     Module {
         funcs: vec![f],

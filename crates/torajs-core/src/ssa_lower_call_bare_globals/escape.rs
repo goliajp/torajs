@@ -28,7 +28,7 @@ pub(super) fn lower_escape(ctx: &mut LowerCtx<'_>, args: &[ExprId], escape: bool
         let cur_block = ctx.cur_block;
         let u = ctx.f.append_inst(
             cur_block,
-            InstKind::Call(undef_str, vec![]),
+            InstKind::call(undef_str, vec![]),
             Type::Str,
             None,
         );
@@ -39,7 +39,7 @@ pub(super) fn lower_escape(ctx: &mut LowerCtx<'_>, args: &[ExprId], escape: bool
         };
         let v = ctx.f.append_inst(
             cur_block,
-            InstKind::Call(kernel, vec![Operand::Value(u)]),
+            InstKind::call(kernel, vec![Operand::Value(u)]),
             Type::Str,
             None,
         );
@@ -58,6 +58,6 @@ pub(super) fn lower_escape(ctx: &mut LowerCtx<'_>, args: &[ExprId], escape: bool
     let cur_block = ctx.cur_block;
     let v = ctx
         .f
-        .append_inst(cur_block, InstKind::Call(kernel, vec![s]), Type::Str, None);
+        .append_inst(cur_block, InstKind::call(kernel, vec![s]), Type::Str, None);
     Operand::Value(v)
 }

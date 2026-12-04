@@ -20,7 +20,7 @@
 //!
 //! The `any_to_number` kernel is the runtime's own `ToNumber`, so
 //! `ToPrimitive` on an object receiver records a pending `TypeError`
-//! (§7.1.1) rather than answering; [`LowerCtx::emit_throw_check`]
+//! (§7.1.1) rather than answering; [`LowerCtx::check_kernel`]
 //! propagates it here — before the NaN placeholder could become a
 //! position, and before a stale pending leaks into an unrelated later
 //! check.
@@ -47,11 +47,11 @@ impl<'a> LowerCtx<'a> {
                 let boxed = self.box_for_read(eid, raw);
                 let n = self.f.append_inst(
                     self.cur_block,
-                    InstKind::Call(self.intrinsics.any_to_number, vec![boxed.op]),
+                    InstKind::call(self.intrinsics.any_to_number, vec![boxed.op]),
                     Type::F64,
                     None,
                 );
-                self.emit_throw_check(None);
+                self.check_kernel();
                 self.release_read_box(boxed);
                 Operand::Value(n)
             }
@@ -113,17 +113,17 @@ impl<'a> LowerCtx<'a> {
         let cur = self.cur_block;
         let tag = self.f.append_inst(
             cur,
-            InstKind::Call(self.intrinsics.any_unbox_tag, vec![raw]),
+            InstKind::call(self.intrinsics.any_unbox_tag, vec![raw]),
             Type::I64,
             None,
         );
         let n = self.f.append_inst(
             cur,
-            InstKind::Call(self.intrinsics.any_to_number, vec![raw]),
+            InstKind::call(self.intrinsics.any_to_number, vec![raw]),
             Type::F64,
             None,
         );
-        self.emit_throw_check(None);
+        self.check_kernel();
         let idx = self.coerce_to_i64(Operand::Value(n));
         (Operand::Value(tag), Operand::Value(n), idx)
     }

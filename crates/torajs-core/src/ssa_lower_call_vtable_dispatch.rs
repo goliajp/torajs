@@ -36,7 +36,7 @@ pub(crate) mod widened;
 pub(crate) use by_name::{applies as by_name_applies, emit as by_name_emit};
 use devirt::devirt_target;
 pub(crate) use devirt::overridden_below;
-pub(crate) use may_throw::slot_may_throw;
+pub(crate) use may_throw::slot_names;
 pub(crate) use slot_head::SlotHead;
 
 pub(crate) fn try_lower(
@@ -164,19 +164,28 @@ pub(crate) fn try_lower(
     let slot = (direct_fid.or(vd), method_idx, sig_id, ret_ty);
     let written = written_args(ctx, eid, args, 1).map(|n| user_at..user_at + n);
     let miss = (rows.is_none().then_some(written).flatten()).map(|r| (method_name, r));
-    let typed = move |ctx: &mut LowerCtx<'_>, argv| typed_call(ctx, slot, argv, miss.clone());
-    let r = match &rows {
-        Some(w) => widened::emit(ctx, eid, w, arg_ops, typed),
-        None => typed(ctx, arg_ops),
-    };
     // a throwing override reaches the caller's handler: the stub's name
     // is never may-throw (it only forwards), so the check keys on every
     // body the slot can resolve to at or below the static class
-    if vd.is_some()
-        || rows.is_some_and(|w| w.throws)
-        || slot_may_throw(ctx, args[0], method_name, &suffix, &owners)
-    {
-        ctx.emit_throw_check(None);
+    let names = slot_names(ctx, args[0], method_name, &suffix, &owners);
+    let bodies = ctx.slot_of(&names);
+    let typed = move |ctx: &mut LowerCtx<'_>, argv| {
+        let (v, group) = typed_call(ctx, slot, (argv, bodies), miss.clone());
+        (v, Some(group))
+    };
+    let (r, group) = match &rows {
+        Some(w) => widened::emit(ctx, eid, w, arg_ops, typed),
+        None => typed(ctx, arg_ops),
+    };
+    let group = group.expect("the typed call is one");
+    // another module can still bind a body to the open class's
+    // declaration, so the check after its call always stays
+    if vd.is_some() {
+        ctx.check_always(group, None);
+    } else {
+        let mut asks = rows.map_or_else(Vec::new, |w| w.asks());
+        asks.extend(crate::ssa_lower::throw_calls::ask_names(&names));
+        ctx.check_pending(group.asking(asks), None);
     }
     for t in arg_toks {
         ctx.pop_throw_temp(t);
@@ -196,19 +205,17 @@ pub(crate) fn try_lower(
 fn typed_call(
     ctx: &mut LowerCtx<'_>,
     (fid, idx, sig, ret_ty): (Option<crate::ssa::FuncId>, u32, crate::ssa::SigId, Type),
-    argv: Vec<Operand>,
+    (argv, bodies): (Vec<Operand>, crate::ssa::Callee),
     miss: Option<(&str, std::ops::Range<usize>)>,
-) -> Operand {
+) -> (Operand, crate::ssa::CallGroup) {
     match fid {
-        Some(fid) => Operand::Value((ctx.f).append_inst(
-            ctx.cur_block,
-            InstKind::Call(fid, argv),
-            ret_ty,
-            None,
-        )),
+        Some(fid) => {
+            let (v, group) = ctx.call_user(fid, argv, Some(ret_ty)).split();
+            (Operand::Value(v), group)
+        }
         None => {
             let miss = miss.map(|(m, r)| cell_guard::Miss::Method(m, r));
-            emit_vtable_call(ctx, (idx, sig), ret_ty, argv, miss)
+            emit_vtable_call(ctx, (idx, sig), ret_ty, (argv, bodies), miss)
         }
     }
 }
@@ -247,28 +254,30 @@ pub(crate) fn emit_vtable_call(
     ctx: &mut LowerCtx<'_>,
     (method_idx, sig_id): (u32, crate::ssa::SigId),
     ret_ty: Type,
-    argv: Vec<Operand>,
+    (argv, bodies): (Vec<Operand>, crate::ssa::Callee),
     miss: Option<cell_guard::Miss<'_>>,
-) -> Operand {
+) -> (Operand, crate::ssa::CallGroup) {
+    let call = move |ctx: &mut LowerCtx<'_>, argv| {
+        let (v, group) = slot_call(ctx, (method_idx, sig_id), ret_ty, argv, bodies);
+        (Operand::Value(v), group)
+    };
     match miss.filter(|m| cell_guard::applies(ctx, &argv, ret_ty, m)) {
         Some(m) => {
             let (recv, ops) = (argv[0], argv.clone());
-            let slot = |ctx: &mut LowerCtx<'_>| {
-                Operand::Value(slot_call(ctx, method_idx, sig_id, ret_ty, argv))
-            };
+            let slot = |ctx: &mut LowerCtx<'_>| call(ctx, argv);
             cell_guard::split(ctx, (recv, &ops), ret_ty, &m, slot)
         }
-        None => Operand::Value(slot_call(ctx, method_idx, sig_id, ret_ty, argv)),
+        None => call(ctx, argv),
     }
 }
 
 fn slot_call(
     ctx: &mut LowerCtx<'_>,
-    method_idx: u32,
-    sig_id: crate::ssa::SigId,
+    (method_idx, sig_id): (u32, crate::ssa::SigId),
     ret_ty: Type,
     argv: Vec<Operand>,
-) -> crate::ssa::ValueId {
+    bodies: crate::ssa::Callee,
+) -> (crate::ssa::ValueId, crate::ssa::CallGroup) {
     let recv = argv[0];
     let cur_block = ctx.cur_block;
     let vt = ctx.f.append_inst(
@@ -289,10 +298,6 @@ fn slot_call(
         Type::Ptr,
         None,
     );
-    ctx.f.append_inst(
-        cur_block,
-        InstKind::CallIndirect(sig_id, Operand::Value(fn_ptr), argv),
-        ret_ty,
-        None,
-    )
+    ctx.call_user_indirect((sig_id, Operand::Value(fn_ptr)), argv, Some(ret_ty), bodies)
+        .split()
 }

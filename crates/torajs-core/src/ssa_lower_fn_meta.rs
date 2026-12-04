@@ -7,7 +7,7 @@
 //!
 //! - `f_name_of(fid) -> String` — reverse lookup FuncId -> name via
 //!   the lowerer's fn_table. Linear in table size; called by
-//!   `emit_throw_check` to consult the may_throw set (also
+//!   `check_pending` to consult the may_throw set (also
 //!   name-keyed).
 //! - `is_intrinsic(fid) -> bool` — flat OR-chain against every
 //!   runtime intrinsic FuncId. None of the runtime intrinsics throw,
@@ -25,7 +25,7 @@ use crate::ssa_lower::LowerCtx;
 
 impl<'a> LowerCtx<'a> {
     /// Reverse lookup `FuncId → name` via the lowerer's fn_table. Linear
-    /// in the table size; used by `emit_throw_check` to consult the
+    /// in the table size; used by `check_pending` to consult the
     /// may_throw set (also keyed by name). Module fn count stays in the
     /// double-digits for our cases, so the linear scan is in the noise.
     pub(crate) fn f_name_of(&self, fid: FuncId) -> String {

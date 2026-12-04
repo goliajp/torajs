@@ -58,7 +58,7 @@ impl Private<'_> {
             return false;
         };
         let alloc =
-            matches!(insts[a].kind, InstKind::Call(t, _) if Some(t.0 as usize) == self.alloc);
+            matches!(&insts[a].kind, InstKind::Call(t, _) if Some(t.0 as usize) == self.alloc);
         alloc
             && insts[a + 1..].iter().all(|inst| match &inst.kind {
                 InstKind::Store(sv, Operand::Value(_), _) if *sv == *p => false,

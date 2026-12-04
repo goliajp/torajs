@@ -23,9 +23,9 @@ pub(crate) fn reached(module: &Module, from: &[FuncId]) -> Vec<FuncId> {
         {
             if let InstKind::Call(t, _) = &inst.kind
                 && !module.funcs[t.0 as usize].is_declaration()
-                && seen.insert(*t)
+                && seen.insert(t.fid())
             {
-                out.push(*t);
+                out.push(t.fid());
             }
         }
     }

@@ -42,9 +42,9 @@ pub(crate) fn instrument(module: &mut Module) {
         return;
     }
     let find = |n: &str| {
-        let i = (module.funcs.iter().position(|f| f.name.as_str() == n))
-            .unwrap_or_else(|| panic!("face check: `{n}` is not declared"));
-        FuncId(i as u32)
+        module
+            .kernel_named(n)
+            .unwrap_or_else(|| panic!("face check: `{n}` is not declared"))
     };
     let rt = Runtime {
         print: find("__torajs_print_i64"),
@@ -72,8 +72,8 @@ pub(crate) fn instrument(module: &mut Module) {
         ));
     }
     // the check functions, one per set of compatible classes
-    let mut checks: HashMap<Vec<i64>, FuncId> = HashMap::new();
-    let mut entries: Vec<(FuncId, Type, FuncId)> = Vec::new();
+    let mut checks: HashMap<Vec<i64>, crate::ssa::RtBody> = HashMap::new();
+    let mut entries: Vec<(FuncId, Type, crate::ssa::RtBody)> = Vec::new();
     for (&fid, &addr_ty) in &callees {
         let fid = FuncId(fid);
         let f = &module.funcs[fid.0 as usize];
@@ -95,9 +95,8 @@ pub(crate) fn instrument(module: &mut Module) {
         let check = match checks.get(&ok) {
             Some(&c) => c,
             None => {
-                let c = FuncId(module.funcs.len() as u32);
                 let name = format!("__torajs_face_check_{}", checks.len());
-                module.funcs.push(check_fn(name, &ok, &rt));
+                let c = crate::ssa::RtBody::push(module, check_fn(name, &ok, &rt));
                 checks.insert(ok, c);
                 c
             }
@@ -122,9 +121,9 @@ pub(crate) fn instrument(module: &mut Module) {
 }
 
 struct Runtime {
-    print: FuncId,
-    to_err: FuncId,
-    to_out: FuncId,
+    print: crate::ssa::Kernel,
+    to_err: crate::ssa::Kernel,
+    to_out: crate::ssa::Kernel,
 }
 
 struct Site {
@@ -169,7 +168,7 @@ fn call_sites(module: &Module) -> Vec<Site> {
         }
         for (bi, b) in f.blocks.iter().enumerate() {
             for (ii, i) in b.insts.iter().enumerate() {
-                if let InstKind::CallIndirect(sig, _, _) = &i.kind {
+                if let InstKind::CallIndirect(_, sig, _, _) = &i.kind {
                     let discards = i.result.is_none_or(|r| !used.contains(&r));
                     out.push(Site {
                         func: fi,
@@ -225,7 +224,7 @@ fn insert_void(f: &mut Function, b: BlockId, idx: usize, kind: InstKind) {
 /// Ahead of the site's call: its callee address, class and number.
 fn mark_site(f: &mut Function, s: &Site, (class, site): (i64, i64)) {
     let b = BlockId(s.block as u32);
-    let InstKind::CallIndirect(_, callee, _) = &f.blocks[s.block].insts[s.idx].kind else {
+    let InstKind::CallIndirect(_, _, callee, _) = &f.blocks[s.block].insts[s.idx].kind else {
         unreachable!("face check: site moved");
     };
     let callee = *callee;
@@ -245,12 +244,12 @@ fn mark_site(f: &mut Function, s: &Site, (class, site): (i64, i64)) {
 }
 
 /// The function's first instructions hand its own address to `check`.
-fn open_with_check(f: &mut Function, fid: FuncId, addr_ty: Type, check: FuncId) {
+fn open_with_check(f: &mut Function, fid: FuncId, addr_ty: Type, check: crate::ssa::RtBody) {
     let b = BlockId(0);
     let a = f.insert_inst(b, 0, InstKind::FnAddr(fid), addr_ty);
     let ai = f.insert_inst(b, 1, InstKind::PtrToInt(Operand::Value(a)), Type::I64);
     let args = vec![Operand::Value(ai), Operand::ConstI64(i64::from(fid.0))];
-    insert_void(f, b, 2, InstKind::Call(check, args));
+    insert_void(f, b, 2, InstKind::call(check, args));
 }
 
 /// `fn(addr, callee)`: when the stored address is `addr`, clear it and
@@ -354,9 +353,9 @@ fn check_fn(name: String, ok: &[i64], rt: &Runtime) -> Function {
         Operand::ConstI64(0),
         Operand::Value(marked),
     );
-    f.append_void(print, InstKind::Call(rt.to_err, Vec::new()));
-    f.append_void(print, InstKind::Call(rt.print, vec![Operand::Value(line)]));
-    f.append_void(print, InstKind::Call(rt.to_out, Vec::new()));
+    f.append_void(print, InstKind::call(rt.to_err, Vec::new()));
+    f.append_void(print, InstKind::call(rt.print, vec![Operand::Value(line)]));
+    f.append_void(print, InstKind::call(rt.to_out, Vec::new()));
     f.set_term(print, Terminator::Br(ret));
     f
 }

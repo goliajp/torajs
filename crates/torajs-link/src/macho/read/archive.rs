@@ -70,6 +70,7 @@ mod tests {
                 term: Terminator::Ret(Some(Operand::Value(v0))),
             }],
             current_origin: None,
+            origin: Default::default(),
         };
         let cf = Arm64::compile_function(&f);
         let obj_bytes = write_object(std::slice::from_ref(&cf));

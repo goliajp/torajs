@@ -9,13 +9,14 @@
 //! closure takes the ordinary receiver-honoring call channel, and
 //! anything else raises §15.7.14's TypeError.
 
-use crate::ssa::{FuncId, Module, Type};
+use crate::ssa::Kernel;
+use crate::ssa::{Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
 pub(crate) struct CtoranyIds {
-    pub ctorany_register: FuncId,
-    pub super_call_value: FuncId,
-    pub heritage_check: FuncId,
+    pub ctorany_register: Kernel,
+    pub super_call_value: Kernel,
+    pub heritage_check: Kernel,
 }
 
 pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> CtoranyIds {

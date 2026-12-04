@@ -15,11 +15,11 @@ pub(crate) fn lower(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Operand {
     let cur_block = ctx.cur_block;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(ctx.intrinsics.finreg_new, vec![cleanup]),
+        InstKind::call(ctx.intrinsics.finreg_new, vec![cleanup]),
         Type::Any,
         None,
     );
     crate::ssa_lower_new::release_borrowed_any_pair(ctx, ops);
-    ctx.emit_throw_check(None);
+    ctx.check_kernel();
     Operand::Value(v)
 }

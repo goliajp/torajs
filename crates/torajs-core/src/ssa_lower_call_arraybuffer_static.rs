@@ -34,7 +34,7 @@ pub(crate) fn try_lower(
     let cur_block = ctx.cur_block;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(ctx.intrinsics.arraybuffer_is_view, vec![arg]),
+        InstKind::call(ctx.intrinsics.arraybuffer_is_view, vec![arg]),
         Type::I64,
         None,
     );

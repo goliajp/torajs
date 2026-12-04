@@ -188,7 +188,7 @@ fn substr_into_str(ctx: &mut LowerCtx, init: ExprId, view: Operand) -> Operand {
     let cur_block = ctx.cur_block;
     let owned = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(ctx.intrinsics.substr_to_owned, vec![view]),
+        InstKind::call(ctx.intrinsics.substr_to_owned, vec![view]),
         Type::Str,
         None,
     );

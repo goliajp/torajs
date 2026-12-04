@@ -178,7 +178,7 @@ fn any_lane_call(
     let name_str = ctx.intern_string_literal(name);
     let r = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.any_method_call,
             vec![
                 boxed_recv,

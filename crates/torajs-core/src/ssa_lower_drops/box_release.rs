@@ -52,7 +52,7 @@ fn emit_box_release_in_fn(
     } else {
         b
     };
-    f.append_void(b, InstKind::Call(entry, vec![Operand::Value(slot)]));
+    f.append_void(b, InstKind::call(entry, vec![Operand::Value(slot)]));
     b
 }
 
@@ -68,7 +68,7 @@ pub(crate) fn emit_env_box_release(
     if !copy_box || env_inline_off() {
         return emit_box_release_in_fn(f, b, slot, copy_box, intr);
     }
-    release_copy_inline(f, b, slot, intr.obj_drop_sized, checked())
+    release_copy_inline(f, b, slot, intr.obj_drop_sized.into(), checked())
 }
 
 /// A debug compiler, or the value-class strict switch, traps before a

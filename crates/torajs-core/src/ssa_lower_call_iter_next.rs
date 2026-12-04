@@ -89,7 +89,7 @@ pub(crate) fn try_lower(
     let cur_block = ctx.cur_block;
     let live = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(
+        InstKind::call(
             step_fid,
             vec![recv_op, Operand::Value(tag_slot), Operand::Value(val_slot)],
         ),
@@ -110,7 +110,7 @@ pub(crate) fn try_lower(
     );
     let value_box = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.any_box,
             vec![Operand::Value(tag_v), Operand::Value(val_v)],
         ),
@@ -158,7 +158,7 @@ pub(crate) fn try_lower(
     let size = (OBJ_HEADER_SIZE as i64) + 2 * 8;
     let obj_ptr = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(ctx.intrinsics.obj_alloc, vec![Operand::ConstI64(size)]),
+        InstKind::call(ctx.intrinsics.obj_alloc, vec![Operand::ConstI64(size)]),
         Type::Obj(sid),
         None,
     );

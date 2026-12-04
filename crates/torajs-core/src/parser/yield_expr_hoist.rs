@@ -224,11 +224,14 @@ impl<'a> Parser<'a> {
     /// Run `f` with the formal-parameter-list flag set: §15.1.2 /
     /// §15.8.1 forbid both YieldExpression and AwaitExpression inside
     /// FormalParameters (defaults included), for every function kind
-    /// — a generator's or async function's own params too.
+    /// — a generator's or async function's own params too. Every
+    /// `= <expr>` parameter default is parsed through here, so this is
+    /// where `Ast::has_param_default` is set.
     pub(super) fn with_in_formal_params<T>(
         &mut self,
         f: impl FnOnce(&mut Self) -> Result<T, String>,
     ) -> Result<T, String> {
+        self.ast.has_param_default = true;
         let saved = std::mem::replace(&mut self.in_formal_params, true);
         let r = f(self);
         self.in_formal_params = saved;

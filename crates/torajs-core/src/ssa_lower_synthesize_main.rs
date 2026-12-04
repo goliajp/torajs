@@ -29,18 +29,9 @@ pub(crate) fn declare_intrinsic(
     name: &'static str,
     param_tys: &[Type],
     ret_ty: Type,
-) -> FuncId {
-    // a build declares about a thousand of these, and nothing reads a
-    // declaration's parameters by name: none is given one
-    let mut f = ssa::Function::new(ssa::FnName::from_static(name), ret_ty);
-    for &t in param_tys {
-        f.add_unnamed_param(t);
-    }
+) -> ssa::Kernel {
     // No blocks → declaration only; backend supplies the body.
-    let id = FuncId(module.funcs.len() as u32);
-    fn_table.insert(name, id);
-    module.funcs.push(f);
-    id
+    ssa::Kernel::declare(module, fn_table, name, param_tys, ret_ty)
 }
 
 /// The top level as `main`, or, given the id the module body will
@@ -200,7 +191,7 @@ fn lower_top_level(ctx: &mut LowerCtx<'_>, stmts: &[&Stmt]) {
 /// code. `exit_code` is the module
 /// body's exit-code call (`__torajs_module_exit_code`), which runs
 /// the unhandled-rejection sweep itself.
-fn drain_and_exit(ctx: &mut LowerCtx<'_>, exit_code: Option<FuncId>) {
+fn drain_and_exit(ctx: &mut LowerCtx<'_>, exit_code: Option<ssa::Kernel>) {
     // v0.5 T-15.e — drain pending Promise callbacks FIRST,
     // before any top-level teardown: a deferred settle / user
     // `.then` callback runs user code, which must observe the
@@ -212,7 +203,7 @@ fn drain_and_exit(ctx: &mut LowerCtx<'_>, exit_code: Option<FuncId>) {
     let drain = crate::ssa_lower_main_exit::begin_drain(ctx);
     ctx.f.append_void(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.host_jobs_drain, vec![]),
+        InstKind::call(ctx.intrinsics.host_jobs_drain, vec![]),
     );
     crate::ssa_lower_main_exit::emit_end_throw_check(ctx);
     // P10.5-A3-b — sweep unhandled rejections + capture the
@@ -224,7 +215,7 @@ fn drain_and_exit(ctx: &mut LowerCtx<'_>, exit_code: Option<FuncId>) {
     // rotation-348 promise-pool UAF / rc-underflow family).
     let exit_code = match exit_code {
         Some(fid) => {
-            let call = InstKind::Call(fid, vec![]);
+            let call = InstKind::call(fid, vec![]);
             ctx.f.append_inst(ctx.cur_block, call, Type::I32, None)
         }
         None => crate::ssa_lower_main_exit::emit_exit_code(ctx),
@@ -234,8 +225,8 @@ fn drain_and_exit(ctx: &mut LowerCtx<'_>, exit_code: Option<FuncId>) {
     if let (Some(head), Some(end)) = (drain, ctx.scans.process_end) {
         let code = crate::ssa::Operand::Value(exit_code);
         crate::ssa_lower_main_exit::emit_before_exit(ctx, head, code);
-        crate::ssa_lower_main_exit::emit_process_end(ctx, end, code);
-        ctx.emit_throw_check(None);
+        let group = crate::ssa_lower_main_exit::emit_process_end(ctx, end, code);
+        ctx.check_always(group, None);
     }
     crate::ssa_lower_teardown::emit_main_teardown(ctx);
     crate::ssa_lower_main_exit::emit_exit(ctx, exit_code);

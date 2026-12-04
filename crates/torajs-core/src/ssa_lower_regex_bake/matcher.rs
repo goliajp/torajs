@@ -59,9 +59,9 @@ pub(crate) fn synthesize(
             let enc = if wide { "u16" } else { "l1" };
             let name = format!("__regex_matcher_{enc}_{}", fid.0);
             let walk = emit::walk(&name, &ir, &mut module.strings);
-            module.funcs.push(walk);
+            let rt = crate::ssa::RtBody::push(module, walk);
             fn_sig_ids.insert(fid, sig);
-            fn_table.insert(key, fid);
+            fn_table.insert_rt_body(key, rt);
         }
     }
 }

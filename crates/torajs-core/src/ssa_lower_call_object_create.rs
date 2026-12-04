@@ -41,12 +41,12 @@ fn resolve_proto_link(
             };
             ctx.f.append_void(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.object_create_check_proto, vec![boxed]),
+                InstKind::call(ctx.intrinsics.object_create_check_proto, vec![boxed]),
             );
             if proto_owned {
                 ctx.emit_throw_check_owned(None, proto_op, proto_ty);
             } else {
-                ctx.emit_throw_check(None);
+                ctx.check_kernel();
             }
             proto_link = Some((proto_eid, proto_op, boxed, proto_owned));
         } else {
@@ -92,7 +92,7 @@ fn resolve_props(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Option<(ExprId, Ope
             let _ = ctx.lower_expr(p_eid);
             let null_any = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(
+                InstKind::call(
                     ctx.intrinsics.any_box,
                     vec![Operand::ConstI64(0 /* ANY_NULL */), Operand::ConstI64(0)],
                 ),
@@ -101,7 +101,7 @@ fn resolve_props(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Option<(ExprId, Ope
             );
             ctx.f.append_void(
                 ctx.cur_block,
-                InstKind::Call(
+                InstKind::call(
                     ctx.intrinsics.throw_typeerror_if_props_nullish,
                     vec![Operand::Value(null_any)],
                 ),
@@ -109,14 +109,14 @@ fn resolve_props(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Option<(ExprId, Ope
             // An owned proto temp still live on this always-throwing
             // path is parked on `temps.throw_live` by the caller —
             // the plain check drops it in the throw block.
-            ctx.emit_throw_check(None);
+            ctx.check_kernel();
             None
         }
         Some(&p_eid) if matches!(ctx.ast.get_expr(p_eid), Expr::ObjectLit { .. }) => {
             let d = ctx.lower_dynobj_init(p_eid);
             let boxed = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(
+                InstKind::call(
                     ctx.intrinsics.any_box,
                     vec![Operand::ConstI64(4 /* ANY_HEAP */), d],
                 ),
@@ -169,7 +169,7 @@ fn emit_props_walk(
     );
     ctx.f.append_void(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.dynobj_define_properties_from,
             vec![Operand::Value(slot), Operand::Value(props_ptr)],
         ),
@@ -226,7 +226,7 @@ pub(crate) fn lower_create(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Operand {
     let cur_block = ctx.cur_block;
     let mut dynobj = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(ctx.intrinsics.dynobj_alloc, vec![]),
+        InstKind::call(ctx.intrinsics.dynobj_alloc, vec![]),
         Type::Ptr,
         None,
     );
@@ -252,7 +252,7 @@ pub(crate) fn lower_create(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Operand {
     if let Some((proto_eid, proto_op, boxed, _)) = proto_link.take() {
         ctx.f.append_void(
             ctx.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.object_create_link_proto,
                 vec![Operand::Value(dynobj), boxed],
             ),
@@ -290,7 +290,7 @@ pub(crate) fn lower_create(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Operand {
                 ctx.pop_throw_temp(t);
             }
             ctx.release_owned_temp(p_eid, &p_op);
-            ctx.emit_throw_check(None);
+            ctx.check_kernel();
         } else if matches!(p_ty, Type::Any) {
             // §20.1.2.2 step 3 — `null` fails ToObject; `undefined`
             // skips the whole clause. The static-null literal is
@@ -304,12 +304,12 @@ pub(crate) fn lower_create(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Operand {
             // to skip step 3).
             ctx.f.append_void(
                 ctx.cur_block,
-                InstKind::Call(
+                InstKind::call(
                     ctx.intrinsics.throw_typeerror_if_props_null_only,
                     vec![p_op],
                 ),
             );
-            ctx.emit_throw_check(None);
+            ctx.check_kernel();
             // §20.1.2.2 step 3 → ObjectDefineProperties step 1
             // ToObject: the gate answers the walkable cell, or NULL
             // for the primitive no-op faces (the kernel no-ops on
@@ -319,11 +319,11 @@ pub(crate) fn lower_create(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Operand {
             // SIGSEGV'd).
             let props_ptr = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.define_props_source_gate, vec![p_op]),
+                InstKind::call(ctx.intrinsics.define_props_source_gate, vec![p_op]),
                 Type::Ptr,
                 None,
             );
-            ctx.emit_throw_check(None);
+            ctx.check_kernel();
             (dynobj, dynobj_tok) = walk_reparked(ctx, dynobj, dynobj_tok, props_ptr);
             if let Some(t) = props_tok {
                 ctx.pop_throw_temp(t);
@@ -333,7 +333,7 @@ pub(crate) fn lower_create(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Operand {
             } else {
                 ctx.release_owned_temp(p_eid, &p_op);
             }
-            ctx.emit_throw_check(None);
+            ctx.check_kernel();
         } else {
             // A typed non-object props (`"ab" as any` — the As cast is
             // an SSA pass-through, so the operand keeps Type::Str and
@@ -348,11 +348,11 @@ pub(crate) fn lower_create(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Operand {
                 let boxed = ctx.box_to_any_from_expr(p_eid, p_op);
                 ctx.f.append_inst(
                     ctx.cur_block,
-                    InstKind::Call(ctx.intrinsics.define_props_source_gate, vec![boxed]),
+                    InstKind::call(ctx.intrinsics.define_props_source_gate, vec![boxed]),
                     Type::Ptr,
                     None,
                 );
-                ctx.emit_throw_check(None);
+                ctx.check_kernel();
             }
             if let Some(t) = props_tok {
                 ctx.pop_throw_temp(t);
@@ -365,7 +365,7 @@ pub(crate) fn lower_create(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Operand {
     let cur_block = ctx.cur_block;
     let box_v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.any_box,
             vec![Operand::ConstI64(4 /* ANY_HEAP */), Operand::Value(dynobj)],
         ),

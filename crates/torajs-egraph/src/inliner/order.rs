@@ -65,7 +65,10 @@ mod tests {
             .iter()
             .map(|c| Inst {
                 result: None,
-                kind: InstKind::Call(FuncId(*c), vec![]),
+                kind: InstKind::Call(
+                    torajs_core::ssa::CallTarget::post_settle(FuncId(*c)),
+                    vec![],
+                ),
                 origin: None,
             })
             .collect();
@@ -80,6 +83,7 @@ mod tests {
             }],
             values: vec![],
             current_origin: None,
+            origin: Default::default(),
         }
     }
 

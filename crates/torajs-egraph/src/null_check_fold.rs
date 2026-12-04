@@ -110,7 +110,10 @@ fn fold_in_function(func: &mut Function, check: FuncId, stats: &mut NullCheckFol
             0,
             Inst {
                 result: None,
-                kind: InstKind::Call(check, vec![Operand::Value(value)]),
+                kind: InstKind::Call(
+                    torajs_core::ssa::CallTarget::post_settle(check),
+                    vec![Operand::Value(value)],
+                ),
                 origin: None,
             },
         );
@@ -141,7 +144,7 @@ fn site_of(func: &Function, b: usize, check: FuncId) -> Option<Site> {
             .enumerate()
             .rev()
             .find_map(|(i, inst)| match (&inst.kind, inst.result) {
-                (InstKind::Call(f, args), None) if *f == check => match args.as_slice() {
+                (InstKind::Call(f, args), None) if f.fid() == check => match args.as_slice() {
                     [Operand::Value(v)] => Some((i, *v)),
                     _ => None,
                 },
@@ -229,7 +232,13 @@ mod tests {
 
     /// Append `check(v)` and its probe to `b`.
     fn check(f: &mut Function, b: BlockId, v: ValueId, raised: BlockId, passed: BlockId) {
-        f.append_void(b, InstKind::Call(CHECK, vec![Operand::Value(v)]));
+        f.append_void(
+            b,
+            InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(CHECK),
+                vec![Operand::Value(v)],
+            ),
+        );
         let p = f.append_inst(
             b,
             InstKind::GlobalRef(THROW_ACTIVE_SYM.into()),
@@ -268,7 +277,7 @@ mod tests {
         f.blocks
             .iter()
             .flat_map(|b| &b.insts)
-            .filter(|i| matches!(&i.kind, InstKind::Call(c, _) if *c == CHECK))
+            .filter(|i| matches!(&i.kind, InstKind::Call(c, _) if c.fid() == CHECK))
             .count()
     }
 

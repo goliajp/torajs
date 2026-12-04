@@ -49,7 +49,7 @@ pub(super) fn assert_round_trip(ctx: &mut LowerCtx<'_>, n: Operand, int: Operand
         ctx.f.name.as_str()
     );
     let msg = Operand::Value(ctx.intern_string_literal(text.as_str()));
-    let write = InstKind::Call(ctx.intrinsics.process_stderr_write, vec![msg]);
+    let write = InstKind::call(ctx.intrinsics.process_stderr_write, vec![msg]);
     ctx.f.append_inst(trap_blk, write, Type::Bool, None);
     ctx.f.set_term(trap_blk, Terminator::Unreachable);
     ctx.cur_block = cont_blk;

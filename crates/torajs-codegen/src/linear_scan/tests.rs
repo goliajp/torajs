@@ -34,6 +34,7 @@ fn ls_one_plus_two_returns_x0() {
             term: Terminator::Ret(Some(Operand::Value(v0))),
         }],
         current_origin: None,
+        origin: Default::default(),
     };
     let alloc = allocate_linear_scan::<Arm64>(&func);
     assert_eq!(alloc.of(v0), Reg::Gpr(Gpr::X0));
@@ -62,6 +63,7 @@ fn ls_ninth_param_gets_stack_entry_load() {
             term: Terminator::Ret(Some(Operand::Value(ValueId(8)))),
         }],
         current_origin: None,
+        origin: Default::default(),
     };
     let alloc = allocate_linear_scan::<Arm64>(&func);
     assert_eq!(alloc.stack_param_entry_loads.len(), 1);
@@ -90,12 +92,13 @@ fn ls_nine_arg_call_reserves_outgoing_area() {
             id: BlockId(0),
             insts: vec![Inst {
                 result: Some(ValueId(0)),
-                kind: InstKind::Call(FuncId(0), args),
+                kind: InstKind::Call(torajs_core::ssa::CallTarget::post_settle(FuncId(0)), args),
                 origin: None,
             }],
             term: Terminator::Ret(Some(Operand::Value(ValueId(0)))),
         }],
         current_origin: None,
+        origin: Default::default(),
     };
     let alloc = allocate_linear_scan::<Arm64>(&func);
     // one overflow slot, 16-aligned → 16 bytes of outgoing area
@@ -121,6 +124,7 @@ fn ls_single_param_in_x0() {
             term: Terminator::Ret(Some(Operand::Value(x))),
         }],
         current_origin: None,
+        origin: Default::default(),
     };
     let alloc = allocate_linear_scan::<Arm64>(&func);
     assert_eq!(alloc.of(x), Reg::Gpr(Gpr::X0));
@@ -157,6 +161,7 @@ fn ls_mixed_params_separate_lanes() {
             term: Terminator::Ret(Some(Operand::Value(a))),
         }],
         current_origin: None,
+        origin: Default::default(),
     };
     let alloc = allocate_linear_scan::<Arm64>(&func);
     assert_eq!(alloc.of(a), Reg::Gpr(Gpr::X0));
@@ -209,23 +214,24 @@ fn ls_reuses_register_after_expiry() {
             insts: vec![
                 Inst {
                     result: Some(v0),
-                    kind: InstKind::Call(f0, Vec::new()),
+                    kind: InstKind::Call(torajs_core::ssa::CallTarget::post_settle(f0), Vec::new()),
                     origin: None,
                 },
                 Inst {
                     result: Some(v1),
-                    kind: InstKind::Call(f0, Vec::new()),
+                    kind: InstKind::Call(torajs_core::ssa::CallTarget::post_settle(f0), Vec::new()),
                     origin: None,
                 },
                 Inst {
                     result: Some(v2),
-                    kind: InstKind::Call(f0, Vec::new()),
+                    kind: InstKind::Call(torajs_core::ssa::CallTarget::post_settle(f0), Vec::new()),
                     origin: None,
                 },
             ],
             term: Terminator::Ret(None),
         }],
         current_origin: None,
+        origin: Default::default(),
     };
     let alloc = allocate_linear_scan::<Arm64>(&func);
     // All three should land in X13 (first scratch after LS-3

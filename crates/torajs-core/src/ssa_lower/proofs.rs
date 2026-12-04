@@ -41,10 +41,6 @@ pub(crate) struct ProgramFacts {
     /// The fields, bindings and functions whose reads never see a
     /// nullish value (`ssa_lower_pass_0_5::live_field_census`).
     pub(crate) live: crate::ssa_lower_pass_0_5::live_field_census::Live,
-    /// A typed array's read at a non-integral key can run user code
-    /// (`compute_may_throw_fns`): a getter or a `valueOf` reachable
-    /// through the property the key names.
-    pub(crate) nonint_reads_run_code: bool,
     /// Classes no code can tell apart from a copy of their fields
     /// (`ssa_lower_pass_0_5::value_class_census`).
     pub(crate) value_classes: HashSet<crate::ssa::StructId>,
@@ -191,11 +187,6 @@ impl Proofs {
     /// See [`ProgramFacts::asserted_from_any`].
     pub(crate) fn asserted_from_any(&self) -> &HashSet<String> {
         &self.facts.asserted_from_any
-    }
-
-    /// See [`ProgramFacts::nonint_reads_run_code`].
-    pub(crate) fn nonint_reads_run_code(&self) -> bool {
-        self.facts.nonint_reads_run_code
     }
 
     /// `obj.name` reads a field the census proved live.

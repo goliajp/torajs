@@ -44,7 +44,8 @@ pub(super) fn redirect_internal(
         count += 1;
         match internal_route(args, windows, aff) {
             Route::Clone(fast, tests) if tests.is_empty() => {
-                f.blocks[b].insts[i].kind = InstKind::Call(clone_id, fast);
+                f.blocks[b].insts[i].kind =
+                    InstKind::Call(torajs_core::ssa::CallTarget::post_settle(clone_id), fast);
             }
             Route::Clone(fast, tests) => {
                 checks += tests.len() as u32;
@@ -179,7 +180,7 @@ pub(super) fn fast_call(
     let insts = &mut f.blocks[at.0 as usize].insts;
     insts.push(Inst {
         result,
-        kind: InstKind::Call(clone_id, args),
+        kind: InstKind::Call(torajs_core::ssa::CallTarget::post_settle(clone_id), args),
         origin,
     });
     if let (Some((r, ty)), Some(fresh)) = (cell, result) {
@@ -197,7 +198,7 @@ pub(super) fn calls_to(f: &Function, callee: FuncId) -> Vec<(usize, usize)> {
     let mut out = Vec::new();
     for (b, block) in f.blocks.iter().enumerate() {
         for (i, inst) in block.insts.iter().enumerate() {
-            if matches!(&inst.kind, InstKind::Call(c, _) if *c == callee) {
+            if matches!(&inst.kind, InstKind::Call(c, _) if c.fid() == callee) {
                 out.push((b, i));
             }
         }
