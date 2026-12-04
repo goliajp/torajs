@@ -166,10 +166,26 @@ fn every_runtime_element_store_is_in_the_table() {
 
 const ESCAPED: &str = "const d: number[] = [1, 2];\nconst u: any = d;\n";
 
+/// The element-storing array methods the behaviour test below writes
+/// an escaped value through, one row each.
+const WRITTEN_BY_TEST: [&str; 6] = ["with", "toSpliced", "fill", "splice", "unshift", "push"];
+
+#[test]
+fn the_behaviour_test_writes_through_every_runtime_array_store() {
+    let ids = const_ids();
+    let (ast, args) = args4();
+    let runtime: BTreeSet<&str> = table_names("arr_supports", &ids)
+        .into_iter()
+        .filter(|n| writes_array_elems(n) && !written_args(&ast, n, &args).is_empty())
+        .collect();
+    let tested: BTreeSet<&str> = WRITTEN_BY_TEST.into_iter().collect();
+    assert_eq!(runtime, tested);
+}
+
 #[test]
 fn an_array_written_an_escaped_element_by_any_method_escapes() {
     let src = format!(
-        "{ESCAPED}const a0 = [1, 2].with(0, d[1]);\nconst a1 = [1, 2].toSpliced(0, 1, d[1]);\nconst a2 = [1, 2];\na2.fill(d[1]);\nconst a3 = [1, 2];\na3.splice(0, 1, d[1]);\nconst a4 = [1, 2];\na4.unshift(d[1]);\nconst a5 = [1, 2];\na5.push(d[1]);\nconst a6 = [1, 2];\na6[0] = d[1];\nconst b0 = [1, 2].with(0, 3);\nconst b1 = [1, 2].toSpliced(0, 1, 3);\nconsole.log(a0, a1, a2, a3, a4, a5, a6, b0, b1);"
+        "{ESCAPED}const a0 = [1, 2].with(0, d[1]);\nconst a1 = [1, 2].toSpliced(0, 1, d[1]);\nconst a2 = [1, 2];\na2.fill(d[1]);\nconst a3 = [1, 2];\na3.splice(0, 1, d[1]);\nconst a4 = [1, 2];\na4.unshift(d[1]);\nconst a5 = [1, 2];\na5.push(d[1]);\nconst a6 = [1, 2];\na6[0] = d[1];\nconst a7 = [1, 2].toSpliced(0, 0, 3, d[1]);\nconst a8 = [1, 2];\na8.push(3, d[1]);\nconst b0 = [1, 2].with(0, 3);\nconst b1 = [1, 2].toSpliced(0, 1, 3);\nconsole.log(a0, a1, a2, a3, a4, a5, a6, a7, a8, b0, b1);"
     );
     let tokens = lexer::tokenize(&src).expect("lex");
     let ast = parser::parse(&src, &tokens).expect("parse");
@@ -182,7 +198,7 @@ fn an_array_written_an_escaped_element_by_any_method_escapes() {
         &HashMap::new(),
     );
     let escapes = |n: &str| t.slot_escapes_any(&SlotKey::Global(n.into()));
-    for n in ["a0", "a1", "a2", "a3", "a4", "a5", "a6"] {
+    for n in ["a0", "a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8"] {
         assert!(escapes(n), "{n}");
     }
     assert!(!escapes("b0") && !escapes("b1"));
