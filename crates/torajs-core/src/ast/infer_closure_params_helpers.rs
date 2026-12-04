@@ -21,6 +21,7 @@ use super::infer_closure_params_apply::body_returns_value;
 use super::infer_return_ann;
 use crate::ast::type_ann::{alias, kw, marker};
 use crate::ast::{Ast, ExprId, Stmt};
+use crate::num_width::container_methods::{writes_array_elems, written_positions};
 use crate::num_width::{fn_type_canon, split_fn_type};
 
 mod callee_decl;
@@ -126,47 +127,10 @@ pub(super) fn seed_container_arg_hints(
     }
 }
 
-/// The argument positions at which an Array method holds an *element*
-/// — a value stored into the receiver array — rather than a callback
-/// it invokes with elements. `None` for every other method.
-///
-/// One list, asked two ways (is this method one of them, and does this
-/// position hold an element), so the two answers cannot drift apart.
-fn stored_elem_args(method: &str) -> Option<ElemArgs> {
-    match method {
-        // `push(...items)` / `unshift(...items)` — §23.1.3.23 / .34.
-        "push" | "unshift" => Some(ElemArgs::All),
-        // `fill(value, start?, end?)` — §23.1.3.7.
-        "fill" => Some(ElemArgs::At(0)),
-        // `with(index, value)` — §23.1.3.39.
-        "with" => Some(ElemArgs::At(1)),
-        // `splice(start, deleteCount, ...items)` — §23.1.3.36.
-        "splice" => Some(ElemArgs::From(2)),
-        _ => None,
-    }
-}
-
-/// Which of a method's argument positions hold elements.
-enum ElemArgs {
-    All,
-    At(usize),
-    From(usize),
-}
-
-impl ElemArgs {
-    fn holds(&self, arg_idx: usize) -> bool {
-        match *self {
-            ElemArgs::All => true,
-            ElemArgs::At(i) => arg_idx == i,
-            ElemArgs::From(i) => arg_idx >= i,
-        }
-    }
-}
-
 /// Array-mutator element arm — an arrow handed to `push` / `unshift` /
-/// `fill` / `with` / `splice` at an element position is not a callback
-/// being described, it is a value being stored, so the receiver's
-/// element type IS that arrow's type.
+/// `fill` / `with` / `splice` / `toSpliced` at an element position is
+/// not a callback being described, it is a value being stored, so the
+/// receiver's element type IS that arrow's type.
 ///
 /// It is the same contextual typing an arrow written as a literal
 /// element already gets, reached one call later, and it was the only
@@ -174,26 +138,28 @@ impl ElemArgs {
 /// default, the call site still dispatches through the declared
 /// signature, and the two disagree about what a parameter is. Loudly
 /// for the mutators that type-check their items (`fill` / `splice` /
-/// `concat` answered "got Function([Any], Any)"), silently for the
-/// ones that do not — `fs.push((n) => n + 1); fs[0](3)` answered
-/// -562949953421311.
+/// `toSpliced` / `concat` answered "got Function([Any], Any)"),
+/// silently for the ones that do not — `fs.push((n) => n + 1); fs[0](3)`
+/// answered -562949953421311.
 ///
-/// Returns true for those five methods — none of them is
-/// callback-bearing, so the caller skips the per-method callback table
-/// either way.
+/// Which methods and which positions come from the member-call table
+/// of element writes, the one the width wiring reads. Returns true for
+/// those six methods — none of them is callback-bearing, so the caller
+/// skips the per-method callback table either way.
 pub(super) fn apply_stored_elem_arm(
     ast: &Ast,
-    name: &str,
+    (name, args): (&str, &[ExprId]),
     elem_ann: &str,
     closure_args: &[(usize, String)],
     updates: &mut HashMap<String, (Vec<String>, String)>,
 ) -> bool {
-    let Some(elem_args) = stored_elem_args(name) else {
+    if !writes_array_elems(name) {
         return false;
-    };
+    }
+    let stored = written_positions(ast, name, args);
     if let Some(projected) = project_fn_type_ann(ast, elem_ann) {
         for (arg_idx, fn_name) in closure_args {
-            if elem_args.holds(*arg_idx) {
+            if stored.contains(arg_idx) {
                 updates.insert(fn_name.clone(), projected.clone());
             }
         }

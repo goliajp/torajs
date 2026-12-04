@@ -2,6 +2,7 @@
 
 use crate::ast::type_ann::kw;
 use crate::ast::{Ast, Expr, ExprId};
+use std::ops::Range;
 
 /// True for the methods that can answer `undefined` about an element,
 /// which the F64 undefined-NaN sentinel is the only numeric repr of:
@@ -50,14 +51,21 @@ pub(in crate::num_width) fn written_args<'x>(
     name: &str,
     args: &'x [ExprId],
 ) -> &'x [ExprId] {
+    &args[written_positions(ast, name, args)]
+}
+
+/// The positions of [`written_args`] among `args`, for a caller that
+/// knows its arguments by position.
+pub(crate) fn written_positions(ast: &Ast, name: &str, args: &[ExprId]) -> Range<usize> {
+    let n = args.len();
     let spread = || (args.iter()).any(|a| matches!(ast.get_expr(*a), Expr::Spread { .. }));
     match name {
-        "push" | "unshift" => args,
-        "fill" | "add" | "splice" | "toSpliced" | "with" | "set" if spread() => args,
-        "fill" | "add" => &args[..args.len().min(1)],
-        "splice" | "toSpliced" => args.get(2..).unwrap_or(&[]),
-        "with" | "set" => args.get(1..2).unwrap_or(&[]),
-        _ => &[],
+        "push" | "unshift" => 0..n,
+        "fill" | "add" | "splice" | "toSpliced" | "with" | "set" if spread() => 0..n,
+        "fill" | "add" => 0..n.min(1),
+        "splice" | "toSpliced" => n.min(2)..n,
+        "with" | "set" => n.min(1)..n.min(2),
+        _ => 0..0,
     }
 }
 
@@ -65,7 +73,7 @@ pub(in crate::num_width) fn written_args<'x>(
 /// element slots (§23.1.3), which hold the value as it is: every row
 /// but a Map's `set` and a Set's `add`. A typed array's `set` converts
 /// each value to a number before it stores it (§23.2.3.26).
-pub(in crate::num_width) fn writes_array_elems(name: &str) -> bool {
+pub(crate) fn writes_array_elems(name: &str) -> bool {
     matches!(
         name,
         "push" | "unshift" | "fill" | "splice" | "toSpliced" | "with"

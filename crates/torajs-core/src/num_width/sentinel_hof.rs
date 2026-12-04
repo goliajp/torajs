@@ -14,6 +14,7 @@
 
 use super::Analysis;
 use super::bound_closures::callback_fn_name;
+use super::container_methods::written_args;
 use crate::ast::argv_face_callback::lane_fills::{Fill, iteration_fills};
 use crate::ast::{Expr, Stmt};
 use crate::ssa::id_hash::HashSet;
@@ -71,24 +72,6 @@ pub(super) fn taint_param(
     }
 }
 
-/// Writes that can put a sentinel into a container's elements, by the
-/// index of the arguments that become elements. `splice` drops two
-/// leading positions (start, deleteCount) before its items.
-fn elem_writing_args(method: &str, args: &[crate::ast::ExprId]) -> &'static [usize] {
-    match method {
-        "push" | "unshift" | "fill" => &[0, 1, 2, 3],
-        "splice" | "toSpliced" => &[2, 3, 4, 5],
-        // A Map entry's VALUE and a Set's member are elements for this
-        // purpose: `forEach` hands each to a callback the same way.
-        "set" => &[1],
-        "add" => &[0],
-        _ => {
-            let _ = args;
-            &[]
-        }
-    }
-}
-
 /// Container bindings some write fills with a value that answers the
 /// sentinel — `ys.push(zs[9])`, `ys[0] = zs[9]`, `const ys = [zs[9]]`.
 ///
@@ -125,9 +108,10 @@ pub(super) fn collect_sentinel_elems(
                 {
                     out.insert(target.clone());
                 }
-                if elem_writing_args(name.as_str(), args)
+                // a Map entry's value and a Set's member are elements
+                // here too: `forEach` hands each to a callback the same way
+                if written_args(a.ast, name, args)
                     .iter()
-                    .filter_map(|i| args.get(*i))
                     .any(|w| is_sentinel_source(a, *w, t))
                 {
                     out.insert(recv.clone());
