@@ -43,7 +43,7 @@ pub(crate) fn try_lower(
     let cur_block = ctx.cur_block;
     let v = ctx
         .f
-        .append_inst(cur_block, InstKind::Call(f, argv), Type::Any, None);
+        .append_inst(cur_block, InstKind::call(f, argv), Type::Any, None);
     crate::ssa_lower_new::release_borrowed_any_pair(ctx, ops);
     // Both kernels record a TypeError for a non-String argument and a
     // SyntaxError for text the alphabet rejects.

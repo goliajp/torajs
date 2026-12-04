@@ -73,7 +73,13 @@ pub(super) fn counting_loop(pred: FPred, body_extra: Vec<Inst>) -> Module {
             block(
                 0,
                 vec![
-                    inst(0, InstKind::Call(torajs_core::ssa::FuncId(0), vec![])),
+                    inst(
+                        0,
+                        InstKind::Call(
+                            torajs_core::ssa::CallTarget::post_settle(torajs_core::ssa::FuncId(0)),
+                            vec![],
+                        ),
+                    ),
                     inst(1, InstKind::Copy(Type::I64, Operand::ConstI64(0))),
                     inst(2, InstKind::Copy(Type::I64, Operand::ConstI64(0))),
                 ],
@@ -96,6 +102,7 @@ pub(super) fn counting_loop(pred: FPred, body_extra: Vec<Inst>) -> Module {
         ],
         values,
         current_origin: None,
+        origin: Default::default(),
     };
     let callee = Function {
         name: "bound".into(),
@@ -104,6 +111,7 @@ pub(super) fn counting_loop(pred: FPred, body_extra: Vec<Inst>) -> Module {
         blocks: vec![],
         values: vec![],
         current_origin: None,
+        origin: Default::default(),
     };
     Module {
         funcs: vec![callee, f],
@@ -363,7 +371,13 @@ fn a_value_the_loop_divides_by_gets_the_divisor_window() {
     });
     m.funcs[1].blocks[0].insts.insert(
         1,
-        inst(9, InstKind::Call(torajs_core::ssa::FuncId(0), vec![])),
+        inst(
+            9,
+            InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(torajs_core::ssa::FuncId(0)),
+                vec![],
+            ),
+        ),
     );
     let stats = version_loops(&mut m);
     assert_eq!(stats.loops_versioned, 1);
@@ -448,7 +462,13 @@ fn a_cell_started_from_a_source_runs_on_its_image() {
     }
     f.blocks[0].insts.insert(
         1,
-        inst(9, InstKind::Call(torajs_core::ssa::FuncId(0), vec![])),
+        inst(
+            9,
+            InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(torajs_core::ssa::FuncId(0)),
+                vec![],
+            ),
+        ),
     );
     f.blocks[0]
         .insts

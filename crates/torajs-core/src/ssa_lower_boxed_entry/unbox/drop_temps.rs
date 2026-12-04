@@ -2,7 +2,7 @@
 //! legs minted. Moved out of [`super`].
 
 use super::super::BoxedEntryIntrinsics;
-use crate::ssa::{self, FuncId, InstKind, Operand};
+use crate::ssa::{self, InstKind, Operand};
 
 /// 546-02 Class B leg — reclaim ShortStr materializations the
 /// heap/ptr param legs minted (each `__torajs_anyv_unbox_settle`
@@ -11,13 +11,13 @@ use crate::ssa::{self, FuncId, InstKind, Operand};
 pub(in crate::ssa_lower_boxed_entry) fn drop_settle_temps(
     f: &mut ssa::Function,
     entry: ssa::BlockId,
-    any_unbox_settle: FuncId,
+    any_unbox_settle: crate::ssa::Kernel,
     temps: &[(ssa::ValueId, ssa::ValueId)],
 ) {
     for &(av, raw) in temps {
         f.append_void(
             entry,
-            InstKind::Call(
+            InstKind::call(
                 any_unbox_settle,
                 vec![Operand::Value(av), Operand::Value(raw)],
             ),
@@ -32,11 +32,11 @@ pub(in crate::ssa_lower_boxed_entry) fn drop_settle_temps(
 pub(in crate::ssa_lower_boxed_entry) fn drop_obj_temps(
     f: &mut ssa::Function,
     entry: ssa::BlockId,
-    anyv_rc_dec: FuncId,
+    anyv_rc_dec: crate::ssa::Kernel,
     temps: &[ssa::ValueId],
 ) {
     for &t in temps {
-        f.append_void(entry, InstKind::Call(anyv_rc_dec, vec![Operand::Value(t)]));
+        f.append_void(entry, InstKind::call(anyv_rc_dec, vec![Operand::Value(t)]));
     }
 }
 
@@ -52,7 +52,7 @@ pub(in crate::ssa_lower_boxed_entry) fn drop_str_temps(
     for &t in temps {
         f.append_void(
             entry,
-            InstKind::Call(intr.str_drop, vec![Operand::Value(t)]),
+            InstKind::call(intr.str_drop, vec![Operand::Value(t)]),
         );
     }
 }

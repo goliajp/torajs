@@ -43,7 +43,7 @@ pub(super) fn own_entry_call(
     let name_str = ctx.intern_string_literal(name);
     ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.struct_expando.own_method_call,
             vec![
                 recv,
@@ -138,7 +138,7 @@ fn own_key_branch(
     let key = ctx.intern_string_literal(name);
     let has = ctx.f.append_inst(
         ask,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.dynobj_has,
             vec![Operand::Value(props), Operand::Value(key)],
         ),

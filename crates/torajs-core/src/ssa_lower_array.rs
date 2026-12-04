@@ -92,7 +92,7 @@ fn lower_empty(ctx: &mut LowerCtx<'_>) -> Operand {
     let cur_block = ctx.cur_block;
     let alloc_call = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(ctx.intrinsics.arr_alloc_any, vec![Operand::ConstI64(0)]),
+        InstKind::call(ctx.intrinsics.arr_alloc_any, vec![Operand::ConstI64(0)]),
         Type::Arr(arr_id),
         None,
     );

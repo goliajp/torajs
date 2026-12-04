@@ -127,7 +127,7 @@ pub(super) fn try_lower_dynamic_target(
         let cur_block = ctx.cur_block;
         let cell = ctx.f.append_inst(
             cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.class_get,
                 vec![Operand::ConstI64(tag as i64)],
             ),
@@ -156,7 +156,7 @@ pub(super) fn try_lower_dynamic_target(
     let cur_block = ctx.cur_block;
     let r = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(ctx.intrinsics.instanceof_dynamic, vec![v_any, target_any]),
+        InstKind::call(ctx.intrinsics.instanceof_dynamic, vec![v_any, target_any]),
         Type::Bool,
         None,
     );
@@ -315,7 +315,7 @@ pub(super) fn emit_has_instance(
     let cur_block = ctx.cur_block;
     let r = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(ctx.intrinsics.instanceof_dynamic, vec![v_any, cell_any]),
+        InstKind::call(ctx.intrinsics.instanceof_dynamic, vec![v_any, cell_any]),
         Type::Bool,
         None,
     );
@@ -337,7 +337,7 @@ fn emit_ordinary_walk(
     let cur_block = ctx.cur_block;
     let r = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(ctx.intrinsics.instanceof_fn_value, vec![v_any, cell]),
+        InstKind::call(ctx.intrinsics.instanceof_fn_value, vec![v_any, cell]),
         Type::Bool,
         None,
     );

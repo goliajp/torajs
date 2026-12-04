@@ -219,9 +219,12 @@ impl LowerCtx<'_> {
         let join_blk = self.f.add_block();
         let token = self.park_owned_temp(arg, &val);
         let slot_arg = self.raw_slot_arg(val);
-        let cold = self.fn_table[crate::ssa_lower_arr_grow_kernel::PUSH_COLD];
+        let cold = self
+            .fn_table
+            .kernel(crate::ssa_lower_arr_grow_kernel::PUSH_COLD)
+            .expect("declared with its kernel");
         let arr_ty = self.f.value_type(st.arr_ptr);
-        let call = InstKind::Call(cold, vec![Operand::Value(st.arr_ptr), slot_arg]);
+        let call = InstKind::call(cold, vec![Operand::Value(st.arr_ptr), slot_arg]);
         self.f.append_inst(self.cur_block, call, arr_ty, None);
         self.emit_throw_check(None);
         self.unpark_owned_temp(token);

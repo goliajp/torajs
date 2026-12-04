@@ -80,7 +80,7 @@ pub(crate) fn try_lower(
     let cur_block = ctx.cur_block;
     let sync_v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(sync_fid, arg_ops.clone()),
+        InstKind::call(sync_fid, arg_ops.clone()),
         sync_ret_ty,
         None,
     );

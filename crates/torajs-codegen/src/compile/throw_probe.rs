@@ -132,7 +132,7 @@ impl<'a> Chain<'a> {
     fn follows(&self, plan: &ThrowRegPlan, b: &'a Block, end: usize, depth: u32) -> bool {
         for i in b.insts[..end].iter().rev() {
             match &i.kind {
-                InstKind::Call(g, _) => return plan.signals(*g),
+                InstKind::Call(g, _) => return plan.signals((*g).fid()),
                 InstKind::Copy(..) => {}
                 InstKind::GlobalRef(s) if s == THROW_ACTIVE_SYM => {}
                 kind if self.write_back.contains(kind) => {}

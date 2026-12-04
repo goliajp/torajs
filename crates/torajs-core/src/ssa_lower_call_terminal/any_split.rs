@@ -68,15 +68,24 @@ pub(crate) struct Split {
 pub(crate) fn emit(
     ctx: &mut LowerCtx<'_>,
     eid: ExprId,
-    clone: FuncId,
+    clone: crate::ssa::CallTarget,
     argv: &[Operand],
 ) -> Option<(Operand, FuncId)> {
-    let split = split_slots(ctx, eid, clone, argv.len())?;
-    let thrower = if split.orig_throws { split.orig } else { clone };
+    let clone_fid = clone.fid();
+    let split = split_slots(ctx, eid, clone_fid, argv.len())?;
+    let thrower = if split.orig_throws {
+        split.orig
+    } else {
+        clone_fid
+    };
     let orig = split.orig;
-    let typed = |ctx: &mut LowerCtx<'_>, a| super::emit_direct_call(ctx, orig, a);
+    let orig_target = crate::ssa::CallTarget::transitional(orig);
+    let typed = |ctx: &mut LowerCtx<'_>, a| super::emit_direct_call(ctx, orig_target, a);
     let wide = |ctx: &mut LowerCtx<'_>, a| super::emit_direct_call(ctx, clone, a);
-    Some((emit_with(ctx, &split, clone, argv, (typed, wide)), thrower))
+    Some((
+        emit_with(ctx, &split, clone_fid, argv, (typed, wide)),
+        thrower,
+    ))
 }
 
 /// The split `split` of a call whose clone is `clone`, the typed face

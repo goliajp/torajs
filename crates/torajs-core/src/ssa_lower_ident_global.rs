@@ -37,7 +37,7 @@ pub(crate) fn try_undeclared_read_throw(
     let cur_block = ctx.cur_block;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(getter, vec![Operand::Value(name_str)]),
+        InstKind::call(getter, vec![Operand::Value(name_str)]),
         Type::Any,
         None,
     );
@@ -55,7 +55,7 @@ pub(crate) fn emit_global_ident_read(ctx: &mut LowerCtx<'_>, name: &str) -> Oper
     let cur_block = ctx.cur_block;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(getter, vec![Operand::Value(name_str)]),
+        InstKind::call(getter, vec![Operand::Value(name_str)]),
         Type::Any,
         None,
     );

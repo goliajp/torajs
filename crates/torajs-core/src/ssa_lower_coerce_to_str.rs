@@ -32,7 +32,7 @@ impl<'a> LowerCtx<'a> {
             Type::Substr => {
                 let v = self.f.append_inst(
                     self.cur_block,
-                    InstKind::Call(self.intrinsics.substr_to_owned, vec![val]),
+                    InstKind::call(self.intrinsics.substr_to_owned, vec![val]),
                     Type::Str,
                     None,
                 );
@@ -41,7 +41,7 @@ impl<'a> LowerCtx<'a> {
             Type::I64 => {
                 let v = self.f.append_inst(
                     self.cur_block,
-                    InstKind::Call(self.intrinsics.i64_to_str, vec![val]),
+                    InstKind::call(self.intrinsics.i64_to_str, vec![val]),
                     Type::Str,
                     None,
                 );
@@ -50,7 +50,7 @@ impl<'a> LowerCtx<'a> {
             Type::F64 => {
                 let v = self.f.append_inst(
                     self.cur_block,
-                    InstKind::Call(self.intrinsics.f64_to_str, vec![val]),
+                    InstKind::call(self.intrinsics.f64_to_str, vec![val]),
                     Type::Str,
                     None,
                 );
@@ -106,19 +106,19 @@ impl<'a> LowerCtx<'a> {
                  * owned ref. */
                 let tag = self.f.append_inst(
                     self.cur_block,
-                    InstKind::Call(self.intrinsics.any_unbox_tag, vec![val]),
+                    InstKind::call(self.intrinsics.any_unbox_tag, vec![val]),
                     Type::I64,
                     None,
                 );
                 let raw = self.f.append_inst(
                     self.cur_block,
-                    InstKind::Call(self.intrinsics.any_unbox_value, vec![val]),
+                    InstKind::call(self.intrinsics.any_unbox_value, vec![val]),
                     Type::I64,
                     None,
                 );
                 let s = self.f.append_inst(
                     self.cur_block,
-                    InstKind::Call(
+                    InstKind::call(
                         self.intrinsics.any_to_str,
                         vec![Operand::Value(tag), Operand::Value(raw)],
                     ),
@@ -129,7 +129,7 @@ impl<'a> LowerCtx<'a> {
                 // ShortStr-materialized temp (no-op otherwise).
                 self.f.append_void(
                     self.cur_block,
-                    InstKind::Call(
+                    InstKind::call(
                         self.intrinsics.any_unbox_settle,
                         vec![val, Operand::Value(raw)],
                     ),
@@ -162,7 +162,7 @@ impl<'a> LowerCtx<'a> {
                     );
                     let s = self.f.append_inst(
                         self.cur_block,
-                        InstKind::Call(
+                        InstKind::call(
                             self.intrinsics.any_to_str,
                             vec![Operand::ConstI64(4), Operand::Value(raw)],
                         ),
@@ -183,7 +183,7 @@ impl<'a> LowerCtx<'a> {
             Type::FnSig(_) => {
                 let v = self.f.append_inst(
                     self.cur_block,
-                    InstKind::Call(self.intrinsics.fnsig_to_str, vec![val]),
+                    InstKind::call(self.intrinsics.fnsig_to_str, vec![val]),
                     Type::Str,
                     None,
                 );
@@ -240,7 +240,7 @@ impl<'a> LowerCtx<'a> {
         self.cur_block = big_blk;
         let body = self.f.append_inst(
             self.cur_block,
-            InstKind::Call(self.intrinsics.bigint_to_string, vec![val]),
+            InstKind::call(self.intrinsics.bigint_to_string, vec![val]),
             Type::Str,
             None,
         );
@@ -248,7 +248,7 @@ impl<'a> LowerCtx<'a> {
             let n_lit = self.intern_string_literal("n");
             let f = self.f.append_inst(
                 self.cur_block,
-                InstKind::Call(
+                InstKind::call(
                     self.intrinsics.str_concat,
                     vec![Operand::Value(body), Operand::Value(n_lit)],
                 ),

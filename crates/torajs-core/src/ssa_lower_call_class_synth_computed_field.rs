@@ -29,7 +29,7 @@ pub(crate) fn try_lower_register(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Opt
     let cur_block = ctx.cur_block;
     ctx.f.append_void(
         cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.class_computed_field_register,
             vec![Operand::ConstI64(tag as i64), after_op, key_op],
         ),

@@ -38,7 +38,10 @@ impl Fixture {
 
     fn call(&mut self, name: &str, args: Vec<Operand>, ty: Type) -> ValueId {
         let fid = self.ext(name);
-        self.inst(InstKind::Call(fid, args), ty)
+        self.inst(
+            InstKind::Call(torajs_core::ssa::CallTarget::post_settle(fid), args),
+            ty,
+        )
     }
 
     /// A RegExp minted by the typed compile kernel.
@@ -85,7 +88,10 @@ fn a_regexp_kept_in_a_typed_slot_and_handed_to_its_kernels_stays() {
         Type::Bool,
     );
     let callee = fx.user_fn(Type::RegExp);
-    fx.inst(InstKind::Call(callee, vec![re]), Type::Void);
+    fx.inst(
+        InstKind::Call(torajs_core::ssa::CallTarget::post_settle(callee), vec![re]),
+        Type::Void,
+    );
     assert!(!fx.escapes());
 }
 
@@ -124,7 +130,10 @@ fn an_untyped_parameter_or_a_foreign_kernel_lets_it_out() {
     let mut fx = Fixture::new(Type::Void);
     let re = fx.regexp();
     let callee = fx.user_fn(Type::Any);
-    fx.inst(InstKind::Call(callee, vec![re]), Type::Void);
+    fx.inst(
+        InstKind::Call(torajs_core::ssa::CallTarget::post_settle(callee), vec![re]),
+        Type::Void,
+    );
     assert!(fx.escapes());
 
     let mut fx = Fixture::new(Type::Void);
@@ -200,7 +209,12 @@ fn a_fn_holding_only_a_tracked_global_slot_is_still_walked() {
     let push = m.add_function(Function::new("__torajs_arr_push", Type::Void));
     let mut a = Function::new("writer", Type::Void);
     let b = a.add_block();
-    let re = a.append_inst(b, InstKind::Call(compile, vec![]), Type::RegExp, None);
+    let re = a.append_inst(
+        b,
+        InstKind::Call(torajs_core::ssa::CallTarget::post_settle(compile), vec![]),
+        Type::RegExp,
+        None,
+    );
     let g = a.append_inst(b, InstKind::GlobalRef("G".into()), Type::Ptr, None);
     a.append_inst(
         b,
@@ -215,7 +229,10 @@ fn a_fn_holding_only_a_tracked_global_slot_is_still_walked() {
     let g = h.append_inst(b, InstKind::GlobalRef("G".into()), Type::Ptr, None);
     h.append_inst(
         b,
-        InstKind::Call(push, vec![Operand::ConstI64(0), Operand::Value(g)]),
+        InstKind::Call(
+            torajs_core::ssa::CallTarget::post_settle(push),
+            vec![Operand::ConstI64(0), Operand::Value(g)],
+        ),
         Type::Void,
         None,
     );

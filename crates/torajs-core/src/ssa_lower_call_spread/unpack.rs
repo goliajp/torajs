@@ -312,10 +312,13 @@ fn reject_non_callable(ctx: &mut LowerCtx<'_>, slot: ValueId) {
     ctx.cur_block = check_blk;
     let site = crate::ssa_lower_checked_cast::site_line(CastSlot::Pass, "function");
     let site = Operand::Value(ctx.intern_string_literal(site.as_str()));
-    let check = ctx.fn_table[crate::ssa_lower_intrinsics_any_cast::CHECK_FN];
+    let check = ctx
+        .fn_table
+        .kernel(crate::ssa_lower_intrinsics_any_cast::CHECK_FN)
+        .expect("declared with its kernel");
     ctx.f.append_void(
         check_blk,
-        InstKind::Call(check, vec![Operand::Value(slot), site]),
+        InstKind::call(check, vec![Operand::Value(slot), site]),
     );
     ctx.emit_throw_check(None);
     let b = ctx.cur_block;
@@ -394,7 +397,7 @@ fn collect_rest(
     let any_ty = Type::Arr(intern_arr_layout(ctx.arr_layouts, Type::Any));
     let arr = Operand::Value(ctx.f.append_inst(
         b,
-        InstKind::Call(ctx.intrinsics.arr_alloc_any, vec![count]),
+        InstKind::call(ctx.intrinsics.arr_alloc_any, vec![count]),
         any_ty,
         None,
     ));
@@ -420,7 +423,7 @@ fn collect_rest(
     // its own on the heap cells
     ctx.f.append_void(
         b,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.arr_any_push,
             vec![arr, Operand::Value(src), count, Operand::ConstPtrNull],
         ),
@@ -428,14 +431,14 @@ fn collect_rest(
     let Some(kind) = rest.kind else {
         return arr;
     };
-    let fid = *ctx
+    let fid = ctx
         .fn_table
-        .get("__torajs_arr_any_to_typed")
+        .kernel("__torajs_arr_any_to_typed")
         .expect("__torajs_arr_any_to_typed intrinsic missing");
     crate::boundary_census::note("K15", ctx.f.name.as_str(), None, "array/spread-rest");
     let typed = Operand::Value(ctx.f.append_inst(
         b,
-        InstKind::Call(fid, vec![arr, Operand::ConstI64(kind)]),
+        InstKind::call(fid, vec![arr, Operand::ConstI64(kind)]),
         rest.ty,
         None,
     ));
@@ -458,7 +461,7 @@ fn converts(t: Type) -> bool {
 fn borrow_cell(ctx: &mut LowerCtx<'_>, slot: ValueId, pty: Type, out: &mut Unpacked) -> Operand {
     let raw = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.any_unbox_value, vec![Operand::Value(slot)]),
+        InstKind::call(ctx.intrinsics.any_unbox_value, vec![Operand::Value(slot)]),
         Type::I64,
         None,
     );
@@ -480,7 +483,7 @@ pub(super) fn release(ctx: &mut LowerCtx<'_>, out: Unpacked) {
     for (av, raw) in out.settle {
         ctx.f.append_void(
             ctx.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.any_unbox_settle,
                 vec![Operand::Value(av), Operand::Value(raw)],
             ),

@@ -94,7 +94,7 @@ pub(crate) fn visit_inst_operands(kind: &InstKind, mut f: impl FnMut(ValueId)) {
                 visit(a);
             }
         }
-        InstKind::CallIndirect(_, fp, args) => {
+        InstKind::CallIndirect(_, _, fp, args) => {
             visit(fp);
             for a in args {
                 visit(a);

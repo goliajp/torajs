@@ -72,7 +72,7 @@ fn a_narrower_call_answer_and_an_address_taken_parameter_are_paths() {
     body(&mut m, |f, entry| {
         f.append_inst(
             entry,
-            InstKind::Call(make_id, vec![]),
+            InstKind::Call(crate::ssa::CallTarget::post_settle(make_id), vec![]),
             Type::Obj(StructId(0)),
             None,
         );
@@ -137,7 +137,10 @@ fn an_unreferenced_boxed_adapter_crosses_nothing() {
     let mut adapter = Function::new("__boxed_take", Type::Void);
     let entry = adapter.add_block();
     let v = any(&mut adapter, entry);
-    adapter.append_void(entry, InstKind::Call(take, vec![v]));
+    adapter.append_void(
+        entry,
+        InstKind::Call(crate::ssa::CallTarget::post_settle(take), vec![v]),
+    );
     adapter.set_term(entry, Terminator::Ret(None));
     let adapter_id = FuncId(m.funcs.len() as u32);
     m.funcs.push(adapter);
@@ -167,14 +170,23 @@ fn a_decode_behind_an_adapters_layout_test_is_exact() {
         if let Some(test) = test {
             adapter.append_inst(
                 entry,
-                InstKind::Call(test, vec![av, Operand::ConstI64(7)]),
+                InstKind::Call(
+                    crate::ssa::CallTarget::post_settle(test),
+                    vec![av, Operand::ConstI64(7)],
+                ),
                 Type::I64,
                 None,
             );
         }
         let bits = adapter.append_inst(entry, InstKind::PtrToInt(av), Type::I64, None);
         let ptr = adapter.append_inst(entry, InstKind::IntToPtr(Operand::Value(bits)), slot, None);
-        adapter.append_void(entry, InstKind::Call(take, vec![Operand::Value(ptr)]));
+        adapter.append_void(
+            entry,
+            InstKind::Call(
+                crate::ssa::CallTarget::post_settle(take),
+                vec![Operand::Value(ptr)],
+            ),
+        );
         adapter.set_term(entry, Terminator::Ret(None));
         let adapter_id = FuncId(m.funcs.len() as u32);
         m.funcs.push(adapter);
@@ -239,7 +251,12 @@ fn a_typed_catchs_take_and_a_plain_object_cast_are_exact() {
                 Type::Ptr,
                 None,
             );
-            let v = f.append_inst(entry, InstKind::Call(callee, vec![]), ret, None);
+            let v = f.append_inst(
+                entry,
+                InstKind::Call(crate::ssa::CallTarget::post_settle(callee), vec![]),
+                ret,
+                None,
+            );
             f.append_void(
                 entry,
                 InstKind::Store(Operand::Value(v), Operand::Value(slot), 0),

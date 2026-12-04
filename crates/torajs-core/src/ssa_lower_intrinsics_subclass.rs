@@ -10,46 +10,47 @@
 //! the any world (dict-mode). Grows one mint + one super pair per tag
 //! as blade 2 walks the remaining builtins.
 
-use crate::ssa::{FuncId, Module, Type};
+use crate::ssa::Kernel;
+use crate::ssa::{Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
 pub(crate) struct ExoticSubclassIds {
-    pub arr_subclass_alloc: FuncId,
-    pub arr_subclass_super_len: FuncId,
-    pub arr_subclass_super_elems: FuncId,
-    pub number_wrapper_subclass_alloc: FuncId,
-    pub string_wrapper_subclass_alloc: FuncId,
-    pub boolean_wrapper_subclass_alloc: FuncId,
-    pub function_subclass_alloc: FuncId,
-    pub map_subclass_alloc: FuncId,
-    pub set_subclass_alloc: FuncId,
-    pub promise_subclass_alloc: FuncId,
-    pub regex_subclass_alloc: FuncId,
-    pub weakmap_subclass_alloc: FuncId,
-    pub weakset_subclass_alloc: FuncId,
-    pub date_subclass_alloc: FuncId,
-    pub weakmap_subclass_super: FuncId,
-    pub weakset_subclass_super: FuncId,
-    pub weakref_subclass_alloc: FuncId,
-    pub weakref_subclass_super: FuncId,
-    pub finreg_subclass_alloc: FuncId,
-    pub finreg_subclass_super: FuncId,
-    pub date_subclass_super: FuncId,
-    pub date_subclass_super_components: FuncId,
-    pub number_wrapper_subclass_super: FuncId,
-    pub map_subclass_super: FuncId,
-    pub set_subclass_super: FuncId,
-    pub promise_subclass_super: FuncId,
-    pub regex_subclass_super: FuncId,
+    pub arr_subclass_alloc: Kernel,
+    pub arr_subclass_super_len: Kernel,
+    pub arr_subclass_super_elems: Kernel,
+    pub number_wrapper_subclass_alloc: Kernel,
+    pub string_wrapper_subclass_alloc: Kernel,
+    pub boolean_wrapper_subclass_alloc: Kernel,
+    pub function_subclass_alloc: Kernel,
+    pub map_subclass_alloc: Kernel,
+    pub set_subclass_alloc: Kernel,
+    pub promise_subclass_alloc: Kernel,
+    pub regex_subclass_alloc: Kernel,
+    pub weakmap_subclass_alloc: Kernel,
+    pub weakset_subclass_alloc: Kernel,
+    pub date_subclass_alloc: Kernel,
+    pub weakmap_subclass_super: Kernel,
+    pub weakset_subclass_super: Kernel,
+    pub weakref_subclass_alloc: Kernel,
+    pub weakref_subclass_super: Kernel,
+    pub finreg_subclass_alloc: Kernel,
+    pub finreg_subclass_super: Kernel,
+    pub date_subclass_super: Kernel,
+    pub date_subclass_super_components: Kernel,
+    pub number_wrapper_subclass_super: Kernel,
+    pub map_subclass_super: Kernel,
+    pub set_subclass_super: Kernel,
+    pub promise_subclass_super: Kernel,
+    pub regex_subclass_super: Kernel,
     /// §22.2.4.1 two-argument form: `super(pattern, flags)`.
-    pub regex_subclass_super_flags: FuncId,
-    pub string_wrapper_subclass_super: FuncId,
-    pub boolean_wrapper_subclass_super: FuncId,
+    pub regex_subclass_super_flags: Kernel,
+    pub string_wrapper_subclass_super: Kernel,
+    pub boolean_wrapper_subclass_super: Kernel,
     /// Buffer-family blade — one mint + one super kernel shared by
     /// the eleven §23.2 kinds (the kind discriminant rides in as a
     /// constant on the mint; `super` re-reads it off the cell).
-    pub typedarray_subclass_alloc: FuncId,
-    pub typedarray_subclass_super: FuncId,
+    pub typedarray_subclass_alloc: Kernel,
+    pub typedarray_subclass_super: Kernel,
 }
 
 pub(crate) fn declare(

@@ -14,7 +14,7 @@
 //! each element's `toLocaleString` with no arguments (§23.1.3.32).
 
 use crate::ast::{Expr, ExprId};
-use crate::ssa::{FuncId, InstKind, Operand, Type};
+use crate::ssa::{InstKind, Operand, Type};
 use crate::ssa_lower::LowerCtx;
 use crate::ssa_lower_any_box_call_arg::ReadBox;
 
@@ -100,9 +100,9 @@ fn literal_tag(ctx: &LowerCtx<'_>, e: ExprId) -> Option<(torajs_wtf8::Wtf8Buf, b
 }
 
 fn call_by_name(ctx: &mut LowerCtx<'_>, name: &str, argv: Vec<Operand>) {
-    let fid = *ctx.fn_table.get(name).expect("locale intrinsic missing");
+    let fid = ctx.fn_table.kernel(name).expect("locale intrinsic missing");
     ctx.f
-        .append_inst(ctx.cur_block, InstKind::Call(fid, argv), Type::Void, None);
+        .append_inst(ctx.cur_block, InstKind::call(fid, argv), Type::Void, None);
 }
 
 /// Lower the arguments of a Number / BigInt (`date` None) or Date
@@ -156,13 +156,13 @@ pub(crate) fn emit_locale_args_check(
 pub(crate) fn gated_format(
     ctx: &mut LowerCtx<'_>,
     args: &[ExprId],
-    fmt: FuncId,
+    fmt: crate::ssa::Kernel,
     recv_op: Operand,
 ) -> Operand {
     emit_locale_args_check(ctx, args, None);
     let v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(fmt, vec![recv_op]),
+        InstKind::call(fmt, vec![recv_op]),
         Type::Str,
         None,
     );

@@ -67,13 +67,13 @@ impl<'a> LowerCtx<'a> {
             Type::Any => {
                 let tag_v = self.f.append_inst(
                     self.cur_block,
-                    InstKind::Call(self.intrinsics.any_unbox_tag, vec![v_raw]),
+                    InstKind::call(self.intrinsics.any_unbox_tag, vec![v_raw]),
                     Type::I64,
                     None,
                 );
                 let val_v = self.f.append_inst(
                     self.cur_block,
-                    InstKind::Call(self.intrinsics.any_unbox_value, vec![v_raw]),
+                    InstKind::call(self.intrinsics.any_unbox_value, vec![v_raw]),
                     Type::I64,
                     None,
                 );
@@ -137,7 +137,7 @@ impl<'a> LowerCtx<'a> {
         };
         let v = self.f.append_inst(
             self.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 self.intrinsics.arr_fill_any,
                 vec![recv_op, tag_op, val_op, start, end],
             ),
@@ -150,7 +150,7 @@ impl<'a> LowerCtx<'a> {
         if let Some(raw) = settle_raw {
             self.f.append_void(
                 self.cur_block,
-                InstKind::Call(self.intrinsics.any_unbox_settle, vec![v_keep, raw]),
+                InstKind::call(self.intrinsics.any_unbox_settle, vec![v_keep, raw]),
             );
         }
         // An owned-temp fill value has served its purpose — the

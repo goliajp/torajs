@@ -106,7 +106,7 @@ pub(crate) fn try_lower(
     {
         let v = ctx.f.append_inst(
             cur_block,
-            InstKind::Call(ctx.intrinsics.str_length_descriptor, vec![obj_raw]),
+            InstKind::call(ctx.intrinsics.str_length_descriptor, vec![obj_raw]),
             Type::Any,
             None,
         );
@@ -122,7 +122,7 @@ pub(crate) fn try_lower(
     {
         let v = ctx.f.append_inst(
             cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.str_index_descriptor,
                 vec![obj_raw, Operand::ConstI64(idx)],
             ),
@@ -155,7 +155,7 @@ pub(crate) fn try_lower(
     let cur_block = ctx.cur_block;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(ctx.intrinsics.get_property_descriptor, vec![obj_op, key_op]),
+        InstKind::call(ctx.intrinsics.get_property_descriptor, vec![obj_op, key_op]),
         Type::Any,
         None,
     );
@@ -201,7 +201,10 @@ fn lower_plural(ctx: &mut LowerCtx<'_>, callee: ExprId, args: &[ExprId]) -> Opti
     let v = ctx.f.append_inst(
         cur_block,
         InstKind::Call(
-            ctx.intrinsics.struct_expando.get_property_descriptors,
+            ctx.intrinsics
+                .struct_expando
+                .get_property_descriptors
+                .into(),
             vec![obj_op],
         ),
         Type::Any,

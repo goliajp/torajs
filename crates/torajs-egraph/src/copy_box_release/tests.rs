@@ -17,13 +17,20 @@ fn decl(name: &str) -> Function {
         blocks: vec![],
         values: vec![],
         current_origin: None,
+        origin: Default::default(),
     }
 }
 
 const SLOT: Operand = Operand::Value(ValueId(0));
 
 fn release() -> Inst {
-    mk(None, InstKind::Call(FuncId(0), vec![SLOT]))
+    mk(
+        None,
+        InstKind::Call(
+            torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
+            vec![SLOT],
+        ),
+    )
 }
 
 /// b0: release %0 · br b1 | b1: release %0 · %1 = %0 == null ·
@@ -68,6 +75,7 @@ fn module() -> Module {
                 blocks,
                 values: vec![info(Type::Ptr), info(Type::Bool)],
                 current_origin: None,
+                origin: Default::default(),
             },
         ],
         ..Default::default()

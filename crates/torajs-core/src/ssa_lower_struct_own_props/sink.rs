@@ -127,7 +127,7 @@ pub(crate) fn emit_prop_store(
             let cur = ctx.cur_block;
             ctx.f.append_void(
                 cur,
-                InstKind::Call(ctx.intrinsics.throw_readonly_assign, vec![]),
+                InstKind::call(ctx.intrinsics.throw_readonly_assign, vec![]),
             );
             ctx.emit_throw_check(None);
         }
@@ -152,7 +152,7 @@ pub(crate) fn emit_prop_store_any(
     let leg = ctx.intrinsics.obj_field_set_exotic;
     ctx.f.append_void(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             leg,
             vec![
                 *obj,

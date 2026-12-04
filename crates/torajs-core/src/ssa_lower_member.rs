@@ -189,7 +189,7 @@ pub(crate) fn lower_with_val(
         let any_op = ctx.box_to_any(obj_val);
         let v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.proto_member_get, vec![any_op]),
+            InstKind::call(ctx.intrinsics.proto_member_get, vec![any_op]),
             Type::Any,
             None,
         );
@@ -461,7 +461,7 @@ fn try_lower_str_method_value(
     let cur_block = ctx.cur_block;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.builtin_method_cell_tagged,
             vec![Operand::ConstI64(fam), Operand::ConstI64(mid)],
         ),

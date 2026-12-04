@@ -29,13 +29,13 @@ pub(super) fn literal_byte(ctx: &LowerCtx<'_>, sep: ExprId) -> Option<u8> {
 /// Token count of `recv.split(sep)` for the literal `sep` spelling
 /// `byte`.
 pub(super) fn emit(ctx: &mut LowerCtx<'_>, recv: Operand, byte: u8) -> Operand {
-    let leaf = *ctx
+    let leaf = ctx
         .fn_table
-        .get(LEAF)
+        .kernel(LEAF)
         .expect("__torajs_str_split_count_byte intrinsic missing");
     let n = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(leaf, vec![recv, Operand::ConstI64(i64::from(byte))]),
+        InstKind::call(leaf, vec![recv, Operand::ConstI64(i64::from(byte))]),
         Type::I64,
         None,
     );

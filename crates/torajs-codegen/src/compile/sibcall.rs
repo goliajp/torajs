@@ -108,7 +108,7 @@ pub(crate) fn tail_call<'a>(
     let result = call.result?;
     let (target, args, ret, param_types) = match &call.kind {
         InstKind::Call(callee, args) => (
-            Target::Func(*callee),
+            Target::Func((*callee).fid()),
             args,
             facts.fn_rets.get(callee.0 as usize).copied().flatten()?,
             facts.fn_sigs.get(callee.0 as usize),
@@ -116,7 +116,7 @@ pub(crate) fn tail_call<'a>(
         // the argument setup of an indirect call trusts the operands'
         // own classes (call::emit_call_indirect); the lanes are judged
         // the same way
-        InstKind::CallIndirect(sig, fn_ptr, args) => (
+        InstKind::CallIndirect(_, sig, fn_ptr, args) => (
             Target::Ptr(fn_ptr),
             args,
             facts.sig_rets.get(sig.0 as usize).copied()?,
@@ -225,14 +225,24 @@ mod tests {
         let sub = [0, 4, -1, 2, 1].map(Operand::ConstI64);
         let mut sub = sub.to_vec();
         sub[2] = Operand::Value(n);
-        let a = f.append_inst(b0, InstKind::Call(ARITH, sub), Type::Any, None);
+        let a = f.append_inst(
+            b0,
+            InstKind::Call(torajs_core::ssa::CallTarget::post_settle(ARITH), sub),
+            Type::Any,
+            None,
+        );
         let args = vec![Operand::Value(env), arg(&mut f, b0, a)];
         let call = if direct {
-            InstKind::Call(CALLEE, args)
+            InstKind::Call(torajs_core::ssa::CallTarget::post_settle(CALLEE), args)
         } else {
             let fn_ptr = InstKind::Load(Type::Ptr, Operand::Value(env), 8);
             let p = f.append_inst(b0, fn_ptr, Type::Ptr, None);
-            InstKind::CallIndirect(SigId(0), Operand::Value(p), args)
+            InstKind::CallIndirect(
+                torajs_core::ssa::IndirectTag::post_settle(),
+                SigId(0),
+                Operand::Value(p),
+                args,
+            )
         };
         let r = f.append_inst(b0, call, Type::Any, None);
         probe(&mut f, b0, thrown, ok);
@@ -400,7 +410,12 @@ mod tests {
         let b = f.add_block();
         let mut args = vec![ps[8]];
         args.extend_from_slice(&ps[..8]);
-        let r = f.append_inst(b, InstKind::Call(CALLEE, args), Type::I64, None);
+        let r = f.append_inst(
+            b,
+            InstKind::Call(torajs_core::ssa::CallTarget::post_settle(CALLEE), args),
+            Type::I64,
+            None,
+        );
         f.set_term(b, Terminator::Ret(Some(Operand::Value(r))));
         let facts = ModuleFacts {
             fn_sigs: [vec![Type::I64; 9]].into_iter().collect(),

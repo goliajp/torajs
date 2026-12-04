@@ -52,11 +52,11 @@ pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable, u
 pub(crate) fn try_lower(ctx: &mut LowerCtx<'_>, name: &str, args: &[ExprId]) -> Option<Operand> {
     let [arg] = args else { return None };
     let pair = crate::ssa_lower_new::lower_borrowed_any_pair(ctx, std::slice::from_ref(arg));
-    let f = ctx.fn_table[name];
+    let f = ctx.fn_table.kernel(name).expect("declared with its kernel");
     let cur_block = ctx.cur_block;
     let mut v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(f, vec![pair[0].0]),
+        InstKind::call(f, vec![pair[0].0]),
         Type::I64,
         None,
     );

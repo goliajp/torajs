@@ -252,9 +252,9 @@ fn plan(f: &Function, k: &Kernels) -> Plan {
     // function with none has no web to plan
     let may_mint = |i: &Inst| match &i.kind {
         InstKind::Call(fid, args) if i.result.is_some() => match args.len() {
-            1 => Some(*fid) == k.to_str,
-            2 => Some(*fid) == k.concat || Some(*fid) == k.view_concat,
-            5 => Some(*fid) == k.part_lit,
+            1 => Some(fid.fid()) == k.to_str,
+            2 => Some(fid.fid()) == k.concat || Some(fid.fid()) == k.view_concat,
+            5 => Some(fid.fid()) == k.part_lit,
             _ => false,
         },
         _ => false,
@@ -342,7 +342,7 @@ fn apply(f: &mut Function, p: Plan, into: impl Fn(Mint) -> FuncId) {
         let InstKind::Call(fid, args) = &mut call.kind else {
             unreachable!("a planned mint is a call");
         };
-        *fid = into(m);
+        *fid = torajs_core::ssa::CallTarget::post_settle(into(m));
         if let Mint::ViewLit { bits, meta } = m {
             if let Operand::Value(l) = args[1] {
                 moved_lits.insert(l);

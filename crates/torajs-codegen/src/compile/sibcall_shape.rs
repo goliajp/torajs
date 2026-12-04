@@ -164,7 +164,7 @@ impl Shape<'_, '_> {
         match def {
             InstKind::BoxAny(t, _) => *t != ANY_SLOT_TAG_HEAP,
             InstKind::BoxInt32(_) | InstKind::BoxF64(_) => true,
-            InstKind::Call(f, args) if Some(*f) == self.facts.arith_pair => {
+            InstKind::Call(f, args) if Some(f.fid()) == self.facts.arith_pair => {
                 let imm_tag = |i: usize| matches!(args.get(i), Some(Operand::ConstI64(t)) if *t != ANY_SLOT_TAG_HEAP);
                 args.len() == 5 && (imm_tag(1) || imm_tag(3))
             }

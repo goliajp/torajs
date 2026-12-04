@@ -69,15 +69,15 @@ pub(crate) fn pack(
     let Some(kind) = arr_elem_kind_const(&elem) else {
         return (any_arr, (any_arr, any_ty));
     };
-    let fid = *ctx
+    let fid = ctx
         .fn_table
-        .get("__torajs_arr_any_to_typed")
+        .kernel("__torajs_arr_any_to_typed")
         .expect("__torajs_arr_any_to_typed intrinsic missing");
     crate::boundary_census::note("K15", ctx.f.name.as_str(), None, "array/rest-literal");
     let slot_ty = Type::Arr(id);
     let typed = ctx.f.append_inst(
         ctx.cur_block,
-        crate::ssa::InstKind::Call(fid, vec![any_arr, Operand::ConstI64(kind)]),
+        crate::ssa::InstKind::call(fid, vec![any_arr, Operand::ConstI64(kind)]),
         slot_ty,
         None,
     );

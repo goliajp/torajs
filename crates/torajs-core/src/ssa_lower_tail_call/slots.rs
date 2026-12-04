@@ -74,16 +74,16 @@ fn needs_no_release(ctx: &LowerCtx<'_>, v: Operand, owned: bool) -> bool {
     match &def.kind {
         InstKind::BoxAny(t, _) => *t != ANY_SLOT_TAG_HEAP,
         InstKind::BoxInt32(_) | InstKind::BoxF64(_) => true,
-        InstKind::Call(f, a) if *f == ctx.intrinsics.any_arith => {
+        InstKind::Call(f, a) if f.fid() == ctx.intrinsics.any_arith => {
             let imm = |i: usize| matches!(a.get(i), Some(Operand::ConstI64(t)) if *t != ANY_SLOT_TAG_HEAP);
             a.len() == 5 && (imm(1) || imm(3))
         }
         // a short string literal's NaN-boxed bytes
         InstKind::IntToPtr(Operand::ConstI64(_)) => true,
-        InstKind::Call(f, a) if *f == ctx.intrinsics.anyv_box_str_slot => {
+        InstKind::Call(f, a) if f.fid() == ctx.intrinsics.anyv_box_str_slot => {
             matches!(a.as_slice(), [Operand::Value(s)] if is_static_str(ctx, *s))
         }
-        InstKind::Call(f, _) => !owned && *f == ctx.intrinsics.template_object_end,
+        InstKind::Call(f, _) => !owned && f.fid() == ctx.intrinsics.template_object_end,
         InstKind::Load(Type::Any, Operand::Value(slot), 0) => {
             !owned && ctx.temps.tail.params.contains(slot)
         }

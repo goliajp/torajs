@@ -215,7 +215,7 @@ fn call_by_name(ctx: &mut LowerCtx<'_>, m: &str) -> crate::ssa::ValueId {
     }
     let recv = ctx.box_to_any(Operand::Value(params[0]));
     let name_str = ctx.intern_string_literal(m);
-    let call = InstKind::Call(
+    let call = InstKind::call(
         ctx.intrinsics.any_method_call,
         vec![
             recv,

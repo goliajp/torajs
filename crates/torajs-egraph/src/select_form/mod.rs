@@ -331,6 +331,7 @@ mod tests {
                 })
                 .collect(),
             current_origin: None,
+            origin: Default::default(),
         }
     }
 
@@ -629,9 +630,13 @@ mod tests {
     #[test]
     fn call_in_arm_bails() {
         let mut f = max_diamond();
-        f.blocks[1]
-            .insts
-            .insert(0, inst(2, InstKind::Call(FuncId(0), vec![])));
+        f.blocks[1].insts.insert(
+            0,
+            inst(
+                2,
+                InstKind::Call(torajs_core::ssa::CallTarget::post_settle(FuncId(0)), vec![]),
+            ),
+        );
         let mut stats = SelectFormStats::default();
         while form_once(&mut f, &mut stats) {}
         assert_eq!(stats.diamonds_converted, 0);

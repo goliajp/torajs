@@ -78,7 +78,7 @@ pub(super) fn emit_map(
             // it (rotation 468; the product is typed `Arr<Str>`).
             let owned = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.substr_to_owned, vec![mapped]),
+                InstKind::call(ctx.intrinsics.substr_to_owned, vec![mapped]),
                 Type::Str,
                 None,
             );
@@ -180,7 +180,7 @@ pub(super) fn emit_filter(
     let elem_val = if elem_ty == Type::Substr {
         let owned = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.substr_to_owned, vec![Operand::Value(elem)]),
+            InstKind::call(ctx.intrinsics.substr_to_owned, vec![Operand::Value(elem)]),
             Type::Str,
             None,
         );

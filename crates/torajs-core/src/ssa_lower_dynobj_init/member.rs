@@ -117,7 +117,7 @@ impl<'a> LowerCtx<'a> {
         };
         self.f.append_void(
             self.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 self.intrinsics.dynobj_spread_from,
                 vec![Operand::Value(slot), src_any, excluded],
             ),

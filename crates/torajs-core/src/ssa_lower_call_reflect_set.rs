@@ -64,14 +64,14 @@ pub(crate) fn lower_reflect_set(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Oper
     let cur_block = ctx.cur_block;
     let tag_v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(ctx.intrinsics.any_unbox_tag, vec![v_any]),
+        InstKind::call(ctx.intrinsics.any_unbox_tag, vec![v_any]),
         Type::I64,
         None,
     );
     let cur_block = ctx.cur_block;
     let val_v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(ctx.intrinsics.any_unbox_value_owned, vec![v_any]),
+        InstKind::call(ctx.intrinsics.any_unbox_value_owned, vec![v_any]),
         Type::I64,
         None,
     );
@@ -101,7 +101,7 @@ pub(crate) fn lower_reflect_set(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Oper
     let ans = if recv_any.is_some() {
         ctx.f.append_inst(
             cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.any_member_set_with_receiver,
                 vec![
                     any_op,
@@ -117,7 +117,7 @@ pub(crate) fn lower_reflect_set(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Oper
     } else {
         ctx.f.append_inst(
             cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.any_member_set_soft,
                 vec![
                     Operand::Value(slot),

@@ -33,7 +33,7 @@ pub(crate) fn try_lower(
     let n_op = Operand::ConstI64(args.len() as i64);
     let mut arr = Operand::Value(ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.arr_alloc_any, vec![n_op]),
+        InstKind::call(ctx.intrinsics.arr_alloc_any, vec![n_op]),
         Type::Ptr,
         None,
     ));
@@ -75,19 +75,19 @@ pub(crate) fn try_lower(
         };
         let tag = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.any_unbox_tag, vec![av]),
+            InstKind::call(ctx.intrinsics.any_unbox_tag, vec![av]),
             Type::I64,
             None,
         );
         let val = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.any_unbox_value, vec![av]),
+            InstKind::call(ctx.intrinsics.any_unbox_value, vec![av]),
             Type::I64,
             None,
         );
         arr = Operand::Value(ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.arr_push_any,
                 vec![arr, Operand::Value(tag), Operand::Value(val)],
             ),
@@ -97,7 +97,7 @@ pub(crate) fn try_lower(
     }
     let result = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.iterator_concat, vec![arr]),
+        InstKind::call(ctx.intrinsics.iterator_concat, vec![arr]),
         Type::Any,
         None,
     );

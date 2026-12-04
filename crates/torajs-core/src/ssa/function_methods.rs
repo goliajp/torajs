@@ -32,6 +32,7 @@ impl Function {
             blocks: Vec::new(),
             values: Vec::new(),
             current_origin: None,
+            origin: super::FnOrigin::default(),
         }
     }
 
@@ -246,7 +247,7 @@ impl Function {
                 self.write_operand(w, b)?;
             }
             InstKind::Call(fid, args) => {
-                write!(w, "call {}(", m.func_name(*fid))?;
+                write!(w, "call {}(", m.func_name(fid.fid()))?;
                 for (i, a) in args.iter().enumerate() {
                     if i > 0 {
                         write!(w, ", ")?;
@@ -353,7 +354,7 @@ impl Function {
                     }
                 }
             }
-            InstKind::CallIndirect(sig, ptr, args) => {
+            InstKind::CallIndirect(_, sig, ptr, args) => {
                 write!(w, "call_indirect <sig{}> ", sig.0)?;
                 self.write_operand(w, ptr)?;
                 self.write_operand_list(w, args)?;

@@ -48,7 +48,7 @@ pub(super) fn emit_set_for_each(
     ctx.cur_block = header_blk;
     let live = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.map_iter_next,
             vec![
                 recv_op,
@@ -140,7 +140,7 @@ fn load_i64(ctx: &mut LowerCtx<'_>, slot: ValueId) -> ValueId {
 fn box_pair(ctx: &mut LowerCtx<'_>, tag: ValueId, val: ValueId) -> ValueId {
     ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.any_box,
             vec![Operand::Value(tag), Operand::Value(val)],
         ),

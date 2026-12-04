@@ -37,13 +37,13 @@ pub(super) fn try_emit(ctx: &mut LowerCtx, val: Operand, elem_ty: Type) -> bool 
         return false;
     }
     let size = OBJ_HEADER_SIZE + layout.len() as u64 * 8;
-    let fid = *ctx
+    let fid = ctx
         .fn_table
-        .get(LEAF_OBJS)
+        .kernel(LEAF_OBJS)
         .unwrap_or_else(|| panic!("{LEAF_OBJS} intrinsic missing"));
     ctx.f.append_void(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             fid,
             vec![
                 val,

@@ -53,7 +53,7 @@ impl<'a> LowerCtx<'a> {
             .count() as i64;
         let mut arr = self.f.append_inst(
             self.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 self.intrinsics.arr_alloc_any,
                 vec![Operand::ConstI64(literal_count)],
             ),
@@ -93,7 +93,7 @@ impl<'a> LowerCtx<'a> {
                 self.emit_rc_inc(inner_arr);
                 arr = self.f.append_inst(
                     self.cur_block,
-                    InstKind::Call(
+                    InstKind::call(
                         self.intrinsics.arr_push_any,
                         vec![Operand::Value(arr), Operand::ConstI64(4), inner_arr],
                     ),
@@ -114,7 +114,7 @@ impl<'a> LowerCtx<'a> {
             if matches!(self.ast.get_expr(eid), Expr::Elision) {
                 arr = self.f.append_inst(
                     self.cur_block,
-                    InstKind::Call(
+                    InstKind::call(
                         self.intrinsics.arr_push_any,
                         vec![
                             Operand::Value(arr),
@@ -127,7 +127,7 @@ impl<'a> LowerCtx<'a> {
                 );
                 self.f.append_void(
                     self.cur_block,
-                    InstKind::Call(
+                    InstKind::call(
                         self.intrinsics.arr_mark_last_hole,
                         vec![Operand::Value(arr)],
                     ),
@@ -139,7 +139,7 @@ impl<'a> LowerCtx<'a> {
             let (tag_op, value_op) = self.pack_any_elem(val, val_ty, Some(eid));
             arr = self.f.append_inst(
                 self.cur_block,
-                InstKind::Call(
+                InstKind::call(
                     self.intrinsics.arr_push_any,
                     vec![Operand::Value(arr), tag_op, value_op],
                 ),
@@ -244,7 +244,7 @@ impl<'a> LowerCtx<'a> {
         }
         let new_arr = self.f.append_inst(
             self.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 self.intrinsics.arr_extend_any,
                 vec![Operand::Value(arr), src_op],
             ),
@@ -273,19 +273,19 @@ impl<'a> LowerCtx<'a> {
     /// view — rotation 468).
     fn slot_pair(
         &mut self,
-        tag_fid: crate::ssa::FuncId,
-        val_fid: crate::ssa::FuncId,
+        tag_fid: crate::ssa::Kernel,
+        val_fid: crate::ssa::Kernel,
         val: Operand,
     ) -> (Operand, Operand) {
         let tag_v = self.f.append_inst(
             self.cur_block,
-            InstKind::Call(tag_fid, vec![val]),
+            InstKind::call(tag_fid, vec![val]),
             Type::I64,
             None,
         );
         let val_v = self.f.append_inst(
             self.cur_block,
-            InstKind::Call(val_fid, vec![val]),
+            InstKind::call(val_fid, vec![val]),
             Type::I64,
             None,
         );
@@ -382,13 +382,13 @@ impl<'a> LowerCtx<'a> {
                 // it and leaked).
                 let tag_v = self.f.append_inst(
                     self.cur_block,
-                    InstKind::Call(self.intrinsics.any_unbox_tag, vec![val]),
+                    InstKind::call(self.intrinsics.any_unbox_tag, vec![val]),
                     Type::I64,
                     None,
                 );
                 let val_v = self.f.append_inst(
                     self.cur_block,
-                    InstKind::Call(self.intrinsics.any_unbox_value_owned, vec![val]),
+                    InstKind::call(self.intrinsics.any_unbox_value_owned, vec![val]),
                     Type::I64,
                     None,
                 );

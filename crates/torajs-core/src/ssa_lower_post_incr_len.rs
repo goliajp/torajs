@@ -48,7 +48,7 @@ pub(crate) fn lower_arr_length(
         ctx.intrinsics.arr_set_length_any
     };
     let cur_block = ctx.cur_block;
-    ctx.f.append_void(cur_block, InstKind::Call(helper, argv));
+    ctx.f.append_void(cur_block, InstKind::call(helper, argv));
     ctx.emit_throw_check(None);
     if step.is_prefix {
         Operand::Value(new_v)

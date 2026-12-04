@@ -67,7 +67,13 @@ fn a_read_used_past_its_write_reads_a_copy() {
 #[test]
 fn a_read_used_past_a_call_to_a_member_reads_a_copy() {
     let call = |f: &mut Function, b, this| {
-        f.append_void(b, InstKind::Call(MEMBER, vec![v(this)]));
+        f.append_void(
+            b,
+            InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(MEMBER),
+                vec![v(this)],
+            ),
+        );
     };
     let mut f = body_fn(call, false);
     let r = body(&mut f, &HELD, &writes(), false);
@@ -133,7 +139,13 @@ fn a_read_used_where_one_path_wrote_the_scalar_reads_a_copy() {
 #[test]
 fn a_call_to_something_else_keeps_the_register() {
     let call = |f: &mut Function, b, this| {
-        f.append_void(b, InstKind::Call(FuncId(9), vec![v(this)]));
+        f.append_void(
+            b,
+            InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(FuncId(9)),
+                vec![v(this)],
+            ),
+        );
     };
     let mut f = body_fn(call, false);
     assert_eq!(body(&mut f, &HELD, &writes(), false).copies, 0);
@@ -178,7 +190,15 @@ fn an_entry_loads_before_the_call_and_stores_back_before_the_probe() {
     let mut f = Function::new("__cm_P__e", Type::I64);
     let this = f.add_param(Type::Obj(StructId(0)), "this");
     let b = f.add_block();
-    let r = f.append_inst(b, InstKind::Call(MEMBER, vec![v(this)]), Type::I64, None);
+    let r = f.append_inst(
+        b,
+        InstKind::Call(
+            torajs_core::ssa::CallTarget::post_settle(MEMBER),
+            vec![v(this)],
+        ),
+        Type::I64,
+        None,
+    );
     let g = InstKind::GlobalRef("flag".into());
     f.append_inst(b, g, Type::Ptr, None);
     f.set_term(b, Terminator::Ret(Some(v(r))));
@@ -317,7 +337,10 @@ fn a_merge_with_another_cell_keeps_every_scalar_in_memory() {
 fn a_cell_the_member_allocated_is_not_foreign() {
     let alloc = FuncId(3);
     let mut f = body_fn(|_, _, _| {}, false);
-    let new = InstKind::Call(alloc, vec![Operand::ConstI64(48)]);
+    let new = InstKind::Call(
+        torajs_core::ssa::CallTarget::post_settle(alloc),
+        vec![Operand::ConstI64(48)],
+    );
     let cell = f.append_inst(BlockId(0), new, Type::Obj(StructId(0)), None);
     f.append_void(
         BlockId(0),
@@ -343,7 +366,10 @@ fn also(access: impl Fn(&mut Function) -> InstKind) -> Function {
 }
 
 fn fresh_cell(f: &mut Function, alloc: FuncId) -> ValueId {
-    let new = InstKind::Call(alloc, vec![Operand::ConstI64(48)]);
+    let new = InstKind::Call(
+        torajs_core::ssa::CallTarget::post_settle(alloc),
+        vec![Operand::ConstI64(48)],
+    );
     f.append_inst(BlockId(0), new, Type::Obj(StructId(0)), None)
 }
 

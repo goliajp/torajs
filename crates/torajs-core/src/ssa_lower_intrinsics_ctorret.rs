@@ -8,22 +8,23 @@
 //! operands. See `torajs-anyvalue::ctor_return` for the
 //! desugared shape these serve.
 
-use crate::ssa::{FuncId, Module, Type};
+use crate::ssa::Kernel;
+use crate::ssa::{Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
 pub(crate) struct CtorRetIds {
     /// §10.2.2 step 13 — serves both the super site and the factory.
     /// Third operand is the constructor kind (nonzero = derived), which
     /// names the parent at a super site and the class at a factory.
-    pub ctor_ret_value: FuncId,
+    pub ctor_ret_value: Kernel,
     /// One own element moved onto an adopted object.
-    pub ctor_ret_carry: FuncId,
+    pub ctor_ret_carry: Kernel,
     /// RFC 20260917-plain-fn-new-target knife 3 — a function's construct
     /// face registered against its value face.
-    pub new_target_register: FuncId,
+    pub new_target_register: Kernel,
     /// Knife 2 — the same, from a minted cell's boxed entry and the
     /// face's adapter address.
-    pub new_target_register_entries: FuncId,
+    pub new_target_register_entries: Kernel,
 }
 
 pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> CtorRetIds {

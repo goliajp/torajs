@@ -438,6 +438,7 @@ mod tests {
             blocks,
             values,
             current_origin: None,
+            origin: Default::default(),
         };
         let facts = NumberFacts::compute(&func, &[ValueId(4)]);
         assert!(facts.proven_on_edge(2, BlockId(3), ValueId(3)));

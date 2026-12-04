@@ -207,7 +207,7 @@ pub(crate) fn lower_from_value(
             let cur_block = ctx.cur_block;
             let v = ctx.f.append_inst(
                 cur_block,
-                InstKind::Call(ctx.intrinsics.any_index_get_keyed, vec![arr_val, k_raw]),
+                InstKind::call(ctx.intrinsics.any_index_get_keyed, vec![arr_val, k_raw]),
                 Type::Any,
                 None,
             );

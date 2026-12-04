@@ -268,7 +268,7 @@ fn open_outer_loop(
     };
     let dst_init = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(dst_alloc_fn, vec![Operand::ConstI64(0)]),
+        InstKind::call(dst_alloc_fn, vec![Operand::ConstI64(0)]),
         dst_arr_ty,
         None,
     );
@@ -339,7 +339,7 @@ fn scalar_push_value(
     } else if cb_ret_ty == Type::Substr {
         let owned = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.substr_to_owned, vec![Operand::Value(cb_ret)]),
+            InstKind::call(ctx.intrinsics.substr_to_owned, vec![Operand::Value(cb_ret)]),
             Type::Str,
             None,
         );

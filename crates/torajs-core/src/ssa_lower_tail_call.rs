@@ -245,6 +245,7 @@ pub(crate) fn emit(
     let result = ctx.f.append_inst(
         ctx.cur_block,
         InstKind::CallIndirect(
+            crate::ssa::IndirectTag::transitional_user(),
             sig,
             entry,
             vec![recv, Operand::Value(argv), Operand::ConstI64(argc)],

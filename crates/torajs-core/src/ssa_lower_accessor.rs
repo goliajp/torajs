@@ -87,7 +87,7 @@ fn emit_get_result(
     ctx.cur_block = acc_blk;
     let getr = ctx.f.append_inst(
         acc_blk,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.any_accessor_get,
             vec![recv, Operand::Value(key), Operand::Value(value)],
         ),
@@ -114,7 +114,7 @@ fn emit_get_result(
     ctx.cur_block = data_blk;
     let borrowed = ctx.f.append_inst(
         data_blk,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.any_box,
             vec![Operand::Value(tag), Operand::Value(value)],
         ),
@@ -123,7 +123,7 @@ fn emit_get_result(
     );
     let box_v = ctx.f.append_inst(
         data_blk,
-        InstKind::Call(ctx.intrinsics.anyv_retain, vec![Operand::Value(borrowed)]),
+        InstKind::call(ctx.intrinsics.anyv_retain, vec![Operand::Value(borrowed)]),
         Type::Any,
         None,
     );
@@ -212,7 +212,7 @@ fn emit_face_name(ctx: &mut LowerCtx, face: &Operand, key: &Operand, prefix: i64
     let cur_block = ctx.cur_block;
     ctx.f.append_void(
         cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.fn_computed_name_define,
             vec![*face, *key, Operand::ConstI64(prefix)],
         ),
@@ -261,7 +261,7 @@ pub(crate) fn emit_accessor_define_into(
     let kinds = get_kind | (set_kind << 8);
     let pair = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.accessor_pair_new,
             vec![get_op, set_op, Operand::ConstI64(kinds)],
         ),
@@ -296,7 +296,7 @@ pub(crate) fn emit_accessor_define_into(
 
     ctx.f.append_void(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.dynobj_define,
             vec![
                 Operand::Value(slot),

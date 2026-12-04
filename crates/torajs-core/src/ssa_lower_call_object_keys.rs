@@ -190,15 +190,15 @@ pub(crate) fn try_lower(
         // enumerates nothing (§14.7.5) instead of the ToObject
         // TypeError `Object.keys` raises.
         let call = if m_name == "__forinKeys" {
-            InstKind::Call(ctx.intrinsics.anyv_forin_keys, vec![arg_op])
+            InstKind::call(ctx.intrinsics.anyv_forin_keys, vec![arg_op])
         } else if m_name == "ownKeys" {
             // §28.1.11 wants the symbol bucket too, and an Any
             // receiver is the only route that can carry one — the
             // typed arms above are Arr / Str / struct, none of which
             // holds symbol-keyed properties.
-            InstKind::Call(ctx.intrinsics.anyv_own_keys_all, vec![arg_op])
+            InstKind::call(ctx.intrinsics.anyv_own_keys_all, vec![arg_op])
         } else {
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.anyv_own_keys,
                 vec![arg_op, Operand::ConstI64(if is_keys_only { 0 } else { 1 })],
             )
@@ -224,7 +224,7 @@ pub(crate) fn try_lower(
     let arr_id = intern_arr_layout(ctx.arr_layouts, str_ty);
     let arr_ptr = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.arr_alloc, vec![Operand::ConstI64(n)]),
+        InstKind::call(ctx.intrinsics.arr_alloc, vec![Operand::ConstI64(n)]),
         Type::Arr(arr_id),
         None,
     );
@@ -249,7 +249,7 @@ pub(crate) fn try_lower(
     // the static list unchanged.
     let chosen = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.obj_own_keys,
             vec![
                 arg_op,
@@ -294,7 +294,7 @@ fn reflect_is_object_gate(
     let arr_id = intern_arr_layout(ctx.arr_layouts, Type::Str);
     let dead = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.arr_alloc, vec![Operand::ConstI64(0)]),
+        InstKind::call(ctx.intrinsics.arr_alloc, vec![Operand::ConstI64(0)]),
         Type::Arr(arr_id),
         None,
     );
@@ -343,7 +343,7 @@ fn lower_symbols_arm(
     if let Some(boxed) = runtime_arg {
         let v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.anyv_own_symbols, vec![boxed]),
+            InstKind::call(ctx.intrinsics.anyv_own_symbols, vec![boxed]),
             Type::Arr(arr_id),
             None,
         );
@@ -352,7 +352,7 @@ fn lower_symbols_arm(
     }
     let empty = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.arr_alloc, vec![Operand::ConstI64(0)]),
+        InstKind::call(ctx.intrinsics.arr_alloc, vec![Operand::ConstI64(0)]),
         Type::Arr(arr_id),
         None,
     );
@@ -388,7 +388,7 @@ fn lower_forin_nonstruct_keys(
     let boxed = ctx.box_to_any(arg_op);
     let v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.anyv_forin_keys, vec![boxed]),
+        InstKind::call(ctx.intrinsics.anyv_forin_keys, vec![boxed]),
         Type::Arr(intern_arr_layout(ctx.arr_layouts, Type::Str)),
         None,
     );
@@ -406,9 +406,9 @@ fn lower_arr_receiver_keys(
 ) -> Operand {
     let boxed = ctx.box_to_any(arg_op);
     let call = if m_name == "__forinKeys" {
-        InstKind::Call(ctx.intrinsics.anyv_forin_keys, vec![boxed])
+        InstKind::call(ctx.intrinsics.anyv_forin_keys, vec![boxed])
     } else {
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.anyv_own_keys,
             vec![boxed, Operand::ConstI64(if is_keys_only { 0 } else { 1 })],
         )
@@ -437,7 +437,7 @@ fn lower_str_receiver_keys(
     };
     let v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(helper, vec![arg_op]),
+        InstKind::call(helper, vec![arg_op]),
         Type::Arr(intern_arr_layout(ctx.arr_layouts, Type::Str)),
         None,
     );

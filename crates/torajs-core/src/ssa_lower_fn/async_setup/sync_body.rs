@@ -13,26 +13,26 @@ use std::collections::{HashMap, HashSet};
 
 use crate::ast::desugar_with::walk;
 use crate::ast::{Ast, Stmt};
-use crate::ssa::{self, FuncId, InstKind, Module, Operand, Terminator, Type};
+use crate::ssa::{self, InstKind, Module, Operand, Terminator, Type};
 use crate::ssa_lower_promise_repr_mark as mark;
 use crate::ssa_lower_synthesize_main::declare_intrinsic;
 
 /// The runtime calls of a body that never awaits.
 #[derive(Debug, Clone, Copy)]
 struct SyncCalls {
-    resolved: FuncId,
-    rejected: FuncId,
+    resolved: crate::ssa::Kernel,
+    rejected: crate::ssa::Kernel,
     /// The fulfilled-cell mints `Promise.resolve` of a primitive uses.
-    fulfilled: FuncId,
-    fulfilled_heap: FuncId,
+    fulfilled: crate::ssa::Kernel,
+    fulfilled_heap: crate::ssa::Kernel,
 }
 
 /// The calls that take the pending throw: its tag (which leaves the
 /// throw pending) and then its value (which clears it).
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct ThrowTake {
-    pub(crate) tag: FuncId,
-    pub(crate) value: FuncId,
+    pub(crate) tag: crate::ssa::Kernel,
+    pub(crate) value: crate::ssa::Kernel,
 }
 
 /// The moved async functions whose bodies never await, and the calls
@@ -53,8 +53,12 @@ impl SyncBodies {
     ) -> Self {
         let sync = never_await(ast, names);
         names.retain(|n| !sync.contains(n.as_str()));
-        let fulfilled = fn_table[mark::ALLOC_FULFILLED_REPR];
-        let fulfilled_heap = fn_table[mark::ALLOC_FULFILLED_HEAP_REPR];
+        let fulfilled = fn_table
+            .kernel(mark::ALLOC_FULFILLED_REPR)
+            .expect("declared with its kernel");
+        let fulfilled_heap = fn_table
+            .kernel(mark::ALLOC_FULFILLED_HEAP_REPR)
+            .expect("declared with its kernel");
         let mut decl = |name: &'static str, params: &[Type]| {
             declare_intrinsic(module, fn_table, name, params, Type::Promise)
         };
@@ -147,10 +151,10 @@ fn settle_in_place(
         let call = match (insts.iter()).position(|i| matches!(i.kind, InstKind::ThrowSignal)) {
             Some(at) => {
                 insts.remove(at);
-                let tag = push(&mut f, b, InstKind::Call(take.tag, Vec::new()), Type::I64);
-                let value = push(&mut f, b, InstKind::Call(take.value, Vec::new()), Type::I64);
+                let tag = push(&mut f, b, InstKind::call(take.tag, Vec::new()), Type::I64);
+                let value = push(&mut f, b, InstKind::call(take.value, Vec::new()), Type::I64);
                 let pair = vec![Operand::Value(tag), Operand::Value(value)];
-                InstKind::Call(calls.rejected, pair)
+                InstKind::call(calls.rejected, pair)
             }
             None => {
                 let bits = match v {
@@ -162,10 +166,10 @@ fn settle_in_place(
                 // the result is a fulfilled cell, minted as one
                 match repr {
                     mark::REPR_HEAP | mark::REPR_ANY => {
-                        InstKind::Call(calls.resolved, vec![r, bits])
+                        InstKind::call(calls.resolved, vec![r, bits])
                     }
-                    mark::REPR_STR => InstKind::Call(calls.fulfilled_heap, vec![bits, r]),
-                    _ => InstKind::Call(calls.fulfilled, vec![bits, r]),
+                    mark::REPR_STR => InstKind::call(calls.fulfilled_heap, vec![bits, r]),
+                    _ => InstKind::call(calls.fulfilled, vec![bits, r]),
                 }
             }
         };

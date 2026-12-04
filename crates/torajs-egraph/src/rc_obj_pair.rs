@@ -424,9 +424,18 @@ mod tests {
                 else_blk: buf,
             },
         );
-        f.append_void(buf, InstKind::Call(buf_call, vec![px]));
+        f.append_void(
+            buf,
+            InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(buf_call),
+                vec![px],
+            ),
+        );
         f.set_term(buf, Terminator::Br(after));
-        f.append_void(walk, InstKind::Call(OTHER, vec![px]));
+        f.append_void(
+            walk,
+            InstKind::Call(torajs_core::ssa::CallTarget::post_settle(OTHER), vec![px]),
+        );
         f.set_term(walk, Terminator::Br(after));
         f.set_term(after, Terminator::Ret(Some(Operand::ConstI64(0))));
         dec
@@ -439,7 +448,12 @@ mod tests {
         let x = f.add_param(Type::Ptr, "x");
         let other = f.add_param(Type::Ptr, "other");
         let entry = f.add_block();
-        let cell = f.append_inst(entry, InstKind::Call(ALLOC, Vec::new()), Type::Ptr, None);
+        let cell = f.append_inst(
+            entry,
+            InstKind::Call(torajs_core::ssa::CallTarget::post_settle(ALLOC), Vec::new()),
+            Type::Ptr,
+            None,
+        );
         let base = if into_cell { cell } else { other };
         f.append_void(entry, InstKind::RcInc(Operand::Value(x)));
         f.append_void(
@@ -495,8 +509,17 @@ mod tests {
             f.append_void(mid, kind);
         }
         f.set_term(mid, Terminator::Br(last));
-        f.append_void(last, InstKind::Call(release, vec![Operand::Value(x)]));
-        f.append_void(last, InstKind::Call(OTHER, Vec::new()));
+        f.append_void(
+            last,
+            InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(release),
+                vec![Operand::Value(x)],
+            ),
+        );
+        f.append_void(
+            last,
+            InstKind::Call(torajs_core::ssa::CallTarget::post_settle(OTHER), Vec::new()),
+        );
         f.set_term(last, Terminator::Ret(Some(Operand::ConstI64(0))));
         f
     }
@@ -507,12 +530,18 @@ mod tests {
         assert_eq!(run(&mut f), 1);
         assert!(f.blocks[0].insts.is_empty());
         assert_eq!(f.blocks[2].insts.len(), 1);
-        assert!(matches!(&f.blocks[2].insts[0].kind, InstKind::Call(c, _) if *c == OTHER));
+        assert!(matches!(&f.blocks[2].insts[0].kind, InstKind::Call(c, _) if c.fid() == OTHER));
     }
 
     #[test]
     fn a_call_along_the_chain_or_an_unknown_callee_keeps_both() {
-        let mut f = chained_call(Some(InstKind::Call(OTHER, Vec::new())), DROP);
+        let mut f = chained_call(
+            Some(InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(OTHER),
+                Vec::new(),
+            )),
+            DROP,
+        );
         assert_eq!(run(&mut f), 0);
         let mut f = chained_call(None, OTHER);
         assert_eq!(run(&mut f), 0);
@@ -524,15 +553,30 @@ mod tests {
         let mut f = Function::new("t", Type::I64);
         let x = f.add_param(Type::Ptr, "x");
         let entry = f.add_block();
-        f.append_void(entry, InstKind::Call(OTHER, Vec::new()));
+        f.append_void(
+            entry,
+            InstKind::Call(torajs_core::ssa::CallTarget::post_settle(OTHER), Vec::new()),
+        );
         f.append_void(entry, InstKind::RcInc(Operand::Value(x)));
-        f.append_void(entry, InstKind::Call(DROP, vec![Operand::Value(x)]));
-        f.append_void(entry, InstKind::Call(DROP, vec![Operand::Value(x)]));
+        f.append_void(
+            entry,
+            InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(DROP),
+                vec![Operand::Value(x)],
+            ),
+        );
+        f.append_void(
+            entry,
+            InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(DROP),
+                vec![Operand::Value(x)],
+            ),
+        );
         f.set_term(entry, Terminator::Ret(Some(Operand::ConstI64(0))));
         assert_eq!(run(&mut f), 1);
         assert_eq!(f.blocks[0].insts.len(), 2);
-        assert!(matches!(&f.blocks[0].insts[0].kind, InstKind::Call(c, _) if *c == OTHER));
-        assert!(matches!(&f.blocks[0].insts[1].kind, InstKind::Call(c, _) if *c == DROP));
+        assert!(matches!(&f.blocks[0].insts[0].kind, InstKind::Call(c, _) if c.fid() == OTHER));
+        assert!(matches!(&f.blocks[0].insts[1].kind, InstKind::Call(c, _) if c.fid() == DROP));
     }
 
     #[test]
@@ -553,7 +597,14 @@ mod tests {
 
     #[test]
     fn a_call_between_the_pair_keeps_both() {
-        let (mut f, _) = pair(true, Some(InstKind::Call(OTHER, Vec::new())), BUFFER);
+        let (mut f, _) = pair(
+            true,
+            Some(InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(OTHER),
+                Vec::new(),
+            )),
+            BUFFER,
+        );
         assert_eq!(run(&mut f), 0);
         assert!(matches!(f.blocks[0].insts[0].kind, InstKind::RcInc(_)));
     }
@@ -598,7 +649,10 @@ mod tests {
 
     #[test]
     fn a_call_or_a_second_way_in_along_the_chain_keeps_both() {
-        let (mut f, _) = chained(Some(InstKind::Call(OTHER, Vec::new())));
+        let (mut f, _) = chained(Some(InstKind::Call(
+            torajs_core::ssa::CallTarget::post_settle(OTHER),
+            Vec::new(),
+        )));
         assert_eq!(run(&mut f), 0);
         let (mut f, mid) = chained(None);
         let side = f.add_block();

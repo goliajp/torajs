@@ -99,7 +99,10 @@ fn walk(
             preds[s.0 as usize] += 1;
         }
     }
-    let release = InstKind::Call(str_drop, vec![Operand::Value(h)]);
+    let release = InstKind::Call(
+        torajs_core::ssa::CallTarget::post_settle(str_drop),
+        vec![Operand::Value(h)],
+    );
     let mut plan = Sink::default();
     let mut work = vec![(header, start)];
     let mut pending: Vec<(BlockId, BlockId)> = Vec::new();
@@ -183,7 +186,7 @@ fn swap_unless_same(
     let (InstKind::Call(f, args), Some(old)) = (&insts[i - 1].kind, insts[i - 2].result) else {
         return None;
     };
-    if *f != str_drop || args.as_slice() != [Operand::Value(old)] {
+    if f.fid() != str_drop || args.as_slice() != [Operand::Value(old)] {
         return None;
     }
     let hv = Operand::Value(h);

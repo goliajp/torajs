@@ -70,7 +70,7 @@ impl LowerCtx<'_> {
     /// into a slot of type `ty`, without the throw check.
     pub(super) fn emit_cast_call(
         &mut self,
-        kernel: ssa::FuncId,
+        kernel: crate::ssa::Kernel,
         op: Operand,
         ty: Type,
         plan: CastPlan,
@@ -85,7 +85,7 @@ impl LowerCtx<'_> {
         let (plan_bits, vtables) = emit_plan_operands(self.f, block, id, &plan.vtables);
         let v = self.f.append_inst(
             self.cur_block,
-            InstKind::Call(kernel, vec![op, plan_bits, vtables, site]),
+            InstKind::call(kernel, vec![op, plan_bits, vtables, site]),
             ty,
             None,
         );

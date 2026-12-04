@@ -54,7 +54,13 @@ fn walk() -> Function {
                 field(6, 0),
                 mk(Some(4), InstKind::Load(Type::Ptr, v(6), 32)),
                 mk(Some(5), InstKind::Load(Type::I64, v(4), 0)),
-                mk(None, InstKind::Call(FuncId(0), vec![v(0)])),
+                mk(
+                    None,
+                    InstKind::Call(
+                        torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
+                        vec![v(0)],
+                    ),
+                ),
             ],
             Terminator::Br(BlockId(1)),
         ),
@@ -75,6 +81,7 @@ fn walk() -> Function {
             ty(Type::Arr(ArrId(0))),
         ],
         current_origin: None,
+        origin: Default::default(),
     }
 }
 
@@ -177,7 +184,13 @@ fn reads_split_by_a_call_share_the_entry_loads() {
         vec![
             field(1, 0),
             mk(Some(2), InstKind::Load(Type::I64, v(1), 8)),
-            mk(None, InstKind::Call(FuncId(0), vec![v(0)])),
+            mk(
+                None,
+                InstKind::Call(
+                    torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
+                    vec![v(0)],
+                ),
+            ),
             field(6, 0),
             mk(Some(7), InstKind::Load(Type::I64, v(6), 8)),
             mk(Some(8), InstKind::BinOp(BinOp::Add, v(2), v(7))),

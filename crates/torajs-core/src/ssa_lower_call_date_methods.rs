@@ -32,7 +32,7 @@
 //! / generic method dispatch arms below.
 
 use crate::ast::{Expr, ExprId};
-use crate::ssa::{FuncId, InstKind, Operand, Type};
+use crate::ssa::{InstKind, Kernel, Operand, Type};
 use crate::ssa_lower::LowerCtx;
 
 const DATE_METHOD_ALLOWLIST: &[&str] = &[
@@ -134,7 +134,7 @@ pub(crate) fn try_lower(
     let cur_block = ctx.cur_block;
     let v = ctx
         .f
-        .append_inst(cur_block, InstKind::Call(target, arg_ops), ret_ty, None);
+        .append_inst(cur_block, InstKind::call(target, arg_ops), ret_ty, None);
     if method == "toISOString" {
         // RFC 20260713-date-invalid-time — invalid time value records
         // a pending RangeError (§21.4.4.36 step 3); propagate it.
@@ -222,7 +222,7 @@ fn read_before_ops(
     let cur = ctx.cur_block;
     let t = ctx.f.append_inst(
         cur,
-        InstKind::Call(ctx.intrinsics.date_get_time, vec![recv_op]),
+        InstKind::call(ctx.intrinsics.date_get_time, vec![recv_op]),
         Type::F64,
         None,
     );
@@ -348,7 +348,7 @@ fn per_field_ops(
     (ops, false)
 }
 
-fn resolve_intrinsic(ctx: &LowerCtx<'_>, method: &str) -> (FuncId, Type) {
+fn resolve_intrinsic(ctx: &LowerCtx<'_>, method: &str) -> (Kernel, Type) {
     match method {
         "getTime" | "valueOf" => (ctx.intrinsics.date_get_time, Type::F64),
         "toISOString" => (ctx.intrinsics.date_to_iso_string, Type::Str),

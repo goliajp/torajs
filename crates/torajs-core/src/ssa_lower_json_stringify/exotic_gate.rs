@@ -51,7 +51,10 @@ fn emit_exotic_walk(
     if ctx.ast.mints_absent_set {
         return super::emit_any_walk(ctx, boxed, gap, depth);
     }
-    let seam = ctx.fn_table[WALK_SEAM];
+    let seam = ctx
+        .fn_table
+        .kernel(WALK_SEAM)
+        .expect("declared with its kernel");
     let args = vec![
         boxed,
         gap.unwrap_or(Operand::ConstPtrNull),
@@ -59,7 +62,7 @@ fn emit_exotic_walk(
     ];
     let v = ctx
         .f
-        .append_inst(ctx.cur_block, InstKind::Call(seam, args), Type::Str, None);
+        .append_inst(ctx.cur_block, InstKind::call(seam, args), Type::Str, None);
     Operand::Value(v)
 }
 

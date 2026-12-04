@@ -27,41 +27,42 @@
 //! - **Any unbox / drop**: `anyv_unbox_tag`, `anyv_unbox_value`,
 //!   `anyv_rc_dec` (= legacy `any_box_drop`).
 
-use crate::ssa::{FuncId, Module, Type};
+use crate::ssa::Kernel;
+use crate::ssa::{Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
 pub(crate) struct AnySubstrateIds {
-    pub fnprops_set: FuncId,
-    pub fnprops_get_own: FuncId,
-    pub arrprops_set: FuncId,
-    pub arrprops_get_tag: FuncId,
-    pub arrprops_get_value: FuncId,
-    pub arr_member_value: FuncId,
+    pub fnprops_set: Kernel,
+    pub fnprops_get_own: Kernel,
+    pub arrprops_set: Kernel,
+    pub arrprops_get_tag: Kernel,
+    pub arrprops_get_value: Kernel,
+    pub arr_member_value: Kernel,
     /// RFC 20260712-arr-exotic-define chunk B — Array
     /// DefineOwnProperty kernel (§10.4.2.1 index/length/expando
     /// dispatch + §10.1.6.3 validation).
-    pub arr_define: FuncId,
-    pub arr_drop_any: FuncId,
-    pub any_typeof: FuncId,
-    pub any_to_bool: FuncId,
-    pub any_to_number: FuncId,
+    pub arr_define: Kernel,
+    pub arr_drop_any: Kernel,
+    pub any_typeof: Kernel,
+    pub any_to_bool: Kernel,
+    pub any_to_number: Kernel,
     /// RFC 20260720 刀 5b-2 — ToBigInt (§7.1.13) for the Any→BigInt
     /// call-boundary coerce (owned BigInt out; NULL = pending throw).
-    pub any_to_bigint: FuncId,
+    pub any_to_bigint: Kernel,
     /// RFC 20260716 刀 4 — `Object(v)` callable coercion (ES §20.1.1.1
     /// + ToObject §7.1.18). Primitives mint a fresh wrapper; heap
     ///   cells identity (rc_inc + return recv); null/undef fresh {}.
-    pub any_to_object: FuncId,
-    pub any_add: FuncId,
-    pub any_arith: FuncId,
+    pub any_to_object: Kernel,
+    pub any_add: Kernel,
+    pub any_arith: Kernel,
     /// RFC 20260716 刀 7 — `&` / `|` / `^` / `<<` / `>>` / `>>>`
     /// on Any operands per ES §13.12. Both operands `ToNumber` →
     /// `ToInt32` (`ToUint32` on `>>>`'s LHS); result boxed as I32
     /// or F64 (`>>>` results in `[2^31, 2^32)`).
-    pub any_bitwise: FuncId,
+    pub any_bitwise: Kernel,
     /// RFC 20260716 刀 7 — unary `~` on an Any operand per ES §13.5.6.
     /// Operand `ToNumber` → `ToInt32` → `xor -1`.
-    pub any_bitnot: FuncId,
+    pub any_bitnot: Kernel,
     /// `x++` / `x--` on an `any` slot per ES §13.4.4 / §13.4.5. Takes
     /// the slot pointer rather than the loaded value: §13.4.4.1 puts a
     /// ToNumeric between the load and the add that must run exactly
@@ -70,184 +71,184 @@ pub(crate) struct AnySubstrateIds {
     /// read-modify-write therefore stays on the runtime side, which
     /// also keeps the replaced value's release next to the store. The
     /// result is the COERCED old value (`s = "5"; s++` answers 5).
-    pub any_incr_slot: FuncId,
-    pub any_compare: FuncId,
-    pub any_strict_eq: FuncId,
+    pub any_incr_slot: Kernel,
+    pub any_compare: Kernel,
+    pub any_strict_eq: Kernel,
     /// SameValueZero pair variant (§7.2.9) — `includes` with an
     /// `any` needle over a typed-element receiver (NaN equals NaN).
-    pub any_svz: FuncId,
-    pub any_any_strict_eq: FuncId,
+    pub any_svz: Kernel,
+    pub any_any_strict_eq: Kernel,
     /// RFC 20260713-loose-eq-substrate blade 1 — IsLooselyEqual
     /// (§7.2.14) full coercion ladder over two AnyValues.
-    pub any_any_loose_eq: FuncId,
-    pub any_box: FuncId,
-    pub anyv_box_str_slot: FuncId,
+    pub any_any_loose_eq: Kernel,
+    pub any_box: Kernel,
+    pub anyv_box_str_slot: Kernel,
     /// Rotation 185 — Substr mirror of `anyv_box_str_slot`: the
     /// undefined sentinel VIEW decodes to VALUE_UNDEFINED at the
     /// any boundary; heap views stay a pure tag-4 encode.
-    pub anyv_box_substr_slot: FuncId,
-    pub anyv_str_slot_tag: FuncId,
-    pub anyv_str_slot_value: FuncId,
+    pub anyv_box_substr_slot: Kernel,
+    pub anyv_str_slot_tag: Kernel,
+    pub anyv_str_slot_value: Kernel,
     /// Rotation 185 — Substr mirrors of the Str-slot pair decode
     /// (the (tag, value) boundary twin of `anyv_box_substr_slot`).
-    pub anyv_substr_slot_tag: FuncId,
-    pub anyv_substr_slot_value: FuncId,
-    pub any_payload_rc_inc: FuncId,
+    pub anyv_substr_slot_tag: Kernel,
+    pub anyv_substr_slot_value: Kernel,
+    pub any_payload_rc_inc: Kernel,
     /// RFC 20260708-closure-argv-face — whole-box heap-payload
     /// retain (`__torajs_anyv_retain`); immediates no-op.
-    pub anyv_retain: FuncId,
-    pub proto_register: FuncId,
-    pub class_watch: FuncId,
-    pub proto_link_fresh: FuncId,
-    pub register_native_error: FuncId,
-    pub proto_get: FuncId,
+    pub anyv_retain: Kernel,
+    pub proto_register: Kernel,
+    pub class_watch: Kernel,
+    pub proto_link_fresh: Kernel,
+    pub register_native_error: Kernel,
+    pub proto_get: Kernel,
     /// G2 (rotation 178) — generator-factory fncell mint installs
     /// the `__Gen%<name>` class proto as the cell's `.prototype`.
-    pub closure_install_gen_proto: FuncId,
+    pub closure_install_gen_proto: Kernel,
     /// L3b ④ — boxed builtin-constructor value for the bare
     /// namespace ident read (`Object` as a VALUE).
-    pub builtin_ctor_value: FuncId,
+    pub builtin_ctor_value: Kernel,
     /// RFC 20260719-ns-static-value-reify — the interned dispatcher
     /// cell for a namespace static read as a VALUE (`Math.max`);
     /// Closure-repr borrow of an immortal cell.
-    pub ns_static_cell: FuncId,
+    pub ns_static_cell: Kernel,
     /// RFC 20260914 — a self-hosted static's startup registration.
-    pub ns_static_bind: FuncId,
+    pub ns_static_bind: Kernel,
     /// RFC 20260719-ns-static-value-reify B3b — `JSON.stringify` over
     /// an any-lane value (the typed tier unfolds a per-shape walk;
     /// this is the runtime twin). NULL answer = `undefined` result.
-    pub anyv_json_stringify: FuncId,
-    pub anyv_json_stringify_gap: FuncId,
-    pub anyv_json_gap_str: FuncId,
-    pub class_register: FuncId,
+    pub anyv_json_stringify: Kernel,
+    pub anyv_json_stringify_gap: Kernel,
+    pub anyv_json_gap_str: Kernel,
+    pub class_register: Kernel,
     /// RFC 20260718-builtin-error-ctor-first-class 刀 1 — installs
     /// the §20.5.6.3/6.4 own `name` / `message` data properties on
     /// an injected error class's `__proto_<C>` (`tag, name Str`).
-    pub error_proto_install: FuncId,
+    pub error_proto_install: Kernel,
     /// RFC 20260718 刀 3 — §20.5.2.1 [[ErrorData]] probe
     /// (`Error.isError`'s injected static-method body).
-    pub error_is_error: FuncId,
-    pub class_get: FuncId,
-    pub get_proto_of_any: FuncId,
-    pub proto_member_get: FuncId,
+    pub error_is_error: Kernel,
+    pub class_get: Kernel,
+    pub get_proto_of_any: Kernel,
+    pub proto_member_get: Kernel,
     /// `Error.prototype.toString` (§20.5.3.4) over a FLAG_ERROR OBJ
     /// instance pointer — `name + ": " + message` with empty-side
     /// special cases. Returns a fresh (owned) Str.
-    pub error_to_string: FuncId,
+    pub error_to_string: Kernel,
     /// rotation 141 — `<error>.toString()` typed-tier dispatch:
     /// probes the class prototype chain for a monkey-patched
     /// `toString` before the fixed-offset formatter; NULL answer =
     /// pending throw recorded.
-    pub error_tostring_dispatch: FuncId,
+    pub error_tostring_dispatch: Kernel,
     /// 刀 3 — derived-ctor no-super ReferenceError raiser (§9.2.2
     /// this-TDZ; records the pending throw, message baked in).
-    pub this_binding_throw: FuncId,
+    pub this_binding_throw: Kernel,
     /// RFC 20260730-undeclared-ident — §6.2.5.5 GetValue on an
     /// unresolvable Reference: raises `<name> is not defined` as a
     /// catchable ReferenceError. `name` is the identifier Str.
-    pub throw_reference_error_name: FuncId,
+    pub throw_reference_error_name: Kernel,
     /// §8.1.1.1 — GetValue on a `let` / `const` still in its
     /// temporal dead zone: raises `Cannot access '<name>' before
     /// initialization.` as a catchable ReferenceError. `name` is
     /// the identifier Str; the occurrences come from
     /// `ast.tdz_reads`.
-    pub throw_reference_error_tdz: FuncId,
-    pub throw_reference_error_super_delete: FuncId,
+    pub throw_reference_error_tdz: Kernel,
+    pub throw_reference_error_super_delete: Kernel,
     /// RFC 20260713 blade 5 cut 4 — %GeneratorFunction.prototype% /
     /// %AsyncGeneratorFunction.prototype% singleton (kind 0/1) and
     /// the per-generator-proto → %GeneratorPrototype% chain writer.
-    pub genfn_proto: FuncId,
-    pub genfn_chain: FuncId,
+    pub genfn_proto: Kernel,
+    pub genfn_chain: Kernel,
     /// Knife B cut 2 (RFC 20260717-class-first-class-value) — static
     /// method reification: define one reified adapter cell onto the
     /// class object (`tag, name Str, adapter vaddr`).
-    pub static_method_define: FuncId,
-    pub static_field_define: FuncId,
-    pub class_cell_raw: FuncId,
-    pub proto_cell_raw: FuncId,
+    pub static_method_define: Kernel,
+    pub static_field_define: Kernel,
+    pub class_cell_raw: Kernel,
+    pub proto_cell_raw: Kernel,
     /// RFC 20260718-accessor-reify 刀 2 — class-accessor
     /// reification: define one AccessorPair own entry onto the class
     /// prototype (`tag, name Str, get vaddr, set vaddr`).
-    pub class_accessor_define: FuncId,
+    pub class_accessor_define: Kernel,
     /// 刀 3 static twin — AccessorPair own entry onto the class object.
-    pub class_static_accessor_define: FuncId,
+    pub class_static_accessor_define: Kernel,
     /// 563-03 — move one own entry of the class object to the end of
     /// its insertion order (`tag, name Str`), so a computed static
     /// member's key sits at its declaration position.
-    pub class_static_own_move_to_end: FuncId,
+    pub class_static_own_move_to_end: Kernel,
     /// 628-05 — `(class tag, anchor row name, key)`: a computed
     /// instance field's own-key order anchor.
-    pub class_computed_field_register: FuncId,
-    pub any_index_get: FuncId,
+    pub class_computed_field_register: Kernel,
+    pub any_index_get: Kernel,
     /// Cluster #1 blade 3 — `recv[key]` where both sides are `any`:
     /// runtime ToPropertyKey dispatch (numeric lane / Str / Symbol
     /// probe / ToString fallback).
-    pub any_index_get_keyed: FuncId,
+    pub any_index_get_keyed: Kernel,
     /// §7.1.19 ToPropertyKey as a key cell (owned) + its releaser —
     /// the define family's `any`-key arm.
-    pub anyv_to_property_key: FuncId,
-    pub anyv_property_key_drop: FuncId,
+    pub anyv_to_property_key: Kernel,
+    pub anyv_property_key_drop: Kernel,
     /// Write mirror of the keyed read.
-    pub any_index_set_keyed: FuncId,
-    pub any_index_set: FuncId,
-    pub any_length_get: FuncId,
-    pub any_name_get: FuncId,
-    pub any_size_get: FuncId,
-    pub any_regexp_prop: FuncId,
-    pub any_member_get_tag: FuncId,
-    pub any_member_get_value: FuncId,
-    pub any_accessor_get: FuncId,
-    pub any_member_set: FuncId,
-    pub any_iter_next: FuncId,
+    pub any_index_set_keyed: Kernel,
+    pub any_index_set: Kernel,
+    pub any_length_get: Kernel,
+    pub any_name_get: Kernel,
+    pub any_size_get: Kernel,
+    pub any_regexp_prop: Kernel,
+    pub any_member_get_tag: Kernel,
+    pub any_member_get_value: Kernel,
+    pub any_accessor_get: Kernel,
+    pub any_member_set: Kernel,
+    pub any_iter_next: Kernel,
     /// `Array.from`'s entry to the same walk — §23.1.2.1 step 3 takes
     /// the array-like branch where every other consumer throws.
-    pub any_iter_next_array_like: FuncId,
-    pub any_iter_close: FuncId,
-    pub iter_close_value: FuncId,
-    pub any_call: FuncId,
+    pub any_iter_next_array_like: Kernel,
+    pub any_iter_close: Kernel,
+    pub iter_close_value: Kernel,
+    pub any_call: Kernel,
     /// §6.2.6.5 IsCallable unbox for an Any-typed accessor face.
-    pub accessor_face_from_any: FuncId,
-    pub closure_call_variadic: FuncId,
-    pub any_method_call: FuncId,
-    pub any_method_call_opt: FuncId,
+    pub accessor_face_from_any: Kernel,
+    pub closure_call_variadic: Kernel,
+    pub any_method_call: Kernel,
+    pub any_method_call_opt: Kernel,
     /// §13.3.6.2 `recv[key](args…)` with a runtime key — RFC
     /// 20260728-gen-forof-yieldstar F0b.
-    pub any_index_method_call: FuncId,
-    pub any_method_probe: FuncId,
-    pub any_prop_delete: FuncId,
-    pub any_prop_has: FuncId,
+    pub any_index_method_call: Kernel,
+    pub any_method_probe: Kernel,
+    pub any_prop_delete: Kernel,
+    pub any_prop_has: Kernel,
     /// §7.3.11 HasProperty — own probe + user [[Prototype]] chain
     /// (RFC 20260721 刀 5 R-F; the for-in mid-loop guard's probe).
-    pub any_has_property: FuncId,
+    pub any_has_property: Kernel,
     /// For-in typed-Arr liveness re-check (RFC 20260721 刀 12 G16).
-    pub arr_forin_key_live: FuncId,
+    pub arr_forin_key_live: Kernel,
     /// RFC 20260711-closure-reflection chunk A — static
     /// `<Ctor>.prototype.<m>` method-value read (monkey-patch probe
     /// + interned method cell + undefined).
-    pub builtin_proto_method_value: FuncId,
+    pub builtin_proto_method_value: Kernel,
     /// RFC 20260725-str-method-value-reify — the interned cell for a
     /// compile-time-known (family, mid) pair; a typed-receiver
     /// method VALUE read (`const m = s.slice`) mints through this.
-    pub builtin_method_cell_tagged: FuncId,
-    pub any_unbox_tag: FuncId,
-    pub any_unbox_value: FuncId,
-    pub any_cell_ptr: FuncId,
-    pub any_unbox_value_owned: FuncId,
-    pub any_unbox_settle: FuncId,
-    pub any_box_drop: FuncId,
+    pub builtin_method_cell_tagged: Kernel,
+    pub any_unbox_tag: Kernel,
+    pub any_unbox_value: Kernel,
+    pub any_cell_ptr: Kernel,
+    pub any_unbox_value_owned: Kernel,
+    pub any_unbox_settle: Kernel,
+    pub any_box_drop: Kernel,
     /// r503 — a class prologue cell's exit release, a link seam over
     /// `anyv_rc_dec` (NOPed under the register call's guard).
-    pub class_cell_release: FuncId,
-    pub any_box_rc_inc: FuncId,
+    pub class_cell_release: Kernel,
+    pub any_box_rc_inc: Kernel,
     /// S-NEW 刀 2 — record a class object's boxed factory adapter, so
     /// `new <expr>()` can find it once the callee has been evaluated.
-    pub ctor_register: FuncId,
+    pub ctor_register: Kernel,
     /// S-NEW 刀 2 — `new <runtime value>(args…)`: IsConstructor, then
     /// the factory adapter.
-    pub construct: FuncId,
+    pub construct: Kernel,
     /// S-NEW 刀 3 — §7.2.4 IsConstructor as a value-level predicate,
     /// which is the whole of test262's `isConstructor.js`.
-    pub is_constructor: FuncId,
+    pub is_constructor: Kernel,
 }
 
 // CARVE-OUT: dispatch table — the body is one `decl!` line per

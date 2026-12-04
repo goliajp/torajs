@@ -126,6 +126,7 @@ fn random_function(rng: &mut Lcg) -> Function {
             .collect(),
         blocks: out,
         current_origin: None,
+        origin: Default::default(),
     }
 }
 

@@ -155,6 +155,7 @@ pub(super) fn escape(reads: Reads) -> Function {
             })
             .collect(),
         current_origin: None,
+        origin: Default::default(),
     }
 }
 

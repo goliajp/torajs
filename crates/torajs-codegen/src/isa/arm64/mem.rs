@@ -442,6 +442,7 @@ mod tests {
                 term: Terminator::Ret(Some(Operand::Value(v1))),
             }],
             current_origin: None,
+            origin: Default::default(),
         };
         let compiled = compile_function::<Arm64>(&func);
         let words: Vec<u32> = compiled
@@ -565,6 +566,7 @@ mod tests {
                     term: Terminator::Ret(Some(Operand::Value(v1))),
                 }],
                 current_origin: None,
+                origin: Default::default(),
             };
             let compiled = compile_function::<Arm64>(&func);
             // the alloca's address folds into the access: `[SP, #0]`

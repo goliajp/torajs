@@ -107,14 +107,14 @@ pub(crate) fn try_lower(
             let boxed = ctx.box_to_any(v);
             ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.get_proto_of_any, vec![boxed]),
+                InstKind::call(ctx.intrinsics.get_proto_of_any, vec![boxed]),
                 Type::Any,
                 None,
             )
         }
         Type::Any => ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.get_proto_of_any, vec![v]),
+            InstKind::call(ctx.intrinsics.get_proto_of_any, vec![v]),
             Type::Any,
             None,
         ),
@@ -128,7 +128,7 @@ pub(crate) fn try_lower(
             let boxed = ctx.box_to_any(v);
             ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.get_proto_of_any, vec![boxed]),
+                InstKind::call(ctx.intrinsics.get_proto_of_any, vec![boxed]),
                 Type::Any,
                 None,
             )
@@ -149,7 +149,7 @@ pub(crate) fn try_lower(
             let boxed = ctx.box_to_any(v);
             ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.get_proto_of_any, vec![boxed]),
+                InstKind::call(ctx.intrinsics.get_proto_of_any, vec![boxed]),
                 Type::Any,
                 None,
             )
@@ -227,7 +227,7 @@ fn lower_nullish_or_any_gate(
     };
     ctx.f.append_void(
         ctx.cur_block,
-        InstKind::Call(gate_fid, vec![Operand::Value(boxed)]),
+        InstKind::call(gate_fid, vec![Operand::Value(boxed)]),
     );
     ctx.emit_throw_check(None);
     // For Nullable<T> the gate returns only when non-null, so the
@@ -237,7 +237,7 @@ fn lower_nullish_or_any_gate(
     if is_any_shape {
         let proto = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.get_proto_of_any, vec![Operand::Value(boxed)]),
+            InstKind::call(ctx.intrinsics.get_proto_of_any, vec![Operand::Value(boxed)]),
             Type::Any,
             None,
         );

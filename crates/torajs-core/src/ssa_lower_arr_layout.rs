@@ -41,7 +41,7 @@ impl<'a> LowerCtx<'a> {
     pub(crate) fn emit_arr_species_guard(&mut self, recv: Operand) {
         self.f.append_inst(
             self.cur_block,
-            InstKind::Call(self.intrinsics.arr_species_guard, vec![recv]),
+            InstKind::call(self.intrinsics.arr_species_guard, vec![recv]),
             Type::I64,
             None,
         );
@@ -107,7 +107,7 @@ impl<'a> LowerCtx<'a> {
         self.cur_block = locked_blk;
         self.f.append_inst(
             self.cur_block,
-            InstKind::Call(raiser, vec![arr]),
+            InstKind::call(raiser, vec![arr]),
             Type::I64,
             None,
         );
@@ -351,7 +351,7 @@ impl<'a> LowerCtx<'a> {
         if src_elem_ty == Type::Substr {
             self.f.append_void(
                 self.cur_block,
-                InstKind::Call(
+                InstKind::call(
                     self.intrinsics.arr_substr_adopt_copied,
                     vec![arr, start, end],
                 ),

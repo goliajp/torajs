@@ -87,6 +87,7 @@ fn two_quotients(inner: bool) -> Function {
             .map(|t| ValueInfo { ty: *t, name: None })
             .collect(),
         current_origin: None,
+        origin: Default::default(),
     }
 }
 
@@ -205,6 +206,7 @@ fn many_quotients(n: u32, grouped: bool) -> Function {
             .map(|t| ValueInfo { ty: *t, name: None })
             .collect(),
         current_origin: None,
+        origin: Default::default(),
     }
 }
 

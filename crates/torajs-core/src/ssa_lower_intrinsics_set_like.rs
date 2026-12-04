@@ -6,17 +6,18 @@
 //! in the map_set group. Own group per the map_set declare's
 //! no-growth ledger entry (rotation 266).
 
-use crate::ssa::{FuncId, Module, Type};
+use crate::ssa::Kernel;
+use crate::ssa::{Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
 pub(crate) struct SetLikeIds {
     /// `(this_set, other_any, op)` — op 0 isSubsetOf / 1 isSupersetOf
     /// / 2 isDisjointFrom; answers 1/0, 0 under a pending throw.
-    pub relation_setlike: FuncId,
+    pub relation_setlike: Kernel,
     /// `(this_set, other_any, op)` — op 0 union / 1 intersection /
     /// 2 difference / 3 symmetricDifference; answers a fresh rc-1
     /// Set, NULL under a pending throw.
-    pub setop_setlike: FuncId,
+    pub setop_setlike: Kernel,
 }
 
 pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> SetLikeIds {

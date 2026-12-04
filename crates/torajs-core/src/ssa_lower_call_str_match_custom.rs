@@ -79,7 +79,7 @@ pub(crate) fn lower_symbol_dispatch_pattern(
     let extra_any = undef_any(ctx);
     let handled = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.any_str_symbol_try,
             vec![
                 recv_op,
@@ -135,7 +135,7 @@ pub(crate) fn lower_symbol_dispatch_pattern(
     });
     let re_v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.regex_compile,
             vec![pat_op, Operand::Value(flags_v)],
         ),
@@ -148,7 +148,7 @@ pub(crate) fn lower_symbol_dispatch_pattern(
             let arr_id = crate::ssa_lower::intern_arr_layout(ctx.arr_layouts, Type::Str);
             let arr_v = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(
+                InstKind::call(
                     ctx.intrinsics.regex_match,
                     // The @@match coercion lane mints its RegExp at
                     // runtime from a value the caller may hand on
@@ -164,7 +164,7 @@ pub(crate) fn lower_symbol_dispatch_pattern(
         SymbolDispatchKind::Search => {
             let idx_v = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(
+                InstKind::call(
                     ctx.intrinsics.regex_search,
                     vec![recv_op, Operand::Value(re_v)],
                 ),
@@ -179,7 +179,7 @@ pub(crate) fn lower_symbol_dispatch_pattern(
                 crate::ssa_lower::intern_arr_layout(ctx.arr_layouts, Type::Arr(inner_id));
             let arr_v = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(
+                InstKind::call(
                     ctx.intrinsics.regex_match_all,
                     vec![recv_op, Operand::Value(re_v)],
                 ),
@@ -191,7 +191,7 @@ pub(crate) fn lower_symbol_dispatch_pattern(
     };
     ctx.f.append_void(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.regex_drop, vec![Operand::Value(re_v)]),
+        InstKind::call(ctx.intrinsics.regex_drop, vec![Operand::Value(re_v)]),
     );
     let coerced_any = ctx.box_to_any(coerced);
     ctx.f.append_void(
@@ -245,7 +245,7 @@ pub(crate) fn lower_replace_any_pattern(
     };
     let handled = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.any_str_symbol_try,
             vec![
                 recv_op,
@@ -326,7 +326,7 @@ pub(crate) fn lower_replace_any_pattern(
     call_args.push(repl_arg);
     let v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(fid, call_args),
+        InstKind::call(fid, call_args),
         Type::Str,
         None,
     );
@@ -388,7 +388,7 @@ pub(crate) fn lower_split_any_pattern(ctx: &mut LowerCtx<'_>, argv: Vec<Operand>
     };
     let handled = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.any_str_symbol_try,
             vec![
                 argv[0],
@@ -432,7 +432,7 @@ pub(crate) fn lower_split_any_pattern(ctx: &mut LowerCtx<'_>, argv: Vec<Operand>
     ctx.cur_block = coerce_blk;
     let v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.str_split_any_sep_lim,
             vec![argv[0], argv[1], limit_any],
         ),

@@ -65,7 +65,7 @@ fn try_lower_value(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Option<Operand> {
     let cur_block = ctx.cur_block;
     let out = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(fid, vec![a, b, derived]),
+        InstKind::call(fid, vec![a, b, derived]),
         Type::Any,
         None,
     );
@@ -94,7 +94,7 @@ fn try_lower_carry(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Option<Operand> {
     let cur_block = ctx.cur_block;
     ctx.f.append_void(
         cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.ctor_ret_carry,
             vec![minted, target, Operand::Value(key)],
         ),
@@ -114,7 +114,7 @@ fn try_lower_new_target_register(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Opt
     let cur_block = ctx.cur_block;
     ctx.f.append_void(
         cur_block,
-        InstKind::Call(ctx.intrinsics.new_target_register, vec![v, c]),
+        InstKind::call(ctx.intrinsics.new_target_register, vec![v, c]),
     );
     for op in [v, c] {
         let ty = ctx.operand_ty(&op);

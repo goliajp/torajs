@@ -50,6 +50,7 @@ pub(super) fn lower_this_first_argv_spread(
         return None;
     }
     let target = *ctx.fn_table.get(name)?;
+    let call_target = crate::ssa::CallTarget::transitional(target);
     // The declared parameters, unpacked off the list below (decided
     // before anything is emitted — a `None` here must leave no
     // half-lowered call).
@@ -95,12 +96,12 @@ pub(super) fn lower_this_first_argv_spread(
     let ret_ty = ctx.f_ret_type_hint(target);
     let result = if ret_ty == Type::Void {
         ctx.f
-            .append_void(ctx.cur_block, InstKind::Call(target, call_args));
+            .append_void(ctx.cur_block, InstKind::Call(call_target, call_args));
         Operand::ConstPtrNull
     } else {
         Operand::Value(ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(target, call_args),
+            InstKind::Call(call_target, call_args),
             ret_ty,
             None,
         ))

@@ -9,7 +9,8 @@
 //! domain (arr/obj/num/regex/...) into its own sibling once the design
 //! is validated by ship + gate.
 
-use crate::ssa::{FuncId, Module, Type};
+use crate::ssa::Kernel;
+use crate::ssa::{Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
 /// FuncIds for the print + StrRepr basic runtime intrinsics declared
@@ -17,23 +18,23 @@ use crate::ssa_lower::declare_intrinsic;
 /// `Intrinsics` struct fields so the caller can destructure with
 /// shorthand into the final `Intrinsics { ... }` literal.
 pub(crate) struct PrintStrIds {
-    pub print_i64: FuncId,
-    pub print_f64: FuncId,
-    pub print_bool: FuncId,
+    pub print_i64: Kernel,
+    pub print_f64: Kernel,
+    pub print_bool: Kernel,
     /// r505 — the newline-less twins, one argument of a multi-arg
     /// `console.log` each (the lowering writes separators + line end).
-    pub print_i64_inline: FuncId,
-    pub print_f64_inline: FuncId,
-    pub print_bool_inline: FuncId,
-    pub str_print_inline: FuncId,
-    pub str_alloc: FuncId,
-    pub str_print: FuncId,
-    pub str_drop: FuncId,
-    pub str_concat: FuncId,
-    pub str_append: FuncId,
-    pub str_concat_i64: FuncId,
-    pub str_concat_f64: FuncId,
-    pub rc_inc: FuncId,
+    pub print_i64_inline: Kernel,
+    pub print_f64_inline: Kernel,
+    pub print_bool_inline: Kernel,
+    pub str_print_inline: Kernel,
+    pub str_alloc: Kernel,
+    pub str_print: Kernel,
+    pub str_drop: Kernel,
+    pub str_concat: Kernel,
+    pub str_append: Kernel,
+    pub str_concat_i64: Kernel,
+    pub str_concat_f64: Kernel,
+    pub rc_inc: Kernel,
 }
 
 pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> PrintStrIds {

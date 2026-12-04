@@ -145,7 +145,7 @@ fn lower_member_opt(ctx: &mut LowerCtx<'_>, obj: ExprId, name: &str, args: &[Exp
     let res_slot = ctx.alloca_in_entry(Type::Any, Some("__optcall_m"));
     let exists = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.any_method_probe,
             vec![recv, Operand::ConstI64(mid), Operand::Value(name_str)],
         ),
@@ -210,7 +210,7 @@ fn lower_member_opt(ctx: &mut LowerCtx<'_>, obj: ExprId, name: &str, args: &[Exp
     let argv = packed.argv;
     let result = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.any_method_call_opt,
             vec![
                 recv,

@@ -105,7 +105,7 @@ pub(crate) fn try_lower(
         let out_id = ctx.copied_arr_layout(arr_id);
         let cloned = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.arr_slice,
                 vec![arg_op, Operand::ConstI64(0), Operand::Value(len)],
             ),
@@ -141,7 +141,7 @@ pub(crate) fn try_lower(
         let arr_id = intern_arr_layout(ctx.arr_layouts, Type::Str);
         let v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.str_to_char_arr, vec![arg_op]),
+            InstKind::call(ctx.intrinsics.str_to_char_arr, vec![arg_op]),
             Type::Arr(arr_id),
             None,
         );
@@ -176,7 +176,7 @@ pub(crate) fn try_lower(
         let arr_id = intern_arr_layout(ctx.arr_layouts, Type::Any);
         let v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.anyv_own_values, vec![arg_op]),
+            InstKind::call(ctx.intrinsics.anyv_own_values, vec![arg_op]),
             Type::Arr(arr_id),
             None,
         );
@@ -197,7 +197,7 @@ pub(crate) fn try_lower(
         let arr_id = intern_arr_layout(ctx.arr_layouts, Type::Any);
         let v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.anyv_own_values, vec![boxed]),
+            InstKind::call(ctx.intrinsics.anyv_own_values, vec![boxed]),
             Type::Arr(arr_id),
             None,
         );
@@ -279,7 +279,7 @@ fn emit_values_unfold(
     };
     let arr_ptr = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(alloc, vec![Operand::ConstI64(n)]),
+        InstKind::call(alloc, vec![Operand::ConstI64(n)]),
         Type::Arr(arr_id),
         None,
     );
@@ -293,7 +293,7 @@ fn emit_values_unfold(
             let key = ctx.intern_string_literal(&prop.key);
             let hidden = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(
+                InstKind::call(
                     ctx.intrinsics.obj_key_is_nonenumerable,
                     vec![*arg_op, Operand::Value(key)],
                 ),
@@ -340,7 +340,7 @@ fn emit_values_unfold(
             let raw = ctx.raw_slot_arg(v);
             ctx.f.append_void(
                 ctx.cur_block,
-                InstKind::Call(
+                InstKind::call(
                     ctx.intrinsics.arr_push_unchecked,
                     vec![Operand::Value(arr_ptr), raw],
                 ),

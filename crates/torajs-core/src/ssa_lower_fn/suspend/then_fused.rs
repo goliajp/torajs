@@ -236,7 +236,10 @@ fn call_handler(
 ) -> Operand {
     let arg = pv::cast_promise_value(ctx, raw, Some(fused.param));
     let b = ctx.cur_block;
-    let r = InstKind::Call(fused.fid, vec![Operand::Value(arg)]);
+    let r = InstKind::Call(
+        crate::ssa::CallTarget::transitional(fused.fid),
+        vec![Operand::Value(arg)],
+    );
     let r = ctx.f.append_inst(b, r, fused.ret, None);
     rethrow_after_yield(ctx, fused.fid, calls, src);
     yield_now(ctx, calls);
@@ -247,7 +250,7 @@ fn call_handler(
 fn yield_now(ctx: &mut LowerCtx<'_>, calls: ModuleCalls) {
     let b = ctx.cur_block;
     ctx.f
-        .append_void(b, InstKind::Call(calls.yield_direct, Vec::new()));
+        .append_void(b, InstKind::call(calls.yield_direct, Vec::new()));
 }
 
 /// A throw out of `f` rejects D: the jobs ahead of C run before the
@@ -270,7 +273,7 @@ fn rethrow_after_yield(ctx: &mut LowerCtx<'_>, fid: FuncId, calls: ModuleCalls, 
     };
     ctx.f.set_term(b, term);
     ctx.cur_block = raise;
-    let call = InstKind::Call(calls.yield_rethrow, Vec::new());
+    let call = InstKind::call(calls.yield_rethrow, Vec::new());
     ctx.f.append_void(raise, call);
     ctx.emit_throw_check_owned(None, src, Type::Promise);
     let end = ctx.cur_block;

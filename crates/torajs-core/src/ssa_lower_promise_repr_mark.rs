@@ -125,7 +125,7 @@ impl LowerCtx<'_> {
     pub(crate) fn emit_promise_stamp_repr(&mut self, promise: &Operand, repr: i64) {
         self.f.append_void(
             self.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 self.intrinsics.promise_stamp_repr,
                 vec![*promise, Operand::ConstI64(repr)],
             ),
@@ -147,7 +147,13 @@ impl LowerCtx<'_> {
         };
         let v = self.f.append_inst(
             self.cur_block,
-            InstKind::Call(self.fn_table[name], vec![value, Operand::ConstI64(repr)]),
+            InstKind::Call(
+                self.fn_table
+                    .kernel(name)
+                    .expect("declared with its kernel")
+                    .into(),
+                vec![value, Operand::ConstI64(repr)],
+            ),
             Type::Promise,
             None,
         );

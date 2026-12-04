@@ -173,7 +173,7 @@ fn lower_freeze_or_is_frozen(ctx: &mut LowerCtx<'_>, method: &str, args: &[ExprI
             let cur_block = ctx.cur_block;
             let v = ctx.f.append_inst(
                 cur_block,
-                InstKind::Call(ctx.intrinsics.obj_freeze, vec![arg_op]),
+                InstKind::call(ctx.intrinsics.obj_freeze, vec![arg_op]),
                 arg_ty,
                 None,
             );
@@ -198,7 +198,7 @@ fn lower_freeze_or_is_frozen(ctx: &mut LowerCtx<'_>, method: &str, args: &[ExprI
         let cur_block = ctx.cur_block;
         let v = ctx.f.append_inst(
             cur_block,
-            InstKind::Call(ctx.intrinsics.anyv_freeze, vec![any_op]),
+            InstKind::call(ctx.intrinsics.anyv_freeze, vec![any_op]),
             Type::Any,
             None,
         );
@@ -225,7 +225,7 @@ fn lower_freeze_or_is_frozen(ctx: &mut LowerCtx<'_>, method: &str, args: &[ExprI
     let cur_block = ctx.cur_block;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(ctx.intrinsics.anyv_is_frozen, vec![any_op]),
+        InstKind::call(ctx.intrinsics.anyv_is_frozen, vec![any_op]),
         Type::Bool,
         None,
     );
@@ -266,7 +266,7 @@ fn lower_prevent_extensions(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Operand 
         let d = ctx.lower_dynobj_init(args[0]);
         let boxed = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.any_box,
                 vec![Operand::ConstI64(4 /* ANY_HEAP */), d],
             ),
@@ -291,7 +291,7 @@ fn lower_prevent_extensions(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Operand 
     let cur_block = ctx.cur_block;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(ctx.intrinsics.anyv_prevent_extensions, vec![any_op]),
+        InstKind::call(ctx.intrinsics.anyv_prevent_extensions, vec![any_op]),
         Type::Any,
         None,
     );
@@ -330,7 +330,7 @@ fn lower_is_extensible(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Operand {
     let cur_block = ctx.cur_block;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(ctx.intrinsics.anyv_is_extensible, vec![any_op]),
+        InstKind::call(ctx.intrinsics.anyv_is_extensible, vec![any_op]),
         Type::Bool,
         None,
     );
@@ -357,7 +357,7 @@ fn lower_seal(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Operand {
     let cur_block = ctx.cur_block;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(ctx.intrinsics.anyv_seal, vec![any_op]),
+        InstKind::call(ctx.intrinsics.anyv_seal, vec![any_op]),
         Type::Any,
         None,
     );
@@ -385,7 +385,7 @@ fn lower_is_sealed(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Operand {
     let cur_block = ctx.cur_block;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(ctx.intrinsics.anyv_is_sealed, vec![any_op]),
+        InstKind::call(ctx.intrinsics.anyv_is_sealed, vec![any_op]),
         Type::Bool,
         None,
     );
@@ -443,7 +443,7 @@ fn lower_set_prototype_of(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Operand {
         None => {
             let undef = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(
+                InstKind::call(
                     ctx.intrinsics.any_box,
                     vec![Operand::ConstI64(5 /* undefined */), Operand::ConstI64(0)],
                 ),
@@ -459,7 +459,7 @@ fn lower_set_prototype_of(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Operand {
     }
     ctx.f.append_void(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.anyv_set_prototype_of,
             vec![obj_boxed, proto_boxed],
         ),

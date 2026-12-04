@@ -146,9 +146,12 @@ pub(super) fn call(
     ret_ty: Type,
 ) -> (ValueId, bool) {
     let Some(Plan::Rows(rows)) = plan else {
-        let v = ctx
-            .f
-            .append_inst(ctx.cur_block, InstKind::Call(fid, argv), ret_ty, None);
+        let v = ctx.f.append_inst(
+            ctx.cur_block,
+            InstKind::Call(crate::ssa::CallTarget::transitional(fid), argv),
+            ret_ty,
+            None,
+        );
         return (v, ctx.may_throw_fns.contains(fn_name));
     };
     let throws = std::iter::once(fn_name)
@@ -229,7 +232,12 @@ fn call_into(
     (slot, join): (Option<ValueId>, crate::ssa::BlockId),
 ) -> ValueId {
     let cb = ctx.cur_block;
-    let v = ctx.f.append_inst(cb, InstKind::Call(f, argv), ret_ty, None);
+    let v = ctx.f.append_inst(
+        cb,
+        InstKind::Call(crate::ssa::CallTarget::transitional(f), argv),
+        ret_ty,
+        None,
+    );
     if let Some(s) = slot {
         let store = InstKind::Store(Operand::Value(v), Operand::Value(s), 0);
         ctx.f.append_void(cb, store);

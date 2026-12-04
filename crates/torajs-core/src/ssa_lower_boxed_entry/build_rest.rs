@@ -8,7 +8,7 @@
 //! rest slot ([`rest_slot_kind`]) moved here from `targets.rs`.
 
 use crate::ast::type_ann::kw;
-use crate::ssa::{self, FuncId, InstKind, Operand, Terminator, Type};
+use crate::ssa::{self, InstKind, Operand, Terminator, Type};
 
 use super::BoxedEntryIntrinsics;
 use super::unbox::BoxedCoerceIntrinsics;
@@ -25,7 +25,7 @@ pub(super) fn emit_rest_slot(
     entry: ssa::BlockId,
     intr: &BoxedEntryIntrinsics,
     coerce: &BoxedCoerceIntrinsics<'_>,
-    arr_any_to_typed: FuncId,
+    arr_any_to_typed: crate::ssa::Kernel,
     argv: ssa::ValueId,
     argc: ssa::ValueId,
     n_fixed: usize,
@@ -46,7 +46,7 @@ pub(super) fn emit_rest_slot(
             crate::boundary_census::note("K15", f.name.as_str(), None, "array");
             let typed = f.append_inst(
                 entry,
-                InstKind::Call(
+                InstKind::call(
                     arr_any_to_typed,
                     vec![Operand::Value(any_arr), Operand::ConstI64(kind)],
                 ),
@@ -57,7 +57,7 @@ pub(super) fn emit_rest_slot(
             // owns the elements' new stakes.
             let boxed_src = f.append_inst(
                 entry,
-                InstKind::Call(
+                InstKind::call(
                     intr.any_box,
                     vec![Operand::ConstI64(4), Operand::Value(any_arr)],
                 ),
@@ -66,7 +66,7 @@ pub(super) fn emit_rest_slot(
             );
             f.append_void(
                 entry,
-                InstKind::Call(coerce.ids.anyv_rc_dec, vec![Operand::Value(boxed_src)]),
+                InstKind::call(coerce.ids.anyv_rc_dec, vec![Operand::Value(boxed_src)]),
             );
             let pi = f.append_inst(
                 entry,
@@ -92,7 +92,7 @@ pub(super) fn emit_rest_slot(
             );
             let undef = f.append_inst(
                 throw_blk,
-                InstKind::Call(
+                InstKind::call(
                     intr.any_box,
                     vec![Operand::ConstI64(5), Operand::ConstI64(0)],
                 ),
@@ -107,7 +107,7 @@ pub(super) fn emit_rest_slot(
     };
     let boxed_arr = f.append_inst(
         entry,
-        InstKind::Call(
+        InstKind::call(
             intr.any_box,
             vec![Operand::ConstI64(4), Operand::Value(arr)],
         ),
@@ -165,7 +165,7 @@ fn emit_rest_collect(
     );
     let arr = f.append_inst(
         entry,
-        InstKind::Call(intr.arr_alloc_any, vec![Operand::Value(count)]),
+        InstKind::call(intr.arr_alloc_any, vec![Operand::Value(count)]),
         arr_ty,
         None,
     );
@@ -193,7 +193,7 @@ fn emit_rest_collect(
     );
     f.append_void(
         entry,
-        InstKind::Call(
+        InstKind::call(
             intr.arr_any_push,
             vec![
                 Operand::Value(arr),

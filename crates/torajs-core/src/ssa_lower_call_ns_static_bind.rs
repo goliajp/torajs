@@ -39,7 +39,7 @@ pub(crate) fn try_lower(
     let cur_block = ctx.cur_block;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.ns_static_bind,
             vec![Operand::ConstI64(id), boxed],
         ),

@@ -66,7 +66,7 @@ pub(crate) fn try_lower(
             let cur_block = ctx.cur_block;
             Operand::Value(ctx.f.append_inst(
                 cur_block,
-                InstKind::Call(ctx.intrinsics.num_to_index, vec![bits_f64]),
+                InstKind::call(ctx.intrinsics.num_to_index, vec![bits_f64]),
                 Type::I64,
                 None,
             ))
@@ -115,7 +115,7 @@ pub(crate) fn try_lower(
     let cur_block = ctx.cur_block;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(target, vec![bits_i64, val_op]),
+        InstKind::call(target, vec![bits_i64, val_op]),
         Type::BigInt,
         None,
     );

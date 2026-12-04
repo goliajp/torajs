@@ -10,7 +10,7 @@
 //! (and Array's extra `len` operand) differ per tag, resolved here.
 
 use crate::ast::ExprId;
-use crate::ssa::{FuncId, InstKind, Operand, Type};
+use crate::ssa::{InstKind, Kernel, Operand, Type};
 use crate::ssa_lower::LowerCtx;
 
 /// Route an exotic-subclass magic by name; `None` = not one of ours
@@ -163,7 +163,7 @@ pub(crate) fn try_lower(ctx: &mut LowerCtx<'_>, name: &str, args: &[ExprId]) -> 
 fn lower_alloc_self_with_kind(
     ctx: &mut LowerCtx<'_>,
     args: &[ExprId],
-    kernel: FuncId,
+    kernel: Kernel,
 ) -> Option<Operand> {
     let [kind_arg] = args else { return None };
     let crate::ast::Expr::Number(kind) = &ctx.ast.exprs[kind_arg.0 as usize] else {
@@ -178,7 +178,7 @@ fn lower_alloc_self_with_kind(
     let cur_block = ctx.cur_block;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(kernel, call_args),
+        InstKind::call(kernel, call_args),
         Type::Any,
         None,
     );
@@ -193,7 +193,7 @@ fn lower_alloc_self_with_kind(
 fn lower_alloc_self(
     ctx: &mut LowerCtx<'_>,
     args: &[ExprId],
-    kernel: FuncId,
+    kernel: Kernel,
     with_len: bool,
 ) -> Option<Operand> {
     if !args.is_empty() {
@@ -207,7 +207,7 @@ fn lower_alloc_self(
     let cur_block = ctx.cur_block;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(kernel, call_args),
+        InstKind::call(kernel, call_args),
         Type::Any,
         None,
     );
@@ -217,7 +217,7 @@ fn lower_alloc_self(
 /// Ctor-side `super(v)` — both operands any-world (the kernel runs
 /// the builtin ctor's coercion: ToNumber-and-validate for Array len
 /// per §23.1.2.1, `[[*Data]] = To*(v)` for the wrappers).
-fn lower_super_one_arg(ctx: &mut LowerCtx<'_>, args: &[ExprId], kernel: FuncId) -> Option<Operand> {
+fn lower_super_one_arg(ctx: &mut LowerCtx<'_>, args: &[ExprId], kernel: Kernel) -> Option<Operand> {
     if args.len() != 2 {
         return None;
     }
@@ -229,7 +229,7 @@ fn lower_super_one_arg(ctx: &mut LowerCtx<'_>, args: &[ExprId], kernel: FuncId) 
 fn lower_super_two_args(
     ctx: &mut LowerCtx<'_>,
     args: &[ExprId],
-    kernel: FuncId,
+    kernel: Kernel,
 ) -> Option<Operand> {
     if args.len() != 3 {
         return None;
@@ -238,7 +238,7 @@ fn lower_super_two_args(
 }
 
 /// Box every operand (receiver first) and call the kernel.
-fn lower_super_boxed(ctx: &mut LowerCtx<'_>, args: &[ExprId], kernel: FuncId) -> Option<Operand> {
+fn lower_super_boxed(ctx: &mut LowerCtx<'_>, args: &[ExprId], kernel: Kernel) -> Option<Operand> {
     let ops: Vec<Operand> = args
         .iter()
         .map(|&a| {
@@ -249,7 +249,7 @@ fn lower_super_boxed(ctx: &mut LowerCtx<'_>, args: &[ExprId], kernel: FuncId) ->
     let cur_block = ctx.cur_block;
     let v = ctx
         .f
-        .append_inst(cur_block, InstKind::Call(kernel, ops), Type::Any, None);
+        .append_inst(cur_block, InstKind::call(kernel, ops), Type::Any, None);
     // The builtin constructor's own checks (a non-callable executor,
     // an illegal WeakRef target) raise inside the kernel.
     ctx.emit_throw_check(None);

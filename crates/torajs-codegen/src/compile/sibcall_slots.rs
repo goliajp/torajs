@@ -105,7 +105,7 @@ mod tests {
     }
 
     fn call(args: Vec<Operand>) -> InstKind {
-        InstKind::Call(WIDE, args)
+        InstKind::Call(torajs_core::ssa::CallTarget::post_settle(WIDE), args)
     }
 
     fn addr(_: Vec<Operand>) -> InstKind {

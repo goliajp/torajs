@@ -56,7 +56,7 @@ impl LowerCtx<'_> {
         }
         let v = self.f.append_inst(
             self.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 self.intrinsics.promise_then2,
                 vec![
                     src_op,

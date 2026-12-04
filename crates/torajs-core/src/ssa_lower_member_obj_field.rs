@@ -133,7 +133,7 @@ pub(crate) fn try_lower(
         let cur_block = ctx.cur_block;
         let v = ctx.f.append_inst(
             cur_block,
-            InstKind::Call(target, vec![obj_val]),
+            InstKind::call(target, vec![obj_val]),
             Type::Str,
             None,
         );
@@ -215,9 +215,12 @@ fn try_accessor_getter(
             return accessor_slot::emit_call(ctx, slot, obj, fid, &hit.fn_name, args);
         }
         let cur_block = ctx.cur_block;
-        let v = ctx
-            .f
-            .append_inst(cur_block, InstKind::Call(fid, args), ret_ty, None);
+        let v = ctx.f.append_inst(
+            cur_block,
+            InstKind::Call(crate::ssa::CallTarget::transitional(fid), args),
+            ret_ty,
+            None,
+        );
         ctx.emit_throw_check(Some(fid));
         Operand::Value(v)
     };

@@ -131,7 +131,7 @@ impl LowerCtx<'_> {
             Type::Any => {
                 let v = self.f.append_inst(
                     self.cur_block,
-                    InstKind::Call(self.intrinsics.any_to_bool, vec![op]),
+                    InstKind::call(self.intrinsics.any_to_bool, vec![op]),
                     Type::Bool,
                     None,
                 );
@@ -209,7 +209,7 @@ impl LowerCtx<'_> {
         self.cur_block = live_blk;
         let v = self.f.append_inst(
             live_blk,
-            InstKind::Call(self.intrinsics.bigint_is_nonzero, vec![op]),
+            InstKind::call(self.intrinsics.bigint_is_nonzero, vec![op]),
             Type::I64,
             None,
         );

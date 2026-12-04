@@ -93,7 +93,7 @@ pub(crate) fn try_lower(
         let all = Operand::ConstI64(i64::from(method == "replaceAll"));
         let v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(fid, vec![recv_op, pat, repl_av.op, all]),
+            InstKind::call(fid, vec![recv_op, pat, repl_av.op, all]),
             Type::Str,
             None,
         );
@@ -130,7 +130,7 @@ pub(crate) fn try_lower(
     let fid = crate::ssa_lower_str_str_intrinsic::view_args::twin(ctx, fid, &mut argv);
     let v = ctx
         .f
-        .append_inst(ctx.cur_block, InstKind::Call(fid, argv), Type::Str, None);
+        .append_inst(ctx.cur_block, InstKind::call(fid, argv), Type::Str, None);
     // The callback can throw — propagate the pending throw.
     ctx.emit_throw_check(None);
     // Release an inline closure literal's minted env after the

@@ -151,11 +151,11 @@ pub(super) fn leaked_roots(
         .iter()
         .flat_map(|b| &b.insts)
         .filter_map(|i| match &i.kind {
-            InstKind::Call(f, args) if LEAKING_CALLS.contains(&name_of(names, *f)) => args
+            InstKind::Call(f, args) if LEAKING_CALLS.contains(&name_of(names, (*f).fid())) => args
                 .first()
                 .and_then(val)
                 .and_then(|a| class.get(&a).copied()),
-            InstKind::Call(f, _) if HOLEY_ALLOC_CALLS.contains(&name_of(names, *f)) => {
+            InstKind::Call(f, _) if HOLEY_ALLOC_CALLS.contains(&name_of(names, (*f).fid())) => {
                 i.result.filter(|r| class.get(r) == Some(r))
             }
             _ => None,
@@ -224,7 +224,7 @@ pub(super) fn admitted(
             args.first()
                 .and_then(val)
                 .is_some_and(|a| class.contains_key(&a))
-                && HEADER_WRITE_CALLS.contains(&name_of(names, *f))
+                && HEADER_WRITE_CALLS.contains(&name_of(names, (*f).fid()))
                 && !args[1..].iter().any(tracked)
         }
         _ => false,

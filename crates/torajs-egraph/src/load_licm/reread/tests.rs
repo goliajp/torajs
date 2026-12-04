@@ -20,6 +20,7 @@ fn decl(name: &str) -> Function {
         blocks: vec![],
         values: vec![],
         current_origin: None,
+        origin: Default::default(),
     }
 }
 
@@ -36,7 +37,10 @@ fn v(i: u32) -> Operand {
 }
 
 fn call(f: u32, args: Vec<Operand>) -> Inst {
-    mk(None, InstKind::Call(FuncId(f), args))
+    mk(
+        None,
+        InstKind::Call(torajs_core::ssa::CallTarget::post_settle(FuncId(f)), args),
+    )
 }
 
 fn block(id: u32, insts: Vec<Inst>, term: Terminator) -> Block {
@@ -106,6 +110,7 @@ fn store_loop(entry: Vec<Block>, body: Vec<Inst>, cold: Inst) -> Module {
                 blocks,
                 values,
                 current_origin: None,
+                origin: Default::default(),
             },
         ],
         ..Default::default()
@@ -117,7 +122,10 @@ fn heap_entry() -> Vec<Block> {
         0,
         vec![mk(
             Some(0),
-            InstKind::Call(FuncId(ALLOC), vec![Operand::ConstI64(8)]),
+            InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(FuncId(ALLOC)),
+                vec![Operand::ConstI64(8)],
+            ),
         )],
         Terminator::Br(BlockId(1)),
     )]
@@ -184,7 +192,10 @@ fn two_ways_in_get_a_preheader() {
             0,
             vec![mk(
                 Some(0),
-                InstKind::Call(FuncId(ALLOC), vec![Operand::ConstI64(8)]),
+                InstKind::Call(
+                    torajs_core::ssa::CallTarget::post_settle(FuncId(ALLOC)),
+                    vec![Operand::ConstI64(8)],
+                ),
             )],
             Terminator::CondBr {
                 cond: Operand::ConstBool(true),
@@ -427,7 +438,7 @@ fn a_leaked_array_is_read_again_after_every_call() {
     let at = f.blocks[2]
         .insts
         .iter()
-        .position(|i| matches!(i.kind, InstKind::Call(FuncId(USER), _)))
+        .position(|i| matches!(&i.kind, InstKind::Call(tgt, _) if tgt.fid() == FuncId(USER)))
         .unwrap();
     assert!(matches!(
         f.blocks[2].insts[at + 1].kind,

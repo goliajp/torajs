@@ -402,6 +402,7 @@ mod tests {
                     blocks: vec![],
                     values: vec![],
                     current_origin: None,
+                    origin: Default::default(),
                 },
                 Function {
                     name: "main".into(),
@@ -410,6 +411,7 @@ mod tests {
                     blocks,
                     values,
                     current_origin: None,
+                    origin: Default::default(),
                 },
             ],
             ..Default::default()
@@ -467,7 +469,13 @@ mod tests {
 
     #[test]
     fn a_merge_handed_to_a_call_stays_in_memory() {
-        let call = inst(None, InstKind::Call(FuncId(0), vec![v(9)]));
+        let call = inst(
+            None,
+            InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
+                vec![v(9)],
+            ),
+        );
         let mut m = merged(vec![call]);
         assert_eq!(replace_merged_cells(&mut m).merges_replaced, 0);
     }

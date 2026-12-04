@@ -244,6 +244,7 @@ mod tests {
                 }],
                 values,
                 current_origin: None,
+                origin: Default::default(),
             }],
             ..Default::default()
         }
@@ -320,7 +321,10 @@ mod tests {
                 InstKind::Load(Type::I64, Operand::Value(ValueId(0)), 0),
                 &mut vals,
             ),
-            void(InstKind::Call(FuncId(0), vec![Operand::Value(ValueId(1))])),
+            void(InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
+                vec![Operand::Value(ValueId(1))],
+            )),
         ];
         let mut m = module_one_block(insts, vals);
         let stats = forward_slot_loads(&mut m);
@@ -394,6 +398,7 @@ mod tests {
                 blocks,
                 values,
                 current_origin: None,
+                origin: Default::default(),
             }],
             ..Default::default()
         }
@@ -502,7 +507,10 @@ mod tests {
                 InstKind::Load(Type::I64, Operand::Value(ValueId(0)), 0),
                 &mut vals,
             ),
-            void(InstKind::Call(FuncId(0), vec![Operand::Value(ValueId(1))])),
+            void(InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
+                vec![Operand::Value(ValueId(1))],
+            )),
         ];
         let mut m = module_one_block(insts, vals);
         forward_slot_loads(&mut m);
@@ -522,7 +530,10 @@ mod tests {
                     slot(),
                     st(3),
                     ld(1),
-                    void(InstKind::Call(FuncId(0), vec![Operand::Value(ValueId(1))])),
+                    void(InstKind::Call(
+                        torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
+                        vec![Operand::Value(ValueId(1))],
+                    )),
                 ],
                 cbr(1, 2),
             ),
@@ -574,7 +585,10 @@ mod tests {
                 InstKind::Load(Type::I64, Operand::Value(ValueId(2)), 0),
                 &mut vals,
             ),
-            void(InstKind::Call(FuncId(0), vec![Operand::Value(ValueId(3))])),
+            void(InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
+                vec![Operand::Value(ValueId(3))],
+            )),
         ];
         let mut m = module_one_block(insts, vals);
         let stats = forward_slot_loads(&mut m);

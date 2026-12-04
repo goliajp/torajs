@@ -276,13 +276,23 @@ fn emit_static_indirect_call(
     if ret_ty == Type::Void {
         ctx.f.append_void(
             ctx.cur_block,
-            InstKind::CallIndirect(sig, Operand::Value(fn_ptr), argv),
+            InstKind::CallIndirect(
+                crate::ssa::IndirectTag::transitional_user(),
+                sig,
+                Operand::Value(fn_ptr),
+                argv,
+            ),
         );
         return None;
     }
     let v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::CallIndirect(sig, Operand::Value(fn_ptr), argv),
+        InstKind::CallIndirect(
+            crate::ssa::IndirectTag::transitional_user(),
+            sig,
+            Operand::Value(fn_ptr),
+            argv,
+        ),
         ret_ty,
         None,
     );
@@ -334,7 +344,7 @@ pub(crate) fn coerce_any_result(
         Type::Any | Type::Void => Operand::Value(result),
         Type::F64 => Operand::Value(ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.any_to_number, vec![Operand::Value(result)]),
+            InstKind::call(ctx.intrinsics.any_to_number, vec![Operand::Value(result)]),
             Type::F64,
             None,
         )),
@@ -344,7 +354,7 @@ pub(crate) fn coerce_any_result(
         Type::I64 | Type::I32 => {
             let d = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.any_to_number, vec![Operand::Value(result)]),
+                InstKind::call(ctx.intrinsics.any_to_number, vec![Operand::Value(result)]),
                 Type::F64,
                 None,
             );
@@ -357,7 +367,7 @@ pub(crate) fn coerce_any_result(
         }
         Type::Bool => Operand::Value(ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.any_to_bool, vec![Operand::Value(result)]),
+            InstKind::call(ctx.intrinsics.any_to_bool, vec![Operand::Value(result)]),
             Type::Bool,
             None,
         )),
@@ -369,7 +379,7 @@ pub(crate) fn coerce_any_result(
         other if other.is_refcounted() => {
             let raw = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.any_unbox_value, vec![Operand::Value(result)]),
+                InstKind::call(ctx.intrinsics.any_unbox_value, vec![Operand::Value(result)]),
                 Type::I64,
                 None,
             );

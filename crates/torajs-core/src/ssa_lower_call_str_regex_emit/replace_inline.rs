@@ -218,7 +218,12 @@ fn select_view(ctx: &mut LowerCtx<'_>, slot: ValueId, gs: Operand, view: ValueId
 
 /// `out = kernel(out, piece)` through the result slot; `kernel`
 /// consumes the reference the slot held.
-fn append_into(ctx: &mut LowerCtx<'_>, out_slot: ValueId, kernel: FuncId, piece: Operand) {
+fn append_into(
+    ctx: &mut LowerCtx<'_>,
+    out_slot: ValueId,
+    kernel: crate::ssa::Kernel,
+    piece: Operand,
+) {
     let out = ctx.f.append_inst(
         ctx.cur_block,
         InstKind::Load(Type::Str, Operand::Value(out_slot), 0),
@@ -227,7 +232,7 @@ fn append_into(ctx: &mut LowerCtx<'_>, out_slot: ValueId, kernel: FuncId, piece:
     );
     let grown = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(kernel, vec![Operand::Value(out), piece]),
+        InstKind::call(kernel, vec![Operand::Value(out), piece]),
         Type::Str,
         None,
     );
@@ -289,7 +294,7 @@ fn emit_walk(
         init_args.push(Operand::ConstI64(plan.mode));
     }
     ctx.f
-        .append_void(ctx.cur_block, InstKind::Call(init, init_args));
+        .append_void(ctx.cur_block, InstKind::call(init, init_args));
     // a guarded `init` entered the walk, which only `close` leaves, on
     // every way out including the throw check right below
     let early_close = guarded.then(|| ctx.push_throw_close(close, iter));
@@ -307,7 +312,7 @@ fn emit_walk(
     );
     let out = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.exec_record.str_alloc_capacity,
             vec![Operand::Value(cap)],
         ),
@@ -334,7 +339,7 @@ fn emit_walk(
     ctx.cur_block = header;
     let hit = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             next,
             vec![
                 Operand::Value(iter),
@@ -383,7 +388,7 @@ fn emit_walk(
     }
     let ret = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(plan.fid, argv),
+        InstKind::Call(crate::ssa::CallTarget::transitional(plan.fid), argv),
         Type::Str,
         None,
     );
@@ -400,7 +405,7 @@ fn emit_walk(
     ctx.cur_block = after;
     ctx.f.append_void(
         ctx.cur_block,
-        InstKind::Call(close, vec![Operand::Value(iter)]),
+        InstKind::call(close, vec![Operand::Value(iter)]),
     );
     ctx.pop_throw_temp(close_tok);
     let tail = load_i64(ctx, tail_slot, 0);

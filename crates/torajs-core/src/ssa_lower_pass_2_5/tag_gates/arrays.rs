@@ -24,11 +24,11 @@ pub(in crate::ssa_lower_pass_2_5) fn settle_arrays(
         }
         for inst in f.blocks.iter_mut().flat_map(|b| &mut b.insts) {
             if let InstKind::Call(fid, args) = &mut inst.kind
-                && *fid == frees.leaf
+                && fid.fid() == frees.leaf
                 && let [_, _, Operand::ConstI64(sid)] = args.as_slice()
                 && foreign(*sid as u32)
             {
-                *fid = frees.arr_heap;
+                *fid = frees.arr_heap.into();
                 args.truncate(1);
             }
         }

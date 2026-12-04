@@ -39,7 +39,7 @@ pub(crate) fn try_dispatch(
         eval_discard(ctx, args);
         let v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.arr_reverse, vec![recv_op]),
+            InstKind::call(ctx.intrinsics.arr_reverse, vec![recv_op]),
             Type::Arr(arr_id),
             None,
         );
@@ -78,7 +78,7 @@ pub(crate) fn try_dispatch(
         if elem_ty == Type::Any {
             let v = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.arr_any_to_reversed, vec![recv_op]),
+                InstKind::call(ctx.intrinsics.arr_any_to_reversed, vec![recv_op]),
                 Type::Arr(arr_id),
                 None,
             );
@@ -91,7 +91,7 @@ pub(crate) fn try_dispatch(
         let fill = hole_fill_for(ctx, elem_ty);
         let v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.arr_to_reversed, vec![recv_op, fill]),
+            InstKind::call(ctx.intrinsics.arr_to_reversed, vec![recv_op, fill]),
             Type::Arr(out_id),
             None,
         );
@@ -188,7 +188,7 @@ pub(crate) fn try_dispatch(
         let fill = hole_fill_for(ctx, elem_layout);
         let v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.arr_with, vec![recv_op, i_val, v_val, fill]),
+            InstKind::call(ctx.intrinsics.arr_with, vec![recv_op, i_val, v_val, fill]),
             Type::Arr(out_id),
             None,
         );
@@ -303,7 +303,7 @@ pub(crate) fn emit_arr_lock_bits_guard(
     ctx.cur_block = throw_blk;
     let raiser = ctx.intrinsics.throw_readonly_assign;
     ctx.f
-        .append_void(ctx.cur_block, InstKind::Call(raiser, vec![]));
+        .append_void(ctx.cur_block, InstKind::call(raiser, vec![]));
     match owned {
         Some((v, ty)) => ctx.emit_throw_check_owned(None, v, ty),
         None => ctx.emit_throw_check(None),

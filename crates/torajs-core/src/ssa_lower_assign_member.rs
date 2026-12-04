@@ -169,7 +169,7 @@ fn lower_fnsig_props_assign(
     let cur_block = ctx.cur_block;
     ctx.f.append_void(
         cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.fnprops_set,
             vec![obj_val, Operand::Value(key_str), tag, val_op],
         ),
@@ -214,7 +214,7 @@ fn lower_arr_length_assign(
         argv.push(crate::ssa_lower_index_undef::typed_hole_raw(elem_ty));
     }
     let cur_block = ctx.cur_block;
-    ctx.f.append_void(cur_block, InstKind::Call(helper, argv));
+    ctx.f.append_void(cur_block, InstKind::call(helper, argv));
     ctx.emit_throw_check(None);
     finish_assign_value(ctx, eid, v_raw, v_ty, false)
 }
@@ -289,7 +289,7 @@ fn lower_private_method_write_throw(ctx: &mut LowerCtx<'_>, value: ExprId) -> Op
     }
     let raiser = ctx.intrinsics.throw_readonly_assign;
     let cur_block = ctx.cur_block;
-    ctx.f.append_void(cur_block, InstKind::Call(raiser, vec![]));
+    ctx.f.append_void(cur_block, InstKind::call(raiser, vec![]));
     ctx.emit_throw_check(None);
     Operand::ConstPtrNull
 }

@@ -214,7 +214,7 @@ impl crate::ssa_lower::LowerCtx<'_> {
         call_args.push(Operand::ConstI64(repr_word));
         let v = self.f.append_inst(
             self.cur_block,
-            InstKind::Call(then_intrinsic, call_args),
+            InstKind::call(then_intrinsic, call_args),
             Type::Promise,
             None,
         );
@@ -312,7 +312,7 @@ impl crate::ssa_lower::LowerCtx<'_> {
             let cur_block = self.cur_block;
             self.f.append_inst(
                 cur_block,
-                InstKind::Call(self.intrinsics.promise_then_passthrough, vec![src_op]),
+                InstKind::call(self.intrinsics.promise_then_passthrough, vec![src_op]),
                 Type::Promise,
                 None,
             )

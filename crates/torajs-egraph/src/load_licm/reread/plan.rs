@@ -50,10 +50,11 @@ pub(super) fn header_kernel(
 ) -> bool {
     match kind {
         InstKind::Call(f, args) => {
-            (classes.leaked.contains(&a) && !kinds.is(*f, NO_USER_CODE))
-                || (kinds.is(*f, HEADER_WRITE) && args.iter().any(|x| names_array(x, a, classes)))
+            (classes.leaked.contains(&a) && !kinds.is((*f).fid(), NO_USER_CODE))
+                || (kinds.is((*f).fid(), HEADER_WRITE)
+                    && args.iter().any(|x| names_array(x, a, classes)))
         }
-        InstKind::CallIndirect(_, c, args) => {
+        InstKind::CallIndirect(_, _, c, args) => {
             classes.leaked.contains(&a)
                 && !names_array(c, a, classes)
                 && !args.iter().any(|x| names_array(x, a, classes))
@@ -101,11 +102,11 @@ pub(super) fn plan(
             match &inst.kind {
                 k if header_kernel(k, a, classes, kinds) => kernels += 1,
                 InstKind::Call(f, args) if args.iter().any(|x| names_array(x, a, classes)) => {
-                    if !kinds.is(*f, HEADER_READ_ONLY) {
+                    if !kinds.is((*f).fid(), HEADER_READ_ONLY) {
                         return None;
                     }
                 }
-                InstKind::CallIndirect(_, c, args)
+                InstKind::CallIndirect(_, _, c, args)
                     if names_array(c, a, classes)
                         || args.iter().any(|x| names_array(x, a, classes)) =>
                 {

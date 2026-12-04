@@ -42,6 +42,7 @@ fn func(blocks: Vec<Block>) -> Function {
             })
             .collect(),
         current_origin: None,
+        origin: Default::default(),
     }
 }
 

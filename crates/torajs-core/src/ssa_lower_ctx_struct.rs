@@ -69,7 +69,7 @@ pub(crate) struct LowerCtx<'a> {
     /// the `.then` / `.catch` lowering wraps f64-faced handlers in).
     pub(crate) promise_thunks: &'a crate::ssa_lower_promise_thunk::PromiseThunks,
     /// the per-class release fn of every sid that has one
-    pub(crate) class_drop_fids: &'a HashMap<u32, FuncId>,
+    pub(crate) class_drop_fids: &'a HashMap<u32, crate::ssa::RtBody>,
     /// C3a-2 — lifted-closure body fid → boxed dual-entry adapter
     /// (fid, sig) for the construction site's boxed_entry store.
     pub(crate) boxed_entries: &'a HashMap<FuncId, (FuncId, ssa::SigId)>,

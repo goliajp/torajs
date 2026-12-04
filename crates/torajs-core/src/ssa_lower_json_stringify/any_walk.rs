@@ -17,7 +17,7 @@ pub(crate) fn emit_any_walk(
     let v = match gap {
         Some(g) => ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.anyv_json_stringify_gap,
                 vec![val_op, g, Operand::ConstI64(depth as i64)],
             ),
@@ -26,7 +26,7 @@ pub(crate) fn emit_any_walk(
         ),
         None => ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.anyv_json_stringify, vec![val_op]),
+            InstKind::call(ctx.intrinsics.anyv_json_stringify, vec![val_op]),
             Type::Str,
             None,
         ),
@@ -51,7 +51,7 @@ pub(crate) fn emit_keyed_walk(
     };
     Operand::Value(ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.json_stringify_keyed,
             vec![val_op, g, Operand::ConstI64(depth), key],
         ),
@@ -76,7 +76,7 @@ pub(crate) fn emit_any_walk_value(
     let g = gap.unwrap_or(Operand::ConstPtrNull);
     Operand::Value(ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.json_stringify_value,
             vec![val_op, g, Operand::ConstI64(depth as i64)],
         ),

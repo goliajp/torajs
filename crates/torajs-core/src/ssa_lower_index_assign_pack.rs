@@ -122,7 +122,7 @@ impl<'a> LowerCtx<'a> {
                 // hands the pair the slot's +1 (chunk 610).
                 let tag_v = self.f.append_inst(
                     self.cur_block,
-                    InstKind::Call(self.intrinsics.any_unbox_tag, vec![*v_raw]),
+                    InstKind::call(self.intrinsics.any_unbox_tag, vec![*v_raw]),
                     Type::I64,
                     None,
                 );
@@ -133,7 +133,7 @@ impl<'a> LowerCtx<'a> {
                 };
                 let val_v = self.f.append_inst(
                     self.cur_block,
-                    InstKind::Call(unbox_fid, vec![*v_raw]),
+                    InstKind::call(unbox_fid, vec![*v_raw]),
                     Type::I64,
                     None,
                 );

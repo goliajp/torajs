@@ -218,7 +218,7 @@ pub(crate) fn emit_module_ns_finalize(ctx: &mut LowerCtx, name: &str, ty: Type, 
     if ty == Type::Any && ctx.ast.namespace_bindings.contains_key(name) {
         ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.module_ns_finalize, vec![*val]),
+            InstKind::call(ctx.intrinsics.module_ns_finalize, vec![*val]),
             Type::Void,
             None,
         );

@@ -19,18 +19,19 @@
 //! program with no `globalThis` in it — and a program that never wrote
 //! through the object has nothing there for a read to find anyway.
 
-use crate::ssa::{FuncId, Module, Type};
+use crate::ssa::Kernel;
+use crate::ssa::{Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
 pub(crate) struct GlobalObjectIds {
-    pub global_ident_get: FuncId,
-    pub global_ident_typeof: FuncId,
-    pub global_ident_set: FuncId,
-    pub global_var_bind: FuncId,
-    pub global_var_sync: FuncId,
-    pub script_preflight: FuncId,
-    pub global_var_declare: FuncId,
-    pub global_fn_declare: FuncId,
+    pub global_ident_get: Kernel,
+    pub global_ident_typeof: Kernel,
+    pub global_ident_set: Kernel,
+    pub global_var_bind: Kernel,
+    pub global_var_sync: Kernel,
+    pub script_preflight: Kernel,
+    pub global_var_declare: Kernel,
+    pub global_fn_declare: Kernel,
 }
 
 pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> GlobalObjectIds {

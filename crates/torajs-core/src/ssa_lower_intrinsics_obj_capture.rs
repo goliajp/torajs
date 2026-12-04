@@ -27,7 +27,8 @@
 //!   every Load/Store site in the body uses offset 0. The alloc entry
 //!   names the payload kind the box's flags record.
 
-use crate::ssa::{FuncId, Module, Type};
+use crate::ssa::Kernel;
+use crate::ssa::{Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
 /// torajs-cycle's free of an object cell by what the cell itself
@@ -80,19 +81,19 @@ impl BoxKind {
 }
 
 pub(crate) struct ObjCaptureIds {
-    pub obj_alloc: FuncId,
-    pub obj_drop_sized: FuncId,
-    pub value_drop_heap: FuncId,
-    pub obj_drop_rc: FuncId,
-    pub cycle_unbuffer: FuncId,
-    pub closure_drop_props_slow: FuncId,
-    pub obj_props_drop_slow: FuncId,
-    pub obj_buffer_slow: FuncId,
-    pub capture_box_alloc: [FuncId; 3],
-    pub capture_box_retype: FuncId,
-    pub capture_box_inc: FuncId,
-    pub capture_box_drop: FuncId,
-    pub capture_box_release_copy: FuncId,
+    pub obj_alloc: Kernel,
+    pub obj_drop_sized: Kernel,
+    pub value_drop_heap: Kernel,
+    pub obj_drop_rc: Kernel,
+    pub cycle_unbuffer: Kernel,
+    pub closure_drop_props_slow: Kernel,
+    pub obj_props_drop_slow: Kernel,
+    pub obj_buffer_slow: Kernel,
+    pub capture_box_alloc: [Kernel; 3],
+    pub capture_box_retype: Kernel,
+    pub capture_box_inc: Kernel,
+    pub capture_box_drop: Kernel,
+    pub capture_box_release_copy: Kernel,
 }
 
 pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> ObjCaptureIds {

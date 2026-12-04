@@ -120,7 +120,7 @@ pub(crate) fn lower_while_inner(
                 ctx.emit_reserve_slots(info.ty, cur_arr, bound_op, per_trip, &mut slow);
             let reserved = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(
+                InstKind::call(
                     ctx.intrinsics.arr_reserve,
                     vec![Operand::Value(cur_arr), Operand::Value(target_cap)],
                 ),

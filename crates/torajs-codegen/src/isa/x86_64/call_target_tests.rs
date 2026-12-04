@@ -14,7 +14,12 @@ use crate::reloc::CallTarget;
 fn an_indirect_target_in_an_argument_register_moves_to_r11_first() {
     // v2 = (*v0)(v1), v0 in rdi, v1 in rsi
     let homes = [(0, g(Gpr::RDI)), (1, g(Gpr::RSI)), (2, g(Gpr::R10))];
-    let kind = InstKind::CallIndirect(SigId(0), v(0), vec![v(1)]);
+    let kind = InstKind::CallIndirect(
+        torajs_core::ssa::IndirectTag::post_settle(),
+        SigId(0),
+        v(0),
+        vec![v(1)],
+    );
     let (got, relocs) = site(&[Type::Ptr, I, I], (kind, true), &homes, &[], &[]);
     let want = [
         mov_rr(X::R11, X::Rdi),
@@ -34,7 +39,14 @@ fn an_indirect_target_in_an_argument_register_moves_to_r11_first() {
 
 #[test]
 fn an_indirect_target_elsewhere_is_called_where_it_is() {
-    let kind = || InstKind::CallIndirect(SigId(0), v(0), vec![v(1)]);
+    let kind = || {
+        InstKind::CallIndirect(
+            torajs_core::ssa::IndirectTag::post_settle(),
+            SigId(0),
+            v(0),
+            vec![v(1)],
+        )
+    };
     let homes = [(0, g(Gpr::R10)), (1, g(Gpr::RSI))];
     let (got, _) = site(&[Type::Ptr, I], (kind(), false), &homes, &[], &[]);
     check(
@@ -84,7 +96,10 @@ fn a_float_remainder_calls_fmod() {
 #[test]
 fn a_spilled_result_is_stored_from_rax() {
     let homes = [(0, Reg::SpillGpr(16))];
-    let kind = InstKind::Call(FuncId(0), Vec::new());
+    let kind = InstKind::Call(
+        torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
+        Vec::new(),
+    );
     let (got, _) = site(&[I], (kind, true), &homes, &[], &[]);
     let want = [call_rel32(), mov_mr(Mem::base_disp(X::Rsp, 16), X::Rax)];
     check(

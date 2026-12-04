@@ -19,37 +19,38 @@
 //!   the `_any` flavour takes `(tag: i64, val: i64)` so callers can
 //!   feed `(any_unbox_tag, any_unbox_value)` straight in).
 
-use crate::ssa::{FuncId, Module, Type};
+use crate::ssa::Kernel;
+use crate::ssa::{Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
 pub(crate) struct NumIds {
-    pub num_to_fixed_f: FuncId,
-    pub num_to_fixed_i: FuncId,
-    pub num_to_string_radix_i: FuncId,
-    pub num_to_string_radix_f: FuncId,
-    pub num_to_exp_f: FuncId,
-    pub num_to_exp_i: FuncId,
-    pub num_to_precision_f: FuncId,
-    pub num_to_precision_i: FuncId,
-    pub num_to_locale_f: FuncId,
-    pub num_to_locale_i: FuncId,
+    pub num_to_fixed_f: Kernel,
+    pub num_to_fixed_i: Kernel,
+    pub num_to_string_radix_i: Kernel,
+    pub num_to_string_radix_f: Kernel,
+    pub num_to_exp_f: Kernel,
+    pub num_to_exp_i: Kernel,
+    pub num_to_precision_f: Kernel,
+    pub num_to_precision_i: Kernel,
+    pub num_to_locale_f: Kernel,
+    pub num_to_locale_i: Kernel,
     /// §7.1.22 `ToIndex` — the range test an index-like parameter
     /// runs over its Number before it becomes an index.
-    pub num_to_index: FuncId,
-    pub num_parse_int: FuncId,
-    pub num_parse_float: FuncId,
-    pub num_is_integer_f: FuncId,
-    pub num_is_integer_i: FuncId,
-    pub num_is_nan_f: FuncId,
-    pub num_is_nan_i: FuncId,
-    pub num_is_finite_f: FuncId,
-    pub num_is_finite_i: FuncId,
-    pub num_is_safe_integer_f: FuncId,
-    pub num_is_safe_integer_i: FuncId,
-    pub num_is_integer_any: FuncId,
-    pub num_is_nan_any: FuncId,
-    pub num_is_finite_any: FuncId,
-    pub num_is_safe_integer_any: FuncId,
+    pub num_to_index: Kernel,
+    pub num_parse_int: Kernel,
+    pub num_parse_float: Kernel,
+    pub num_is_integer_f: Kernel,
+    pub num_is_integer_i: Kernel,
+    pub num_is_nan_f: Kernel,
+    pub num_is_nan_i: Kernel,
+    pub num_is_finite_f: Kernel,
+    pub num_is_finite_i: Kernel,
+    pub num_is_safe_integer_f: Kernel,
+    pub num_is_safe_integer_i: Kernel,
+    pub num_is_integer_any: Kernel,
+    pub num_is_nan_any: Kernel,
+    pub num_is_finite_any: Kernel,
+    pub num_is_safe_integer_any: Kernel,
 }
 
 pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> NumIds {

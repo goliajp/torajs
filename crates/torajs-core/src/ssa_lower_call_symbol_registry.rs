@@ -64,7 +64,7 @@ pub(crate) fn try_lower(
         let cur_block = ctx.cur_block;
         let v = ctx.f.append_inst(
             cur_block,
-            InstKind::Call(fid, vec![Operand::Value(undef)]),
+            InstKind::call(fid, vec![Operand::Value(undef)]),
             Type::Any,
             None,
         );
@@ -118,7 +118,7 @@ pub(crate) fn try_lower(
         let cur_block = ctx.cur_block;
         let v = ctx.f.append_inst(
             cur_block,
-            InstKind::Call(fid, vec![arg_any]),
+            InstKind::call(fid, vec![arg_any]),
             Type::Any,
             None,
         );
@@ -130,7 +130,7 @@ pub(crate) fn try_lower(
             // unwound at the check above, so the payload is live.
             let raw = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.any_unbox_value, vec![Operand::Value(v)]),
+                InstKind::call(ctx.intrinsics.any_unbox_value, vec![Operand::Value(v)]),
                 Type::I64,
                 None,
             );
@@ -148,7 +148,7 @@ pub(crate) fn try_lower(
     let cur_block = ctx.cur_block;
     let v = ctx
         .f
-        .append_inst(cur_block, InstKind::Call(fid, vec![arg_op]), ret_ty, None);
+        .append_inst(cur_block, InstKind::call(fid, vec![arg_op]), ret_ty, None);
     // `symbol_for` shares the key on registry miss (delegates to
     // symbol_alloc's internal inc) and borrows on hit; `symbol_key_for`
     // borrows the sym. Either way the caller keeps its stake — the old

@@ -73,7 +73,7 @@ pub(super) fn foreign(
 ) -> bool {
     let defs = def_counts(f);
     let fresh: HashSet<ValueId> = (f.blocks.iter().flat_map(|b| &b.insts))
-        .filter(|i| matches!(i.kind, InstKind::Call(t, _) if Some(t) == alloc))
+        .filter(|i| matches!(&i.kind, InstKind::Call(t, _) if Some(t.fid()) == alloc))
         .filter_map(|i| i.result)
         .filter(|r| defs.get(r) == Some(&1))
         .collect();

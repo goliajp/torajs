@@ -83,7 +83,7 @@ pub(crate) fn try_dispatch(
         );
         let v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.substr_slice,
                 vec![recv_op, idx_val, Operand::Value(end)],
             ),
@@ -103,7 +103,7 @@ pub(crate) fn try_dispatch(
     if method == "charAt" && args.is_empty() {
         let v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.substr_slice,
                 vec![recv_op, Operand::ConstI64(0), Operand::ConstI64(1)],
             ),
@@ -180,7 +180,7 @@ pub(crate) fn try_dispatch(
         }
         let v = ctx
             .f
-            .append_inst(ctx.cur_block, InstKind::Call(target, argv), ret_ty, None);
+            .append_inst(ctx.cur_block, InstKind::call(target, argv), ret_ty, None);
         return Some(Operand::Value(v));
     }
     match method {
@@ -193,7 +193,7 @@ pub(crate) fn try_dispatch(
         _ => {
             let owned = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.substr_to_owned, vec![recv_op]),
+                InstKind::call(ctx.intrinsics.substr_to_owned, vec![recv_op]),
                 Type::Str,
                 None,
             );
@@ -237,7 +237,7 @@ pub(crate) fn try_dispatch(
                 crate::ssa_lower_str_str_intrinsic::view_args::twin(ctx, target, &mut argv);
             let v = ctx
                 .f
-                .append_inst(ctx.cur_block, InstKind::Call(target, argv), ret_ty, None);
+                .append_inst(ctx.cur_block, InstKind::call(target, argv), ret_ty, None);
             // owned is consumed by the call (our Str
             // intrinsics are read-only on Str args, so
             // owned still needs scope-end drop — but
@@ -245,7 +245,7 @@ pub(crate) fn try_dispatch(
             // explicit drop so it doesn't leak).
             ctx.f.append_void(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.str_drop, vec![Operand::Value(owned)]),
+                InstKind::call(ctx.intrinsics.str_drop, vec![Operand::Value(owned)]),
             );
             if crate::ssa_lower_str_str_intrinsic::builds_past_input(method) {
                 ctx.emit_throw_check_owned(None, Operand::Value(v), Type::Str);
@@ -280,7 +280,7 @@ fn lower_owned_to_locale_case(
     ctx.emit_throw_check(None);
     ctx.f.append_void(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.str_drop, vec![Operand::Value(owned)]),
+        InstKind::call(ctx.intrinsics.str_drop, vec![Operand::Value(owned)]),
     );
     Some(v)
 }

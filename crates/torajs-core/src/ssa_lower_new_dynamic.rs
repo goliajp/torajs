@@ -78,7 +78,7 @@ pub(crate) fn lower(ctx: &mut LowerCtx<'_>, callee: ExprId, args: &[ExprId]) -> 
     let construct = ctx.intrinsics.construct;
     let result = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(
+        InstKind::call(
             construct,
             vec![
                 target,
@@ -123,7 +123,7 @@ fn lower_spread(ctx: &mut LowerCtx<'_>, callee: ExprId, args: &[ExprId]) -> Oper
     let arr_any_id = intern_arr_layout(ctx.arr_layouts, Type::Any);
     let result = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.anyv_construct_spread, vec![target, args_arr]),
+        InstKind::call(ctx.intrinsics.anyv_construct_spread, vec![target, args_arr]),
         Type::Any,
         None,
     );

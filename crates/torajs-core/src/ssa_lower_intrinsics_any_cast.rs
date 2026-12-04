@@ -6,25 +6,26 @@
 //! value not of the slot's type records a pending TypeError, so each
 //! call is followed by the lowering's throw check.
 
-use crate::ssa::{FuncId, Module, Type};
+use crate::ssa::Kernel;
+use crate::ssa::{Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
 pub(crate) struct AnyCastIds {
     /// `number` slot: the number itself, or NaN after the reject.
-    pub anyv_cast_number: FuncId,
+    pub anyv_cast_number: Kernel,
     /// `boolean` slot.
-    pub anyv_cast_bool: FuncId,
+    pub anyv_cast_bool: Kernel,
     /// `string` slot: an owned Str, or NULL after the reject.
-    pub anyv_cast_str: FuncId,
+    pub anyv_cast_str: Kernel,
     /// The `string | undefined` variant: the union's other member
     /// passes as the Str slot's undefined sentinel.
-    pub anyv_cast_str_or_undef: FuncId,
+    pub anyv_cast_str_or_undef: Kernel,
     /// One heap family by tag: the cell with +1, or NULL.
-    pub anyv_cast_cell: FuncId,
+    pub anyv_cast_cell: Kernel,
     /// An object-layout slot, or an array of them `(value, cast plan,
     /// vtables, site)`: the cell with +1, a fresh cell copied from an
     /// object of the slot's type, a nullish spelling, or NULL.
-    pub anyv_cast_obj: FuncId,
+    pub anyv_cast_obj: Kernel,
 }
 
 pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> AnyCastIds {
@@ -171,19 +172,19 @@ pub(crate) const ARR_SLOT_SET: &str = "__torajs_any_member_set_arr";
 /// one, as declared in the program.
 #[derive(Clone, Copy)]
 pub(crate) struct ObjCastEntries {
-    members: Option<FuncId>,
-    own: Option<FuncId>,
-    members_own: Option<FuncId>,
-    open: Option<FuncId>,
+    members: Option<Kernel>,
+    own: Option<Kernel>,
+    members_own: Option<Kernel>,
+    open: Option<Kernel>,
 }
 
 impl ObjCastEntries {
     pub(crate) fn find(fn_table: &crate::ssa::FnTable) -> ObjCastEntries {
         ObjCastEntries {
-            members: fn_table.get(MEMBERS_CAST).copied(),
-            own: fn_table.get(OWN_CAST).copied(),
-            members_own: fn_table.get(MEMBERS_OWN_CAST).copied(),
-            open: fn_table.get(OPEN_CAST).copied(),
+            members: fn_table.kernel(MEMBERS_CAST),
+            own: fn_table.kernel(OWN_CAST),
+            members_own: fn_table.kernel(MEMBERS_OWN_CAST),
+            open: fn_table.kernel(OPEN_CAST),
         }
     }
 
@@ -191,7 +192,7 @@ impl ObjCastEntries {
     /// a class node listing prototype-chain keys (`own`) and a class
     /// node carrying a crossing flag (`crossed`, whose entry reads the
     /// other two as well); `plain` when it has none.
-    pub(crate) fn pick(self, plain: FuncId, (members, own, crossed): (bool, bool, bool)) -> FuncId {
+    pub(crate) fn pick(self, plain: Kernel, (members, own, crossed): (bool, bool, bool)) -> Kernel {
         let entry = match (members, own) {
             _ if crossed => self.open,
             (false, false) => return plain,

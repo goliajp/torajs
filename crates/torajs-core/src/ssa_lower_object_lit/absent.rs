@@ -163,7 +163,7 @@ pub(crate) fn field_absent(
     );
     let hole = ctx.f.append_inst(
         ask,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.struct_expando.entry_is_hole,
             vec![Operand::Value(props), Operand::Value(k)],
         ),

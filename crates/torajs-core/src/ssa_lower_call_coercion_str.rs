@@ -96,7 +96,7 @@ pub(crate) fn emit_to_string_inner(
         }
         Type::I64 => Operand::Value(ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.i64_to_str, vec![arg_op]),
+            InstKind::call(ctx.intrinsics.i64_to_str, vec![arg_op]),
             Type::Str,
             None,
         )),
@@ -111,14 +111,14 @@ pub(crate) fn emit_to_string_inner(
             }
             Operand::Value(ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.f64_to_str, vec![arg_op]),
+                InstKind::call(ctx.intrinsics.f64_to_str, vec![arg_op]),
                 Type::Str,
                 None,
             ))
         }
         Type::Bool => Operand::Value(ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.bool_to_str, vec![arg_op]),
+            InstKind::call(ctx.intrinsics.bool_to_str, vec![arg_op]),
             Type::Str,
             None,
         )),
@@ -144,7 +144,7 @@ pub(crate) fn emit_to_string_inner(
             };
             Operand::Value(ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(fid, vec![]),
+                InstKind::call(fid, vec![]),
                 Type::Str,
                 None,
             ))
@@ -167,7 +167,7 @@ pub(crate) fn emit_to_string_inner(
             };
             let v = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(fid, vec![arg_op]),
+                InstKind::call(fid, vec![arg_op]),
                 Type::Str,
                 None,
             );
@@ -252,7 +252,7 @@ pub(crate) fn emit_fnsig_to_str(
 ) -> Operand {
     let v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.fnsig_to_primitive_str,
             vec![fn_op, Operand::ConstI64(hint_string)],
         ),
@@ -276,7 +276,7 @@ fn emit_symbol_to_string(
         let boxed = ctx.box_to_any(arg_op);
         let v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.any_to_str_box, vec![boxed]),
+            InstKind::call(ctx.intrinsics.any_to_str_box, vec![boxed]),
             Type::Str,
             None,
         );
@@ -286,7 +286,7 @@ fn emit_symbol_to_string(
     }
     let v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.symbol_to_str, vec![arg_op]),
+        InstKind::call(ctx.intrinsics.symbol_to_str, vec![arg_op]),
         Type::Str,
         None,
     );
@@ -321,7 +321,7 @@ fn emit_boxed_to_string(
     };
     let v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(fid, vec![boxed]),
+        InstKind::call(fid, vec![boxed]),
         Type::Str,
         None,
     );
@@ -350,7 +350,7 @@ fn emit_struct_to_string(ctx: &mut LowerCtx<'_>, arg_eid: ExprId, arg_op: Operan
         .append_inst(ctx.cur_block, InstKind::PtrToInt(arg_op), Type::I64, None);
     let s = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.any_to_str,
             vec![Operand::ConstI64(4), Operand::Value(raw)],
         ),

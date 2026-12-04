@@ -20,7 +20,7 @@ impl<'a> LowerCtx<'a> {
         if chain != 0 {
             self.f.append_void(
                 self.cur_block,
-                InstKind::Call(
+                InstKind::call(
                     self.intrinsics.arr_mark_kind,
                     vec![*val, Operand::ConstI64(chain as i64)],
                 ),

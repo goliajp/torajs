@@ -4,7 +4,7 @@
 //! `ssa_lower_emit_throw_check` with the `Close` shape; the park /
 //! unpark bookkeeping stays there.
 
-use crate::ssa::{FuncId, InstKind, Operand, Type, ValueId};
+use crate::ssa::{InstKind, Operand, Type, ValueId};
 use crate::ssa_lower::{ARR_LEN_OFF, LowerCtx};
 use crate::ssa_lower_temp_scratch::ThrowTemp;
 
@@ -12,7 +12,7 @@ impl<'a> LowerCtx<'a> {
     /// Park a stack record whose close kernel must run on a throw
     /// (see `ThrowTemp::Close`). Returns the token for
     /// [`Self::pop_throw_temp`].
-    pub(crate) fn push_throw_close(&mut self, close: FuncId, record: ValueId) -> usize {
+    pub(crate) fn push_throw_close(&mut self, close: crate::ssa::Kernel, record: ValueId) -> usize {
         self.temps
             .throw_live
             .push(Some(ThrowTemp::Close(close, record)));
@@ -64,13 +64,13 @@ impl<'a> LowerCtx<'a> {
                 );
                 self.f.append_void(
                     self.cur_block,
-                    InstKind::Call(self.intrinsics.value_drop_heap, vec![Operand::Value(p)]),
+                    InstKind::call(self.intrinsics.value_drop_heap, vec![Operand::Value(p)]),
                 );
             }
             ThrowTemp::Close(close, record) => {
                 self.f.append_void(
                     self.cur_block,
-                    InstKind::Call(close, vec![Operand::Value(record)]),
+                    InstKind::call(close, vec![Operand::Value(record)]),
                 );
             }
         }

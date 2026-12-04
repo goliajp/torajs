@@ -202,7 +202,7 @@ fn typed_call(
     match fid {
         Some(fid) => Operand::Value((ctx.f).append_inst(
             ctx.cur_block,
-            InstKind::Call(fid, argv),
+            InstKind::Call(crate::ssa::CallTarget::transitional(fid), argv),
             ret_ty,
             None,
         )),
@@ -291,7 +291,12 @@ fn slot_call(
     );
     ctx.f.append_inst(
         cur_block,
-        InstKind::CallIndirect(sig_id, Operand::Value(fn_ptr), argv),
+        InstKind::CallIndirect(
+            crate::ssa::IndirectTag::transitional_user(),
+            sig_id,
+            Operand::Value(fn_ptr),
+            argv,
+        ),
         ret_ty,
         None,
     )

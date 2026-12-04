@@ -35,7 +35,7 @@ pub(crate) fn lower(ctx: &mut LowerCtx<'_>, kind: i64, args: &[ExprId]) -> Opera
     let cur_block = ctx.cur_block;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(ctx.intrinsics.typedarray_create, argv),
+        InstKind::call(ctx.intrinsics.typedarray_create, argv),
         Type::Any,
         None,
     );
@@ -54,7 +54,7 @@ pub(crate) fn lower_dataview(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Operand
     let cur_block = ctx.cur_block;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(ctx.intrinsics.dataview_create, argv),
+        InstKind::call(ctx.intrinsics.dataview_create, argv),
         Type::Any,
         None,
     );

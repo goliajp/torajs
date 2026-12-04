@@ -43,8 +43,12 @@ impl Fixture {
 
     fn call(&mut self, name: &str, args: Vec<Operand>, ty: Type) -> ValueId {
         let fid = self.ext(name);
-        self.f
-            .append_inst(self.b, InstKind::Call(fid, args), ty, None)
+        self.f.append_inst(
+            self.b,
+            InstKind::Call(torajs_core::ssa::CallTarget::post_settle(fid), args),
+            ty,
+            None,
+        )
     }
 
     fn inst(&mut self, kind: InstKind, ty: Type) -> ValueId {

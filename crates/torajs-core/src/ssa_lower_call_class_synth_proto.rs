@@ -30,7 +30,7 @@ pub(crate) fn try_lower_proto_link_fresh(
     let proto_link_fresh = ctx.intrinsics.proto_link_fresh;
     ctx.f.append_void(
         cur_block,
-        InstKind::Call(proto_link_fresh, vec![sub_op, super_op]),
+        InstKind::call(proto_link_fresh, vec![sub_op, super_op]),
     );
     // a cell another class's init minted is read off the registry
     // (`proto_get`), which hands out a reference of its own
@@ -59,7 +59,7 @@ pub(crate) fn try_lower_proto_register(ctx: &mut LowerCtx<'_>, args: &[ExprId]) 
         let proto_register = ctx.intrinsics.proto_register;
         ctx.f.append_void(
             cur_block,
-            InstKind::Call(
+            InstKind::call(
                 proto_register,
                 vec![Operand::ConstI64(tag as i64), proto_op],
             ),
@@ -95,7 +95,7 @@ pub(crate) fn try_lower_proto_chain_builtin(
     let chain = ctx.intrinsics.proto_chain_builtin;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(chain, vec![proto_op, Operand::ConstI64(tag)]),
+        InstKind::call(chain, vec![proto_op, Operand::ConstI64(tag)]),
         Type::I64,
         None,
     );

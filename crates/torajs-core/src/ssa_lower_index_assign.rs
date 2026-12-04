@@ -289,7 +289,7 @@ impl<'a> LowerCtx<'a> {
             Some(wb) => {
                 let new_arr = self.f.append_inst(
                     self.cur_block,
-                    InstKind::Call(
+                    InstKind::call(
                         self.intrinsics.arr_set_any_grow,
                         vec![arr_val, idx_val, tag_op, value_op],
                     ),
@@ -302,7 +302,7 @@ impl<'a> LowerCtx<'a> {
             None => {
                 self.f.append_void(
                     self.cur_block,
-                    InstKind::Call(
+                    InstKind::call(
                         self.intrinsics.arr_set_any,
                         vec![arr_val, idx_val, tag_op, value_op],
                     ),

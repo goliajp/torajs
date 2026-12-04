@@ -133,7 +133,7 @@ pub(crate) fn lower_accessor_face(ctx: &mut LowerCtx, eid: ExprId, is_get: bool)
     if matches!(ctx.operand_ty(&op), Type::Any) {
         let p = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.accessor_face_from_any, vec![op]),
+            InstKind::call(ctx.intrinsics.accessor_face_from_any, vec![op]),
             Type::Ptr,
             None,
         );
@@ -244,7 +244,7 @@ fn mint_named_fn_env(ctx: &mut LowerCtx, fid: crate::ssa::FuncId) -> Operand {
     let sig = *ctx.fn_sig_ids.get(&fid).expect("named fn has a signature");
     let env_v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.obj_alloc,
             vec![Operand::ConstI64(
                 crate::ssa_lower::CLOSURE_CAP_BASE_OFF as i64,

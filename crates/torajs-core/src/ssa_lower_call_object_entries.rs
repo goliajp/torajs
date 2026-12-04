@@ -125,7 +125,7 @@ pub(crate) fn try_lower(
         let outer_arr_id = intern_arr_layout(ctx.arr_layouts, Type::Arr(inner_arr_id));
         let v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.arr_entries_by_tag,
                 vec![arg_op, Operand::ConstI64(val_tag)],
             ),
@@ -143,7 +143,7 @@ pub(crate) fn try_lower(
         let outer_arr_id = intern_arr_layout(ctx.arr_layouts, Type::Arr(inner_arr_id));
         let v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.str_entries, vec![arg_op]),
+            InstKind::call(ctx.intrinsics.str_entries, vec![arg_op]),
             Type::Arr(outer_arr_id),
             None,
         );
@@ -174,7 +174,7 @@ pub(crate) fn try_lower(
         let outer_arr_id = intern_arr_layout(ctx.arr_layouts, Type::Arr(inner_arr_id));
         let v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.anyv_own_entries, vec![arg_op]),
+            InstKind::call(ctx.intrinsics.anyv_own_entries, vec![arg_op]),
             Type::Arr(outer_arr_id),
             None,
         );
@@ -206,7 +206,7 @@ pub(crate) fn try_lower(
             let boxed = ctx.box_to_any(walk_arg);
             let v = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.anyv_own_entries, vec![boxed]),
+                InstKind::call(ctx.intrinsics.anyv_own_entries, vec![boxed]),
                 walk_ty,
                 None,
             );
@@ -242,7 +242,7 @@ fn emit_struct_entries_unfold(
     let outer_arr_id = intern_arr_layout(ctx.arr_layouts, Type::Arr(inner_arr_id));
     let outer = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.arr_alloc, vec![Operand::ConstI64(n)]),
+        InstKind::call(ctx.intrinsics.arr_alloc, vec![Operand::ConstI64(n)]),
         Type::Arr(outer_arr_id),
         None,
     );
@@ -290,7 +290,7 @@ fn emit_one_pair(
     // Inner Array<Any> with cap=2: [key, value].
     let inner = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.arr_alloc_any, vec![Operand::ConstI64(2)]),
+        InstKind::call(ctx.intrinsics.arr_alloc_any, vec![Operand::ConstI64(2)]),
         Type::Arr(inner_arr_id),
         None,
     );
@@ -302,7 +302,7 @@ fn emit_one_pair(
     ctx.emit_rc_inc(Operand::Value(key_str));
     let inner_after_key = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.arr_push_any,
             vec![
                 Operand::Value(inner),
@@ -342,19 +342,19 @@ fn emit_one_pair(
         }
         let tag = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.any_unbox_tag, vec![val_op]),
+            InstKind::call(ctx.intrinsics.any_unbox_tag, vec![val_op]),
             Type::I64,
             None,
         );
         let value = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.any_unbox_value, vec![val_op]),
+            InstKind::call(ctx.intrinsics.any_unbox_value, vec![val_op]),
             Type::I64,
             None,
         );
         return ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.arr_push_any,
                 vec![
                     Operand::Value(inner_after_key),
@@ -397,7 +397,7 @@ fn emit_one_pair(
     };
     ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.arr_push_any,
             vec![
                 Operand::Value(inner_after_key),

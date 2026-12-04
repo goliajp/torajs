@@ -86,7 +86,7 @@ pub(crate) fn try_lower(
     };
     let v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.anyv_from_entries, vec![any_bits]),
+        InstKind::call(ctx.intrinsics.anyv_from_entries, vec![any_bits]),
         Type::Any,
         None,
     );

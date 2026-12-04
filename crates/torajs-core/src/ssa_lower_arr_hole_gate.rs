@@ -83,7 +83,7 @@ impl LowerCtx<'_> {
                 let visit_blk = self.f.add_block();
                 let present = self.f.append_inst(
                     self.cur_block,
-                    InstKind::Call(
+                    InstKind::call(
                         self.intrinsics.arr_has_index,
                         vec![Operand::Value(arr), Operand::Value(i)],
                     ),
@@ -367,7 +367,7 @@ impl LowerCtx<'_> {
         self.cur_block = probe_blk;
         let present = self.f.append_inst(
             probe_blk,
-            InstKind::Call(
+            InstKind::call(
                 self.intrinsics.arr_has_index,
                 vec![Operand::Value(arr), Operand::Value(i)],
             ),
@@ -391,7 +391,7 @@ impl LowerCtx<'_> {
         self.cur_block = exotic_read_blk;
         let owned = self.f.append_inst(
             exotic_read_blk,
-            InstKind::Call(
+            InstKind::call(
                 self.intrinsics.arr_index_get,
                 vec![Operand::Value(arr), Operand::Value(i)],
             ),

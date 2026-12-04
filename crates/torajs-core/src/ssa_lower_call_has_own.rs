@@ -117,7 +117,7 @@ pub(crate) fn try_lower(
                 // property that is there.
                 let k = ctx.f.append_inst(
                     ctx.cur_block,
-                    InstKind::Call(ctx.intrinsics.anyv_to_property_key, vec![k_raw]),
+                    InstKind::call(ctx.intrinsics.anyv_to_property_key, vec![k_raw]),
                     Type::Ptr,
                     None,
                 );
@@ -142,7 +142,7 @@ pub(crate) fn try_lower(
         }
         let ans = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.struct_expando.any_own_prop_has,
                 vec![obj_op, Operand::Value(key_v)],
             ),
@@ -153,7 +153,7 @@ pub(crate) fn try_lower(
         if resolved_key {
             ctx.f.append_void(
                 ctx.cur_block,
-                InstKind::Call(
+                InstKind::call(
                     ctx.intrinsics.anyv_property_key_drop,
                     vec![Operand::Value(key_v)],
                 ),

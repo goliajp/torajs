@@ -16,7 +16,7 @@
 //! The search twins exist only in their `_from` shape: the 1-arg
 //! spellings pass the position the spec defaults to.
 
-use crate::ssa::{FuncId, Module, Type};
+use crate::ssa::{Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
 /// Whether `name` is one of the method names whose lowering asks for a
@@ -41,31 +41,31 @@ pub(crate) fn is_twin_method(name: &str) -> bool {
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct StrArgIds {
-    pub index_of_from: FuncId,
-    pub last_index_of_from: FuncId,
-    pub starts_with_from: FuncId,
-    pub ends_with_from: FuncId,
-    pub includes_from: FuncId,
+    pub index_of_from: crate::ssa::Kernel,
+    pub last_index_of_from: crate::ssa::Kernel,
+    pub starts_with_from: crate::ssa::Kernel,
+    pub ends_with_from: crate::ssa::Kernel,
+    pub includes_from: crate::ssa::Kernel,
     /// `None` when the program names no method [`is_twin_method`] takes
     pub twins: Option<TwinIds>,
 }
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct TwinIds {
-    pub index_of_from_v: FuncId,
-    pub last_index_of_from_v: FuncId,
-    pub includes_from_v: FuncId,
-    pub starts_with_from_v: FuncId,
-    pub ends_with_from_v: FuncId,
-    pub replace_v: FuncId,
-    pub replace_all_v: FuncId,
-    pub replace_fn_v: FuncId,
-    pub replace_all_fn_v: FuncId,
-    pub pad_start_v: FuncId,
-    pub pad_end_v: FuncId,
-    pub split_v: FuncId,
-    pub split_count_v: FuncId,
-    pub replace_any_repl_v: FuncId,
+    pub index_of_from_v: crate::ssa::Kernel,
+    pub last_index_of_from_v: crate::ssa::Kernel,
+    pub includes_from_v: crate::ssa::Kernel,
+    pub starts_with_from_v: crate::ssa::Kernel,
+    pub ends_with_from_v: crate::ssa::Kernel,
+    pub replace_v: crate::ssa::Kernel,
+    pub replace_all_v: crate::ssa::Kernel,
+    pub replace_fn_v: crate::ssa::Kernel,
+    pub replace_all_fn_v: crate::ssa::Kernel,
+    pub pad_start_v: crate::ssa::Kernel,
+    pub pad_end_v: crate::ssa::Kernel,
+    pub split_v: crate::ssa::Kernel,
+    pub split_count_v: crate::ssa::Kernel,
+    pub replace_any_repl_v: crate::ssa::Kernel,
 }
 
 macro_rules! decl {

@@ -153,7 +153,7 @@ pub(super) fn analyze(func: &Function, callee_names: &[String], header: bool) ->
         .iter()
         .flat_map(|b| &b.insts)
         .any(|i| match &i.kind {
-            InstKind::Call(f, _) => allocates(name_of(callee_names, *f), header),
+            InstKind::Call(f, _) => allocates(name_of(callee_names, (*f).fid()), header),
             InstKind::AllocaBytes(n) => header && *n >= elem_header::ARR_CELL_SIZE,
             _ => false,
         });
@@ -167,7 +167,7 @@ pub(super) fn analyze(func: &Function, callee_names: &[String], header: bool) ->
     let mut roots: Vec<ValueId> = defs
         .iter()
         .filter(|(_, ds)| match ds {
-            [InstKind::Call(f, _)] => allocates(name_of(callee_names, *f), header),
+            [InstKind::Call(f, _)] => allocates(name_of(callee_names, (*f).fid()), header),
             _ => false,
         })
         .map(|(v, _)| v)
@@ -299,7 +299,7 @@ impl Scan<'_> {
 
         match kind {
             InstKind::Call(f, args) => {
-                let n = name_of(names, *f);
+                let n = name_of(names, (*f).fid());
                 if let Some(recv) = args.first().and_then(val)
                     && let Some(&rep) = class.get(&recv)
                 {
@@ -491,7 +491,13 @@ mod tests {
     /// instructions are appended before the read.
     fn arr_fn(first: i64, second: i64, extra: Vec<Inst>) -> Function {
         let mut insts = vec![
-            inst(0, InstKind::Call(FuncId(ALLOC), vec![Operand::ConstI64(0)])),
+            inst(
+                0,
+                InstKind::Call(
+                    torajs_core::ssa::CallTarget::post_settle(FuncId(ALLOC)),
+                    vec![Operand::ConstI64(0)],
+                ),
+            ),
             inst(1, InstKind::Load(Type::Ptr, v(0), ARR_DATA_PTR_OFF)),
             void(InstKind::StoreDyn(
                 Operand::ConstI64(first),
@@ -525,6 +531,7 @@ mod tests {
                 })
                 .collect(),
             current_origin: None,
+            origin: Default::default(),
         }
     }
 
@@ -559,14 +566,20 @@ mod tests {
             1,
             inst(
                 6,
-                InstKind::Call(FuncId(RESERVE), vec![v(0), Operand::ConstI64(4)]),
+                InstKind::Call(
+                    torajs_core::ssa::CallTarget::post_settle(FuncId(RESERVE)),
+                    vec![v(0), Operand::ConstI64(4)],
+                ),
             ),
         );
         f.blocks[0].insts.insert(
             2,
             inst(
                 7,
-                InstKind::Call(FuncId(PUSH), vec![v(6), Operand::ConstI64(300)]),
+                InstKind::Call(
+                    torajs_core::ssa::CallTarget::post_settle(FuncId(PUSH)),
+                    vec![v(6), Operand::ConstI64(300)],
+                ),
             ),
         );
         // the data pointer now comes off the pushed-through alias
@@ -580,7 +593,10 @@ mod tests {
         let f = arr_fn(
             5,
             200,
-            vec![void(InstKind::Call(FuncId(OTHER), vec![v(0)]))],
+            vec![void(InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(FuncId(OTHER)),
+                vec![v(0)],
+            ))],
         );
         let facts = analyze_function_with(&f, &names());
         assert_ne!(facts.get(&ValueId(5)), Some(&NumFact::new(5, 200)));
@@ -658,7 +674,13 @@ mod tests {
         let f = arr_fn(
             5,
             200,
-            vec![inst(6, InstKind::Call(FuncId(TAIL_GUARD), vec![v(0)]))],
+            vec![inst(
+                6,
+                InstKind::Call(
+                    torajs_core::ssa::CallTarget::post_settle(FuncId(TAIL_GUARD)),
+                    vec![v(0)],
+                ),
+            )],
         );
         let facts = analyze_function_with(&f, &names());
         assert_eq!(facts.get(&ValueId(5)), Some(&NumFact::new(5, 200)));
@@ -764,7 +786,7 @@ mod tests {
             inst(
                 7,
                 InstKind::Call(
-                    FuncId(1),
+                    torajs_core::ssa::CallTarget::post_settle(FuncId(1)),
                     vec![v(0), Operand::ConstI64(3), Operand::ConstI64(5)],
                 ),
             ),
@@ -783,7 +805,10 @@ mod tests {
     fn an_any_pair_read_keeps_the_array_but_bounds_nothing() {
         let tag = inst(
             6,
-            InstKind::Call(FuncId(2), vec![v(0), Operand::ConstI64(0)]),
+            InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(FuncId(2)),
+                vec![v(0), Operand::ConstI64(0)],
+            ),
         );
         let f = arr_fn(5, 200, vec![tag]);
         assert!(
@@ -805,7 +830,10 @@ mod tests {
                     inst(6, InstKind::BoxAny(tag, v(0))),
                     inst(
                         7,
-                        InstKind::Call(FuncId(2), vec![v(6), Operand::ConstI64(0)]),
+                        InstKind::Call(
+                            torajs_core::ssa::CallTarget::post_settle(FuncId(2)),
+                            vec![v(6), Operand::ConstI64(0)],
+                        ),
                     ),
                 ],
             );
@@ -839,7 +867,7 @@ mod tests {
         let set = inst(
             6,
             InstKind::Call(
-                FuncId(3),
+                torajs_core::ssa::CallTarget::post_settle(FuncId(3)),
                 vec![
                     v(0),
                     Operand::ConstI64(0),

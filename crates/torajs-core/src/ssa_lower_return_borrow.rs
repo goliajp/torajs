@@ -109,7 +109,7 @@ pub(crate) fn retain_borrowed_answer(
     {
         let retained = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.anyv_retain, vec![*v]),
+            InstKind::call(ctx.intrinsics.anyv_retain, vec![*v]),
             Type::Any,
             None,
         );

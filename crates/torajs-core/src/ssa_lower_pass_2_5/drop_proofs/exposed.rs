@@ -198,7 +198,7 @@ impl Scan<'_> {
                 }
             }
             InstKind::Call(fid, args) => {
-                self.call(*fid, args, field_ptrs);
+                self.call(fid.fid(), args, field_ptrs);
                 if self.module.unit_code.contains(fid)
                     && let Some(t) = result
                 {
@@ -206,7 +206,7 @@ impl Scan<'_> {
                     self.expose(h);
                 }
             }
-            InstKind::CallIndirect(sig, _, args) => {
+            InstKind::CallIndirect(_, sig, _, args) => {
                 let params = (self.module.signatures.get(sig.0 as usize)).map(|s| s.0.clone());
                 let params = params.unwrap_or_default();
                 for (i, a) in args.iter().enumerate() {

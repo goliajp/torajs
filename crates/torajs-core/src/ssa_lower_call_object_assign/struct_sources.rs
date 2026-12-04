@@ -95,7 +95,7 @@ fn enter_unless_hidden(
     let key = ctx.intern_string_literal(key);
     let hidden = ctx.f.append_inst(
         probe_blk,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.obj_key_is_nonenumerable,
             vec![source, Operand::Value(key)],
         ),

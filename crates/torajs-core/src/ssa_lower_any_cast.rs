@@ -151,7 +151,7 @@ impl crate::ssa_lower::LowerCtx<'_> {
                 kw::NUMBER if self.holds_nullable_number(inner) => {
                     let v = self.f.append_inst(
                         self.cur_block,
-                        InstKind::Call(self.intrinsics.any_to_f64_slot, vec![inner_op]),
+                        InstKind::call(self.intrinsics.any_to_f64_slot, vec![inner_op]),
                         Type::F64,
                         None,
                     );
@@ -164,7 +164,7 @@ impl crate::ssa_lower::LowerCtx<'_> {
                 kw::STRING => {
                     let v = self.f.append_inst(
                         self.cur_block,
-                        InstKind::Call(self.intrinsics.any_to_str_slot, vec![inner_op]),
+                        InstKind::call(self.intrinsics.any_to_str_slot, vec![inner_op]),
                         Type::Str,
                         None,
                     );
@@ -209,7 +209,7 @@ impl crate::ssa_lower::LowerCtx<'_> {
     fn monomorphic_cast(&mut self, face: Type, inner_op: Operand) -> Operand {
         let raw = self.f.append_inst(
             self.cur_block,
-            InstKind::Call(self.intrinsics.any_cell_ptr, vec![inner_op]),
+            InstKind::call(self.intrinsics.any_cell_ptr, vec![inner_op]),
             Type::I64,
             None,
         );

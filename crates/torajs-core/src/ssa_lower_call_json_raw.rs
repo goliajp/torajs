@@ -73,7 +73,7 @@ pub(crate) fn try_lower(
     };
     let out = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(kernel, vec![arg]),
+        InstKind::call(kernel, vec![arg]),
         Type::Any,
         None,
     );

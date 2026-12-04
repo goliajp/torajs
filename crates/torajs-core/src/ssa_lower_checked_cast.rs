@@ -159,7 +159,7 @@ impl LowerCtx<'_> {
         let site = Operand::Value(self.intern_string_literal(site.as_str()));
         let v = Operand::Value(self.f.append_inst(
             self.cur_block,
-            InstKind::Call(kernel, vec![op, site]),
+            InstKind::call(kernel, vec![op, site]),
             ret,
             None,
         ));
@@ -187,9 +187,12 @@ impl LowerCtx<'_> {
         crate::boundary_census::note("K4", self.f.name.as_str(), None, "function");
         let site = site_line(slot, "function");
         let site = Operand::Value(self.intern_string_literal(site.as_str()));
-        let f = self.fn_table[crate::ssa_lower_intrinsics_any_cast::CHECK_FN];
+        let f = self
+            .fn_table
+            .kernel(crate::ssa_lower_intrinsics_any_cast::CHECK_FN)
+            .expect("declared with its kernel");
         self.f
-            .append_void(self.cur_block, InstKind::Call(f, vec![op, site]));
+            .append_void(self.cur_block, InstKind::call(f, vec![op, site]));
         self.emit_throw_check(None);
         None
     }

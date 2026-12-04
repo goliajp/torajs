@@ -65,7 +65,7 @@ pub(crate) fn emit_receiver_typecheck(
     if matches!(obj_ty, Type::Any) {
         ctx.f.append_void(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.throw_typeerror_if_not_object, vec![*obj_op]),
+            InstKind::call(ctx.intrinsics.throw_typeerror_if_not_object, vec![*obj_op]),
         );
         ctx.emit_throw_check(None);
         return;
@@ -76,7 +76,7 @@ pub(crate) fn emit_receiver_typecheck(
     let boxed = ctx.box_to_any_from_expr(obj_eid, *obj_op);
     ctx.f.append_void(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.throw_typeerror_if_not_object, vec![boxed]),
+        InstKind::call(ctx.intrinsics.throw_typeerror_if_not_object, vec![boxed]),
     );
     ctx.emit_throw_check(None);
 }
@@ -139,7 +139,7 @@ pub(crate) fn lower_key(ctx: &mut LowerCtx, key: &DefineKey) -> (Operand, bool) 
                 Type::Any => {
                     let k = ctx.f.append_inst(
                         ctx.cur_block,
-                        InstKind::Call(ctx.intrinsics.anyv_to_property_key, vec![raw]),
+                        InstKind::call(ctx.intrinsics.anyv_to_property_key, vec![raw]),
                         Type::Ptr,
                         None,
                     );
@@ -187,7 +187,7 @@ pub(crate) fn emit_key_release(ctx: &mut LowerCtx, key_op: Operand, key_owned: b
     }
     ctx.f.append_void(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.anyv_property_key_drop, vec![key_op]),
+        InstKind::call(ctx.intrinsics.anyv_property_key_drop, vec![key_op]),
     );
 }
 
@@ -336,7 +336,7 @@ fn emit_define_objlit_runtime(
     );
     ctx.f.append_void(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.dynobj_define_from_desc,
             vec![Operand::Value(slot), key_op, desc_ptr],
         ),
@@ -345,7 +345,7 @@ fn emit_define_objlit_runtime(
     // Object.create's literal-props drop).
     ctx.f.append_void(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.value_drop_heap, vec![desc_ptr]),
+        InstKind::call(ctx.intrinsics.value_drop_heap, vec![desc_ptr]),
     );
     // 刀 18 — coerced key was owned Str; drop after helper borrowed it.
     emit_key_release(ctx, key_op, key_owned);

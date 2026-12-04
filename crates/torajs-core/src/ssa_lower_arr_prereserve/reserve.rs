@@ -112,7 +112,7 @@ impl LowerCtx<'_> {
         );
         if fresh {
             self.cur_block = raise_blk;
-            let check = InstKind::Call(
+            let check = InstKind::call(
                 self.intrinsics.arr_set_length_validate,
                 vec![
                     Operand::ConstI64(2),

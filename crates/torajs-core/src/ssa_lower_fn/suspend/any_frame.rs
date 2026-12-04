@@ -35,7 +35,7 @@ pub(super) fn next_step(ctx: &mut LowerCtx<'_>, args: Vec<Operand>) -> ValueId {
     let cb = ctx.cur_block;
     let code = ctx
         .f
-        .append_inst(cb, InstKind::Call(next, args), Type::I64, None);
+        .append_inst(cb, InstKind::call(next, args), Type::I64, None);
     let later = ctx.f.add_block();
     let join = ctx.f.add_block();
     branch_eq(ctx, code, STEP_RAISE_LATER, later, join);
@@ -71,7 +71,7 @@ pub(super) fn close(
     let cb = ctx.cur_block;
     let code = ctx
         .f
-        .append_inst(cb, InstKind::Call(close, args), Type::I64, None);
+        .append_inst(cb, InstKind::call(close, args), Type::I64, None);
     let join = ctx.f.add_block();
     let arms = [
         CLOSE_YIELD,
@@ -127,7 +127,7 @@ fn await_result(ctx: &mut LowerCtx<'_>, out: ValueId, abrupt: bool) {
         let check = call(ctx, ANY_CLOSE_CHECK);
         let cb = ctx.cur_block;
         ctx.f
-            .append_void(cb, InstKind::Call(check, vec![Operand::Value(raw)]));
+            .append_void(cb, InstKind::call(check, vec![Operand::Value(raw)]));
         ctx.emit_throw_check_owned(None, settled, Type::Promise);
     }
     ctx.emit_drop_value(settled, Type::Promise);
@@ -154,7 +154,7 @@ fn resolve_and_suspend(ctx: &mut LowerCtx<'_>, out: ValueId, abrupt: bool) -> Op
     let cb = ctx.cur_block;
     let v = InstKind::Load(Type::Any, Operand::Value(out), 0);
     let v = Operand::Value(ctx.f.append_inst(cb, v, Type::Any, None));
-    let resolve = InstKind::Call(ctx.intrinsics.promise_resolve_any, vec![v]);
+    let resolve = InstKind::call(ctx.intrinsics.promise_resolve_any, vec![v]);
     let cell = Operand::Value(ctx.f.append_inst(cb, resolve, Type::Promise, None));
     settle(ctx, abrupt);
     suspend_on(ctx, cell, Type::Any)
@@ -163,7 +163,7 @@ fn resolve_and_suspend(ctx: &mut LowerCtx<'_>, out: ValueId, abrupt: bool) -> Op
 /// The settled cell's read with what it raises discarded.
 fn read_discarding(ctx: &mut LowerCtx<'_>, settled: Operand) {
     let cb = ctx.cur_block;
-    let read = InstKind::Call(
+    let read = InstKind::call(
         ctx.intrinsics.promise_get_value_as,
         vec![settled, Operand::ConstI64(REPR_ANY)],
     );

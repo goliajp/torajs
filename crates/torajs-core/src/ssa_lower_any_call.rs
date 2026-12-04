@@ -107,7 +107,7 @@ pub(crate) fn finish(
 ) -> Operand {
     let result = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.any_call,
             vec![recv, Operand::Value(packed.argv), Operand::ConstI64(argc)],
         ),

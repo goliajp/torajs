@@ -291,13 +291,23 @@ fn finish_closure_call(ctx: &mut LowerCtx<'_>, site: ClosureCallSite) -> Operand
             if ret_ty == Type::Void {
                 ctx.f.append_void(
                     ctx.cur_block,
-                    InstKind::CallIndirect(env_first_sig, fn_ptr, argv),
+                    InstKind::CallIndirect(
+                        crate::ssa::IndirectTag::transitional_user(),
+                        env_first_sig,
+                        fn_ptr,
+                        argv,
+                    ),
                 );
                 Operand::ConstPtrNull
             } else {
                 let v = ctx.f.append_inst(
                     ctx.cur_block,
-                    InstKind::CallIndirect(env_first_sig, fn_ptr, argv),
+                    InstKind::CallIndirect(
+                        crate::ssa::IndirectTag::transitional_user(),
+                        env_first_sig,
+                        fn_ptr,
+                        argv,
+                    ),
                     ret_ty,
                     None,
                 );

@@ -133,7 +133,7 @@ impl Watch {
                 cell(p).map(|(sid, base, _)| (sid, base, None))
             }
             InstKind::Call(t, _) if self.methods[t.0 as usize] => {
-                self.calls.push((fid, *t));
+                self.calls.push((fid, t.fid()));
                 None
             }
             InstKind::FnAddr(t) | InstKind::BoxedEntryAddr(t) if self.methods[t.0 as usize] => {
@@ -281,7 +281,7 @@ fn ctor_on_fresh_cells(
     for &(caller, _) in watch.calls.iter().filter(|(_, t)| *t == ctor) {
         let f = &module.funcs[caller.0 as usize];
         let fresh = (f.blocks.iter().flat_map(|b| &b.insts)).all(|inst| match &inst.kind {
-            InstKind::Call(t, args) if *t == ctor => {
+            InstKind::Call(t, args) if t.fid() == ctor => {
                 (args.first()).is_some_and(|a| roots.root(caller, a) == Root::Fresh)
             }
             _ => true,

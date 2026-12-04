@@ -89,7 +89,7 @@ pub(crate) fn try_lower(
     }
     let result = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.object_group_by, vec![items_op, cb_op]),
+        InstKind::call(ctx.intrinsics.object_group_by, vec![items_op, cb_op]),
         Type::Any,
         None,
     );

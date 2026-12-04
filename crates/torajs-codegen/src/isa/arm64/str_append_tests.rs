@@ -26,7 +26,7 @@ fn meta(units: u64, flags: u16) -> i64 {
 fn call(args: Vec<Operand>) -> Inst {
     Inst {
         result: Some(ValueId(1)),
-        kind: InstKind::Call(OP.func, args),
+        kind: InstKind::Call(torajs_core::ssa::CallTarget::post_settle(OP.func), args),
         origin: None,
     }
 }
@@ -61,7 +61,7 @@ fn only_constant_literal_appends_open_inline() {
     let other = Inst {
         result: Some(ValueId(1)),
         kind: InstKind::Call(
-            FuncId(8),
+            torajs_core::ssa::CallTarget::post_settle(FuncId(8)),
             vec![acc(), Operand::ConstI64(0x2c), Operand::ConstI64(ascii)],
         ),
         origin: None,

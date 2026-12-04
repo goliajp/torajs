@@ -320,6 +320,7 @@ mod tests {
                 })
                 .collect(),
             current_origin: None,
+            origin: Default::default(),
         }
     }
 
@@ -433,6 +434,7 @@ mod tests {
                 })
                 .collect(),
             current_origin: None,
+            origin: Default::default(),
         };
         let facts = super::super::analyze_function(&f);
         assert_eq!(facts[&ValueId(5)].hi, i64::MAX as i128);
@@ -480,6 +482,7 @@ mod tests {
                 })
                 .collect(),
             current_origin: None,
+            origin: Default::default(),
         }
     }
 

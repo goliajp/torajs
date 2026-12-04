@@ -32,10 +32,13 @@ pub(crate) fn try_lower(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Option<Opera
     }
     let arr_id = intern_arr_layout(ctx.arr_layouts, Type::Str);
     let cur_block = ctx.cur_block;
-    let f = ctx.fn_table[ENV_PAIRS];
+    let f = ctx
+        .fn_table
+        .kernel(ENV_PAIRS)
+        .expect("declared with its kernel");
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(f, Vec::new()),
+        InstKind::call(f, Vec::new()),
         Type::Arr(arr_id),
         None,
     );

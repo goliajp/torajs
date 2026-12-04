@@ -32,7 +32,7 @@ impl LowerCtx<'_> {
 
     /// The capture-box allocator for a payload of static type `ty`,
     /// which records the payload kind in the box's flags.
-    pub(crate) fn capture_box_alloc_fid(&self, ty: Type) -> crate::ssa::FuncId {
+    pub(crate) fn capture_box_alloc_fid(&self, ty: Type) -> crate::ssa::Kernel {
         let kind = crate::ssa_lower_intrinsics_obj_capture::BoxKind::of(ty);
         self.intrinsics.capture_box_alloc[kind as usize]
     }
@@ -107,7 +107,7 @@ impl LowerCtx<'_> {
             if class_cell {
                 self.f.append_void(
                     self.cur_block,
-                    InstKind::Call(
+                    InstKind::call(
                         self.intrinsics.class_cell_release,
                         vec![Operand::Value(val)],
                     ),
@@ -156,7 +156,7 @@ impl LowerCtx<'_> {
             if class_cell {
                 self.f.append_void(
                     self.cur_block,
-                    InstKind::Call(self.intrinsics.class_cell_release, vec![Operand::Value(v)]),
+                    InstKind::call(self.intrinsics.class_cell_release, vec![Operand::Value(v)]),
                 );
             } else {
                 self.emit_drop_value(Operand::Value(v), ty);

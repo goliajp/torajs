@@ -12,7 +12,7 @@ use super::ir::append;
 pub(super) fn reject(ctx: &mut LowerCtx, p: &str, ann: &str, (tag, v): (ValueId, ValueId)) {
     let any_box = ctx.intrinsics.any_box;
     let pair = vec![Operand::Value(tag), Operand::Value(v)];
-    let boxed = append(ctx, InstKind::Call(any_box, pair), Type::Any);
+    let boxed = append(ctx, InstKind::call(any_box, pair), Type::Any);
     ctx.emit_drop_value(Operand::Value(boxed), Type::Any);
     raise(ctx, p, ann);
 }
@@ -25,11 +25,12 @@ pub(super) fn missed(ctx: &mut LowerCtx, p: &str, ann: &str) {
     let msg = Operand::Value(ctx.intern_string_literal(msg.as_str()));
     let raiser = ctx.intrinsics.throw_type_error_str;
     let blk = ctx.cur_block;
-    ctx.f.append_void(blk, InstKind::Call(raiser, vec![msg]));
-    let exit = *(ctx.fn_table)
-        .get(crate::ssa_lower_main_exit::UNCAUGHT_EXIT_SYM)
+    ctx.f.append_void(blk, InstKind::call(raiser, vec![msg]));
+    let exit = ctx
+        .fn_table
+        .kernel(crate::ssa_lower_main_exit::UNCAUGHT_EXIT_SYM)
         .expect("__torajs_uncaught_exit declared in module setup");
-    ctx.f.append_void(blk, InstKind::Call(exit, vec![]));
+    ctx.f.append_void(blk, InstKind::call(exit, vec![]));
     ctx.f.set_term(blk, Terminator::Unreachable);
 }
 
@@ -40,7 +41,7 @@ pub(super) fn raise(ctx: &mut LowerCtx, p: &str, ann: &str) {
     let msg = Operand::Value(ctx.intern_string_literal(msg.as_str()));
     let raiser = ctx.intrinsics.throw_type_error_str;
     ctx.f
-        .append_void(ctx.cur_block, InstKind::Call(raiser, vec![msg]));
+        .append_void(ctx.cur_block, InstKind::call(raiser, vec![msg]));
     let blk = ctx.cur_block;
     ctx.emit_throw_path(blk, None);
     ctx.cur_block = ctx.f.add_block();

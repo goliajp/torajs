@@ -82,9 +82,9 @@ pub(crate) fn synthesize_promise_thunks(
     fn_table: &mut crate::ssa::FnTable,
     fn_sigs: &mut crate::ssa::FnSigs,
     fn_sig_ids: &mut crate::ssa::id_hash::HashMap<FuncId, ssa::SigId>,
-    obj_drop_sized_id: FuncId,
-    value_drop_heap_id: FuncId,
-    cycle_unbuffer_id: FuncId,
+    obj_drop_sized_id: crate::ssa::Kernel,
+    value_drop_heap_id: crate::ssa::Kernel,
+    cycle_unbuffer_id: crate::ssa::Kernel,
 ) -> PromiseThunks {
     let mut thunks = PromiseThunks {
         map: HashMap::new(),

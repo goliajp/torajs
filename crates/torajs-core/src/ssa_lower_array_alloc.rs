@@ -82,7 +82,7 @@ pub(crate) fn alloc_heap_arr(
     let cur_block = ctx.cur_block;
     ctx.f.append_inst(
         cur_block,
-        InstKind::Call(ctx.intrinsics.arr_alloc, vec![Operand::ConstI64(n)]),
+        InstKind::call(ctx.intrinsics.arr_alloc, vec![Operand::ConstI64(n)]),
         Type::Arr(arr_id),
         None,
     )
@@ -102,7 +102,7 @@ pub(crate) fn alloc_empty_for(ctx: &mut LowerCtx<'_>, slot: crate::ssa::ArrId) -
     let cur_block = ctx.cur_block;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(alloc, vec![Operand::ConstI64(0)]),
+        InstKind::call(alloc, vec![Operand::ConstI64(0)]),
         Type::Arr(slot),
         None,
     );

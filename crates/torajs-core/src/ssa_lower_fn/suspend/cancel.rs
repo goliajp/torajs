@@ -57,13 +57,13 @@ pub(super) fn throw_check(
     let probe = if super::in_place::in_module_body(ctx) {
         crate::ssa_lower_fn::async_main::ModuleCalls::of(ctx).cancelled
     } else {
-        *ctx.fn_table
-            .get(CANCELLED_PROBE)
+        ctx.fn_table
+            .kernel(CANCELLED_PROBE)
             .expect("the frame calls are declared with the suspending bodies")
     };
     let word = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(probe, vec![]),
+        InstKind::call(probe, vec![]),
         Type::I64,
         None,
     );
@@ -99,7 +99,7 @@ fn unwind(ctx: &mut LowerCtx<'_>, owned: Option<(Operand, Type)>, aside: &[Opera
         ctx.emit_drop_throw_temp(t);
     }
     for &p in aside {
-        let drop = InstKind::Call(ctx.intrinsics.value_drop_heap, vec![p]);
+        let drop = InstKind::call(ctx.intrinsics.value_drop_heap, vec![p]);
         ctx.f.append_void(ctx.cur_block, drop);
     }
     // a substring view has no universal header, so no word stands

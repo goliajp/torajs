@@ -75,7 +75,7 @@ fn guard_in_function(func: &mut Function, drop: FuncId) -> u32 {
         return 0;
     }
     let releases = |kind: &InstKind| match kind {
-        InstKind::Call(f, args) if *f == drop => match args.as_slice() {
+        InstKind::Call(f, args) if f.fid() == drop => match args.as_slice() {
             [Operand::Value(c)] if cells.contains(c) => Some(*c),
             _ => None,
         },

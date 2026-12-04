@@ -100,7 +100,7 @@ pub(crate) fn try_lower(
         let cur_block = ctx.cur_block;
         let v = ctx.f.append_inst(
             cur_block,
-            InstKind::Call(target, vec![acc, next_v]),
+            InstKind::call(target, vec![acc, next_v]),
             Type::F64,
             None,
         );

@@ -83,7 +83,7 @@ fn try_emit_cb_helper(
     };
     ctx.f.append_void(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.arr_sort_cb,
             vec![
                 Operand::Value(arr_ptr),
@@ -284,7 +284,7 @@ pub(super) fn emit_exotic_divert(
     // `release_cmp_temp` owns the comparator's.
     ctx.f.append_void(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.arr_sort_exotic,
             vec![Operand::Value(arr_ptr), cmp_arg],
         ),

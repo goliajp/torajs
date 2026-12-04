@@ -44,6 +44,7 @@ fn param_kept_in_arg_register_is_not_shared() {
             term: Terminator::Ret(Some(Operand::Value(acc))),
         }],
         current_origin: None,
+        origin: Default::default(),
     };
     let a = allocate_linear_scan::<Arm64>(&func);
     assert_eq!(a.of(p1), Reg::Gpr(Gpr::X1));
@@ -69,7 +70,7 @@ fn crossing_values_past_the_callee_pool_are_saved_around_calls() {
         });
         entry.push(Inst {
             result: Some(ValueId(i)),
-            kind: InstKind::Call(f0, Vec::new()),
+            kind: InstKind::Call(torajs_core::ssa::CallTarget::post_settle(f0), Vec::new()),
             origin: None,
         });
     }
@@ -125,6 +126,7 @@ fn crossing_values_past_the_callee_pool_are_saved_around_calls() {
             },
         ],
         current_origin: None,
+        origin: Default::default(),
     };
     let alloc = allocate_linear_scan::<Arm64>(&func);
     let mut saved_regs = 0;
@@ -177,7 +179,10 @@ fn value_live_into_a_block_that_opens_with_a_call_crosses_it() {
                 id: BlockId(1),
                 insts: vec![Inst {
                     result: None,
-                    kind: InstKind::Call(FuncId(0), Vec::new()),
+                    kind: InstKind::Call(
+                        torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
+                        Vec::new(),
+                    ),
                     origin: None,
                 }],
                 term: Terminator::Br(BlockId(4)),
@@ -202,6 +207,7 @@ fn value_live_into_a_block_that_opens_with_a_call_crosses_it() {
             },
         ],
         current_origin: None,
+        origin: Default::default(),
     };
     let a = allocate_linear_scan::<Arm64>(&func);
     match a.of(v1) {

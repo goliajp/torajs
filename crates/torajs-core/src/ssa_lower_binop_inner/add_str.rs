@@ -49,7 +49,7 @@ pub(crate) fn try_lower(
     if ctx.binop.left_undef_id.is_some() && str_shaped(ctx.operand_ty(&b)) {
         let v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.undefined_to_str, vec![]),
+            InstKind::call(ctx.intrinsics.undefined_to_str, vec![]),
             Type::Str,
             None,
         );
@@ -59,7 +59,7 @@ pub(crate) fn try_lower(
     if ctx.binop.right_undef_id.is_some() && str_shaped(ctx.operand_ty(&a)) {
         let v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.undefined_to_str, vec![]),
+            InstKind::call(ctx.intrinsics.undefined_to_str, vec![]),
             Type::Str,
             None,
         );
@@ -144,7 +144,7 @@ pub(crate) fn try_lower(
         };
         let v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(target, vec![a, b]),
+            InstKind::call(target, vec![a, b]),
             Type::Str,
             None,
         );
@@ -156,7 +156,7 @@ pub(crate) fn try_lower(
         let concat = ctx.intrinsics.str_concat;
         let v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(concat, vec![a, b]),
+            InstKind::call(concat, vec![a, b]),
             Type::Str,
             None,
         );
@@ -188,7 +188,7 @@ pub(crate) fn try_lower(
         let concat = ctx.intrinsics.str_concat;
         let v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(concat, vec![a_str, b_str]),
+            InstKind::call(concat, vec![a_str, b_str]),
             Type::Str,
             None,
         );

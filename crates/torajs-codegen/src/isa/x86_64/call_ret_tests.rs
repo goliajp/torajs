@@ -12,7 +12,10 @@ use super::tests::check;
 use crate::reg::{Gpr, Reg};
 
 fn call_into(ty: Type, home: Reg) -> Vec<u8> {
-    let kind = InstKind::Call(FuncId(0), Vec::new());
+    let kind = InstKind::Call(
+        torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
+        Vec::new(),
+    );
     site(&[ty], (kind, true), &[(0, home)], &[], &[]).0
 }
 

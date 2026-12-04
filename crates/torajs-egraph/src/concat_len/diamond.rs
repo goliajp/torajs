@@ -70,7 +70,10 @@ pub(super) fn fold_site(
     let slow_block = &mut func.blocks[slow.0 as usize];
     slow_block.insts.push(Inst {
         result: None,
-        kind: InstKind::Call(kernels.str_drop, vec![Operand::Value(r)]),
+        kind: InstKind::Call(
+            torajs_core::ssa::CallTarget::post_settle(kernels.str_drop),
+            vec![Operand::Value(r)],
+        ),
         origin,
     });
     slow_block.insts.push(Inst {

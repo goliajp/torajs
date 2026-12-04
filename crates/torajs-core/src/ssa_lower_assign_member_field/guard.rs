@@ -109,7 +109,7 @@ pub(crate) fn emit_field_writable_guard(
     let strict = !crate::ssa_lower_set_flavor::cur_fn_is_sloppy(ctx);
     let set = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.obj_field_set_exotic,
             vec![
                 obj_val,

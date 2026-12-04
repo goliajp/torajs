@@ -35,7 +35,7 @@ fn lower_concat_any_recv(
     // Get copy would read the hole as undefined).
     let seed = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.arr_any_concat,
             vec![recv_op, Operand::ConstPtrNull, Operand::ConstI64(0)],
         ),
@@ -86,7 +86,7 @@ fn extend_any_acc_with_args(
                     let elem_tag = any_elem_tag(oet);
                     ctx.f.append_inst(
                         ctx.cur_block,
-                        InstKind::Call(
+                        InstKind::call(
                             ctx.intrinsics.arr_extend_typed_into_any,
                             vec![acc, other, Operand::ConstI64(elem_tag)],
                         ),
@@ -116,7 +116,7 @@ fn extend_any_acc_with_args(
                 let (tag_op, value_op) = ctx.pack_any_elem(other, other_ty, Some(a));
                 ctx.f.append_inst(
                     ctx.cur_block,
-                    InstKind::Call(ctx.intrinsics.arr_push_any, vec![acc, tag_op, value_op]),
+                    InstKind::call(ctx.intrinsics.arr_push_any, vec![acc, tag_op, value_op]),
                     Type::Arr(arr_id),
                     None,
                 )
@@ -157,7 +157,7 @@ fn concat_any_arg(
 ) -> crate::ssa::ValueId {
     let v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.arr_concat_any_arg, vec![acc, any]),
+        InstKind::call(ctx.intrinsics.arr_concat_any_arg, vec![acc, any]),
         Type::Arr(arr_id),
         None,
     );
@@ -198,7 +198,7 @@ fn lower_concat_mixed(
     );
     let seed = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.arr_alloc_any, vec![Operand::Value(len)]),
+        InstKind::call(ctx.intrinsics.arr_alloc_any, vec![Operand::Value(len)]),
         Type::Arr(any_id),
         None,
     );
@@ -208,7 +208,7 @@ fn lower_concat_mixed(
     let elem_tag = any_elem_tag(recv_elem);
     let seeded = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.arr_extend_typed_into_any,
             vec![Operand::Value(seed), recv_op, Operand::ConstI64(elem_tag)],
         ),
@@ -305,7 +305,7 @@ fn lower_concat_typed(
         // arguments below); the copied slots own nothing yet.
         let v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.arr_slice_keep_holes,
                 vec![recv_op, Operand::ConstI64(0), Operand::Value(recv_len)],
             ),
@@ -332,7 +332,7 @@ fn lower_concat_typed(
         let (op, ty, minted) = if other_ty == Type::Substr && out_elem == Type::Str {
             let owned = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.substr_to_owned, vec![other]),
+                InstKind::call(ctx.intrinsics.substr_to_owned, vec![other]),
                 Type::Str,
                 None,
             );
@@ -376,7 +376,7 @@ fn lower_concat_typed(
     }
     let arr_ptr = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.arr_alloc, vec![total]),
+        InstKind::call(ctx.intrinsics.arr_alloc, vec![total]),
         Type::Arr(out_id),
         None,
     );
@@ -397,7 +397,7 @@ fn lower_concat_typed(
                 let push_arg = ctx.raw_slot_arg(s.op);
                 ctx.f.append_void(
                     ctx.cur_block,
-                    InstKind::Call(ctx.intrinsics.arr_push_unchecked, vec![dst, push_arg]),
+                    InstKind::call(ctx.intrinsics.arr_push_unchecked, vec![dst, push_arg]),
                 );
                 // The slot needs a stake: an owned temp's (or a minted
                 // copy's) moves in, a borrow's owner keeps its own so
@@ -442,7 +442,7 @@ fn copy_arr_range(
     let old_len = owned_slots.then(|| load_len(ctx, *dst));
     ctx.f.append_void(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.arr_extend_keep_holes, vec![*dst, src]),
+        InstKind::call(ctx.intrinsics.arr_extend_keep_holes, vec![*dst, src]),
     );
     if let Some(old) = old_len {
         let new_len = load_len(ctx, *dst);

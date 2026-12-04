@@ -71,7 +71,7 @@ pub(crate) fn try_lower(
             }
             let v = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.regex_to_string, vec![recv_op]),
+                InstKind::call(ctx.intrinsics.regex_to_string, vec![recv_op]),
                 Type::Str,
                 None,
             );
@@ -85,7 +85,7 @@ pub(crate) fn try_lower(
             }
             let v = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.regex_test, vec![recv_op, s]),
+                InstKind::call(ctx.intrinsics.regex_test, vec![recv_op, s]),
                 Type::Bool,
                 None,
             );
@@ -108,7 +108,7 @@ pub(crate) fn try_lower(
             let arr_id = intern_arr_layout(ctx.arr_layouts, Type::Str);
             let v = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(
+                InstKind::call(
                     ctx.intrinsics.regex_exec,
                     vec![
                         recv_op,
@@ -156,7 +156,7 @@ pub(crate) fn try_lower(
             }
             let v = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.regex_compile_inplace, vec![recv_op, pat, fl]),
+                InstKind::call(ctx.intrinsics.regex_compile_inplace, vec![recv_op, pat, fl]),
                 Type::RegExp,
                 None,
             );
@@ -206,7 +206,7 @@ pub(crate) fn lower_haystack(ctx: &mut LowerCtx<'_>, arg: ExprId) -> (Operand, b
         Type::Substr => {
             let owned = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.substr_to_owned, vec![s]),
+                InstKind::call(ctx.intrinsics.substr_to_owned, vec![s]),
                 Type::Str,
                 None,
             );

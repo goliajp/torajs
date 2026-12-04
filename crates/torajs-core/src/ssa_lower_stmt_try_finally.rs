@@ -82,7 +82,7 @@ fn emit_o5_suspend(ctx: &mut LowerCtx) -> (ValueId, ValueId, ValueId) {
     );
     let snap_tag = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.throw_take_tag, vec![]),
+        InstKind::call(ctx.intrinsics.throw_take_tag, vec![]),
         Type::I64,
         None,
     );
@@ -92,7 +92,7 @@ fn emit_o5_suspend(ctx: &mut LowerCtx) -> (ValueId, ValueId, ValueId) {
     );
     let snap_value = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.throw_take, vec![]),
+        InstKind::call(ctx.intrinsics.throw_take, vec![]),
         Type::I64,
         None,
     );
@@ -176,7 +176,7 @@ fn emit_o5_restore(
     );
     ctx.f.append_void(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.throw_set,
             vec![Operand::Value(st), Operand::Value(sv)],
         ),

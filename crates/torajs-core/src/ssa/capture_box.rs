@@ -8,9 +8,7 @@
 //! compiled code reads and writes through; the collector wants the box,
 //! whose header sits [`VALUE_OFF`] below it (`torajs_abi::capture_box`).
 
-use super::{
-    BinOp, BlockId, FuncId, Function, IPred, InstKind, Operand, Terminator, Type, ValueId,
-};
+use super::{BinOp, BlockId, Function, IPred, InstKind, Operand, Terminator, Type, ValueId};
 
 /// How far a capture box's value word sits past its header.
 pub const VALUE_OFF: i64 = torajs_abi::capture_box::VALUE_OFF as i64;
@@ -62,7 +60,7 @@ pub fn release_copy_inline(
     f: &mut Function,
     b: BlockId,
     slot: ValueId,
-    free: FuncId,
+    free: crate::ssa::CallTarget,
     check: bool,
 ) -> BlockId {
     let (held, hdr, join) = on_box(f, b, slot);

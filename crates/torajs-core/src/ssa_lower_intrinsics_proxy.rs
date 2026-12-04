@@ -5,12 +5,13 @@
 //! already exist, so the trap dispatch needs no intrinsic of its
 //! own — only the two spellings that MINT one.
 
-use crate::ssa::{FuncId, Module, Type};
+use crate::ssa::Kernel;
+use crate::ssa::{Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
 pub(crate) struct ProxyIds {
-    pub proxy_create: FuncId,
-    pub proxy_revocable: FuncId,
+    pub proxy_create: Kernel,
+    pub proxy_revocable: Kernel,
 }
 
 pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> ProxyIds {

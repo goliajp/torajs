@@ -45,7 +45,7 @@ impl<'a> LowerCtx<'a> {
         cur_arr: Operand,
         arg_id: ExprId,
         arr_ty: Type,
-        grow_fid: crate::ssa::FuncId,
+        grow_fid: crate::ssa::Kernel,
     ) -> Operand {
         let v_raw = self.lower_expr(arg_id);
         // Chunk 565 — pushing a value is a SHARE of the source
@@ -56,7 +56,7 @@ impl<'a> LowerCtx<'a> {
         let (tag, push_val) = self.pack_any_slot_value_shared(arg_id, &v_raw, v_ty);
         let new_arr = self.f.append_inst(
             self.cur_block,
-            InstKind::Call(grow_fid, vec![cur_arr, tag, push_val]),
+            InstKind::call(grow_fid, vec![cur_arr, tag, push_val]),
             arr_ty,
             None,
         );

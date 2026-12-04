@@ -168,7 +168,7 @@ fn await_any(ctx: &mut LowerCtx<'_>, op: Operand) -> Operand {
 /// [`await_cell`].
 fn await_any_in(ctx: &mut LowerCtx<'_>, op: Operand, lane: Type, fused: bool) -> Operand {
     let cb = ctx.cur_block;
-    let call = InstKind::Call(ctx.intrinsics.promise_resolve_any, vec![op]);
+    let call = InstKind::call(ctx.intrinsics.promise_resolve_any, vec![op]);
     let cell = ctx.f.append_inst(cb, call, Type::Promise, None);
     // the thenable's `then` read may raise
     ctx.emit_throw_check(None);

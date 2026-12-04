@@ -77,7 +77,7 @@ fn emit_next_call(
     };
     let step_val = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(next_fid, next_argv),
+        InstKind::Call(crate::ssa::CallTarget::transitional(next_fid), next_argv),
         next_call_ty,
         None,
     );
@@ -163,7 +163,7 @@ pub(crate) fn lower_for_of_iter_protocol(
     };
     let iter_val = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(iter_fid, vec![src_op]),
+        InstKind::Call(crate::ssa::CallTarget::transitional(iter_fid), vec![src_op]),
         iter_ret_ty,
         None,
     );

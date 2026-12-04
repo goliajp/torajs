@@ -76,13 +76,13 @@ pub(crate) fn emit_nonintegral_typed_read(
         }
         _ => return false,
     };
-    let fid = *ctx
+    let fid = ctx
         .fn_table
-        .get(entry)
+        .kernel(entry)
         .expect("typed non-integral read entry missing");
     let v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(fid, vec![arr, raw_key]),
+        InstKind::call(fid, vec![arr, raw_key]),
         elem_ty,
         None,
     );
@@ -239,13 +239,13 @@ pub(crate) fn emit_str_keyed_read(
             )
         }
     };
-    let fid = *ctx
+    let fid = ctx
         .fn_table
-        .get("__torajs_str_index_keyed")
+        .kernel("__torajs_str_index_keyed")
         .expect("string keyed read entry missing");
     let v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(fid, vec![s, key]),
+        InstKind::call(fid, vec![s, key]),
         Type::Substr,
         None,
     );
@@ -265,14 +265,14 @@ fn emit_any_shaped_read(
     elem_ty: Type,
     slot: ValueId,
 ) -> bool {
-    let fid = *ctx
+    let fid = ctx
         .fn_table
-        .get("__torajs_arr_typed_nonint_any")
+        .kernel("__torajs_arr_typed_nonint_any")
         .expect("typed non-integral read entry missing");
     let keep = elem_ty == Type::Bool;
     let v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(fid, vec![arr, raw_key, Operand::ConstI64(keep as i64)]),
+        InstKind::call(fid, vec![arr, raw_key, Operand::ConstI64(keep as i64)]),
         Type::Any,
         None,
     );

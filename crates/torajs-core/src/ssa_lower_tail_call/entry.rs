@@ -36,7 +36,12 @@ pub(super) fn resolve_entry(
     let resolve = crate::ssa_lower::intern_fn_sig(ctx.fn_sigs, params, Type::Ptr);
     let entry = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::CallIndirect(resolve, Operand::Value(resolver), args),
+        InstKind::CallIndirect(
+            crate::ssa::IndirectTag::transitional_rt(),
+            resolve,
+            Operand::Value(resolver),
+            args,
+        ),
         Type::Ptr,
         None,
     );

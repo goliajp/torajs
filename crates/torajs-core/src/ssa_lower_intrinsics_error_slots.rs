@@ -12,22 +12,23 @@
 //! declare fn is a registered known-debt function, so new intrinsics
 //! land beside it rather than inside it.
 
-use crate::ssa::{FuncId, Module, Type};
+use crate::ssa::Kernel;
+use crate::ssa::{Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
 pub(crate) struct ErrorSlotIds {
-    pub error_message_present: FuncId,
-    pub error_message_get: FuncId,
-    pub error_name_present: FuncId,
-    pub error_name_get: FuncId,
+    pub error_message_present: Kernel,
+    pub error_message_get: Kernel,
+    pub error_name_present: Kernel,
+    pub error_name_get: Kernel,
     /// §20.5.1.1 steps 3-5 — the injected root ctor's body kernel
     /// (instance pointer, `message`, `options`).
-    pub error_ctor_init: FuncId,
+    pub error_ctor_init: Kernel,
     /// A TypeError the CHECKER already decided on, carrying the
     /// message it computed. Band B's emitter calls this instead of a
     /// runtime type dispatch that could only reach the same answer —
     /// see `Ast::spec_throws` and `ssa_lower_spec_throw`.
-    pub throw_type_error_str: FuncId,
+    pub throw_type_error_str: Kernel,
 }
 
 pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> ErrorSlotIds {

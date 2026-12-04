@@ -65,7 +65,7 @@ pub(crate) fn len_cells(func: &Function, callee_names: &[String]) -> LenCells {
     let (mut typed, mut any, mut grows) = (false, false, false);
     for inst in func.blocks.iter().flat_map(|b| &b.insts) {
         if let InstKind::Call(f, _) = &inst.kind {
-            let n = elem::name_of(callee_names, *f);
+            let n = elem::name_of(callee_names, (*f).fid());
             typed |= allocates(n, false);
             any |= allocates(n, true);
             grows |= LEN_GROW_CALLS.contains(&n);

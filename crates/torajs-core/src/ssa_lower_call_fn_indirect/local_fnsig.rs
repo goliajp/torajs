@@ -82,14 +82,24 @@ pub(super) fn try_lower_local_fnsig(
     if ret_ty == Type::Void {
         ctx.f.append_void(
             ctx.cur_block,
-            InstKind::CallIndirect(sig_id, Operand::Value(fn_ptr), argv),
+            InstKind::CallIndirect(
+                crate::ssa::IndirectTag::transitional_user(),
+                sig_id,
+                Operand::Value(fn_ptr),
+                argv,
+            ),
         );
         temps.check_and_release(ctx);
         return Some(Operand::ConstPtrNull);
     }
     let v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::CallIndirect(sig_id, Operand::Value(fn_ptr), argv),
+        InstKind::CallIndirect(
+            crate::ssa::IndirectTag::transitional_user(),
+            sig_id,
+            Operand::Value(fn_ptr),
+            argv,
+        ),
         ret_ty,
         None,
     );

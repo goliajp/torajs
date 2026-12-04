@@ -40,7 +40,7 @@ pub(crate) fn lower_index_any_keyed(
         let cur_block = ctx.cur_block;
         let kp = ctx.f.append_inst(
             cur_block,
-            InstKind::Call(ctx.intrinsics.anyv_to_property_key, vec![k_raw]),
+            InstKind::call(ctx.intrinsics.anyv_to_property_key, vec![k_raw]),
             Type::Ptr,
             None,
         );
@@ -81,7 +81,7 @@ pub(crate) fn lower_index_any_keyed(
     let cur_block = ctx.cur_block;
     let old_box = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.any_index_get_keyed,
             vec![recv, Operand::Value(k)],
         ),
@@ -94,7 +94,7 @@ pub(crate) fn lower_index_any_keyed(
     let cur_block = ctx.cur_block;
     let new_v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.anyv_incr_value,
             vec![Operand::Value(old_box), flag, Operand::Value(old_slot)],
         ),
@@ -110,13 +110,13 @@ pub(crate) fn lower_index_any_keyed(
     let cur_block = ctx.cur_block;
     let tag_v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(ctx.intrinsics.any_unbox_tag, vec![Operand::Value(new_v)]),
+        InstKind::call(ctx.intrinsics.any_unbox_tag, vec![Operand::Value(new_v)]),
         Type::I64,
         None,
     );
     let val_v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.any_unbox_value_owned,
             vec![Operand::Value(new_v)],
         ),

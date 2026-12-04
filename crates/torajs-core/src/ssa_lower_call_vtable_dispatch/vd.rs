@@ -114,7 +114,12 @@ pub(crate) fn decl(ctx: &LowerCtx<'_>, class: &str, method: &str, sig: SigId) ->
 
 /// The call of declaration `d` with `argv`.
 pub(crate) fn call(ctx: &mut LowerCtx<'_>, d: FuncId, argv: Vec<Operand>, ret: Type) -> ValueId {
-    (ctx.f).append_inst(ctx.cur_block, InstKind::Call(d, argv), ret, None)
+    (ctx.f).append_inst(
+        ctx.cur_block,
+        InstKind::Call(crate::ssa::CallTarget::transitional(d), argv),
+        ret,
+        None,
+    )
 }
 
 /// `v`, unless it is `None` for a call through an open class (`open`):

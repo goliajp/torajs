@@ -40,7 +40,7 @@ pub(crate) fn lower_reflect_extensible(
     };
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(kernel, vec![any_op]),
+        InstKind::call(kernel, vec![any_op]),
         Type::Bool,
         None,
     );
@@ -78,7 +78,7 @@ pub(crate) fn lower_reflect_set_prototype_of(ctx: &mut LowerCtx<'_>, args: &[Exp
     let cur_block = ctx.cur_block;
     let ans = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.reflect_set_prototype_of,
             vec![any_op, proto_any],
         ),
@@ -129,7 +129,7 @@ pub(crate) fn lower_reflect_delete_property(ctx: &mut LowerCtx<'_>, args: &[Expr
     let cur_block = ctx.cur_block;
     let ans = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(ctx.intrinsics.any_prop_delete_soft, vec![any_op, key_op]),
+        InstKind::call(ctx.intrinsics.any_prop_delete_soft, vec![any_op, key_op]),
         Type::I64,
         None,
     );
@@ -195,7 +195,7 @@ pub(crate) fn lower_reflect_apply(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Op
     let cur_block = ctx.cur_block;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(ctx.intrinsics.reflect_apply, boxed.clone()),
+        InstKind::call(ctx.intrinsics.reflect_apply, boxed.clone()),
         Type::Any,
         None,
     );
@@ -249,7 +249,7 @@ pub(crate) fn lower_reflect_construct(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -
     let cur_block = ctx.cur_block;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(ctx.intrinsics.reflect_construct, boxed.clone()),
+        InstKind::call(ctx.intrinsics.reflect_construct, boxed.clone()),
         Type::Any,
         None,
     );
@@ -366,7 +366,7 @@ pub(crate) fn lower_reflect_define_property(ctx: &mut LowerCtx<'_>, args: &[Expr
         };
         ctx.f.append_void(
             ctx.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.throw_typeerror_if_not_desc_object,
                 vec![desc_any],
             ),
@@ -387,7 +387,7 @@ pub(crate) fn lower_reflect_define_property(ctx: &mut LowerCtx<'_>, args: &[Expr
     let cur_block = ctx.cur_block;
     let ans = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.dynobj_define_from_desc_soft,
             vec![Operand::Value(slot), key_op, desc_ptr],
         ),
@@ -402,7 +402,7 @@ pub(crate) fn lower_reflect_define_property(ctx: &mut LowerCtx<'_>, args: &[Expr
     if desc_objlit {
         ctx.f.append_void(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.value_drop_heap, vec![desc_ptr]),
+            InstKind::call(ctx.intrinsics.value_drop_heap, vec![desc_ptr]),
         );
     }
     if let Some(op) = desc_temp {

@@ -42,12 +42,12 @@ fn ls_separate_regs_when_intervals_overlap() {
             insts: vec![
                 Inst {
                     result: Some(v0),
-                    kind: InstKind::Call(f0, Vec::new()),
+                    kind: InstKind::Call(torajs_core::ssa::CallTarget::post_settle(f0), Vec::new()),
                     origin: None,
                 },
                 Inst {
                     result: Some(v1),
-                    kind: InstKind::Call(f0, Vec::new()),
+                    kind: InstKind::Call(torajs_core::ssa::CallTarget::post_settle(f0), Vec::new()),
                     origin: None,
                 },
                 Inst {
@@ -59,6 +59,7 @@ fn ls_separate_regs_when_intervals_overlap() {
             term: Terminator::Ret(Some(Operand::Value(v2))),
         }],
         current_origin: None,
+        origin: Default::default(),
     };
     let alloc = allocate_linear_scan::<Arm64>(&func);
     // v0 crosses the v1 call (its value is reused at the post-call
@@ -92,7 +93,7 @@ fn ls_param_crossing_leading_call_relocated() {
             insts: vec![
                 Inst {
                     result: Some(v1),
-                    kind: InstKind::Call(f0, Vec::new()),
+                    kind: InstKind::Call(torajs_core::ssa::CallTarget::post_settle(f0), Vec::new()),
                     origin: None,
                 },
                 Inst {
@@ -114,6 +115,7 @@ fn ls_param_crossing_leading_call_relocated() {
             },
         ],
         current_origin: None,
+        origin: Default::default(),
     };
     let alloc = allocate_linear_scan::<Arm64>(&func);
     let preg = alloc.of(p0);
@@ -163,7 +165,7 @@ fn ls_separate_pools_for_int_and_fp() {
             insts: vec![
                 Inst {
                     result: Some(v0),
-                    kind: InstKind::Call(f0, Vec::new()),
+                    kind: InstKind::Call(torajs_core::ssa::CallTarget::post_settle(f0), Vec::new()),
                     origin: None,
                 },
                 Inst {
@@ -184,6 +186,7 @@ fn ls_separate_pools_for_int_and_fp() {
             term: Terminator::Ret(Some(Operand::Value(v2))),
         }],
         current_origin: None,
+        origin: Default::default(),
     };
     let alloc = allocate_linear_scan::<Arm64>(&func);
     assert_eq!(alloc.of(v0), Reg::Gpr(Gpr::X13));
@@ -223,13 +226,14 @@ fn ls_preserves_alloca_offsets_and_has_calls() {
                 },
                 Inst {
                     result: Some(v1),
-                    kind: InstKind::Call(f0, Vec::new()),
+                    kind: InstKind::Call(torajs_core::ssa::CallTarget::post_settle(f0), Vec::new()),
                     origin: None,
                 },
             ],
             term: Terminator::Ret(None),
         }],
         current_origin: None,
+        origin: Default::default(),
     };
     let alloc = allocate_linear_scan::<Arm64>(&func);
     assert_eq!(alloc.alloca_offset_of(v0), 0);

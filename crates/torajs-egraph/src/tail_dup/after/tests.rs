@@ -95,7 +95,7 @@ fn random_function(rng: &mut Rng) -> Function {
         if rng.below(6) == 0 {
             insts.push(Inst {
                 result: None,
-                kind: InstKind::Call(FuncId(0), vec![]),
+                kind: InstKind::Call(torajs_core::ssa::CallTarget::post_settle(FuncId(0)), vec![]),
                 origin: None,
             });
         }
@@ -141,6 +141,7 @@ fn random_function(rng: &mut Rng) -> Function {
         ],
         blocks,
         current_origin: None,
+        origin: Default::default(),
     };
     // one graph in four keeps its unreachable blocks
     if rng.below(4) != 0 {
@@ -306,6 +307,7 @@ fn a_copy_that_writes_a_value_read_outside_drops_the_cold_edges() {
         ],
         blocks,
         current_origin: None,
+        origin: Default::default(),
     };
     let dom = DominatorTree::compute(&f);
     let la = LoopAnalysis::compute(&f, &dom);

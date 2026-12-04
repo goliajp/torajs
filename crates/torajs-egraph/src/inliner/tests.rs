@@ -6,6 +6,10 @@ use torajs_core::ssa::{
 
 mod recursion;
 
+fn call_to(f: FuncId, args: Vec<Operand>) -> InstKind {
+    InstKind::Call(torajs_core::ssa::CallTarget::post_settle(f), args)
+}
+
 fn val_inst(result: ValueId, kind: InstKind) -> Inst {
     Inst {
         result: Some(result),
@@ -55,6 +59,7 @@ fn alu_body(name: &str, n_ops: u32) -> Function {
         }],
         values,
         current_origin: None,
+        origin: Default::default(),
     }
 }
 
@@ -66,6 +71,7 @@ fn declaration(name: &str) -> Function {
         blocks: vec![],
         values: vec![],
         current_origin: None,
+        origin: Default::default(),
     }
 }
 
@@ -81,6 +87,7 @@ fn caller(name: &str, insts: Vec<Inst>) -> Function {
         }],
         values: vec![],
         current_origin: None,
+        origin: Default::default(),
     }
 }
 
@@ -115,7 +122,7 @@ fn caller_with_no_calls_yields_zero_candidates() {
 #[test]
 fn small_leaf_call_is_a_would_inline_candidate() {
     let leaf = alu_body("leaf", 3);
-    let main = caller("main", vec![void_inst(InstKind::Call(FuncId(1), vec![]))]);
+    let main = caller("main", vec![void_inst(call_to(FuncId(1), vec![]))]);
     let mut m = module_of(vec![main, leaf]);
     let stats = inline_module(&mut m);
     assert_eq!(stats.candidates, 1);
@@ -128,7 +135,7 @@ fn class_prologue_callee_is_never_inlined() {
     // r505 (A12) — small enough to inline, refused by name: the
     // call is a link-judged site only while the body is a fn.
     let leaf = alu_body(torajs_core::ast::CLASS_PROLOGUE_FN, 3);
-    let main = caller("main", vec![void_inst(InstKind::Call(FuncId(1), vec![]))]);
+    let main = caller("main", vec![void_inst(call_to(FuncId(1), vec![]))]);
     let mut m = module_of(vec![main, leaf]);
     let stats = inline_module(&mut m);
     assert_eq!(stats.candidates, 1);
@@ -140,7 +147,7 @@ fn class_prologue_callee_is_never_inlined() {
 #[test]
 fn oversized_leaf_is_rejected_with_callee_too_large() {
     let leaf = alu_body("fat", 300);
-    let call = || void_inst(InstKind::Call(FuncId(1), vec![]));
+    let call = || void_inst(call_to(FuncId(1), vec![]));
     let main = caller("main", vec![call(), call()]);
     let mut m = module_of(vec![main, leaf]);
     let stats = inline_module(&mut m);
@@ -152,7 +159,7 @@ fn oversized_leaf_is_rejected_with_callee_too_large() {
 #[test]
 fn oversized_leaf_with_one_call_site_inlines() {
     let leaf = alu_body("fat", 300);
-    let main = caller("main", vec![void_inst(InstKind::Call(FuncId(1), vec![]))]);
+    let main = caller("main", vec![void_inst(call_to(FuncId(1), vec![]))]);
     let mut m = module_of(vec![main, leaf]);
     let stats = inline_module(&mut m);
     assert_eq!(stats.would_inline, 1);
@@ -165,7 +172,7 @@ fn oversized_leaf_with_one_call_site_inlines() {
 #[test]
 fn spliced_sole_site_user_body_is_dropped() {
     let leaf = alu_body("loopSum", 8);
-    let main = caller("main", vec![void_inst(InstKind::Call(FuncId(1), vec![]))]);
+    let main = caller("main", vec![void_inst(call_to(FuncId(1), vec![]))]);
     let mut m = module_of(vec![main, leaf]);
     let stats = inline_module(&mut m);
     assert_eq!(stats.inlined, 1);
@@ -188,7 +195,7 @@ fn spliced_body_drops_the_throw_mark() {
         callee_body_cost(&leaf, TargetFacts::default()),
         Cost::new(8)
     );
-    let main = caller("main", vec![void_inst(InstKind::Call(FuncId(1), vec![]))]);
+    let main = caller("main", vec![void_inst(call_to(FuncId(1), vec![]))]);
     let mut m = module_of(vec![main, leaf]);
     assert_eq!(inline_module(&mut m).inlined, 1);
     let insts = &m.funcs[0].blocks[0].insts;
@@ -217,10 +224,10 @@ fn suspending_callee_is_not_inlined() {
             Vec::new(),
         ),
     ));
-    let call = void_inst(InstKind::Call(FuncId(2), vec![]));
+    let call = void_inst(call_to(FuncId(2), vec![]));
     parks.blocks[0].insts.push(call);
     let leaf = alu_body("leaf", 2);
-    let main = caller("main", vec![void_inst(InstKind::Call(FuncId(1), vec![]))]);
+    let main = caller("main", vec![void_inst(call_to(FuncId(1), vec![]))]);
     let mut m = module_of(vec![main, parks, leaf]);
     let stats = inline_module(&mut m);
     assert_eq!(stats.skipped_suspends, 1);
@@ -228,7 +235,7 @@ fn suspending_callee_is_not_inlined() {
     assert!(!m.funcs[1].is_declaration());
     let main_insts = &m.funcs[0].blocks[0].insts;
     assert_eq!(main_insts.len(), 1);
-    assert!(matches!(main_insts[0].kind, InstKind::Call(FuncId(1), _)));
+    assert!(matches!(&main_insts[0].kind, InstKind::Call(tgt, _) if tgt.fid() == FuncId(1)));
     let step_insts = &m.funcs[1].blocks[0].insts;
     assert!(
         step_insts
@@ -247,7 +254,7 @@ fn suspending_callee_is_not_inlined() {
 #[test]
 fn spliced_sole_site_minted_body_stays() {
     let leaf = alu_body("__boxed_leaf", 8);
-    let main = caller("main", vec![void_inst(InstKind::Call(FuncId(1), vec![]))]);
+    let main = caller("main", vec![void_inst(call_to(FuncId(1), vec![]))]);
     let mut m = module_of(vec![main, leaf]);
     let stats = inline_module(&mut m);
     assert_eq!(stats.inlined, 1);
@@ -261,7 +268,7 @@ fn address_taken_leaf_keeps_the_ceiling() {
     let main = caller(
         "main",
         vec![
-            void_inst(InstKind::Call(FuncId(1), vec![])),
+            void_inst(call_to(FuncId(1), vec![])),
             val_inst(ValueId(90), InstKind::FnAddr(FuncId(1))),
         ],
     );
@@ -273,7 +280,7 @@ fn address_taken_leaf_keeps_the_ceiling() {
 #[test]
 fn declaration_callee_is_skipped() {
     let leaf = declaration("extern_intrinsic");
-    let main = caller("main", vec![void_inst(InstKind::Call(FuncId(1), vec![]))]);
+    let main = caller("main", vec![void_inst(call_to(FuncId(1), vec![]))]);
     let mut m = module_of(vec![main, leaf]);
     let stats = inline_module(&mut m);
     assert_eq!(stats.candidates, 1);
@@ -290,9 +297,9 @@ fn callee_grown_within_pass_is_priced_at_its_grown_cost() {
     let mut b = alu_body("b", 150);
     b.blocks[0]
         .insts
-        .push(void_inst(InstKind::Call(FuncId(0), vec![])));
+        .push(void_inst(call_to(FuncId(0), vec![])));
     b.blocks[0].term = Terminator::Ret(None);
-    let a = caller("a", vec![void_inst(InstKind::Call(FuncId(0), vec![]))]);
+    let a = caller("a", vec![void_inst(call_to(FuncId(0), vec![]))]);
     let mut m = module_of(vec![b, a]);
     // depth 1 so b's self-site fires and grows b within the pass
     let budget = InlineBudget {
@@ -312,9 +319,8 @@ fn callee_grown_within_pass_is_priced_at_its_grown_cost() {
     );
     // a's body is untouched — its call to b survives
     assert!(matches!(
-        m.funcs[1].blocks[0].insts[0].kind,
-        InstKind::Call(FuncId(0), _)
-    ));
+        &m.funcs[1].blocks[0].insts[0].kind,
+        InstKind::Call(tgt, _) if tgt.fid() == FuncId(0)));
 }
 
 #[test]
@@ -322,6 +328,7 @@ fn indirect_call_is_skipped_without_consuming_candidate_slot() {
     let main = caller(
         "main",
         vec![void_inst(InstKind::CallIndirect(
+            torajs_core::ssa::IndirectTag::post_settle(),
             SigId(0),
             Operand::ConstI64(0),
             vec![],
@@ -340,9 +347,9 @@ fn caller_budget_exhausts_after_repeated_inlines() {
     let main = caller(
         "main",
         vec![
-            void_inst(InstKind::Call(FuncId(1), vec![])),
-            void_inst(InstKind::Call(FuncId(1), vec![])),
-            void_inst(InstKind::Call(FuncId(1), vec![])),
+            void_inst(call_to(FuncId(1), vec![])),
+            void_inst(call_to(FuncId(1), vec![])),
+            void_inst(call_to(FuncId(1), vec![])),
         ],
     );
     let budget = InlineBudget {
@@ -367,7 +374,7 @@ fn single_block_leaf_call_is_actually_inlined() {
     // (the call inst) to 4 (the 4 inlined add insts), and the
     // call instruction itself is gone.
     let leaf = alu_body("leaf", 4);
-    let main = caller("main", vec![void_inst(InstKind::Call(FuncId(1), vec![]))]);
+    let main = caller("main", vec![void_inst(call_to(FuncId(1), vec![]))]);
     let mut m = module_of(vec![main, leaf]);
     let stats = inline_module(&mut m);
     assert_eq!(stats.would_inline, 1);
@@ -411,8 +418,9 @@ fn multi_block_void_callee_takes_phase_2_splice_fallback() {
         ],
         values: vec![],
         current_origin: None,
+        origin: Default::default(),
     };
-    let main = caller("main", vec![void_inst(InstKind::Call(FuncId(1), vec![]))]);
+    let main = caller("main", vec![void_inst(call_to(FuncId(1), vec![]))]);
     let mut m = module_of(vec![main, multi]);
     let stats = inline_module(&mut m);
     assert_eq!(stats.would_inline, 1);
@@ -442,7 +450,7 @@ fn dry_run_env_gate_skips_emit_but_classifies() {
         std::env::set_var("TORAJS_INLINER_OFF", "1");
     }
     let leaf = alu_body("leaf", 4);
-    let main = caller("main", vec![void_inst(InstKind::Call(FuncId(1), vec![]))]);
+    let main = caller("main", vec![void_inst(call_to(FuncId(1), vec![]))]);
     let mut m = module_of(vec![main, leaf]);
     let before_inst_count = m.funcs[0].blocks[0].insts.len();
     let stats = inline_module(&mut m);

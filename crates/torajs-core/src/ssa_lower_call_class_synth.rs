@@ -180,7 +180,7 @@ pub(crate) fn try_lower(
             let cur_block = ctx.cur_block;
             let v = ctx.f.append_inst(
                 cur_block,
-                InstKind::Call(ctx.intrinsics.arguments_callee, Vec::new()),
+                InstKind::call(ctx.intrinsics.arguments_callee, Vec::new()),
                 Type::Any,
                 None,
             );
@@ -217,7 +217,7 @@ fn try_lower_genfn_chain(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Option<Oper
     let genfn_chain = ctx.intrinsics.genfn_chain;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(genfn_chain, vec![proto_op, Operand::ConstI64(kind)]),
+        InstKind::call(genfn_chain, vec![proto_op, Operand::ConstI64(kind)]),
         Type::I64,
         None,
     );
@@ -253,7 +253,7 @@ fn try_lower_is_constructor(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Option<O
     let probe = ctx.intrinsics.is_constructor;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(probe, vec![v_op]),
+        InstKind::call(probe, vec![v_op]),
         Type::Bool,
         None,
     );
@@ -324,7 +324,7 @@ fn try_lower_class_register(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Option<O
         let class_register = ctx.intrinsics.class_register;
         ctx.f.append_void(
             cur_block,
-            InstKind::Call(
+            InstKind::call(
                 class_register,
                 vec![
                     Operand::ConstI64(tag as i64),
@@ -350,7 +350,7 @@ fn try_lower_class_register(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Option<O
             let source_register = ctx.intrinsics.class_source_register;
             ctx.f.append_void(
                 cur_block,
-                InstKind::Call(
+                InstKind::call(
                     source_register,
                     vec![Operand::ConstI64(tag as i64), Operand::Value(src_ptr)],
                 ),
@@ -360,7 +360,7 @@ fn try_lower_class_register(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Option<O
             let mark = ctx.intrinsics.class_mark_intrinsic;
             ctx.f.append_void(
                 cur_block,
-                InstKind::Call(mark, vec![Operand::ConstI64(tag as i64)]),
+                InstKind::call(mark, vec![Operand::ConstI64(tag as i64)]),
             );
         }
         // §20.5.1.1 — a separate fact from the one above, and a
@@ -371,7 +371,7 @@ fn try_lower_class_register(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Option<O
             let mark = ctx.intrinsics.class_mark_call_constructs;
             ctx.f.append_void(
                 cur_block,
-                InstKind::Call(mark, vec![Operand::ConstI64(tag as i64)]),
+                InstKind::call(mark, vec![Operand::ConstI64(tag as i64)]),
             );
         }
         emit_ctor_register(ctx, &cname, class_op);
@@ -417,7 +417,7 @@ fn emit_ctor_register(ctx: &mut LowerCtx<'_>, cname: &str, class_op: Operand) {
     let ctor_register = ctx.intrinsics.ctor_register;
     ctx.f.append_void(
         cur_block,
-        InstKind::Call(ctor_register, vec![class_op, Operand::Value(addr)]),
+        InstKind::call(ctor_register, vec![class_op, Operand::Value(addr)]),
     );
     // RFC 20260815 knife 2b — the ctor-twin registration beside it,
     // so a value-shaped parent's `super(…)` can reach this class's
@@ -440,6 +440,6 @@ fn emit_ctor_register(ctx: &mut LowerCtx<'_>, cname: &str, class_op: Operand) {
     let ctorany_register = ctx.intrinsics.ctorany_register;
     ctx.f.append_void(
         cur_block,
-        InstKind::Call(ctorany_register, vec![class_op, Operand::Value(twin_addr)]),
+        InstKind::call(ctorany_register, vec![class_op, Operand::Value(twin_addr)]),
     );
 }

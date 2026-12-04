@@ -47,7 +47,7 @@ pub(crate) fn try_lower_priv(
     let cur_block = ctx.cur_block;
     let r = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.any_member_priv_has,
             vec![boxed, Operand::Value(key_str)],
         ),

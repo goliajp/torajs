@@ -190,7 +190,7 @@ impl Scan<'_> {
                     self.runtime_array_call(args);
                 }
             }
-            InstKind::CallIndirect(sig, _, args) => {
+            InstKind::CallIndirect(_, sig, _, args) => {
                 let (params, _) = &module.signatures[sig.0 as usize];
                 for (p, arg) in params.iter().zip(args) {
                     self.reaches_slot(*p, arg);

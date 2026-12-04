@@ -458,6 +458,7 @@ mod tests {
                 blk(4, Vec::new(), exit_term),
             ],
             current_origin: None,
+            origin: Default::default(),
         };
         Module {
             funcs: vec![func],
@@ -504,7 +505,10 @@ mod tests {
         let mut m = popcount_outer_module(
             vec![inst(
                 9,
-                InstKind::Call(torajs_core::ssa::FuncId(0), Vec::new()),
+                InstKind::Call(
+                    torajs_core::ssa::CallTarget::post_settle(torajs_core::ssa::FuncId(0)),
+                    Vec::new(),
+                ),
             )],
             Terminator::Ret(Some(v(0))),
         );

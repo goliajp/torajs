@@ -61,7 +61,7 @@ pub(crate) fn emit_map_for_each(
     ctx.cur_block = header_blk;
     let live = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.map_iter_next,
             vec![
                 recv_op,
@@ -262,9 +262,9 @@ pub(crate) fn walk_record(ctx: &mut LowerCtx<'_>, name: &str) -> ValueId {
 /// Parked after the receiver's hold, so the throw path closes the
 /// record before it releases the Map.
 pub(crate) fn park_walk_close(ctx: &mut LowerCtx<'_>, rec: ValueId) -> usize {
-    let close = *ctx
+    let close = ctx
         .fn_table
-        .get(CURSOR_CLOSE)
+        .kernel(CURSOR_CLOSE)
         .expect("a program that walks a Map with forEach declares the cursor close");
     ctx.push_throw_close(close, rec)
 }
@@ -295,7 +295,7 @@ fn load_i64(ctx: &mut LowerCtx<'_>, slot: ValueId) -> ValueId {
 fn box_pair(ctx: &mut LowerCtx<'_>, tag: ValueId, val: ValueId) -> ValueId {
     ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.any_box,
             vec![Operand::Value(tag), Operand::Value(val)],
         ),
@@ -329,7 +329,7 @@ pub(crate) fn slot_value_for_typed_param(
     }
     Operand::Value(ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.any_to_f64_slot, vec![boxed]),
+        InstKind::call(ctx.intrinsics.any_to_f64_slot, vec![boxed]),
         Type::F64,
         None,
     ))

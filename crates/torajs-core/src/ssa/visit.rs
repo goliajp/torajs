@@ -30,7 +30,7 @@ pub fn visit_value_operands(kind: &InstKind, mut f: impl FnMut(ValueId)) {
             v(b);
         }
         InstKind::Call(_, args) => args.iter().for_each(v),
-        InstKind::CallIndirect(_, ptr, args) => {
+        InstKind::CallIndirect(_, _, ptr, args) => {
             v(ptr);
             args.iter().for_each(v);
         }
@@ -132,7 +132,7 @@ pub fn rewrite_value_operands(kind: &mut InstKind, mut f: impl FnMut(ValueId) ->
             v(b);
         }
         InstKind::Call(_, args) => args.iter_mut().for_each(v),
-        InstKind::CallIndirect(_, ptr, args) => {
+        InstKind::CallIndirect(_, _, ptr, args) => {
             v(ptr);
             args.iter_mut().for_each(v);
         }

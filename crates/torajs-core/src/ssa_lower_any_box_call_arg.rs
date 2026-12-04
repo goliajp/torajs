@@ -32,7 +32,7 @@ impl<'a> LowerCtx<'a> {
         let (tag, value) = self.box_to_tag_value(val);
         let v = self.f.append_inst(
             self.cur_block,
-            InstKind::Call(self.intrinsics.any_box, vec![tag, value]),
+            InstKind::call(self.intrinsics.any_box, vec![tag, value]),
             Type::Any,
             None,
         );

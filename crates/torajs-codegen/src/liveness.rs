@@ -298,6 +298,7 @@ mod tests {
                 term: Terminator::Ret(Some(Operand::Value(v0))),
             }],
             current_origin: None,
+            origin: Default::default(),
         };
         let ivs = compute_intervals(&func);
         assert_eq!(ivs.len(), 1);
@@ -324,6 +325,7 @@ mod tests {
                 term: Terminator::Ret(Some(Operand::Value(x))),
             }],
             current_origin: None,
+            origin: Default::default(),
         };
         let ivs = compute_intervals(&func);
         assert_eq!(ivs[&0], Interval { start: 0, end: 0 });
@@ -392,6 +394,7 @@ mod tests {
                 },
             ],
             current_origin: None,
+            origin: Default::default(),
         };
         let ivs = compute_intervals(&func);
         let iv = ivs[&0];
@@ -449,6 +452,7 @@ mod tests {
                 },
             ],
             current_origin: None,
+            origin: Default::default(),
         };
         // linear indices: bb0 term = 0; bb1 add = 1, ret = 2; bb2 add = 3, br = 4.
         let ivs = compute_intervals(&func);
@@ -485,6 +489,7 @@ mod tests {
                 term: Terminator::Ret(None),
             }],
             current_origin: None,
+            origin: Default::default(),
         };
         let ivs = compute_intervals(&func);
         assert_eq!(ivs[&0], Interval { start: 0, end: 0 });
@@ -532,6 +537,7 @@ mod tests {
                 term: Terminator::Ret(Some(Operand::Value(b))),
             }],
             current_origin: None,
+            origin: Default::default(),
         };
         let ivs = compute_intervals(&func);
         assert_eq!(ivs[&0], Interval { start: 0, end: 1 });
@@ -573,6 +579,7 @@ mod tests {
                 },
             ],
             current_origin: None,
+            origin: Default::default(),
         };
         let ivs = compute_intervals(&func);
         // block0 inst @ 0, Br @ 1; block1 Ret @ 2.
@@ -613,6 +620,7 @@ mod tests {
                 },
             ],
             current_origin: None,
+            origin: Default::default(),
         };
         let ivs = compute_intervals(&func);
         // v0 def @ 0, CondBr @ 1 (last use), Ret @ 2 (no v0 use).
@@ -668,12 +676,16 @@ mod tests {
                 id: BlockId(0),
                 insts: vec![Inst {
                     result: Some(c),
-                    kind: InstKind::Call(FuncId(7), vec![Operand::Value(a), Operand::Value(b)]),
+                    kind: InstKind::Call(
+                        torajs_core::ssa::CallTarget::post_settle(FuncId(7)),
+                        vec![Operand::Value(a), Operand::Value(b)],
+                    ),
                     origin: None,
                 }],
                 term: Terminator::Ret(Some(Operand::Value(c))),
             }],
             current_origin: None,
+            origin: Default::default(),
         };
         let ivs = compute_intervals(&func);
         // a and b are params read last by the call at slot 0
@@ -762,6 +774,7 @@ mod tests {
                 },
             ],
             current_origin: None,
+            origin: Default::default(),
         };
 
         let ivs = compute_intervals(&func);

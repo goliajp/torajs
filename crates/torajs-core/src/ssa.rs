@@ -10,6 +10,7 @@ mod arr_layouts;
 pub mod block_freq;
 pub mod branch_prob;
 pub mod call_hold;
+mod call_target;
 pub mod capture_box;
 pub mod compact;
 pub(crate) mod consts;
@@ -41,6 +42,7 @@ pub use torajs_abi::nanbox::{DOUBLE_ENCODE_OFFSET, TAG_TYPE_NUMBER};
 
 pub use arr_layouts::ArrLayouts;
 pub use call_hold::{CallHold, CallHolds, HoldGuard};
+pub use call_target::{CallTarget, FnOrigin, IndirectTag, Kernel, RtBody};
 pub use consts::{
     ANY_SLOT_TAG_HEAP, DEFAULT_NAN_BITS, HEADER_FLAGS_COLLECTOR, HEADER_WORD_ARR_ANY,
     HEADER_WORD_ARR_ANY_HOLEY, RUNTIME_SYMBOLS, TAIL_ARGV_SYM, TAIL_COPY_PREFIX,
@@ -70,7 +72,7 @@ pub enum InstKind {
     BinOp(BinOp, Operand, Operand),
     ICmp(IPred, Operand, Operand),
     FCmp(FPred, Operand, Operand),
-    Call(FuncId, Vec<Operand>),
+    Call(CallTarget, Vec<Operand>),
     /// `%p = alloca <ty>` — stack-allocate a slot of `ty`. Result type is Ptr.
     /// Used for mutable locals; mem2reg lifts these to SSA values at -O1+.
     Alloca(Type),
@@ -219,7 +221,7 @@ pub enum InstKind {
     /// function pointer. The signature is looked up via `module.signature(sig_id)`
     /// at codegen so the backend can build the right calling convention.
     /// M2 Phase B Stage 3.
-    CallIndirect(SigId, Operand, Vec<Operand>),
+    CallIndirect(IndirectTag, SigId, Operand, Vec<Operand>),
     /// P-OPT Phase 1 — `id <op>`: egraph rewrite placeholder; elaborate aliases via `set_opt_value`.
     Identity(Operand),
     /// P-OPT Phase 2 chunk 11b — `%v = neg <op>` two's-complement
@@ -420,6 +422,9 @@ pub struct Function {
     /// `#[serde(skip)]`-equivalent: not part of any persistent SSA
     /// dump, just a transient build-time slot.
     pub current_origin: Option<crate::ast::ExprId>,
+    /// What kind of function this is; the user's unless its maker
+    /// said otherwise.
+    pub origin: FnOrigin,
 }
 
 /// Hand-built fib(n: i64) -> i64 module. Used by `tr ssa-demo` to

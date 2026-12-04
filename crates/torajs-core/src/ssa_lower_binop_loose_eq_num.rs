@@ -26,7 +26,7 @@ pub(super) fn try_lower_str_num(
     let cur_block = ctx.cur_block;
     let str_num = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(ctx.intrinsics.str_to_number, vec![str_op]),
+        InstKind::call(ctx.intrinsics.str_to_number, vec![str_op]),
         Type::F64,
         None,
     );
@@ -72,7 +72,7 @@ pub(super) fn try_lower_bool_str(
     let cur_block = ctx.cur_block;
     let str_num = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(ctx.intrinsics.str_to_number, vec![str_op]),
+        InstKind::call(ctx.intrinsics.str_to_number, vec![str_op]),
         Type::F64,
         None,
     );

@@ -330,6 +330,7 @@ mod tests {
                 term: Terminator::Ret(Some(Operand::Value(v0))),
             }],
             current_origin: None,
+            origin: Default::default(),
         }
     }
 
@@ -363,6 +364,7 @@ mod tests {
                 term: Terminator::Ret(Some(Operand::Value(x))),
             }],
             current_origin: None,
+            origin: Default::default(),
         };
         let alloc = crate::linear_scan::allocate_linear_scan::<Arm64>(&func);
         assert_eq!(alloc.of(x), Reg::Gpr(Gpr::X0));
@@ -405,6 +407,7 @@ mod tests {
                 term: Terminator::Ret(Some(Operand::Value(a))),
             }],
             current_origin: None,
+            origin: Default::default(),
         };
         let alloc = crate::linear_scan::allocate_linear_scan::<Arm64>(&func);
         assert_eq!(alloc.of(a), Reg::Gpr(Gpr::X0));
@@ -438,6 +441,7 @@ mod tests {
                 term: Terminator::Ret(Some(Operand::Value(v0))),
             }],
             current_origin: None,
+            origin: Default::default(),
         };
         let alloc = crate::linear_scan::allocate_linear_scan::<Arm64>(&func);
         assert_eq!(alloc.of(v0), Reg::Fpr(Fpr::V0));

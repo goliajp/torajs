@@ -31,7 +31,7 @@ pub(super) fn store_view(
     let assign = ctx.intrinsics.exec_record.str_assign_view;
     let owned = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(assign, vec![Operand::Value(old), view]),
+        InstKind::call(assign, vec![Operand::Value(old), view]),
         Type::Str,
         None,
     );

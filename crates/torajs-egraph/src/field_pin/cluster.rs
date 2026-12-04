@@ -254,7 +254,7 @@ fn reached_from_outside(
             match &inst.kind {
                 InstKind::Call(t, args) if set(t) => {
                     if !own.is_some_and(|r| passes_own(r, args)) {
-                        out.insert(*t);
+                        out.insert((*t).fid());
                     }
                 }
                 InstKind::FnAddr(t) | InstKind::BoxedEntryAddr(t) if set(t) => {

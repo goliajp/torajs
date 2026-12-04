@@ -46,7 +46,7 @@ pub(super) struct TwinReroute {
     pub(super) adapter: FuncId,
     pub(super) sig: ssa::SigId,
     /// `__torajs_anyv_invoke_recv_first(env, entry, recv, argv, argc)`.
-    pub(super) invoke: FuncId,
+    pub(super) invoke: crate::ssa::Kernel,
     /// The twin adapter wears the mono adapter's own `(env, argv,
     /// argc)` face (the all-`any` relay shell behind a value escape,
     /// `check_monomorph_any_widen::struct_escape`): it is called
@@ -150,7 +150,7 @@ pub(super) fn emit_twin_reroute(
                 Operand::ConstI64(shape as i64),
             ],
         };
-        let v = f.append_inst(entry, InstKind::Call(probe.test, args), Type::I64, None);
+        let v = f.append_inst(entry, InstKind::call(probe.test, args), Type::I64, None);
         let miss = emit_miss(f, entry, v, probe.miss);
         let next = f.add_block();
         f.set_term(
@@ -172,7 +172,7 @@ pub(super) fn emit_twin_reroute(
         f.append_inst(
             reroute,
             InstKind::Call(
-                rr.adapter,
+                crate::ssa::CallTarget::transitional(rr.adapter),
                 vec![
                     Operand::Value(env),
                     Operand::Value(argv),
@@ -192,7 +192,7 @@ pub(super) fn emit_twin_reroute(
             );
             f.append_inst(
                 reroute,
-                InstKind::Call(
+                InstKind::call(
                     intr.any_box,
                     vec![Operand::ConstI64(4), Operand::Value(bits)],
                 ),
@@ -202,7 +202,7 @@ pub(super) fn emit_twin_reroute(
         } else {
             f.append_inst(
                 reroute,
-                InstKind::Call(
+                InstKind::call(
                     intr.any_box,
                     vec![Operand::ConstI64(5), Operand::ConstI64(0)],
                 ),
@@ -224,7 +224,7 @@ pub(super) fn emit_twin_reroute(
         );
         f.append_inst(
             reroute,
-            InstKind::Call(
+            InstKind::call(
                 rr.invoke,
                 vec![
                     Operand::Value(env),

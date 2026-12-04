@@ -106,7 +106,7 @@ impl<'a> LowerCtx<'a> {
         } else {
             self.f.append_void(
                 check_blk,
-                InstKind::Call(
+                InstKind::call(
                     self.intrinsics.arr_index_check_store,
                     vec![*arr_val, *idx_val],
                 ),
@@ -223,14 +223,17 @@ impl<'a> LowerCtx<'a> {
         if !self.sloppy_refusals() {
             let strict = self.intrinsics.arr_typed_set_grow;
             self.f
-                .append_void(self.cur_block, InstKind::Call(strict, args));
+                .append_void(self.cur_block, InstKind::call(strict, args));
             self.emit_throw_check(None);
             return;
         }
-        let soft = self.fn_table["__torajs_arr_typed_set_grow_soft"];
+        let soft = self
+            .fn_table
+            .kernel("__torajs_arr_typed_set_grow_soft")
+            .expect("declared with its kernel");
         let r = self
             .f
-            .append_inst(self.cur_block, InstKind::Call(soft, args), Type::I64, None);
+            .append_inst(self.cur_block, InstKind::call(soft, args), Type::I64, None);
         self.emit_throw_check(None);
         let Some((v, ty)) = refused else {
             return;
@@ -258,10 +261,13 @@ impl<'a> LowerCtx<'a> {
     /// store is skipped and the assignment still answers its value.
     /// Leaves `cur_block` on the store arm.
     fn emit_index_refusal_skip(&mut self, arr_val: &Operand, idx_val: &Operand, refused: Refused) {
-        let leg = self.fn_table[any_elem::INDEX_REFUSES_STORE];
+        let leg = self
+            .fn_table
+            .kernel(any_elem::INDEX_REFUSES_STORE)
+            .expect("declared with its kernel");
         let r = self.f.append_inst(
             self.cur_block,
-            InstKind::Call(leg, vec![*arr_val, *idx_val]),
+            InstKind::call(leg, vec![*arr_val, *idx_val]),
             Type::I32,
             None,
         );
@@ -353,7 +359,7 @@ impl<'a> LowerCtx<'a> {
         self.cur_block = revive_blk;
         self.f.append_void(
             self.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 self.intrinsics.arr_index_revive_idx,
                 vec![*arr_val, *idx_val],
             ),

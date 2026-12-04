@@ -60,9 +60,9 @@ pub(crate) fn declare_on_global(module: &mut Module, fn_table: &mut crate::ssa::
 /// (the read itself stays the usual one, which the dispatch judgment
 /// keys on).
 pub(crate) fn before_globalthis_read(ctx: &mut LowerCtx<'_>) {
-    if let Some(&f) = ctx.fn_table.get(ON_GLOBAL_SYM) {
+    if let Some(f) = ctx.fn_table.kernel(ON_GLOBAL_SYM) {
         let b = ctx.cur_block;
-        ctx.f.append_void(b, InstKind::Call(f, vec![]));
+        ctx.f.append_void(b, InstKind::call(f, vec![]));
     }
 }
 
@@ -105,10 +105,13 @@ pub(crate) fn try_value(ctx: &mut LowerCtx<'_>, name: &str) -> Option<Operand> {
     if crate::ssa_lower_ident_global::user_binds(ctx, name) {
         return None;
     }
-    let f = ctx.fn_table[FN_SYM];
+    let f = ctx
+        .fn_table
+        .kernel(FN_SYM)
+        .expect("declared with its kernel");
     let v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(f, vec![Operand::ConstI64(kind)]),
+        InstKind::call(f, vec![Operand::ConstI64(kind)]),
         Type::Any,
         None,
     );
@@ -127,18 +130,30 @@ pub(crate) fn lower(ctx: &mut LowerCtx<'_>, name: &str, args: &[ExprId]) -> Oper
         } else {
             CLEAR_SYM
         };
-        let clear = ctx.fn_table[sym];
+        let clear = ctx.fn_table.kernel(sym).expect("declared with its kernel");
         let b = ctx.cur_block;
         ctx.f
-            .append_void(b, InstKind::Call(clear, vec![argv, argc]));
+            .append_void(b, InstKind::call(clear, vec![argv, argc]));
         packed.release(ctx);
         return Operand::ConstPtrNull;
     }
     let call = if name == "setImmediate" {
-        InstKind::Call(ctx.fn_table[IMMEDIATE_SET_SYM], vec![argv, argc])
+        InstKind::Call(
+            ctx.fn_table
+                .kernel(IMMEDIATE_SET_SYM)
+                .expect("declared with its kernel")
+                .into(),
+            vec![argv, argc],
+        )
     } else {
         let repeat = Operand::ConstI64(i64::from(name == "setInterval"));
-        InstKind::Call(ctx.fn_table[SET_SYM], vec![argv, argc, repeat])
+        InstKind::Call(
+            ctx.fn_table
+                .kernel(SET_SYM)
+                .expect("declared with its kernel")
+                .into(),
+            vec![argv, argc, repeat],
+        )
     };
     let timer = ctx.f.append_inst(ctx.cur_block, call, Type::Any, None);
     packed.release(ctx);

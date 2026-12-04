@@ -244,7 +244,7 @@ pub(crate) fn try_dispatch(
         if elem_ty.is_copy() {
             let v = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.arr_fill, vec![recv_op, value, start, end]),
+                InstKind::call(ctx.intrinsics.arr_fill, vec![recv_op, value, start, end]),
                 Type::Arr(arr_id),
                 None,
             );

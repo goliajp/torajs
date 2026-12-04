@@ -120,7 +120,7 @@ pub(crate) fn tail_method_slots(f: &Function) -> Vec<Option<&Operand>> {
         .collect();
     insts()
         .filter_map(|i| match &i.kind {
-            InstKind::CallIndirect(_, Operand::Value(fp), args) if resolvers.contains(fp) => {
+            InstKind::CallIndirect(_, _, Operand::Value(fp), args) if resolvers.contains(fp) => {
                 Some(args.get(1))
             }
             _ => None,

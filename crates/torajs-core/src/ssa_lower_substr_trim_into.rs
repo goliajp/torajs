@@ -28,7 +28,7 @@
 mod scan;
 
 use crate::ast::ExprId;
-use crate::ssa::{BinOp, FuncId, InstKind, Module, Operand, Terminator, Type};
+use crate::ssa::{BinOp, InstKind, Module, Operand, Terminator, Type};
 use crate::ssa_lower::{LowerCtx, declare_intrinsic};
 
 /// Declare all 4 trim-variant intrinsics on `module` + `fn_table`
@@ -48,7 +48,12 @@ use crate::ssa_lower::{LowerCtx, declare_intrinsic};
 pub(crate) fn declare_all(
     module: &mut Module,
     fn_table: &mut crate::ssa::FnTable,
-) -> (FuncId, FuncId, FuncId, FuncId) {
+) -> (
+    crate::ssa::Kernel,
+    crate::ssa::Kernel,
+    crate::ssa::Kernel,
+    crate::ssa::Kernel,
+) {
     let trim = declare_intrinsic(
         module,
         fn_table,

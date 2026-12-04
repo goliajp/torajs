@@ -50,7 +50,7 @@ pub(crate) fn run(
     contextual_any: &std::collections::HashSet<ExprId>,
     num_f64_slots: &WidthTable,
     promise_thunks: &crate::ssa_lower_promise_thunk::PromiseThunks,
-    class_drop_fids: &std::collections::HashMap<u32, crate::ssa::FuncId>,
+    class_drop_fids: &std::collections::HashMap<u32, crate::ssa::RtBody>,
     boxed_entries: &HashMap<FuncId, (FuncId, ssa::SigId)>,
     scans: &crate::ssa_lower_ctx_state::ModuleScans,
 ) -> crate::ssa_lower_emit_drop_value::class_drop_fill::DropHooks {

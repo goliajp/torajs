@@ -31,7 +31,7 @@
 //! method dispatch arms below.
 
 use crate::ast::{Expr, ExprId};
-use crate::ssa::{FuncId, IPred, InstKind, Operand, Type};
+use crate::ssa::{IPred, InstKind, Operand, Type};
 use crate::ssa_lower::LowerCtx;
 use crate::ssa_lower::call_hold::Holds;
 
@@ -123,7 +123,7 @@ fn dispatch_set_method(
             }
             ctx.f.append_void(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.map_clear, vec![recv_op]),
+                InstKind::call(ctx.intrinsics.map_clear, vec![recv_op]),
             );
             Operand::ConstI64(0)
         }
@@ -190,7 +190,7 @@ fn emit_set_add(ctx: &mut LowerCtx<'_>, recv_op: Operand, args: &[ExprId]) -> Op
     // takes a (tag, val) pair so we pass the pinned ANY_UNDEF.
     ctx.f.append_void(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.map_set,
             vec![
                 recv_op,
@@ -218,7 +218,7 @@ fn emit_key_predicate(
     ctx: &mut LowerCtx<'_>,
     recv_op: Operand,
     args: &[ExprId],
-    intrinsic: FuncId,
+    intrinsic: crate::ssa::Kernel,
 ) -> Operand {
     // S264 — trailing args ignored per spec.
     debug_assert!(!args.is_empty());
@@ -229,7 +229,7 @@ fn emit_key_predicate(
     }
     let r = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(intrinsic, vec![recv_op, k_tag, k_val]),
+        InstKind::call(intrinsic, vec![recv_op, k_tag, k_val]),
         Type::I64,
         None,
     );
@@ -250,7 +250,7 @@ fn emit_iter_create(
     ctx: &mut LowerCtx<'_>,
     recv_op: Operand,
     args: &[ExprId],
-    intrinsic: FuncId,
+    intrinsic: crate::ssa::Kernel,
 ) -> Operand {
     // S277 — eval-and-drop trailing args.
     for &a in args.iter() {
@@ -258,7 +258,7 @@ fn emit_iter_create(
     }
     let v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(intrinsic, vec![recv_op]),
+        InstKind::call(intrinsic, vec![recv_op]),
         Type::MapIter,
         None,
     );

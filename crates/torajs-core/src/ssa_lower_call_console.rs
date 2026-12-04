@@ -80,7 +80,7 @@ fn lower_single_arg(ctx: &mut LowerCtx<'_>, method: &'static str, arg_id: ExprId
         let substr_to_owned = ctx.intrinsics.substr_to_owned;
         let owned = ctx.f.append_inst(
             cur_block,
-            InstKind::Call(substr_to_owned, vec![arg]),
+            InstKind::call(substr_to_owned, vec![arg]),
             Type::Str,
             None,
         );
@@ -167,13 +167,13 @@ fn lower_multi_arg(ctx: &mut LowerCtx<'_>, method: &'static str, args: &[ExprId]
             let cur_block = ctx.cur_block;
             let with_sep = ctx.f.append_inst(
                 cur_block,
-                InstKind::Call(str_concat, vec![prev, Operand::Value(space_str)]),
+                InstKind::call(str_concat, vec![prev, Operand::Value(space_str)]),
                 Type::Str,
                 None,
             );
             let combined = ctx.f.append_inst(
                 cur_block,
-                InstKind::Call(str_concat, vec![Operand::Value(with_sep), s_op]),
+                InstKind::call(str_concat, vec![Operand::Value(with_sep), s_op]),
                 Type::Str,
                 None,
             );
@@ -267,7 +267,7 @@ pub(crate) fn open_console_sentinel_branch(
     }
     let is_undef = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.is_undef_cell, vec![*arg]),
+        InstKind::call(ctx.intrinsics.is_undef_cell, vec![*arg]),
         Type::Bool,
         None,
     );

@@ -81,7 +81,7 @@ pub(crate) fn emit(
             ];
             let result = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.any_method_call, call),
+                InstKind::call(ctx.intrinsics.any_method_call, call),
                 Type::Any,
                 None,
             );
@@ -122,7 +122,12 @@ pub(crate) fn emit(
     ];
     let result = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::CallIndirect(sig, entry, call),
+        InstKind::CallIndirect(
+            crate::ssa::IndirectTag::transitional_user(),
+            sig,
+            entry,
+            call,
+        ),
         Type::Any,
         None,
     );
@@ -183,7 +188,12 @@ fn call_global(
     let sig = crate::ssa_lower::intern_fn_sig(ctx.fn_sigs, params, ret);
     ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::CallIndirect(sig, Operand::Value(f), args),
+        InstKind::CallIndirect(
+            crate::ssa::IndirectTag::transitional_rt(),
+            sig,
+            Operand::Value(f),
+            args,
+        ),
         ret,
         None,
     )

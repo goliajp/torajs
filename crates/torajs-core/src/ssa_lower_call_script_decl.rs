@@ -45,13 +45,13 @@ pub(crate) fn try_lower(
             let kernel = ctx.intrinsics.script_preflight;
             ctx.f.append_void(
                 cur_block,
-                InstKind::Call(kernel, vec![Operand::ConstI64(kind), name]),
+                InstKind::call(kernel, vec![Operand::ConstI64(kind), name]),
             );
         }
         "__torajs_global_var_declare" => {
             let kernel = ctx.intrinsics.global_var_declare;
             ctx.f
-                .append_void(cur_block, InstKind::Call(kernel, vec![name]));
+                .append_void(cur_block, InstKind::call(kernel, vec![name]));
         }
         _ => {
             let raw = ctx.lower_expr(args[1]);
@@ -68,7 +68,7 @@ pub(crate) fn try_lower(
             let kernel = ctx.intrinsics.global_fn_declare;
             let cur_block = ctx.cur_block;
             ctx.f
-                .append_void(cur_block, InstKind::Call(kernel, vec![name, value]));
+                .append_void(cur_block, InstKind::call(kernel, vec![name, value]));
             if let Some(b) = boxed {
                 ctx.emit_drop_value(b, Type::Any);
             }

@@ -30,13 +30,13 @@ pub(crate) fn try_lower_materialize(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> 
     let arr_id = crate::ssa_lower::intern_arr_layout(ctx.arr_layouts, Type::Any);
     let arr = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.arr_alloc_any, vec![argc]),
+        InstKind::call(ctx.intrinsics.arr_alloc_any, vec![argc]),
         Type::Arr(arr_id),
         None,
     );
     ctx.f.append_void(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.arr_any_push,
             vec![Operand::Value(arr), argv, argc, Operand::ConstPtrNull],
         ),
@@ -57,7 +57,7 @@ pub(crate) fn try_lower_mark(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Option<
     let cur_block = ctx.cur_block;
     ctx.f.append_void(
         cur_block,
-        InstKind::Call(ctx.intrinsics.arr_mark_arguments, vec![arr]),
+        InstKind::call(ctx.intrinsics.arr_mark_arguments, vec![arr]),
     );
     Some(Operand::ConstI64(0))
 }

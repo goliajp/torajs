@@ -155,7 +155,7 @@ impl Judge<'_> {
         for b in blocks {
             for inst in &f.blocks[b].insts {
                 let why = match &inst.kind {
-                    InstKind::Call(t, args) => self.call(f, (*t, args), may, callees, inside),
+                    InstKind::Call(t, args) => self.call(f, (t.fid(), args), may, callees, inside),
                     InstKind::CallIndirect(..) => Some("an indirect call".to_string()),
                     InstKind::RcDecAny(Operand::Value(x)) if immediates.contains(x) => None,
                     InstKind::RcDecAny(_) => Some("an untyped release".to_string()),

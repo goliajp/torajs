@@ -146,7 +146,7 @@ fn boxed_entry_call(
     let result = ctx.f.append_inst(
         ctx.cur_block,
         InstKind::Call(
-            bfid,
+            crate::ssa::CallTarget::transitional(bfid),
             vec![
                 env,
                 Operand::Value(packed.argv),
@@ -200,13 +200,15 @@ fn native_call(
     }
     crate::ssa_lower_call_terminal::pad_trailing_undef(ctx, eid, user_params, &mut argv);
     let result = if ret_ty == Type::Void {
-        ctx.f
-            .append_void(ctx.cur_block, InstKind::Call(target, argv));
+        ctx.f.append_void(
+            ctx.cur_block,
+            InstKind::Call(crate::ssa::CallTarget::transitional(target), argv),
+        );
         None
     } else {
         Some(Operand::Value(ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(target, argv),
+            InstKind::Call(crate::ssa::CallTarget::transitional(target), argv),
             ret_ty,
             None,
         )))

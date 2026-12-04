@@ -38,8 +38,8 @@ pub(super) fn check(ast: &Ast, module: &Module) {
     }
     for f in &module.funcs {
         for inst in f.blocks.iter().flat_map(|b| &b.insts) {
-            if let InstKind::Call(fid, _) = &inst.kind {
-                let callee = module.funcs[fid.0 as usize].name.as_str();
+            if let InstKind::Call(t, _) = &inst.kind {
+                let callee = module.funcs[t.fid().0 as usize].name.as_str();
                 if RAISERS.contains(&callee) {
                     panic!(
                         "ssa-lower: `{}` calls `{callee}` in a program that can observe the \

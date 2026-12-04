@@ -207,7 +207,7 @@ fn emit_exec(ctx: &mut LowerCtx<'_>, rec: ExecRecord, call: RecordCall) -> Opera
     };
     let hit = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.exec_record.regex_exec_span,
             vec![
                 recv,

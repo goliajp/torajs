@@ -50,7 +50,12 @@ impl Prog {
 
     fn call(&mut self, name: &str, args: Vec<Operand>) -> Operand {
         let fid = self.ext(name);
-        let v = (self.f).append_inst(self.b, InstKind::Call(fid, args), Type::Any, None);
+        let v = (self.f).append_inst(
+            self.b,
+            InstKind::Call(torajs_core::ssa::CallTarget::post_settle(fid), args),
+            Type::Any,
+            None,
+        );
         Operand::Value(v)
     }
 

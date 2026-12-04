@@ -41,7 +41,7 @@ pub(super) fn alloc_obj(
     let alloc_fid = ctx.intrinsics.obj_alloc;
     ctx.f.append_inst(
         cur_block,
-        InstKind::Call(alloc_fid, vec![Operand::ConstI64(size)]),
+        InstKind::call(alloc_fid, vec![Operand::ConstI64(size)]),
         Type::Obj(sid),
         None,
     )

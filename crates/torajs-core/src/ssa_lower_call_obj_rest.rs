@@ -53,7 +53,7 @@ pub(crate) fn try_lower(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Option<Opera
     };
     let out = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.anyv_obj_rest, vec![src, names, keys]),
+        InstKind::call(ctx.intrinsics.anyv_obj_rest, vec![src, names, keys]),
         Type::Any,
         None,
     );

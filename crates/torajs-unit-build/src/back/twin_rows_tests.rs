@@ -68,8 +68,12 @@ impl Fixture {
             Some(i) => FuncId(i as u32),
             None => self.m.add_function(Function::new(name, Type::Any)),
         };
-        self.f
-            .append_inst(self.b, InstKind::Call(fid, args), ty, None)
+        self.f.append_inst(
+            self.b,
+            InstKind::Call(torajs_core::ssa::CallTarget::post_settle(fid), args),
+            ty,
+            None,
+        )
     }
 
     fn instance(&mut self, sid: StructId) -> Operand {
@@ -146,7 +150,12 @@ fn self_boxing_twin(main_boxes: bool) -> (Module, usize) {
     let body = |name: &str, boxes: bool| {
         let mut f = Function::new(name, Type::Void);
         let b = f.add_block();
-        let v = f.append_inst(b, InstKind::Call(alloc, vec![]), Type::Obj(P), None);
+        let v = f.append_inst(
+            b,
+            InstKind::Call(torajs_core::ssa::CallTarget::post_settle(alloc), vec![]),
+            Type::Obj(P),
+            None,
+        );
         if boxes {
             f.append_inst(b, InstKind::BoxAny(4, Operand::Value(v)), Type::Any, None);
         }

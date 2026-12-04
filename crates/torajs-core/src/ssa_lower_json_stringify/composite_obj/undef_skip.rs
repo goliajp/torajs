@@ -37,7 +37,7 @@ pub(super) fn emit_undef_skip(
         let is_undef = if let Some(probe_fid) = undef_probe {
             ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(probe_fid, vec![*field_v]),
+                InstKind::call(probe_fid, vec![*field_v]),
                 Type::Bool,
                 None,
             )

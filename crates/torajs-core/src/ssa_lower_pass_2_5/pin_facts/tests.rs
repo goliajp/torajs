@@ -65,7 +65,10 @@ fn a_slot_holding_only_the_receiver_reads_as_the_receiver() {
 fn a_slot_holding_a_fresh_cell_after_null_reads_as_fresh() {
     let mut read = Operand::ConstPtrNull;
     let f = method("m", |f, b, _| {
-        let cell = InstKind::Call(ALLOC, vec![Operand::ConstI64(40)]);
+        let cell = InstKind::Call(
+            crate::ssa::CallTarget::post_settle(ALLOC),
+            vec![Operand::ConstI64(40)],
+        );
         let cell = Operand::Value(f.append_inst(b, cell, Type::Obj(StructId(0)), None));
         let slot = f.append_inst(b, InstKind::Alloca(Type::Obj(StructId(0))), Type::Ptr, None);
         f.append_void(
@@ -87,9 +90,15 @@ fn a_slot_whose_address_escapes_or_holds_two_roots_is_other() {
         let InstKind::Load(_, slot, _) = f.blocks[0].insts[2].kind.clone() else {
             unreachable!()
         };
-        f.append_void(b, InstKind::Call(CHECK, vec![slot]));
+        f.append_void(
+            b,
+            InstKind::Call(crate::ssa::CallTarget::post_settle(CHECK), vec![slot]),
+        );
         reads.push(r);
-        let cell = InstKind::Call(ALLOC, vec![Operand::ConstI64(40)]);
+        let cell = InstKind::Call(
+            crate::ssa::CallTarget::post_settle(ALLOC),
+            vec![Operand::ConstI64(40)],
+        );
         let cell = Operand::Value(f.append_inst(b, cell, Type::Obj(StructId(0)), None));
         let two = f.append_inst(b, InstKind::Alloca(Type::Obj(StructId(0))), Type::Ptr, None);
         f.append_void(b, InstKind::Store(this, Operand::Value(two), 0));
@@ -110,11 +119,17 @@ fn a_slot_whose_address_escapes_or_holds_two_roots_is_other() {
 fn a_runtime_call_off_the_list_changes_arrays_and_a_test_does_not() {
     let m = module();
     let sorts = method("m", |f, b, this| {
-        f.append_void(b, InstKind::Call(CHECK, vec![this]));
+        f.append_void(
+            b,
+            InstKind::Call(crate::ssa::CallTarget::post_settle(CHECK), vec![this]),
+        );
     });
     assert_eq!(site(&m, &sorts), None);
     let sorts = method("m", |f, b, this| {
-        f.append_void(b, InstKind::Call(SORT, vec![this]));
+        f.append_void(
+            b,
+            InstKind::Call(crate::ssa::CallTarget::post_settle(SORT), vec![this]),
+        );
     });
     assert_eq!(
         site(&m, &sorts).as_deref(),
@@ -139,16 +154,28 @@ fn a_call_passing_another_receiver_puts_both_ends_out() {
     // 3 calls 4 with its own receiver; 4 calls 5 with a fresh cell
     m.funcs.push(method("__cm_P__a", |f, b, this| {
         let r = parked(f, b, this);
-        f.append_void(b, InstKind::Call(FuncId(4), vec![r]));
+        f.append_void(
+            b,
+            InstKind::Call(crate::ssa::CallTarget::post_settle(FuncId(4)), vec![r]),
+        );
     }));
     m.funcs.push(method("__cm_P__b", |f, b, _| {
-        let cell = InstKind::Call(ALLOC, vec![Operand::ConstI64(40)]);
+        let cell = InstKind::Call(
+            crate::ssa::CallTarget::post_settle(ALLOC),
+            vec![Operand::ConstI64(40)],
+        );
         let cell = Operand::Value(f.append_inst(b, cell, Type::Obj(StructId(0)), None));
-        f.append_void(b, InstKind::Call(FuncId(5), vec![cell]));
+        f.append_void(
+            b,
+            InstKind::Call(crate::ssa::CallTarget::post_settle(FuncId(5)), vec![cell]),
+        );
     }));
     m.funcs.push(method("__cm_P__c", |_, _, _| {}));
     m.funcs.push(method("__cm_P__d", |f, b, this| {
-        f.append_void(b, InstKind::Call(FuncId(3), vec![this]));
+        f.append_void(
+            b,
+            InstKind::Call(crate::ssa::CallTarget::post_settle(FuncId(3)), vec![this]),
+        );
     }));
     let watch = Watch::of(&m, &HashSet::from([0])).expect("a class holds an array");
     let skip = vec![false; m.funcs.len()];
@@ -166,7 +193,10 @@ fn the_species_guard_counts_as_a_change() {
     g.add_param(Type::Ptr, "a");
     m.funcs.push(g);
     let f = method("m", |f, b, this| {
-        f.append_void(b, InstKind::Call(FuncId(3), vec![this]));
+        f.append_void(
+            b,
+            InstKind::Call(crate::ssa::CallTarget::post_settle(FuncId(3)), vec![this]),
+        );
     });
     assert_eq!(
         site(&m, &f).as_deref(),

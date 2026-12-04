@@ -353,6 +353,7 @@ mod tests {
                 term: Terminator::Ret(Some(Operand::Value(v0))),
             }],
             current_origin: None,
+            origin: Default::default(),
         }
     }
 
@@ -577,6 +578,7 @@ mod tests {
                 term: Terminator::Ret(Some(Operand::Value(v0))),
             }],
             current_origin: None,
+            origin: Default::default(),
         }
     }
 
@@ -598,12 +600,16 @@ mod tests {
                 id: BlockId(0),
                 insts: vec![Inst {
                     result: Some(v0),
-                    kind: InstKind::Call(callee, Vec::new()),
+                    kind: InstKind::Call(
+                        torajs_core::ssa::CallTarget::post_settle(callee),
+                        Vec::new(),
+                    ),
                     origin: None,
                 }],
                 term: Terminator::Ret(Some(Operand::Value(v0))),
             }],
             current_origin: None,
+            origin: Default::default(),
         }
     }
 

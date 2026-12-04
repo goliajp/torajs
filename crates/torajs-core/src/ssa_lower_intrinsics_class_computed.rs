@@ -20,31 +20,32 @@
 //!   computed field after its key, and an ordinary closure carries that
 //!   name as an own property rather than on its layout.
 
-use crate::ssa::{FuncId, Module, Type};
+use crate::ssa::Kernel;
+use crate::ssa::{Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
 pub(crate) struct ClassComputedIds {
-    pub computed_method_define: FuncId,
-    pub computed_accessor_define: FuncId,
+    pub computed_method_define: Kernel,
+    pub computed_accessor_define: Kernel,
     /// 565-03 — `fn_computed_name_define(cell, key, prefix)`: §10.2.9
     /// SetFunctionName for an object-literal member under a computed
     /// key. The class twin carries its name on the reified face
     /// (564-01); an ordinary closure gets an own `name` property.
-    pub fn_computed_name_define: FuncId,
+    pub fn_computed_name_define: Kernel,
     /// 420-06 — `class_source_register(tag, src_str)`: hand the
     /// type-erased class declaration text to the runtime's per-tag
     /// source table (§20.2.3.5 class-ctor toString).
-    pub class_source_register: FuncId,
+    pub class_source_register: Kernel,
     /// RFC 20260920-struct-user-proto K3 — `class_mark_intrinsic(tag)`:
     /// the class stands in for a spec intrinsic (`Ast::intrinsic_classes`).
     /// This is the §10.1.13 default-prototype fact ONLY.
-    pub class_mark_intrinsic: FuncId,
+    pub class_mark_intrinsic: Kernel,
     /// `class_mark_call_constructs(tag)`: calling the class without
     /// `new` constructs (§20.5.1.1). Driven by
     /// `Ast::injected_error_classes`, which is a STRICT SUBSET of
     /// `intrinsic_classes` — the disposable stacks are intrinsics
     /// whose plain call must throw.
-    pub class_mark_call_constructs: FuncId,
+    pub class_mark_call_constructs: Kernel,
 }
 
 pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> ClassComputedIds {

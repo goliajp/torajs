@@ -138,7 +138,7 @@ impl LiveWalk {
         // every append the walk makes lands below the copy's end
         let copy_len = self.load(ctx, Type::I64, copy, ARR_LEN_OFF);
         let end = ctx.bin(BinOp::Add, base, Operand::Value(copy_len), Type::I64);
-        let reserve = InstKind::Call(
+        let reserve = InstKind::call(
             ctx.intrinsics.arr_reserve,
             vec![Operand::Value(dst.fast.arr_ptr), end],
         );

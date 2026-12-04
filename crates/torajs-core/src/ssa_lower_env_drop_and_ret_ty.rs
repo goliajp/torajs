@@ -87,7 +87,7 @@ pub(crate) fn synthesize_env_drop(
                 load_ty,
                 None,
             );
-            f.append_void(entry, InstKind::Call(drop_fid, vec![Operand::Value(cap_v)]));
+            f.append_void(entry, InstKind::call(drop_fid, vec![Operand::Value(cap_v)]));
         }
     }
     let env_slots = cap_meta.len() as u64 + u64::from(self_slot);
@@ -100,6 +100,7 @@ pub(crate) fn synthesize_env_drop(
         CLOSURE_DROP_FN_OFF,
         intrinsics.obj_drop_sized,
     );
+    crate::ssa::RtBody::mark(&mut f);
     f
 }
 
@@ -121,7 +122,7 @@ pub(crate) fn emit_env_free_or_defer(
     env: ssa::ValueId,
     env_block_size: u64,
     size_word_off: u64,
-    obj_drop_sized: ssa::FuncId,
+    obj_drop_sized: crate::ssa::Kernel,
 ) {
     let env_op = Operand::Value(env);
     let tag_flags = f.append_inst(blk, InstKind::Load(Type::I32, env_op, 4), Type::I32, None);
@@ -177,7 +178,7 @@ pub(crate) fn emit_env_free_or_defer(
     f.set_term(defer_blk, Terminator::Ret(None));
     f.append_void(
         free_blk,
-        InstKind::Call(
+        InstKind::call(
             obj_drop_sized,
             vec![env_op, Operand::ConstI64(env_block_size as i64)],
         ),
@@ -204,7 +205,7 @@ pub(crate) fn emit_env_drop_prologue(
     f: &mut ssa::Function,
     entry: ssa::BlockId,
     env: ssa::ValueId,
-    (drop_props_slow, weakref_target_dying): (ssa::FuncId, ssa::FuncId),
+    (drop_props_slow, weakref_target_dying): (ssa::Kernel, ssa::Kernel),
 ) -> ssa::BlockId {
     let env_op = Operand::Value(env);
     let entry = crate::ssa_lower_emit_drop_value::emit_weak_notice_at(
@@ -235,7 +236,7 @@ pub(crate) fn emit_env_drop_prologue(
             else_blk: after_props,
         },
     );
-    f.append_void(drop_blk, InstKind::Call(drop_props_slow, vec![env_op]));
+    f.append_void(drop_blk, InstKind::call(drop_props_slow, vec![env_op]));
     f.set_term(drop_blk, Terminator::Br(after_props));
     after_props
 }

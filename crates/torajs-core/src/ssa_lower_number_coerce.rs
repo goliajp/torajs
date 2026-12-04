@@ -116,7 +116,7 @@ impl<'a> LowerCtx<'a> {
             Type::Str | Type::Substr => {
                 let v = self.f.append_inst(
                     self.cur_block,
-                    InstKind::Call(self.intrinsics.str_to_number, vec![op]),
+                    InstKind::call(self.intrinsics.str_to_number, vec![op]),
                     Type::F64,
                     None,
                 );
@@ -184,7 +184,7 @@ impl<'a> LowerCtx<'a> {
     pub(crate) fn coerce_any_to_bigint(&mut self, op: Operand) -> Operand {
         let b = Operand::Value(self.f.append_inst(
             self.cur_block,
-            InstKind::Call(self.intrinsics.any_to_bigint, vec![op]),
+            InstKind::call(self.intrinsics.any_to_bigint, vec![op]),
             Type::BigInt,
             None,
         ));

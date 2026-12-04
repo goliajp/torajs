@@ -39,7 +39,7 @@ pub(super) fn try_lower_my_class_ref(ctx: &mut LowerCtx<'_>, args: &[ExprId]) ->
         let class_get = ctx.intrinsics.class_get;
         let v = ctx.f.append_inst(
             cur_block,
-            InstKind::Call(class_get, vec![Operand::ConstI64(tag as i64)]),
+            InstKind::call(class_get, vec![Operand::ConstI64(tag as i64)]),
             Type::Any,
             None,
         );
@@ -85,7 +85,7 @@ pub(super) fn try_lower_unit_wire(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Op
     let cur_block = ctx.cur_block;
     ctx.f.append_void(
         cur_block,
-        InstKind::Call(
+        InstKind::call(
             wire,
             vec![
                 class_op,

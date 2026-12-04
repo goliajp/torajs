@@ -26,7 +26,8 @@
 //! chunk 115 continuation of the Pass 0 multi-sub-sibling split
 //! (chunks 110-114).
 
-use crate::ssa::{FuncId, Module, Type};
+use crate::ssa::Kernel;
+use crate::ssa::{Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
 /// Mach-O symbol of the immortal Str `undefined` sentinel cell
@@ -40,45 +41,45 @@ use crate::ssa_lower::declare_intrinsic;
 pub(crate) use crate::ssa::consts::STR_UNDEF_CELL_SYM;
 
 pub(crate) struct StrBIds {
-    pub str_slice: FuncId,
-    pub str_char_code_at: FuncId,
-    pub str_code_point_at: FuncId,
-    pub str_starts_with: FuncId,
-    pub str_ends_with: FuncId,
-    pub str_index_of: FuncId,
-    pub str_last_index_of: FuncId,
-    pub str_locale_compare: FuncId,
-    pub str_sort_cmp: FuncId,
-    pub str_sort_undef_pre: FuncId,
-    pub str_includes: FuncId,
-    pub str_eq: FuncId,
+    pub str_slice: Kernel,
+    pub str_char_code_at: Kernel,
+    pub str_code_point_at: Kernel,
+    pub str_starts_with: Kernel,
+    pub str_ends_with: Kernel,
+    pub str_index_of: Kernel,
+    pub str_last_index_of: Kernel,
+    pub str_locale_compare: Kernel,
+    pub str_sort_cmp: Kernel,
+    pub str_sort_undef_pre: Kernel,
+    pub str_includes: Kernel,
+    pub str_eq: Kernel,
     /// RFC 20260716 刀 13 — typed-Str `.hasOwnProperty(key)` per
     /// ES §22.1.4 String Exotic Object. Answers 1 for `"length"`
     /// or a canonical index `[0, len)`, 0 otherwise.
-    pub str_prop_has: FuncId,
+    pub str_prop_has: Kernel,
     /// RFC 20260716 刀 20 — typed-Str `.propertyIsEnumerable(key)`
     /// per ES §22.1.4 String Exotic Object. Answers 1 ONLY for a
     /// canonical index `[0, len)`; `"length"` is spec non-enumerable
     /// per §22.1.5.1 so this returns 0 for it (unlike `str_prop_has`).
-    pub str_prop_enumerable: FuncId,
-    pub str_null_check: FuncId,
-    pub str_is_undef: FuncId,
-    pub is_undef_cell: FuncId,
+    pub str_prop_enumerable: Kernel,
+    pub str_null_check: Kernel,
+    pub str_is_undef: Kernel,
+    pub is_undef_cell: Kernel,
     /// RFC 20260722-find-miss chunk B — nullish guard for pointer-
     /// shaped heap slots (torajs-rc null_guard.rs): arms a catchable
     /// TypeError on NULL or the generic undefined cell before a
     /// member read dereferences a find/findLast miss.
-    pub heap_nullish_check: FuncId,
-    pub str_split: FuncId,
+    pub heap_nullish_check: Kernel,
+    pub str_split: Kernel,
     /// `s.split(sep).length` without the array — the lane a split
     /// product that is only ever measured takes (`ast::split_length_only`).
-    pub str_split_count: FuncId,
-    pub str_split_no_sep: FuncId,
-    pub str_split_any_sep: FuncId,
+    pub str_split_count: Kernel,
+    pub str_split_no_sep: Kernel,
+    pub str_split_any_sep: Kernel,
     /// Rotation 264 — the limit-carrying twin for the `@@split`
     /// probe-miss lane (limit rides RAW; the kernel runs step 4's
     /// ToUint32 itself). Returns the result as an AnyValue box.
-    pub str_split_any_sep_lim: FuncId,
+    pub str_split_any_sep_lim: Kernel,
 }
 
 pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> StrBIds {

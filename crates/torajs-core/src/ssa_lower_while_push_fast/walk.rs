@@ -176,7 +176,7 @@ fn reserve_forecast(
     let len = ctx.bin(BinOp::Add, len, over, Type::I64);
     let target = reserve_target(ctx, cell, len, per_trip, k, headless, Past::None);
     let ty = ctx.f.value_type(cell);
-    let reserve = InstKind::Call(
+    let reserve = InstKind::call(
         ctx.intrinsics.arr_reserve,
         vec![Operand::Value(cell), target],
     );

@@ -320,6 +320,7 @@ mod tests {
             ],
             blocks,
             current_origin: None,
+            origin: Default::default(),
         }
     }
 
@@ -359,7 +360,10 @@ mod tests {
         assert_eq!(dup(&mut f), 0);
         let call = Inst {
             result: None,
-            kind: InstKind::Call(torajs_core::ssa::FuncId(0), vec![]),
+            kind: InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(torajs_core::ssa::FuncId(0)),
+                vec![],
+            ),
             origin: None,
         };
         let mut f = diamond_before_latch(vec![call]);
@@ -469,7 +473,10 @@ mod tests {
         let mut f = diamond_before_latch(vec![add1(1)]);
         f.blocks[4].insts.push(Inst {
             result: None,
-            kind: InstKind::Call(torajs_core::ssa::FuncId(0), vec![]),
+            kind: InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(torajs_core::ssa::FuncId(0)),
+                vec![],
+            ),
             origin: None,
         });
         assert_eq!(dup(&mut f), 1);

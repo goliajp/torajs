@@ -246,7 +246,7 @@ impl FnIndex {
             return None;
         }
         match self.def_kind(func, obj)? {
-            InstKind::Call(fid, _) if *fid == alloc => Some(obj),
+            InstKind::Call(fid, _) if fid.fid() == alloc => Some(obj),
             _ => None,
         }
     }
@@ -276,7 +276,8 @@ pub fn devirtualize_module(module: &mut Module) -> DevirtStats {
     let obj_alloc = crate::func_ids::find(module, OBJ_ALLOC);
     for f_idx in 0..module.funcs.len() {
         // the callee index serves only an indirect call through a value
-        let indirect = |i: &Inst| matches!(i.kind, InstKind::CallIndirect(_, Operand::Value(_), _));
+        let indirect =
+            |i: &Inst| matches!(i.kind, InstKind::CallIndirect(_, _, Operand::Value(_), _));
         if !module.funcs[f_idx]
             .blocks
             .iter()
@@ -292,7 +293,7 @@ pub fn devirtualize_module(module: &mut Module) -> DevirtStats {
             let index = FnIndex::build(func, obj_alloc);
             for (bi, block) in func.blocks.iter().enumerate() {
                 for (ii, inst) in block.insts.iter().enumerate() {
-                    let InstKind::CallIndirect(sig, Operand::Value(ptr), _) = &inst.kind else {
+                    let InstKind::CallIndirect(_, sig, Operand::Value(ptr), _) = &inst.kind else {
                         continue;
                     };
                     stats.scanned += 1;
@@ -317,10 +318,13 @@ pub fn devirtualize_module(module: &mut Module) -> DevirtStats {
         let mut chain_roots: Vec<ValueId> = Vec::new();
         for (bi, ii, target, ptr) in rewrites {
             let inst = &mut func.blocks[bi].insts[ii];
-            let InstKind::CallIndirect(_, _, args) = &inst.kind else {
+            let InstKind::CallIndirect(_, _, _, args) = &inst.kind else {
                 continue;
             };
-            inst.kind = InstKind::Call(target, args.clone());
+            inst.kind = InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(target),
+                args.clone(),
+            );
             stats.rewritten += 1;
             chain_roots.push(ptr);
         }
@@ -405,6 +409,7 @@ mod tests {
             blocks: vec![],
             values: vec![],
             current_origin: None,
+            origin: Default::default(),
         }
     }
 
@@ -427,6 +432,7 @@ mod tests {
                 })
                 .collect(),
             current_origin: None,
+            origin: Default::default(),
         }
     }
 
@@ -474,6 +480,7 @@ mod tests {
                     }],
                     values,
                     current_origin: None,
+                    origin: Default::default(),
                 },
             ],
             signatures: vec![(sig_params, sig_ret)],
@@ -497,7 +504,12 @@ mod tests {
             val(
                 1,
                 Type::I64,
-                InstKind::CallIndirect(SIG, Operand::Value(ValueId(0)), vec![Operand::ConstI64(7)]),
+                InstKind::CallIndirect(
+                    torajs_core::ssa::IndirectTag::post_settle(),
+                    SIG,
+                    Operand::Value(ValueId(0)),
+                    vec![Operand::ConstI64(7)],
+                ),
                 &mut vals,
             ),
         ];
@@ -513,7 +525,7 @@ mod tests {
         assert_eq!(stats.rewritten, 1);
         // fn_addr swept (its only use was the promoted site)
         assert_eq!(stats.dead_chain_removed, 1);
-        assert!(matches!(body(&m)[0].kind, InstKind::Call(CB, _)));
+        assert!(matches!(&body(&m)[0].kind, InstKind::Call(tgt, _) if tgt.fid() == CB));
     }
 
     #[test]
@@ -536,7 +548,12 @@ mod tests {
             val(
                 3,
                 Type::I64,
-                InstKind::CallIndirect(SIG, Operand::Value(ValueId(2)), vec![Operand::ConstI64(1)]),
+                InstKind::CallIndirect(
+                    torajs_core::ssa::IndirectTag::post_settle(),
+                    SIG,
+                    Operand::Value(ValueId(2)),
+                    vec![Operand::ConstI64(1)],
+                ),
                 &mut vals,
             ),
         ];
@@ -576,7 +593,10 @@ mod tests {
             val(
                 1,
                 Type::Ptr,
-                InstKind::Call(ALLOC, vec![Operand::ConstI64(48)]),
+                InstKind::Call(
+                    torajs_core::ssa::CallTarget::post_settle(ALLOC),
+                    vec![Operand::ConstI64(48)],
+                ),
                 &mut vals,
             ),
             val(2, Type::FnSig(SIG), InstKind::FnAddr(CB), &mut vals),
@@ -611,6 +631,7 @@ mod tests {
                 5,
                 Type::I64,
                 InstKind::CallIndirect(
+                    torajs_core::ssa::IndirectTag::post_settle(),
                     SIG,
                     Operand::Value(ValueId(4)),
                     vec![Operand::Value(ValueId(3)), Operand::ConstI64(7)],
@@ -632,7 +653,7 @@ mod tests {
         assert_eq!(stats.dead_chain_removed, 1);
         let call = body(&m)
             .iter()
-            .find(|i| matches!(i.kind, InstKind::Call(CB, _)))
+            .find(|i| matches!(&i.kind, InstKind::Call(tgt, _) if tgt.fid() == CB))
             .expect("promoted call");
         let InstKind::Call(_, args) = &call.kind else {
             unreachable!()
@@ -667,7 +688,12 @@ mod tests {
             val(
                 4,
                 Type::I64,
-                InstKind::CallIndirect(SIG, Operand::Value(ValueId(3)), vec![Operand::ConstI64(1)]),
+                InstKind::CallIndirect(
+                    torajs_core::ssa::IndirectTag::post_settle(),
+                    SIG,
+                    Operand::Value(ValueId(3)),
+                    vec![Operand::ConstI64(1)],
+                ),
                 &mut vals,
             ),
         ];
@@ -696,7 +722,10 @@ mod tests {
                 Operand::Value(ValueId(0)),
                 0,
             )),
-            void(InstKind::Call(ALLOC, vec![Operand::Value(ValueId(0))])),
+            void(InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(ALLOC),
+                vec![Operand::Value(ValueId(0))],
+            )),
             val(
                 2,
                 Type::FnSig(SIG),
@@ -706,7 +735,12 @@ mod tests {
             val(
                 3,
                 Type::I64,
-                InstKind::CallIndirect(SIG, Operand::Value(ValueId(2)), vec![Operand::ConstI64(1)]),
+                InstKind::CallIndirect(
+                    torajs_core::ssa::IndirectTag::post_settle(),
+                    SIG,
+                    Operand::Value(ValueId(2)),
+                    vec![Operand::ConstI64(1)],
+                ),
                 &mut vals,
             ),
         ];
@@ -731,7 +765,12 @@ mod tests {
             val(
                 1,
                 Type::I64,
-                InstKind::CallIndirect(SIG, Operand::Value(ValueId(0)), vec![Operand::ConstI64(7)]),
+                InstKind::CallIndirect(
+                    torajs_core::ssa::IndirectTag::post_settle(),
+                    SIG,
+                    Operand::Value(ValueId(0)),
+                    vec![Operand::ConstI64(7)],
+                ),
                 &mut vals,
             ),
         ];
@@ -763,7 +802,10 @@ mod tests {
             val(
                 1,
                 Type::Ptr,
-                InstKind::Call(ALLOC, vec![Operand::ConstI64(48)]),
+                InstKind::Call(
+                    torajs_core::ssa::CallTarget::post_settle(ALLOC),
+                    vec![Operand::ConstI64(48)],
+                ),
                 &mut vals,
             ),
             val(2, Type::FnSig(SIG), InstKind::FnAddr(CB), &mut vals),
@@ -798,6 +840,7 @@ mod tests {
                 5,
                 Type::I64,
                 InstKind::CallIndirect(
+                    torajs_core::ssa::IndirectTag::post_settle(),
                     SIG,
                     Operand::Value(ValueId(4)),
                     vec![Operand::Value(ValueId(3)), Operand::ConstI64(7)],

@@ -284,7 +284,7 @@ fn rewrite_site(
     let rebind_blk = BlockId(func.blocks.len() as u32 + 1);
 
     let tail: Vec<Inst> = func.blocks[blk].insts.split_off(site.call_at);
-    let InstKind::CallIndirect(_, _, args) = &tail[0].kind else {
+    let InstKind::CallIndirect(_, _, _, args) = &tail[0].kind else {
         unreachable!("matched site lost its call");
     };
     let argc_const = args[1];
@@ -376,7 +376,7 @@ fn copy_inst(ty: Type, dst: ValueId, src: Operand) -> Inst {
 fn void_call(fid: FuncId, args: Vec<Operand>) -> Inst {
     Inst {
         result: None,
-        kind: InstKind::Call(fid, args),
+        kind: InstKind::Call(torajs_core::ssa::CallTarget::post_settle(fid), args),
         origin: None,
     }
 }
@@ -394,6 +394,7 @@ mod tests {
             blocks: vec![],
             values: vec![],
             current_origin: None,
+            origin: Default::default(),
         }
     }
 
@@ -443,6 +444,7 @@ mod tests {
                     Inst {
                         result: Some(ValueId(5)),
                         kind: InstKind::CallIndirect(
+                            torajs_core::ssa::IndirectTag::post_settle(),
                             sig,
                             v(4),
                             vec![v(3), Operand::ConstI64(1), v(2)],
@@ -451,7 +453,10 @@ mod tests {
                     },
                     Inst {
                         result: Some(ValueId(6)),
-                        kind: InstKind::Call(FuncId(0), vec![]),
+                        kind: InstKind::Call(
+                            torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
+                            vec![],
+                        ),
                         origin: None,
                     },
                     Inst {
@@ -484,6 +489,7 @@ mod tests {
             blocks,
             values,
             current_origin: None,
+            origin: Default::default(),
         });
         m
     }
@@ -505,7 +511,7 @@ mod tests {
             f.blocks[0]
                 .insts
                 .iter()
-                .any(|i| matches!(&i.kind, InstKind::Call(fid, _) if *fid == FuncId(1)))
+                .any(|i| matches!(&i.kind, InstKind::Call(fid, _) if fid.fid() == FuncId(1)))
         );
         // the header (site block after the move) ends on the cell==env
         // guard feeding a CondBr into rebind/call blocks.
@@ -520,7 +526,7 @@ mod tests {
                 f.blocks[bi]
                     .insts
                     .iter()
-                    .any(|i| matches!(&i.kind, InstKind::Call(fid, _) if *fid == FuncId(2)))
+                    .any(|i| matches!(&i.kind, InstKind::Call(fid, _) if fid.fid() == FuncId(2)))
             );
         }
         // rebind block branches back to the header.
@@ -555,7 +561,10 @@ mod tests {
         // shape the rebind protocol knows
         m.funcs[3].blocks[2].insts.push(Inst {
             result: None,
-            kind: InstKind::Call(FuncId(2), vec![Operand::Value(ValueId(0))]),
+            kind: InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(FuncId(2)),
+                vec![Operand::Value(ValueId(0))],
+            ),
             origin: None,
         });
         let stats = eliminate_self_tail_calls(&mut m);
@@ -613,7 +622,7 @@ mod tests {
         // there is no slot to rebind the extra into.
         let f = &mut m.funcs[3];
         f.values.push(vi(Type::Any, "extra"));
-        if let InstKind::CallIndirect(_, _, args) = &mut f.blocks[0].insts[2].kind {
+        if let InstKind::CallIndirect(_, _, _, args) = &mut f.blocks[0].insts[2].kind {
             args.push(Operand::Value(ValueId(2)));
         }
         let stats = eliminate_self_tail_calls(&mut m);

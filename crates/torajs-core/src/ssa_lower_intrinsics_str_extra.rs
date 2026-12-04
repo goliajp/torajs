@@ -17,20 +17,21 @@
 //!   `undefined_to_str() -> Str` (always "undefined" — ES §13.15.3
 //!   String + Undefined ToPrimitive(Default) → ToString).
 
-use crate::ssa::{FuncId, Module, Type};
+use crate::ssa::Kernel;
+use crate::ssa::{Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
 pub(crate) struct StrExtraIds {
-    pub symbol_to_str: FuncId,
+    pub symbol_to_str: Kernel,
     pub str_arg: crate::ssa_lower_str_str_intrinsic::view_args::intrinsics::StrArgIds,
-    pub symbol_description: FuncId,
-    pub bool_to_str: FuncId,
-    pub null_to_str: FuncId,
-    pub undefined_to_str: FuncId,
-    pub str_uri_encode: FuncId,
-    pub str_uri_decode: FuncId,
-    pub str_escape: FuncId,
-    pub str_unescape: FuncId,
+    pub symbol_description: Kernel,
+    pub bool_to_str: Kernel,
+    pub null_to_str: Kernel,
+    pub undefined_to_str: Kernel,
+    pub str_uri_encode: Kernel,
+    pub str_uri_decode: Kernel,
+    pub str_escape: Kernel,
+    pub str_unescape: Kernel,
 }
 
 pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> StrExtraIds {

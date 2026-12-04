@@ -173,7 +173,7 @@ pub(crate) fn alloc_env(
     let cur_block = ctx.cur_block;
     let env_v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.obj_alloc,
             vec![Operand::ConstI64(alloc_size)],
         ),
@@ -391,7 +391,7 @@ fn write_captures(ctx: &mut LowerCtx<'_>, env_v: crate::ssa::ValueId, captures: 
             let cur_block = ctx.cur_block;
             ctx.f.append_void(
                 cur_block,
-                InstKind::Call(
+                InstKind::call(
                     ctx.intrinsics.capture_box_inc,
                     vec![Operand::Value(info.slot)],
                 ),
@@ -423,7 +423,7 @@ fn write_captures(ctx: &mut LowerCtx<'_>, env_v: crate::ssa::ValueId, captures: 
             let v = if *cap_ty == Type::Substr {
                 ctx.f.append_inst(
                     cur_block,
-                    InstKind::Call(ctx.intrinsics.substr_share, vec![Operand::Value(v)]),
+                    InstKind::call(ctx.intrinsics.substr_share, vec![Operand::Value(v)]),
                     Type::Substr,
                     None,
                 )

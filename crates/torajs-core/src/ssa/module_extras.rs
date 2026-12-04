@@ -180,10 +180,10 @@ pub fn demo_fib40() -> Module {
         Type::I64,
         Some("a"),
     );
-    let fib_id = FuncId(0); // first function in this module
+    let fib_id = super::CallTarget::post_settle(FuncId(0)); // first function in this module
     let r1 = fib.append_inst(
         bb_recurse,
-        InstKind::Call(fib_id, vec![Operand::Value(a)]),
+        InstKind::Call(fib_id.clone(), vec![Operand::Value(a)]),
         Type::I64,
         Some("r1"),
     );

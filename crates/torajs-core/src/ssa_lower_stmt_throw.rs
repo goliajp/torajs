@@ -119,13 +119,13 @@ pub(crate) fn lower(ctx: &mut LowerCtx, eid: ExprId) {
                 // double-counted by the separate inc and leaked).
                 let tag_v = ctx.f.append_inst(
                     ctx.cur_block,
-                    InstKind::Call(ctx.intrinsics.any_unbox_tag, vec![v]),
+                    InstKind::call(ctx.intrinsics.any_unbox_tag, vec![v]),
                     Type::I64,
                     None,
                 );
                 let val_v = ctx.f.append_inst(
                     ctx.cur_block,
-                    InstKind::Call(ctx.intrinsics.any_unbox_value_owned, vec![v]),
+                    InstKind::call(ctx.intrinsics.any_unbox_value_owned, vec![v]),
                     Type::I64,
                     None,
                 );
@@ -191,7 +191,7 @@ pub(crate) fn lower(ctx: &mut LowerCtx, eid: ExprId) {
     };
     ctx.f.append_void(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.throw_set, vec![tag_op, val_op]),
+        InstKind::call(ctx.intrinsics.throw_set, vec![tag_op, val_op]),
     );
     if let Some(handler) = ctx.try_stack.last().copied() {
         // RFC 20260901-scope-exit-drops — the thrown value already

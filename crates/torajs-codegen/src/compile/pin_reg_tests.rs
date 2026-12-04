@@ -19,7 +19,10 @@ fn entry() -> Function {
     let mut f = Function::new("__cm_P__e", Type::I64);
     let p = f.add_param(Type::Obj(StructId(0)), "p");
     let (b0, ok, thrown) = (f.add_block(), f.add_block(), f.add_block());
-    let call = InstKind::Call(BODY, vec![Operand::Value(p)]);
+    let call = InstKind::Call(
+        torajs_core::ssa::CallTarget::post_settle(BODY),
+        vec![Operand::Value(p)],
+    );
     let r = f.append_inst(b0, call, Type::I64, None);
     let g = f.append_inst(
         b0,
@@ -67,7 +70,10 @@ fn body() -> Function {
     }
     f.append_inst(
         b,
-        InstKind::Call(BODY, vec![Operand::Value(p)]),
+        InstKind::Call(
+            torajs_core::ssa::CallTarget::post_settle(BODY),
+            vec![Operand::Value(p)],
+        ),
         Type::I64,
         None,
     );

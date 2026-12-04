@@ -43,9 +43,8 @@ pub(super) fn still_referenced(module: &Module, callee: usize) -> bool {
         .iter()
         .flat_map(|f| f.blocks.iter().flat_map(|b| &b.insts))
         .any(|inst| match &inst.kind {
-            InstKind::Call(id, _) | InstKind::FnAddr(id) | InstKind::BoxedEntryAddr(id) => {
-                id.0 as usize == callee
-            }
+            InstKind::Call(t, _) => t.fid().0 as usize == callee,
+            InstKind::FnAddr(id) | InstKind::BoxedEntryAddr(id) => id.0 as usize == callee,
             _ => false,
         })
 }

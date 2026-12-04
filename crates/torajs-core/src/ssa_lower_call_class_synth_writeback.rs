@@ -40,7 +40,7 @@ pub(crate) fn emit_class_binding_writeback(
     };
     let raw = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(raw_fid, vec![Operand::ConstI64(tag as i64)]),
+        InstKind::call(raw_fid, vec![Operand::ConstI64(tag as i64)]),
         Type::I64,
         None,
     );

@@ -51,7 +51,7 @@ pub(crate) fn emit_define_runtime_desc(
         Type::Any => {
             ctx.f.append_void(
                 ctx.cur_block,
-                InstKind::Call(
+                InstKind::call(
                     ctx.intrinsics.throw_typeerror_if_not_desc_object,
                     vec![desc_op],
                 ),
@@ -80,7 +80,7 @@ pub(crate) fn emit_define_runtime_desc(
             let boxed = ctx.box_to_any_from_expr(desc_eid, desc_op);
             ctx.f.append_void(
                 ctx.cur_block,
-                InstKind::Call(
+                InstKind::call(
                     ctx.intrinsics.throw_typeerror_if_not_desc_object,
                     vec![boxed],
                 ),
@@ -121,7 +121,7 @@ pub(crate) fn emit_define_runtime_desc(
     );
     ctx.f.append_void(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.dynobj_define_from_desc,
             vec![Operand::Value(slot), key_op, desc_ptr],
         ),

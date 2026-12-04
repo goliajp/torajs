@@ -56,7 +56,7 @@ pub(super) fn await_read(
         let at = Operand::Value(ctx.f.append_inst(cb, at, Type::Ptr, None));
         // the state byte: 1 is a fulfillment in the form read
         (
-            InstKind::Call(calls.await_byte, vec![at]),
+            InstKind::call(calls.await_byte, vec![at]),
             calls.await_slow_frame,
         )
     } else {
@@ -66,7 +66,7 @@ pub(super) fn await_read(
             Operand::ConstI32(want as i32),
         ];
         let args = vec![src, word[0], word[1]];
-        (InstKind::Call(calls.await_promise, args), calls.await_slow)
+        (InstKind::call(calls.await_promise, args), calls.await_slow)
     };
     let code = ctx.f.append_inst(cb, call, Type::I64, None);
     let hit = InstKind::ICmp(IPred::Eq, Operand::Value(code), Operand::ConstI64(1));
@@ -86,7 +86,7 @@ pub(super) fn await_read(
         Operand::ConstI64(if fused { AWAIT_FUSED } else { 0 }),
         Operand::ConstI64(want_repr),
     ];
-    let raw = InstKind::Call(slow_fn, args);
+    let raw = InstKind::call(slow_fn, args);
     let raw = ctx.f.append_inst(slow, raw, Type::I64, None);
     // inside a `try` or a `for…of` the cancel throw takes its own exit
     super::cancel::throw_check(ctx, Some((src, Type::Promise)), &aside);
@@ -118,7 +118,7 @@ pub(super) fn yield_direct(ctx: &mut LowerCtx<'_>) {
     let calls = ModuleCalls::of(ctx);
     let cb = ctx.cur_block;
     ctx.f
-        .append_void(cb, InstKind::Call(calls.yield_direct, Vec::new()));
+        .append_void(cb, InstKind::call(calls.yield_direct, Vec::new()));
 }
 
 /// When the operand `obj` is itself a direct call of an async function

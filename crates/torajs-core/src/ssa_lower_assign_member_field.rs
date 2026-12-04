@@ -71,7 +71,10 @@ pub(crate) fn try_lower_setter_call(
             return;
         }
         let cur_block = ctx.cur_block;
-        ctx.f.append_void(cur_block, InstKind::Call(fid, args));
+        ctx.f.append_void(
+            cur_block,
+            InstKind::Call(crate::ssa::CallTarget::transitional(fid), args),
+        );
         ctx.emit_throw_check(Some(fid));
     };
     if crate::ssa_lower_call_reparent_guard::accessor_guarded(ctx) {

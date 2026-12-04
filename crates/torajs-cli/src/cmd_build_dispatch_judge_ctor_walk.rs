@@ -94,7 +94,7 @@ impl Walk<'_> {
         let InstKind::Call(fid, args) = &inst.kind else {
             return Err(format!("the key of {:?}", inst.kind));
         };
-        let name = self.callee(*fid);
+        let name = self.callee(fid.fid());
         let mut at = args
             .iter()
             .enumerate()
@@ -146,7 +146,7 @@ impl Walk<'_> {
     /// `Ok(false)` for a benign sink.
     fn answer_use(&self, t: ValueId, kind: &InstKind) -> Result<bool, String> {
         Ok(match kind {
-            InstKind::Call(fid, args) => return self.answer_call(t, self.callee(*fid), args),
+            InstKind::Call(fid, args) => return self.answer_call(t, self.callee(fid.fid()), args),
             InstKind::RcInc(_) | InstKind::RcIncAny(_) | InstKind::RcDecAny(_) => false,
             InstKind::ICmp(..)
             | InstKind::FCmp(..)

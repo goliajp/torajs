@@ -173,7 +173,7 @@ fn try_undeclared_ident_typeof(ctx: &mut LowerCtx<'_>, expr: ExprId) -> Option<O
     let cur_block = ctx.cur_block;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(f, vec![Operand::Value(key)]),
+        InstKind::call(f, vec![Operand::Value(key)]),
         Type::Str,
         None,
     );
@@ -276,7 +276,7 @@ fn lower_by_ssa_type_inner(ctx: &mut LowerCtx<'_>, expr: ExprId, v: Operand, ty:
             let cur_block = ctx.cur_block;
             let r = ctx.f.append_inst(
                 cur_block,
-                InstKind::Call(ctx.intrinsics.any_typeof, vec![v]),
+                InstKind::call(ctx.intrinsics.any_typeof, vec![v]),
                 Type::Str,
                 None,
             );

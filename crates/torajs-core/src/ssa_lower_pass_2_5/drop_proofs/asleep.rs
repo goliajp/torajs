@@ -29,7 +29,8 @@ const ADAPTER_PREFIX: &str = "__boxed_";
 fn named(module: &Module, i: usize) -> impl Iterator<Item = FuncId> + '_ {
     let insts = module.funcs[i].blocks.iter().flat_map(|b| &b.insts);
     insts.filter_map(|inst| match &inst.kind {
-        InstKind::Call(t, _) | InstKind::FnAddr(t) | InstKind::BoxedEntryAddr(t) => Some(*t),
+        InstKind::Call(t, _) => Some(t.fid()),
+        InstKind::FnAddr(t) | InstKind::BoxedEntryAddr(t) => Some(*t),
         _ => None,
     })
 }

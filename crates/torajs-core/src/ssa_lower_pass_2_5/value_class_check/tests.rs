@@ -93,7 +93,10 @@ fn the_shapes_of_a_value_class_today_agree() {
     func(&mut m, "main", Type::Void, |f, b| {
         let xs = array(f, b);
         let c = cell(f, b, 0);
-        f.append_void(b, InstKind::Call(PUSH, vec![xs, c]));
+        f.append_void(
+            b,
+            InstKind::Call(crate::ssa::CallTarget::post_settle(PUSH), vec![xs, c]),
+        );
         let slot = f.append_inst(b, InstKind::Alloca(Type::Obj(StructId(0))), Type::Ptr, None);
         f.append_void(b, InstKind::Store(c, Operand::Value(slot), 0));
         // the release of a cell tests it against null and the undefined
@@ -126,7 +129,10 @@ fn passing_a_cell_as_any_is_reported() {
     let mut m = module();
     func(&mut m, "f", Type::Void, |f, b| {
         let c = cell(f, b, 0);
-        f.append_void(b, InstKind::Call(TAKES_ANY, vec![c]));
+        f.append_void(
+            b,
+            InstKind::Call(crate::ssa::CallTarget::post_settle(TAKES_ANY), vec![c]),
+        );
     });
     reports(&m, "passed");
 }
@@ -136,7 +142,10 @@ fn a_runtime_entry_reading_the_slots_is_reported() {
     let mut m = module();
     func(&mut m, "f", Type::Void, |f, b| {
         let xs = array(f, b);
-        f.append_void(b, InstKind::Call(SORT, vec![xs]));
+        f.append_void(
+            b,
+            InstKind::Call(crate::ssa::CallTarget::post_settle(SORT), vec![xs]),
+        );
     });
     reports(&m, "passed");
 }

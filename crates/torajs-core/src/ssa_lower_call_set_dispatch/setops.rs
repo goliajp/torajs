@@ -5,7 +5,7 @@
 
 use crate::ast::ExprId;
 use crate::check as check_mod;
-use crate::ssa::{FuncId, IPred, InstKind, Operand, Type};
+use crate::ssa::{IPred, InstKind, Operand, Type};
 use crate::ssa_lower::LowerCtx;
 
 /// isSubsetOf / isSupersetOf / isDisjointFrom shared shape (ES2025
@@ -19,7 +19,7 @@ pub(super) fn emit_relation_predicate(
     ctx: &mut LowerCtx<'_>,
     recv_op: Operand,
     args: &[ExprId],
-    intrinsic: FuncId,
+    intrinsic: crate::ssa::Kernel,
     setlike_op: i64,
 ) -> Operand {
     debug_assert!(!args.is_empty());
@@ -33,7 +33,7 @@ pub(super) fn emit_relation_predicate(
     let r = if statically_set {
         ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(intrinsic, vec![recv_op, other_op]),
+            InstKind::call(intrinsic, vec![recv_op, other_op]),
             Type::I64,
             None,
         )
@@ -41,7 +41,7 @@ pub(super) fn emit_relation_predicate(
         let other_any = ctx.box_to_any_from_expr(args[0], other_op);
         let r = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.set_relation_setlike,
                 vec![recv_op, other_any, Operand::ConstI64(setlike_op)],
             ),
@@ -74,7 +74,7 @@ pub(super) fn emit_setop(
     ctx: &mut LowerCtx<'_>,
     recv_op: Operand,
     args: &[ExprId],
-    intrinsic: FuncId,
+    intrinsic: crate::ssa::Kernel,
     setlike_op: i64,
 ) -> Operand {
     debug_assert!(!args.is_empty());
@@ -87,7 +87,7 @@ pub(super) fn emit_setop(
     if statically_set {
         let v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(intrinsic, vec![recv_op, other_op]),
+            InstKind::call(intrinsic, vec![recv_op, other_op]),
             Type::Set,
             None,
         );
@@ -96,7 +96,7 @@ pub(super) fn emit_setop(
     let other_any = ctx.box_to_any_from_expr(args[0], other_op);
     let v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.set_setop_setlike,
             vec![recv_op, other_any, Operand::ConstI64(setlike_op)],
         ),

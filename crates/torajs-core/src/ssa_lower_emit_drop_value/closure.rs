@@ -90,7 +90,7 @@ pub(super) fn emit_drop_closure(ctx: &mut LowerCtx, val: Operand) {
     ctx.cur_block = generic_blk;
     let generic = ctx.intrinsics.value_drop_heap;
     ctx.f
-        .append_void(ctx.cur_block, InstKind::Call(generic, vec![val]));
+        .append_void(ctx.cur_block, InstKind::call(generic, vec![val]));
     ctx.f.set_term(ctx.cur_block, Terminator::Br(after));
     ctx.cur_block = drop_blk;
     emit_drop_fn_call(ctx, val, after);
@@ -142,7 +142,12 @@ fn emit_drop_fn_call(ctx: &mut LowerCtx, val: Operand, after: BlockId) {
     let drop_void_sig = intern_fn_sig(ctx.fn_sigs, vec![Type::Ptr], Type::Void);
     ctx.f.append_void(
         ctx.cur_block,
-        InstKind::CallIndirect(drop_void_sig, Operand::Value(drop_fn_ptr), vec![val]),
+        InstKind::CallIndirect(
+            crate::ssa::IndirectTag::transitional_rt(),
+            drop_void_sig,
+            Operand::Value(drop_fn_ptr),
+            vec![val],
+        ),
     );
     ctx.f.set_term(ctx.cur_block, Terminator::Br(after));
 }

@@ -87,7 +87,7 @@ fn try_lower_weakref_deref(
     // (member access on a narrowed deref result was a loud reject).
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(ctx.intrinsics.weakref_deref_any, vec![recv_op]),
+        InstKind::call(ctx.intrinsics.weakref_deref_any, vec![recv_op]),
         Type::Any,
         None,
     );
@@ -147,7 +147,7 @@ fn try_lower_weak_collection_method(
         let cur_block = ctx.cur_block;
         let av = ctx.f.append_inst(
             cur_block,
-            InstKind::Call(ctx.intrinsics.any_box, vec![tag, val]),
+            InstKind::call(ctx.intrinsics.any_box, vec![tag, val]),
             Type::Any,
             None,
         );
@@ -162,7 +162,7 @@ fn try_lower_weak_collection_method(
         let cur_block = ctx.cur_block;
         let v = ctx.f.append_inst(
             cur_block,
-            InstKind::Call(target, vec![recv_op, key_op, Operand::Value(av)]),
+            InstKind::call(target, vec![recv_op, key_op, Operand::Value(av)]),
             Type::Any,
             None,
         );
@@ -195,7 +195,7 @@ fn try_lower_weak_collection_method(
         let cur_block = ctx.cur_block;
         let av = ctx.f.append_inst(
             cur_block,
-            InstKind::Call(ctx.intrinsics.any_box, vec![tag, val]),
+            InstKind::call(ctx.intrinsics.any_box, vec![tag, val]),
             Type::Any,
             None,
         );
@@ -229,7 +229,7 @@ fn try_lower_weak_collection_method(
     let cur_block = ctx.cur_block;
     if ret_ty == Type::Void {
         ctx.f
-            .append_void(cur_block, InstKind::Call(target, full_args));
+            .append_void(cur_block, InstKind::call(target, full_args));
         // RC-4 F2 — an illegal key on set/add recorded a pending
         // TypeError in the key helper; propagate it here.
         if is_setter {
@@ -246,7 +246,7 @@ fn try_lower_weak_collection_method(
     }
     let v = ctx
         .f
-        .append_inst(cur_block, InstKind::Call(target, full_args), ret_ty, None);
+        .append_inst(cur_block, InstKind::call(target, full_args), ret_ty, None);
     settle_owned_key(ctx, args[0], &key_raw);
     if matches!(m_name.as_str(), "has" | "delete") {
         // Emit into the CURRENT block, not the pre-settle snapshot —
@@ -331,7 +331,7 @@ fn lower_weak_key(ctx: &mut LowerCtx<'_>, eid: ExprId, is_setter: bool) -> (Oper
         };
         let p = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(helper, vec![raw]),
+            InstKind::call(helper, vec![raw]),
             Type::Ptr,
             None,
         );
@@ -356,7 +356,7 @@ fn lower_weak_key(ctx: &mut LowerCtx<'_>, eid: ExprId, is_setter: bool) -> (Oper
         };
         let v = ctx.f.append_inst(
             cur_block,
-            InstKind::Call(ctx.intrinsics.any_box, vec![tag, val]),
+            InstKind::call(ctx.intrinsics.any_box, vec![tag, val]),
             Type::Any,
             None,
         );
@@ -369,7 +369,7 @@ fn lower_weak_key(ctx: &mut LowerCtx<'_>, eid: ExprId, is_setter: bool) -> (Oper
     };
     let p = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(helper, vec![av]),
+        InstKind::call(helper, vec![av]),
         Type::Ptr,
         None,
     );

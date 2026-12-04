@@ -8,13 +8,14 @@
 //! answers the frozen template object — a BORROW of the per-site
 //! cached cell (see `ssa_lower_call_template_object`).
 
-use crate::ssa::{FuncId, Module, Type};
+use crate::ssa::Kernel;
+use crate::ssa::{Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
 pub(crate) struct TemplateIds {
-    pub template_object_begin: FuncId,
-    pub template_object_str: FuncId,
-    pub template_object_end: FuncId,
+    pub template_object_begin: Kernel,
+    pub template_object_str: Kernel,
+    pub template_object_end: Kernel,
 }
 
 pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> TemplateIds {

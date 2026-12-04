@@ -37,7 +37,7 @@ pub(crate) fn try_lower_error_ctor_init(
     let init = ctx.intrinsics.error_ctor_init;
     ctx.f.append_void(
         cur_block,
-        InstKind::Call(init, vec![recv, message, options]),
+        InstKind::call(init, vec![recv, message, options]),
     );
     ctx.emit_throw_check(None);
     Some(Operand::ConstI64(0))
@@ -68,7 +68,7 @@ pub(crate) fn try_lower_error_proto_install(
     let install = ctx.intrinsics.error_proto_install;
     ctx.f.append_void(
         cur_block,
-        InstKind::Call(install, vec![Operand::ConstI64(tag as i64), name_op]),
+        InstKind::call(install, vec![Operand::ConstI64(tag as i64), name_op]),
     );
     // The lowered Str literal is a caller-owned temp — the runtime
     // entries take their own stakes (rc_inc on the name value).
@@ -94,7 +94,7 @@ pub(crate) fn try_lower_error_is_error(ctx: &mut LowerCtx<'_>, args: &[ExprId]) 
     let probe = ctx.intrinsics.error_is_error;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(probe, vec![v_op]),
+        InstKind::call(probe, vec![v_op]),
         Type::Bool,
         None,
     );
@@ -146,11 +146,14 @@ pub(crate) fn try_lower_register_native_error(
             .append_inst(cur_block, InstKind::FnAddr(fid), Type::FnSig(sig), None);
         let call = if slot < 0 {
             InstKind::Call(
-                ctx.fn_table[EVAL_ERROR_REGISTER],
+                ctx.fn_table
+                    .kernel(EVAL_ERROR_REGISTER)
+                    .expect("declared with its kernel")
+                    .into(),
                 vec![Operand::Value(fnaddr)],
             )
         } else {
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.register_native_error,
                 vec![Operand::ConstI64(slot), Operand::Value(fnaddr)],
             )

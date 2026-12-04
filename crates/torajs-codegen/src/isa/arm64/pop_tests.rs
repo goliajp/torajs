@@ -76,7 +76,12 @@ fn func(params: usize, body: fn(&mut Function, &[Operand]) -> Operand) -> Functi
 
 fn nine(f: &mut Function) -> Operand {
     let args = (1..=9).map(Operand::ConstI64).collect();
-    let r = f.append_inst(f.blocks[0].id, InstKind::Call(NINE, args), I, None);
+    let r = f.append_inst(
+        f.blocks[0].id,
+        InstKind::Call(torajs_core::ssa::CallTarget::post_settle(NINE), args),
+        I,
+        None,
+    );
     Operand::Value(r)
 }
 
@@ -129,7 +134,10 @@ fn the_epilogue_releases_the_area_with_the_frame() {
     // 16-byte area go in one post-index load
     let c = compile(
         &func(9, |f, _| {
-            f.append_void(f.blocks[0].id, InstKind::Call(DECL, Vec::new()));
+            f.append_void(
+                f.blocks[0].id,
+                InstKind::Call(torajs_core::ssa::CallTarget::post_settle(DECL), Vec::new()),
+            );
             Operand::ConstI64(7)
         }),
         1,
@@ -166,7 +174,10 @@ fn a_direct_call_gives_the_area_back_right_after_the_bl() {
     let c = compile(
         &func(0, |f, _| {
             let r = nine(f);
-            f.append_void(f.blocks[0].id, InstKind::Call(DECL, Vec::new()));
+            f.append_void(
+                f.blocks[0].id,
+                InstKind::Call(torajs_core::ssa::CallTarget::post_settle(DECL), Vec::new()),
+            );
             r
         }),
         0,
@@ -205,7 +216,10 @@ fn a_releasing_function_releases_its_area_for_a_callee_releasing_none() {
     // f(p0, ..., p8) { return BODY(p1, p0) }, releasing its one slot
     let c = compile(
         &func(9, |f, p| {
-            let call = InstKind::Call(BODY, vec![p[1], p[0]]);
+            let call = InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(BODY),
+                vec![p[1], p[0]],
+            );
             Operand::Value(f.append_inst(f.blocks[0].id, call, I, None))
         }),
         1,

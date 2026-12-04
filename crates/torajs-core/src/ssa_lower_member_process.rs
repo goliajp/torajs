@@ -35,7 +35,7 @@ pub(crate) fn try_lower(ctx: &mut LowerCtx<'_>, obj: ExprId, name: &str) -> Opti
             let cur_block = ctx.cur_block;
             let v = ctx.f.append_inst(
                 cur_block,
-                InstKind::Call(ctx.intrinsics.process_platform, Vec::new()),
+                InstKind::call(ctx.intrinsics.process_platform, Vec::new()),
                 Type::Str,
                 None,
             );
@@ -46,18 +46,21 @@ pub(crate) fn try_lower(ctx: &mut LowerCtx<'_>, obj: ExprId, name: &str) -> Opti
             let cur_block = ctx.cur_block;
             let v = ctx.f.append_inst(
                 cur_block,
-                InstKind::Call(ctx.intrinsics.process_argv, Vec::new()),
+                InstKind::call(ctx.intrinsics.process_argv, Vec::new()),
                 Type::Arr(arr_id),
                 None,
             );
             return Some(Operand::Value(v));
         }
         if n == "performance" && name == "timeOrigin" {
-            let f = ctx.fn_table[crate::ssa_lower_intrinsics_date::perf::TIME_ORIGIN];
+            let f = ctx
+                .fn_table
+                .kernel(crate::ssa_lower_intrinsics_date::perf::TIME_ORIGIN)
+                .expect("declared with its kernel");
             let cur_block = ctx.cur_block;
             let v = ctx
                 .f
-                .append_inst(cur_block, InstKind::Call(f, Vec::new()), Type::F64, None);
+                .append_inst(cur_block, InstKind::call(f, Vec::new()), Type::F64, None);
             return Some(Operand::Value(v));
         }
     }
@@ -73,7 +76,7 @@ pub(crate) fn try_lower(ctx: &mut LowerCtx<'_>, obj: ExprId, name: &str) -> Opti
         let cur_block = ctx.cur_block;
         let v = ctx.f.append_inst(
             cur_block,
-            InstKind::Call(ctx.intrinsics.process_getenv, vec![Operand::Value(key_str)]),
+            InstKind::call(ctx.intrinsics.process_getenv, vec![Operand::Value(key_str)]),
             Type::Str,
             None,
         );

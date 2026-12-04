@@ -228,7 +228,7 @@ pub(crate) fn emit_arg_conv(
         ArgConv::SubstrToStr => {
             let v = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.substr_to_owned, vec![op]),
+                InstKind::call(ctx.intrinsics.substr_to_owned, vec![op]),
                 Type::Str,
                 None,
             );

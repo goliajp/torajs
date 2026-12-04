@@ -9,7 +9,7 @@
 
 use crate::ast::ExprId;
 use crate::ast::type_ann::nullish::{is_nullish_marker, strip_nullish};
-use crate::ssa::{FuncId, InstKind, Module, Operand, StructId, Type};
+use crate::ssa::{InstKind, Module, Operand, StructId, Type};
 use crate::ssa_lower::{LowerCtx, declare_intrinsic};
 use crate::ssa_lower_checked_cast::CastSlot;
 use cells::{any_cell, fn_cell, same_cell};
@@ -217,7 +217,9 @@ pub(super) fn convert(
         Conv::Any => unreachable!("returned above"),
         Conv::Number(or_undef) => {
             let f = if *or_undef {
-                ctx.fn_table[NUMBER_OR_UNDEF]
+                ctx.fn_table
+                    .kernel(NUMBER_OR_UNDEF)
+                    .expect("declared with its kernel")
             } else {
                 ctx.intrinsics.anyv_cast_number
             };
@@ -267,7 +269,10 @@ pub(super) fn convert(
             same_cell(ctx, (got, field_ty), (obj_val, at), site)
         }),
         Conv::Refuse => {
-            let f = ctx.fn_table[REFUSE];
+            let f = ctx
+                .fn_table
+                .kernel(REFUSE)
+                .expect("declared with its kernel");
             call(ctx, f, vec![got, site], field_ty)
         }
     };
@@ -277,10 +282,15 @@ pub(super) fn convert(
 }
 
 /// A kernel call answering `ret`, then its throw check.
-pub(super) fn call(ctx: &mut LowerCtx<'_>, f: FuncId, args: Vec<Operand>, ret: Type) -> Operand {
+pub(super) fn call(
+    ctx: &mut LowerCtx<'_>,
+    f: crate::ssa::Kernel,
+    args: Vec<Operand>,
+    ret: Type,
+) -> Operand {
     let v = ctx
         .f
-        .append_inst(ctx.cur_block, InstKind::Call(f, args), ret, None);
+        .append_inst(ctx.cur_block, InstKind::call(f, args), ret, None);
     ctx.emit_throw_check(None);
     Operand::Value(v)
 }

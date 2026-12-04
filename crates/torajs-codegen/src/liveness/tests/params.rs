@@ -38,11 +38,15 @@ fn func(params: u32, values: Vec<ValueInfo>, blocks: Vec<Block>) -> Function {
         values,
         blocks,
         current_origin: None,
+        origin: Default::default(),
     }
 }
 
 fn call(result: u32, args: Vec<Operand>) -> Inst {
-    inst(Some(result), InstKind::Call(FuncId(9), args))
+    inst(
+        Some(result),
+        InstKind::Call(torajs_core::ssa::CallTarget::post_settle(FuncId(9)), args),
+    )
 }
 
 fn moves_from(f: &Function, arg: Gpr) -> bool {

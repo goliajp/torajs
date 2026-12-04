@@ -183,7 +183,7 @@ impl<'a> LowerCtx<'a> {
                 ArgConv::SubstrToStr => {
                     let v = self.f.append_inst(
                         self.cur_block,
-                        InstKind::Call(self.intrinsics.substr_to_owned, vec![a]),
+                        InstKind::call(self.intrinsics.substr_to_owned, vec![a]),
                         Type::Str,
                         None,
                     );
@@ -263,7 +263,7 @@ impl<'a> LowerCtx<'a> {
         let _ = &mut argv;
         let ret = self.f.append_inst(
             self.cur_block,
-            InstKind::Call(known_fid, argv),
+            InstKind::Call(crate::ssa::CallTarget::transitional(known_fid), argv),
             ret_ty,
             None,
         );
@@ -331,7 +331,12 @@ impl<'a> LowerCtx<'a> {
                 let ret_ty = self.fn_sigs[sig_id.0 as usize].1;
                 self.f.append_inst(
                     self.cur_block,
-                    InstKind::CallIndirect(sig_id, Operand::Value(fn_ptr_val), args),
+                    InstKind::CallIndirect(
+                        crate::ssa::IndirectTag::transitional_user(),
+                        sig_id,
+                        Operand::Value(fn_ptr_val),
+                        args,
+                    ),
                     ret_ty,
                     None,
                 )

@@ -45,7 +45,7 @@ pub(crate) fn try_lower(
     // release (`try_builtin_ctor_ident`'s shape).
     let recv = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.builtin_ctor_value,
             vec![Operand::ConstI64(tag)],
         ),

@@ -36,7 +36,7 @@ pub(crate) fn try_lower(
     ];
     let v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.split_part_concat_lit, args),
+        InstKind::call(ctx.intrinsics.split_part_concat_lit, args),
         Type::Str,
         None,
     );

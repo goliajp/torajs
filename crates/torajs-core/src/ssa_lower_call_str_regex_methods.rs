@@ -81,7 +81,7 @@ fn emit_replace_any_slot(
     };
     let v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(fid, call_args),
+        InstKind::call(fid, call_args),
         Type::Str,
         None,
     );
@@ -135,7 +135,7 @@ fn mint_pattern_regexp(
             let flags_v = ctx.intern_string_literal(flags_bytes);
             let re_v = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(
+                InstKind::call(
                     ctx.intrinsics.regexp_from_any,
                     vec![raw_arg, Operand::Value(flags_v)],
                 ),
@@ -160,7 +160,7 @@ fn mint_pattern_regexp(
             let flags_v = ctx.intern_string_literal(flags_bytes);
             let re_v = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(
+                InstKind::call(
                     ctx.intrinsics.regex_compile,
                     vec![pat_op, Operand::Value(flags_v)],
                 ),
@@ -387,7 +387,7 @@ pub(crate) fn try_lower(
     let recv_op = if recv_is_view {
         let owned = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.substr_to_owned, vec![raw_recv]),
+            InstKind::call(ctx.intrinsics.substr_to_owned, vec![raw_recv]),
             Type::Str,
             None,
         );
@@ -480,7 +480,7 @@ pub(crate) fn try_lower(
             None => (ctx.intrinsics.regex_drop, vec![re_op]),
         };
         ctx.f
-            .append_void(ctx.cur_block, InstKind::Call(fid, drop_args));
+            .append_void(ctx.cur_block, InstKind::call(fid, drop_args));
     }
     if recv_is_view {
         ctx.emit_drop_value(recv_op, Type::Str);

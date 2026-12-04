@@ -70,7 +70,7 @@ pub(crate) fn try_lower(
     }
     let out = ctx
         .f
-        .append_inst(ctx.cur_block, InstKind::Call(kernel, argv), Type::Any, None);
+        .append_inst(ctx.cur_block, InstKind::call(kernel, argv), Type::Any, None);
     ctx.emit_throw_check(None);
     if let Some(b) = text_read {
         ctx.release_read_box(b);

@@ -82,7 +82,7 @@ pub(crate) fn try_lower(
     let argv: Vec<Operand> = ops.iter().map(|(op, _, _)| *op).collect();
     let result = ctx
         .f
-        .append_inst(ctx.cur_block, InstKind::Call(target, argv), Type::Any, None);
+        .append_inst(ctx.cur_block, InstKind::call(target, argv), Type::Any, None);
     // Kernel borrows both values (it derives its own owned columns).
     for (op, we_boxed, eid) in ops {
         if we_boxed {

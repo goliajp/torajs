@@ -63,7 +63,7 @@ pub(crate) fn try_lower(
             let cur_block = ctx.cur_block;
             let v = ctx.f.append_inst(
                 cur_block,
-                InstKind::Call(ctx.intrinsics.regex_get_last_index, vec![obj_val]),
+                InstKind::call(ctx.intrinsics.regex_get_last_index, vec![obj_val]),
                 Type::F64,
                 None,
             );
@@ -73,7 +73,7 @@ pub(crate) fn try_lower(
             let cur_block = ctx.cur_block;
             let v = ctx.f.append_inst(
                 cur_block,
-                InstKind::Call(
+                InstKind::call(
                     ctx.intrinsics.regex_has_flag,
                     vec![obj_val, Operand::ConstI64(bit)],
                 ),
@@ -87,13 +87,13 @@ pub(crate) fn try_lower(
 
 fn call_string_helper(
     ctx: &mut LowerCtx<'_>,
-    intrinsic: crate::ssa::FuncId,
+    intrinsic: crate::ssa::Kernel,
     obj_val: Operand,
 ) -> Operand {
     let cur_block = ctx.cur_block;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(intrinsic, vec![obj_val]),
+        InstKind::call(intrinsic, vec![obj_val]),
         Type::Str,
         None,
     );

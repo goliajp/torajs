@@ -9,6 +9,7 @@ fn decl(name: &str) -> Function {
         blocks: vec![],
         values: vec![],
         current_origin: None,
+        origin: Default::default(),
     }
 }
 
@@ -29,7 +30,13 @@ fn v(i: u32) -> Operand {
 /// `extra` goes in b0 after the compare.
 fn module(alloc: &str, extra: Vec<Inst>) -> Module {
     let mut insts = vec![
-        mk(0, InstKind::Call(FuncId(0), vec![Operand::ConstI64(0)])),
+        mk(
+            0,
+            InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
+                vec![Operand::ConstI64(0)],
+            ),
+        ),
         mk(1, InstKind::Copy(Type::Ptr, v(0))),
         mk(2, InstKind::PtrToInt(v(1))),
         mk(3, InstKind::ICmp(IPred::Ne, v(2), Operand::ConstI64(0))),
@@ -72,6 +79,7 @@ fn module(alloc: &str, extra: Vec<Inst>) -> Module {
                     ty(Type::I64),
                 ],
                 current_origin: None,
+                origin: Default::default(),
             },
         ],
         ..Default::default()
@@ -161,7 +169,13 @@ fn any_read(alloc: &str) -> Module {
             blk(
                 0,
                 vec![
-                    mk(0, InstKind::Call(FuncId(0), vec![Operand::ConstI64(4)])),
+                    mk(
+                        0,
+                        InstKind::Call(
+                            torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
+                            vec![Operand::ConstI64(4)],
+                        ),
+                    ),
                     mk(1, InstKind::Load(Type::I64, v(0), 0)),
                     and(2, 1, MASK),
                     eq(3, 2, ANY),
@@ -193,6 +207,7 @@ fn any_read(alloc: &str) -> Module {
         .map(ty)
         .collect(),
         current_origin: None,
+        origin: Default::default(),
     };
     Module {
         funcs: vec![decl(alloc), main],

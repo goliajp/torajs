@@ -62,11 +62,11 @@ pub(crate) fn try_lower(ctx: &mut LowerCtx<'_>, name: &str, args: &[ExprId]) -> 
     let raw = ctx.lower_expr(*arg);
     let ty = ctx.operand_ty(&raw);
     let made = (ty != Type::Str).then(|| ctx.coerce_to_str(raw, ty));
-    let f = ctx.fn_table[name];
+    let f = ctx.fn_table.kernel(name).expect("declared with its kernel");
     let cur_block = ctx.cur_block;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(f, vec![made.unwrap_or(raw)]),
+        InstKind::call(f, vec![made.unwrap_or(raw)]),
         ret,
         None,
     );

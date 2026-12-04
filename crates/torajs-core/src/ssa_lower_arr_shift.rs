@@ -42,7 +42,7 @@ impl LowerCtx<'_> {
                 if elem_ty == Type::Any {
                     let v = self.f.append_inst(
                         self.cur_block,
-                        InstKind::Call(self.intrinsics.arr_any_shift, vec![arr_op]),
+                        InstKind::call(self.intrinsics.arr_any_shift, vec![arr_op]),
                         Type::Any,
                         None,
                     );
@@ -113,7 +113,7 @@ impl LowerCtx<'_> {
         self.cur_block = slow_blk;
         let v = self.f.append_inst(
             self.cur_block,
-            InstKind::Call(self.intrinsics.arr_shift, vec![Operand::Value(arr)]),
+            InstKind::call(self.intrinsics.arr_shift, vec![Operand::Value(arr)]),
             raw_ty,
             None,
         );

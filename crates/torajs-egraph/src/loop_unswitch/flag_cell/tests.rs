@@ -51,7 +51,10 @@ fn flag_store_loop(mask: i64, reread_in_latch: bool) -> Module {
     ];
     let kernel = Inst {
         result: None,
-        kind: InstKind::Call(FuncId(1), vec![v(0)]),
+        kind: InstKind::Call(
+            torajs_core::ssa::CallTarget::post_settle(FuncId(1)),
+            vec![v(0)],
+        ),
         origin: None,
     };
     let (mut cold, mut latch) = (
@@ -80,7 +83,13 @@ fn flag_store_loop(mask: i64, reread_in_latch: bool) -> Module {
             block(
                 0,
                 vec![
-                    inst(0, InstKind::Call(FuncId(0), vec![])),
+                    inst(
+                        0,
+                        InstKind::Call(
+                            torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
+                            vec![],
+                        ),
+                    ),
                     inst(1, InstKind::Load(Type::I64, v(0), 0)),
                     inst(
                         2,
@@ -113,6 +122,7 @@ fn flag_store_loop(mask: i64, reread_in_latch: bool) -> Module {
         ],
         values,
         current_origin: None,
+        origin: Default::default(),
     };
     Module {
         funcs: vec![f],
@@ -121,7 +131,7 @@ fn flag_store_loop(mask: i64, reread_in_latch: bool) -> Module {
 }
 
 fn calls_kernel(k: &InstKind) -> bool {
-    matches!(k, InstKind::Call(FuncId(1), _))
+    matches!(k, InstKind::Call(tgt, _) if tgt.fid() == FuncId(1))
 }
 
 #[test]
@@ -207,7 +217,10 @@ fn the_loop_kept_for_set_bits_is_not_copied_for_its_width_test() {
         f.values.push(ValueInfo { ty, name: None });
     }
     f.blocks[0].insts.extend([
-        inst(10, InstKind::Call(FuncId(2), vec![])),
+        inst(
+            10,
+            InstKind::Call(torajs_core::ssa::CallTarget::post_settle(FuncId(2)), vec![]),
+        ),
         inst(11, InstKind::Load(Type::I64, v(10), 0)),
         inst(
             12,

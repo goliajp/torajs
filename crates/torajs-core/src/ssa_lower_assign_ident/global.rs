@@ -26,7 +26,7 @@ pub(super) fn lower_global_ident_set(ctx: &mut LowerCtx<'_>, name: &str, value: 
     let cur_block = ctx.cur_block;
     let out = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(f, vec![Operand::Value(name_str), boxed]),
+        InstKind::call(f, vec![Operand::Value(name_str), boxed]),
         Type::Any,
         None,
     );

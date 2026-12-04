@@ -28,7 +28,7 @@ pub(crate) fn try_lower_this_binding_throw(
     let raiser = ctx.intrinsics.this_binding_throw;
     ctx.f.append_void(
         cur_block,
-        InstKind::Call(raiser, vec![Operand::ConstI64(i64::from(bound))]),
+        InstKind::call(raiser, vec![Operand::ConstI64(i64::from(bound))]),
     );
     ctx.emit_throw_check(None);
     Some(Operand::ConstBool(false))
@@ -45,7 +45,7 @@ pub(crate) fn try_lower_tdz_raise(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Op
     let cur_block = ctx.cur_block;
     let raiser = ctx.intrinsics.throw_reference_error_tdz;
     ctx.f
-        .append_void(cur_block, InstKind::Call(raiser, vec![name]));
+        .append_void(cur_block, InstKind::call(raiser, vec![name]));
     ctx.emit_throw_check(None);
     Some(Operand::ConstBool(false))
 }

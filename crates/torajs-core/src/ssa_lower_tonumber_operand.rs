@@ -47,7 +47,7 @@ impl<'a> LowerCtx<'a> {
                 let boxed = self.box_for_read(eid, raw);
                 let n = self.f.append_inst(
                     self.cur_block,
-                    InstKind::Call(self.intrinsics.any_to_number, vec![boxed.op]),
+                    InstKind::call(self.intrinsics.any_to_number, vec![boxed.op]),
                     Type::F64,
                     None,
                 );
@@ -113,13 +113,13 @@ impl<'a> LowerCtx<'a> {
         let cur = self.cur_block;
         let tag = self.f.append_inst(
             cur,
-            InstKind::Call(self.intrinsics.any_unbox_tag, vec![raw]),
+            InstKind::call(self.intrinsics.any_unbox_tag, vec![raw]),
             Type::I64,
             None,
         );
         let n = self.f.append_inst(
             cur,
-            InstKind::Call(self.intrinsics.any_to_number, vec![raw]),
+            InstKind::call(self.intrinsics.any_to_number, vec![raw]),
             Type::F64,
             None,
         );

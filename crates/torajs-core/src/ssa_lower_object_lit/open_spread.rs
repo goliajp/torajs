@@ -24,7 +24,7 @@ pub(super) fn rebuild(
 ) -> Operand {
     let obj_ty = Type::Obj(sid);
     let held = ctx.push_throw_temp(cell, obj_ty);
-    let fresh = InstKind::Call(ctx.intrinsics.dynobj_alloc, Vec::new());
+    let fresh = InstKind::call(ctx.intrinsics.dynobj_alloc, Vec::new());
     let dynobj = ctx.f.append_inst(ctx.cur_block, fresh, Type::Ptr, None);
     let slot = ctx.alloca(Type::Ptr, Some("__open_spread_slot"));
     let store = InstKind::Store(Operand::Value(dynobj), Operand::Value(slot), 0);
@@ -80,7 +80,7 @@ fn copy_source(ctx: &mut LowerCtx<'_>, slot: crate::ssa::ValueId, s: &SpreadSrc)
             Operand::Value(ctx.intern_string_literal(&names.join(",")))
         }
     };
-    let call = InstKind::Call(
+    let call = InstKind::call(
         ctx.intrinsics.dynobj_spread_from,
         vec![Operand::Value(slot), src, excluded],
     );
@@ -115,10 +115,10 @@ fn set_member(
     };
     let tag = ctx
         .f
-        .append_inst(ctx.cur_block, InstKind::Call(tag, vec![v]), Type::I64, None);
+        .append_inst(ctx.cur_block, InstKind::call(tag, vec![v]), Type::I64, None);
     let val = ctx
         .f
-        .append_inst(ctx.cur_block, InstKind::Call(val, vec![v]), Type::I64, None);
+        .append_inst(ctx.cur_block, InstKind::call(val, vec![v]), Type::I64, None);
     let (tag, val) = (Operand::Value(tag), Operand::Value(val));
     ctx.emit_dynobj_set(slot, name.as_wtf8(), tag, val, SetLane::General);
 }

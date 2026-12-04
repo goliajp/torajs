@@ -11,39 +11,40 @@
 //! Grows with future brand-check kernels (`#x in o`, private write
 //! miss).
 
-use crate::ssa::{FuncId, Module, Type};
+use crate::ssa::Kernel;
+use crate::ssa::{Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
 pub(crate) struct PrivateIds {
-    pub any_member_get_priv_tag: FuncId,
+    pub any_member_get_priv_tag: Kernel,
     /// The value twin — slice 2c's foreign store answers here too.
-    pub any_member_get_priv_value: FuncId,
-    pub any_member_priv_has: FuncId,
-    pub any_member_set_priv: FuncId,
+    pub any_member_get_priv_value: Kernel,
+    pub any_member_priv_has: Kernel,
+    pub any_member_set_priv: Kernel,
     /// RFC 20260916 slice 2a — a class's private-method brand install.
-    pub priv_install: FuncId,
+    pub priv_install: Kernel,
     /// The install cursor of a class instance cell (-1 otherwise).
-    pub priv_cursor: FuncId,
+    pub priv_cursor: Kernel,
     /// The brand-check TypeError.
-    pub priv_brand_fail: FuncId,
+    pub priv_brand_fail: Kernel,
     /// RFC 20260917-class-eval-unit K1 — wires one evaluation of a
     /// unit class (the identity private brands will compare).
-    pub class_unit_wire: FuncId,
+    pub class_unit_wire: Kernel,
     /// K2 — a class instance's hidden evaluation slot (0 otherwise).
-    pub priv_unit_word: FuncId,
+    pub priv_unit_word: Kernel,
     /// K5-2 — whether two evaluation words agree at a chain depth.
-    pub class_unit_same_at: FuncId,
+    pub class_unit_same_at: Kernel,
     /// K5-3 — the evaluation a word stands under at a chain depth.
-    pub class_unit_home: FuncId,
+    pub class_unit_home: Kernel,
     /// K6-2 — PrivateFieldAdd onto an instance that is no layout cell.
-    pub priv_field_define: FuncId,
+    pub priv_field_define: Kernel,
     /// K4-1 — one evaluation's static method face onto its class
     /// object (`unit, name Str, adapter vaddr, flags`).
-    pub class_unit_static_method_define: FuncId,
+    pub class_unit_static_method_define: Kernel,
     /// K4-3 — its accessor twin (`unit, name Str, get vaddr, set vaddr`).
-    pub class_unit_static_accessor_define: FuncId,
+    pub class_unit_static_accessor_define: Kernel,
     /// K4-2 — one static field (`unit, name Str, value tag, value`).
-    pub class_unit_static_field_define: FuncId,
+    pub class_unit_static_field_define: Kernel,
 }
 
 pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> PrivateIds {

@@ -55,10 +55,13 @@ fn lower_random_fill(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Option<Operand>
     let ops = crate::ssa_lower_new::lower_borrowed_any_pair(ctx, std::slice::from_ref(arg));
     let view = ops[0].0;
     let cur_block = ctx.cur_block;
-    let f = ctx.fn_table[RANDOM_FILL];
+    let f = ctx
+        .fn_table
+        .kernel(RANDOM_FILL)
+        .expect("declared with its kernel");
     let status = ctx
         .f
-        .append_inst(cur_block, InstKind::Call(f, vec![view]), Type::I64, None);
+        .append_inst(cur_block, InstKind::call(f, vec![view]), Type::I64, None);
     crate::ssa_lower_new::release_borrowed_any_pair(ctx, ops);
     ctx.emit_throw_check(None);
     Some(Operand::Value(status))
@@ -69,10 +72,13 @@ fn lower_random_uuid(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Option<Operand>
         return None;
     }
     let cur_block = ctx.cur_block;
-    let f = ctx.fn_table[RANDOM_UUID];
+    let f = ctx
+        .fn_table
+        .kernel(RANDOM_UUID)
+        .expect("declared with its kernel");
     let v = ctx
         .f
-        .append_inst(cur_block, InstKind::Call(f, Vec::new()), Type::Str, None);
+        .append_inst(cur_block, InstKind::call(f, Vec::new()), Type::Str, None);
     ctx.emit_throw_check(None);
     Some(Operand::Value(v))
 }

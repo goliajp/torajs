@@ -222,7 +222,7 @@ fn clone_for_to_sorted(
     if *elem_ty == Type::Any {
         let v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.arr_any_slice,
                 vec![recv_op, Operand::ConstI64(0), Operand::Value(len)],
             ),
@@ -236,7 +236,7 @@ fn clone_for_to_sorted(
         let fill = crate::ssa_lower_str_arr_inplace::hole_fill_for(ctx, *elem_ty);
         let v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.arr_copy_get, vec![recv_op, fill]),
+            InstKind::call(ctx.intrinsics.arr_copy_get, vec![recv_op, fill]),
             // The clone of an `Arr<Substr>` is `Arr<Str>` (views
             // do not leave their split block — rotation 468);
             // the sort below then runs on owned strings.

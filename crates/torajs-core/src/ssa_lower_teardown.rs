@@ -63,6 +63,6 @@ pub(crate) fn emit_main_teardown(ctx: &mut LowerCtx<'_>) {
     crate::ssa_lower_main_exit::emit_class_cell_registry_release(ctx);
     ctx.f.append_void(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.cycle_at_exit_drain, vec![]),
+        InstKind::call(ctx.intrinsics.cycle_at_exit_drain, vec![]),
     );
 }

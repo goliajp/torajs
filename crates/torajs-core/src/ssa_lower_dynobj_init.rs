@@ -42,7 +42,7 @@ impl<'a> LowerCtx<'a> {
         // per-field set shares (see `emit_dynobj_set`).
         let dynobj = self.f.append_inst(
             self.cur_block,
-            InstKind::Call(self.intrinsics.dynobj_alloc, Vec::new()),
+            InstKind::call(self.intrinsics.dynobj_alloc, Vec::new()),
             Type::Ptr,
             None,
         );

@@ -244,7 +244,7 @@ pub(crate) fn lower_own_then_invoke(
     let cur_block = ctx.cur_block;
     let result = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.any_method_call,
             vec![
                 recv,
@@ -276,7 +276,7 @@ pub(crate) fn lower_own_then_invoke(
     let cur_block = ctx.cur_block;
     let out = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.promise_patched_result,
             vec![Operand::Value(result), Operand::ConstI64(2)],
         ),

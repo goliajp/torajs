@@ -50,7 +50,7 @@ pub(crate) fn try_lower(
             let cur_block = ctx.cur_block;
             let v = ctx.f.append_inst(
                 cur_block,
-                InstKind::Call(
+                InstKind::call(
                     ctx.intrinsics.arr_member_value,
                     vec![obj_val, Operand::Value(key_str)],
                 ),
@@ -81,7 +81,7 @@ fn lower_fnprops_read(ctx: &mut LowerCtx<'_>, obj_val: Operand, name: &str) -> O
     let cur_block = ctx.cur_block;
     let tag = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.fnprops_get_own,
             vec![obj_val, Operand::Value(key_str), Operand::Value(slot)],
         ),
@@ -98,7 +98,7 @@ fn lower_fnprops_read(ctx: &mut LowerCtx<'_>, obj_val: Operand, name: &str) -> O
     let cur_block = ctx.cur_block;
     let box_v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.any_box,
             vec![Operand::Value(tag), Operand::Value(value)],
         ),

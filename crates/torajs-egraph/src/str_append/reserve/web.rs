@@ -142,12 +142,14 @@ impl Web {
             InstKind::Call(fid, args) if k.appends.contains(fid) && !is_v(&args[0]) => true,
             InstKind::Call(fid, args) if k.appends.contains(fid) => {
                 self.appends.push(at.0);
-                self.utf16 &= Some(*fid) == k.append_lit
+                self.utf16 &= Some(fid.fid()) == k.append_lit
                     && matches!(args.get(2), Some(Operand::ConstI64(meta))
                         if (*meta as u64) & STR_FLAG_IS_LATIN1 == 0);
                 inst.result.map(|w| joined.push(w)).is_some()
             }
-            InstKind::Call(fid, args) if *fid == k.drop => inst.result.is_none() && args.len() == 1,
+            InstKind::Call(fid, args) if fid.fid() == k.drop => {
+                inst.result.is_none() && args.len() == 1
+            }
             InstKind::Call(fid, args) => k.readers.get(fid).is_some_and(|slots| {
                 args.iter()
                     .enumerate()

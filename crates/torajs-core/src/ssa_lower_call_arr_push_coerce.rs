@@ -91,7 +91,7 @@ pub(crate) fn coerce_push_value(
         (Type::Bool, Type::Any) => {
             let b = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.any_to_bool, vec![val]),
+                InstKind::call(ctx.intrinsics.any_to_bool, vec![val]),
                 Type::Bool,
                 None,
             );
@@ -115,7 +115,7 @@ pub(crate) fn coerce_push_value(
         (Type::Str, Type::Substr) => {
             let owned = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.substr_to_owned, vec![val]),
+                InstKind::call(ctx.intrinsics.substr_to_owned, vec![val]),
                 Type::Str,
                 None,
             );

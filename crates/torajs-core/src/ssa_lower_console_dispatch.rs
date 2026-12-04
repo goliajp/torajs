@@ -14,7 +14,7 @@
 //! `crate::ssa_lower::LowerCtx` type.
 
 use crate::ast::{BinOp as AstBinOp, Expr, ExprId};
-use crate::ssa::{FuncId, InstKind, Operand, Type};
+use crate::ssa::{InstKind, Operand, Type};
 use crate::ssa_lower::LowerCtx;
 
 impl<'a> LowerCtx<'a> {
@@ -51,7 +51,7 @@ impl<'a> LowerCtx<'a> {
     /// (Pre-knife-2, only Str/F64/Bool/I64 had `_err` twins and every
     /// other type silently printed to stdout — content right, stream
     /// wrong.)
-    pub(crate) fn console_print_target(&self, arg_ty: Type) -> FuncId {
+    pub(crate) fn console_print_target(&self, arg_ty: Type) -> crate::ssa::Kernel {
         match arg_ty {
             Type::Str => self.intrinsics.str_print,
             // V3-18 m1.h.34 — Substr layout differs from Str
@@ -157,22 +157,27 @@ impl<'a> LowerCtx<'a> {
     /// silently print to the wrong stream. Both switch intrinsics
     /// drain the buffer they leave, so `2>&1` keeps caller order;
     /// they never throw (fn_meta no-throw set).
-    pub(crate) fn emit_console_print(&mut self, method: &str, target: FuncId, arg: Operand) {
+    pub(crate) fn emit_console_print(
+        &mut self,
+        method: &str,
+        target: crate::ssa::Kernel,
+        arg: Operand,
+    ) {
         let to_stderr = matches!(method, "error" | "warn");
         if to_stderr {
             let cb = self.cur_block;
             self.f.append_void(
                 cb,
-                InstKind::Call(self.intrinsics.io_sink_to_stderr, vec![]),
+                InstKind::call(self.intrinsics.io_sink_to_stderr, vec![]),
             );
         }
         let cb = self.cur_block;
-        self.f.append_void(cb, InstKind::Call(target, vec![arg]));
+        self.f.append_void(cb, InstKind::call(target, vec![arg]));
         if to_stderr {
             let cb = self.cur_block;
             self.f.append_void(
                 cb,
-                InstKind::Call(self.intrinsics.io_sink_to_stdout, vec![]),
+                InstKind::call(self.intrinsics.io_sink_to_stdout, vec![]),
             );
         }
     }

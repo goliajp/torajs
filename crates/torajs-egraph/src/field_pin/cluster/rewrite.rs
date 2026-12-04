@@ -25,7 +25,7 @@ pub(super) fn entry(member: &Function, body: FuncId) -> Function {
     let b0 = f.add_block();
     let ok = f.add_block();
     let thrown = f.add_block();
-    let call = InstKind::Call(body, params);
+    let call = InstKind::Call(torajs_core::ssa::CallTarget::post_settle(body), params);
     let result = match f.ret {
         Type::Void => {
             f.append_void(b0, call);
@@ -149,7 +149,7 @@ pub(super) fn retarget(
             && let Some(&body) = body_of.get(t)
             && passes_own(recv, args)
         {
-            *t = body;
+            *t = torajs_core::ssa::CallTarget::post_settle(body);
         }
     }
 }

@@ -237,7 +237,7 @@ fn emit_park_transfer(
 ) {
     let v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.dstr_park_pending,
             vec![recv, Operand::Value(iter_slot), Operand::Value(idx_slot)],
         ),
@@ -266,7 +266,7 @@ fn emit_walk(
     let arr_ty = Type::Arr(arr_id);
     let dst = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.arr_alloc_any, vec![Operand::ConstI64(0)]),
+        InstKind::call(ctx.intrinsics.arr_alloc_any, vec![Operand::ConstI64(0)]),
         arr_ty,
         None,
     );
@@ -326,7 +326,7 @@ fn emit_walk(
     ctx.cur_block = step_blk;
     let live = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.any_iter_next,
             vec![
                 recv,
@@ -366,13 +366,13 @@ fn emit_walk(
     );
     let tag_v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.any_unbox_tag, vec![Operand::Value(out_v)]),
+        InstKind::call(ctx.intrinsics.any_unbox_tag, vec![Operand::Value(out_v)]),
         Type::I64,
         None,
     );
     let val_v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.any_unbox_value, vec![Operand::Value(out_v)]),
+        InstKind::call(ctx.intrinsics.any_unbox_value, vec![Operand::Value(out_v)]),
         Type::I64,
         None,
     );
@@ -384,7 +384,7 @@ fn emit_walk(
     );
     let new_dst = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.arr_push_any,
             vec![
                 Operand::Value(cur_dst),
@@ -425,7 +425,7 @@ fn emit_walk(
         None => {
             ctx.f.append_void(
                 ctx.cur_block,
-                InstKind::Call(
+                InstKind::call(
                     ctx.intrinsics.any_iter_close,
                     vec![recv, Operand::Value(iter_slot)],
                 ),

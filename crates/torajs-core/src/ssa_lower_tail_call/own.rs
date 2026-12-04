@@ -161,14 +161,14 @@ fn retarget_adapter(
     let mut calls = 0;
     for inst in &mut block.insts {
         match &mut inst.kind {
-            InstKind::Call(callee, args) if *callee == body => {
+            InstKind::Call(callee, args) if callee.fid() == body => {
                 let argv_face = args.iter().any(|a| {
                     matches!(a, Operand::Value(v) if *v != env && f.values[v.0 as usize].ty == Type::Ptr)
                 });
                 if argv_face {
                     return None;
                 }
-                *callee = copy;
+                callee.transitional_retarget(copy);
                 calls += 1;
             }
             InstKind::Call(callee, _)

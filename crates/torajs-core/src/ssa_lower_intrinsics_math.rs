@@ -20,62 +20,63 @@
 //!   pointer and returns the lossless sum.
 //! - `math_random() -> f64` — Math.random, [0, 1).
 
-use crate::ssa::{FuncId, Module, Type};
+use crate::ssa::Kernel;
+use crate::ssa::{Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
 pub(crate) struct MathIds {
-    pub math_sqrt: FuncId,
-    pub math_abs: FuncId,
-    pub math_floor: FuncId,
-    pub math_ceil: FuncId,
-    pub math_log: FuncId,
-    pub math_exp: FuncId,
-    pub math_sign: FuncId,
-    pub math_round: FuncId,
-    pub math_trunc: FuncId,
-    pub math_pow: FuncId,
-    pub math_min: FuncId,
-    pub math_max: FuncId,
-    pub math_sin: FuncId,
-    pub math_cos: FuncId,
-    pub math_tan: FuncId,
-    pub math_asin: FuncId,
-    pub math_acos: FuncId,
-    pub math_atan: FuncId,
-    pub math_atan2: FuncId,
-    pub math_log2: FuncId,
-    pub math_log10: FuncId,
-    pub math_cbrt: FuncId,
-    pub math_sinh: FuncId,
-    pub math_cosh: FuncId,
-    pub math_tanh: FuncId,
-    pub math_asinh: FuncId,
-    pub math_acosh: FuncId,
-    pub math_atanh: FuncId,
-    pub math_expm1: FuncId,
-    pub math_log1p: FuncId,
-    pub math_imul: FuncId,
-    pub math_clz32: FuncId,
-    pub math_fround: FuncId,
-    pub math_sum_precise: FuncId,
-    pub math_sum_precise_i64: FuncId,
-    pub math_f16round: FuncId,
-    pub math_random: FuncId,
+    pub math_sqrt: Kernel,
+    pub math_abs: Kernel,
+    pub math_floor: Kernel,
+    pub math_ceil: Kernel,
+    pub math_log: Kernel,
+    pub math_exp: Kernel,
+    pub math_sign: Kernel,
+    pub math_round: Kernel,
+    pub math_trunc: Kernel,
+    pub math_pow: Kernel,
+    pub math_min: Kernel,
+    pub math_max: Kernel,
+    pub math_sin: Kernel,
+    pub math_cos: Kernel,
+    pub math_tan: Kernel,
+    pub math_asin: Kernel,
+    pub math_acos: Kernel,
+    pub math_atan: Kernel,
+    pub math_atan2: Kernel,
+    pub math_log2: Kernel,
+    pub math_log10: Kernel,
+    pub math_cbrt: Kernel,
+    pub math_sinh: Kernel,
+    pub math_cosh: Kernel,
+    pub math_tanh: Kernel,
+    pub math_asinh: Kernel,
+    pub math_acosh: Kernel,
+    pub math_atanh: Kernel,
+    pub math_expm1: Kernel,
+    pub math_log1p: Kernel,
+    pub math_imul: Kernel,
+    pub math_clz32: Kernel,
+    pub math_fround: Kernel,
+    pub math_sum_precise: Kernel,
+    pub math_sum_precise_i64: Kernel,
+    pub math_f16round: Kernel,
+    pub math_random: Kernel,
     /// RFC 20260801-ns-object-value — the Math namespace object as a
     /// first-class value (interned immortal singleton, Any).
-    pub ns_object_math: FuncId,
-    pub ns_object_console: FuncId,
+    pub ns_object_math: Kernel,
+    pub ns_object_console: Kernel,
     /// RFC 20260807-global-object G2 — the globalThis singleton as a
     /// first-class value (same immortal pre-filled dynobj lane).
-    pub globalthis_object: FuncId,
+    pub globalthis_object: Kernel,
 }
 
 pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> MathIds {
     // Helper closures for the common shapes.
-    let f_to_f = |m: &mut Module, t: &mut crate::ssa::FnTable, name: &'static str| -> FuncId {
+    let f_to_f = |m: &mut Module, t: &mut crate::ssa::FnTable, name: &'static str| -> Kernel {
         declare_intrinsic(m, t, name, &[Type::F64], Type::F64)
     };
-    let ff_to_f = |m: &mut Module, t: &mut crate::ssa::FnTable, name: &'static str| -> FuncId {
+    let ff_to_f = |m: &mut Module, t: &mut crate::ssa::FnTable, name: &'static str| -> Kernel {
         declare_intrinsic(m, t, name, &[Type::F64, Type::F64], Type::F64)
     };
     MathIds {

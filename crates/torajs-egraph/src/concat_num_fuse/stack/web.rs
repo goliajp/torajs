@@ -58,21 +58,21 @@ pub(super) fn mint_of(inst: &Inst, k: &Kernels, ix: &Index<'_>) -> Option<(u64, 
         return None;
     };
     inst.result?;
-    if Some(*fid) == k.to_str && args.len() == 1 {
+    if Some(fid.fid()) == k.to_str && args.len() == 1 {
         let bytes = (HDR_BYTES + I64_DIGITS_MAX).next_multiple_of(8);
         return Some((bytes, Mint::ToStr));
     }
-    if Some(*fid) == k.part_lit && args.len() == 5 {
+    if Some(fid.fid()) == k.part_lit && args.len() == 5 {
         return Some((VIEW_LIT_CELL, Mint::PartLit));
     }
     if args.len() != 2 {
         return None;
     }
-    if Some(*fid) == k.view_concat {
+    if Some(fid.fid()) == k.view_concat {
         let (bits, meta) = (*k.lit_imms.get(static_sid(&args[1], ix)?.0 as usize)?)?;
         return Some((VIEW_LIT_CELL, Mint::ViewLit { bits, meta }));
     }
-    if Some(*fid) != k.concat {
+    if Some(fid.fid()) != k.concat {
         return None;
     }
     let sid = static_sid(&args[0], ix)?;
@@ -108,7 +108,7 @@ pub(super) fn role(inst: &Inst, v: ValueId, k: &Kernels) -> Role {
     let is_v = |op: &Operand| *op == Operand::Value(v);
     match &inst.kind {
         InstKind::Copy(_, op) if is_v(op) => inst.result.map_or(Role::Escape, Role::Copy),
-        InstKind::Call(fid, args) if *fid == k.drop => {
+        InstKind::Call(fid, args) if fid.fid() == k.drop => {
             if inst.result.is_none() && args.len() == 1 {
                 Role::Drop
             } else {

@@ -120,7 +120,7 @@ pub(crate) fn emit_script_global_var_bind(
     let f = ctx.intrinsics.global_var_bind;
     ctx.f.append_void(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             f,
             vec![
                 Operand::Value(name_str),

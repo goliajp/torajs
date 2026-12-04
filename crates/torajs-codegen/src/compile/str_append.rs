@@ -69,7 +69,7 @@ impl StrAppendLit {
         let InstKind::Call(fid, args) = kind else {
             return None;
         };
-        if *fid != self.func {
+        if fid.fid() != self.func {
             return None;
         }
         let [

@@ -137,7 +137,7 @@ fn lower_props_runtime_walk(ctx: &mut LowerCtx, args: &[ExprId], obj_raw: &Opera
         let boxed = ctx.box_to_any_from_expr(args[1], props_op);
         ctx.f.append_void(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.throw_typeerror_if_props_nullish, vec![boxed]),
+            InstKind::call(ctx.intrinsics.throw_typeerror_if_props_nullish, vec![boxed]),
         );
         ctx.emit_throw_check(None);
         // §20.1.2.3.1 step 1 ToObject — the nullish gate alone
@@ -148,7 +148,7 @@ fn lower_props_runtime_walk(ctx: &mut LowerCtx, args: &[ExprId], obj_raw: &Opera
         // NULL (walk no-op, so none is emitted).
         ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.define_props_source_gate, vec![boxed]),
+            InstKind::call(ctx.intrinsics.define_props_source_gate, vec![boxed]),
             Type::Ptr,
             None,
         );
@@ -156,7 +156,7 @@ fn lower_props_runtime_walk(ctx: &mut LowerCtx, args: &[ExprId], obj_raw: &Opera
     } else if matches!(props_ty, Type::Any) {
         ctx.f.append_void(
             ctx.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.throw_typeerror_if_props_nullish,
                 vec![props_op],
             ),
@@ -197,7 +197,7 @@ fn lower_props_runtime_walk(ctx: &mut LowerCtx, args: &[ExprId], obj_raw: &Opera
             // kernel as a pointer (SIGSEGV on numbers).
             let gated = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.define_props_source_gate, vec![props_op]),
+                InstKind::call(ctx.intrinsics.define_props_source_gate, vec![props_op]),
                 Type::Ptr,
                 None,
             );
@@ -219,7 +219,7 @@ fn lower_props_runtime_walk(ctx: &mut LowerCtx, args: &[ExprId], obj_raw: &Opera
         );
         ctx.f.append_void(
             ctx.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.dynobj_define_properties_from,
                 vec![Operand::Value(slot), Operand::Value(props_ptr)],
             ),

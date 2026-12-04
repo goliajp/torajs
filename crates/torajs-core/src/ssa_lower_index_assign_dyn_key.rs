@@ -85,7 +85,7 @@ impl<'a> LowerCtx<'a> {
                 let cur_block = self.cur_block;
                 let p = self.f.append_inst(
                     cur_block,
-                    crate::ssa::InstKind::Call(self.intrinsics.anyv_to_property_key, vec![k_raw]),
+                    crate::ssa::InstKind::call(self.intrinsics.anyv_to_property_key, vec![k_raw]),
                     Type::Ptr,
                     None,
                 );
@@ -124,7 +124,7 @@ impl<'a> LowerCtx<'a> {
         let cur_block = self.cur_block;
         self.f.append_void(
             cur_block,
-            crate::ssa::InstKind::Call(self.intrinsics.anyv_require_object_coercible, vec![*recv]),
+            crate::ssa::InstKind::call(self.intrinsics.anyv_require_object_coercible, vec![*recv]),
         );
         self.emit_throw_check(None);
     }
@@ -276,7 +276,7 @@ impl<'a> LowerCtx<'a> {
             let cur_block = self.cur_block;
             let p = self.f.append_inst(
                 cur_block,
-                crate::ssa::InstKind::Call(self.intrinsics.anyv_to_property_key, vec![k_raw]),
+                crate::ssa::InstKind::call(self.intrinsics.anyv_to_property_key, vec![k_raw]),
                 Type::Ptr,
                 None,
             );

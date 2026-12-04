@@ -60,7 +60,7 @@ pub(crate) fn forin_key_live(
             let boxed = ctx.box_to_any(obj_op);
             return Some(ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.any_has_property, vec![boxed, key]),
+                InstKind::call(ctx.intrinsics.any_has_property, vec![boxed, key]),
                 Type::I64,
                 None,
             ));
@@ -69,7 +69,7 @@ pub(crate) fn forin_key_live(
     };
     Some(ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(fid, vec![obj_op, key]),
+        InstKind::call(fid, vec![obj_op, key]),
         Type::I64,
         None,
     ))

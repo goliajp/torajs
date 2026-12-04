@@ -7,17 +7,18 @@
 //! method dispatch, which are already declared — a new builtin
 //! class does not need one intrinsic per property.
 
-use crate::ssa::{FuncId, Module, Type};
+use crate::ssa::Kernel;
+use crate::ssa::{Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
 pub(crate) struct BufferIds {
-    pub arraybuffer_create: FuncId,
-    pub arraybuffer_is_view: FuncId,
-    pub typedarray_create: FuncId,
-    pub typedarray_is_kind: FuncId,
-    pub uint8array_from_base64: FuncId,
-    pub uint8array_from_hex: FuncId,
-    pub dataview_create: FuncId,
+    pub arraybuffer_create: Kernel,
+    pub arraybuffer_is_view: Kernel,
+    pub typedarray_create: Kernel,
+    pub typedarray_is_kind: Kernel,
+    pub uint8array_from_base64: Kernel,
+    pub uint8array_from_hex: Kernel,
+    pub dataview_create: Kernel,
 }
 
 pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> BufferIds {

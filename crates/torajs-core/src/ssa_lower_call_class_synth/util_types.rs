@@ -45,11 +45,14 @@ pub(crate) fn try_lower(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Option<Opera
     } else {
         (ctx.box_owned_from_expr(args[0], raw, is_borrow), true)
     };
-    let f = ctx.fn_table[IS_PROMISE];
+    let f = ctx
+        .fn_table
+        .kernel(IS_PROMISE)
+        .expect("declared with its kernel");
     let cur_block = ctx.cur_block;
     let v = ctx
         .f
-        .append_inst(cur_block, InstKind::Call(f, vec![v_op]), Type::Bool, None);
+        .append_inst(cur_block, InstKind::call(f, vec![v_op]), Type::Bool, None);
     if boxed {
         ctx.emit_drop_value(v_op, Type::Any);
     }

@@ -28,7 +28,7 @@ pub(super) fn apply(
     let mut replace: HashMap<ValueId, Operand> = HashMap::default();
     for block in func.blocks.iter_mut() {
         block.insts.retain_mut(|inst| match &inst.kind {
-            InstKind::Call(f, args) if *f == fids.alloc => {
+            InstKind::Call(f, args) if f.fid() == fids.alloc => {
                 if let (Some(r), [Operand::ConstI64(n)]) = (inst.result, args.as_slice())
                     && cands.contains_key(&r)
                 {

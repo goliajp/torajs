@@ -99,7 +99,7 @@ impl<'a> StrFacts<'a> {
         match self.def(v) {
             Some(InstKind::StaticStrRef(id)) => self.lens.get(id.0 as usize).copied().unwrap_or(0),
             Some(InstKind::Copy(Type::Str, Operand::Value(x))) => self.min_len_at(*x, depth + 1),
-            Some(InstKind::Call(f, args)) if Some(*f) == self.concat => match args.first() {
+            Some(InstKind::Call(f, args)) if Some(f.fid()) == self.concat => match args.first() {
                 Some(Operand::Value(a)) => self.min_len_at(*a, depth + 1),
                 _ => 0,
             },

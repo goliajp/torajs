@@ -32,7 +32,7 @@ pub(super) fn take_cast(
     let pair = vec![Operand::Value(tag), Operand::Value(v)];
     let boxed = Operand::Value(append(
         ctx,
-        InstKind::Call(ctx.intrinsics.any_box, pair),
+        InstKind::call(ctx.intrinsics.any_box, pair),
         Type::Any,
     ));
     if matches!(e_ty, Type::Closure(_)) {
@@ -95,8 +95,11 @@ pub(super) fn check_fn(ctx: &mut LowerCtx, boxed: Operand) {
     let parked = ctx.push_throw_temp(boxed, Type::Any);
     let site = crate::ssa_lower_checked_cast::site_line(CastSlot::Assign, "function");
     let site = Operand::Value(ctx.intern_string_literal(site.as_str()));
-    let check = ctx.fn_table[crate::ssa_lower_intrinsics_any_cast::CHECK_FN];
-    let call = InstKind::Call(check, vec![boxed, site]);
+    let check = ctx
+        .fn_table
+        .kernel(crate::ssa_lower_intrinsics_any_cast::CHECK_FN)
+        .expect("declared with its kernel");
+    let call = InstKind::call(check, vec![boxed, site]);
     ctx.f.append_void(ctx.cur_block, call);
     ctx.emit_throw_check(None);
     ctx.pop_throw_temp(parked);
@@ -114,9 +117,12 @@ fn cast(ctx: &mut LowerCtx, boxed: Operand, e_ty: Type, ann: &str) -> Option<Ope
         }
         Type::Arr(_) => crate::ssa_lower_assign_slot_fit::arr_slot_takes_any(ctx, e_ty, Type::Any)
             .map(|kind| {
-                let fid = ctx.fn_table["__torajs_arr_from_any_typed"];
+                let fid = ctx
+                    .fn_table
+                    .kernel("__torajs_arr_from_any_typed")
+                    .expect("declared with its kernel");
                 let argv = vec![boxed, Operand::ConstI64(kind)];
-                Operand::Value(append(ctx, InstKind::Call(fid, argv), e_ty))
+                Operand::Value(append(ctx, InstKind::call(fid, argv), e_ty))
             }),
         t => crate::ssa_lower_checked_cast::plan::cell_tag(t).map(|tag| {
             let site = crate::ssa_lower_checked_cast::site_line(slot, ann);
@@ -124,7 +130,7 @@ fn cast(ctx: &mut LowerCtx, boxed: Operand, e_ty: Type, ann: &str) -> Option<Ope
             let argv = vec![boxed, Operand::ConstI64(tag as i64), site];
             Operand::Value(append(
                 ctx,
-                InstKind::Call(ctx.intrinsics.anyv_cast_cell, argv),
+                InstKind::call(ctx.intrinsics.anyv_cast_cell, argv),
                 t,
             ))
         }),
@@ -182,8 +188,8 @@ fn shared(ctx: &mut LowerCtx, boxed: Operand, face: Type, ann: &str) -> Option<O
         ))
     };
     let (name, argv) = kernel.unwrap_or(("__torajs_arr_cell_from_any", vec![boxed]));
-    let fid = ctx.fn_table[name];
-    let cell = append(ctx, InstKind::Call(fid, argv), face);
+    let fid = ctx.fn_table.kernel(name).expect("declared with its kernel");
+    let cell = append(ctx, InstKind::call(fid, argv), face);
     ctx.emit_throw_check(None);
     Some(Operand::Value(cell))
 }

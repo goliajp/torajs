@@ -65,11 +65,11 @@ pub(crate) fn try_lower(ctx: &mut LowerCtx<'_>, name: &str, args: &[ExprId]) -> 
     // a string in an `any` slot, or a substring view, made a Str first
     let made = (ty != Type::Str).then(|| ctx.coerce_to_str(raw, ty));
     ops.push(made.unwrap_or(raw));
-    let f = ctx.fn_table[name];
+    let f = ctx.fn_table.kernel(name).expect("declared with its kernel");
     let cur_block = ctx.cur_block;
     let v = ctx
         .f
-        .append_inst(cur_block, InstKind::Call(f, ops), Type::Str, None);
+        .append_inst(cur_block, InstKind::call(f, ops), Type::Str, None);
     if let Some(made) = made {
         ctx.emit_drop_value(made, Type::Str);
     }

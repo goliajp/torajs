@@ -42,7 +42,7 @@ impl<'a> LowerCtx<'a> {
         );
         let dst = self.f.append_inst(
             self.cur_block,
-            InstKind::Call(self.intrinsics.arr_alloc, vec![Operand::Value(src_len)]),
+            InstKind::call(self.intrinsics.arr_alloc, vec![Operand::Value(src_len)]),
             declared_ty,
             None,
         );
@@ -102,7 +102,7 @@ impl<'a> LowerCtx<'a> {
         );
         let owned = self.f.append_inst(
             self.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 self.intrinsics.substr_to_owned,
                 vec![Operand::Value(substr_v)],
             ),

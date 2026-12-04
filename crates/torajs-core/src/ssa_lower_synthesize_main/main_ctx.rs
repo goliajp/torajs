@@ -38,7 +38,7 @@ pub(crate) struct MainEnv<'a> {
     pub(crate) contextual_any: &'a HashSet<ExprId>,
     pub(crate) num_f64_slots: &'a crate::num_width::WidthTable,
     pub(crate) promise_thunks: &'a crate::ssa_lower_promise_thunk::PromiseThunks,
-    pub(crate) class_drop_fids: &'a HashMap<u32, FuncId>,
+    pub(crate) class_drop_fids: &'a HashMap<u32, crate::ssa::RtBody>,
     pub(crate) boxed_entries: &'a HashMap<FuncId, (FuncId, ssa::SigId)>,
 }
 

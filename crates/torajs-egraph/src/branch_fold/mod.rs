@@ -385,6 +385,7 @@ mod tests {
                 block(9, vec![], Terminator::Br(BlockId(7))),
             ],
             current_origin: None,
+            origin: Default::default(),
         }
     }
 
@@ -514,7 +515,15 @@ mod tests {
                 block(
                     0,
                     vec![
-                        inst(0, InstKind::Call(torajs_core::ssa::FuncId(0), vec![])),
+                        inst(
+                            0,
+                            InstKind::Call(
+                                torajs_core::ssa::CallTarget::post_settle(
+                                    torajs_core::ssa::FuncId(0),
+                                ),
+                                vec![],
+                            ),
+                        ),
                         inst(1, InstKind::ICmp(IPred::Sgt, v(0), c(5))),
                     ],
                     Terminator::CondBr {
@@ -527,6 +536,7 @@ mod tests {
                 block(2, vec![], Terminator::Ret(None)),
             ],
             current_origin: None,
+            origin: Default::default(),
         };
         let mut stats = BranchFoldStats::default();
         fold_in_function(&mut f, &[], None, &mut stats);
@@ -552,7 +562,15 @@ mod tests {
                 block(
                     0,
                     vec![
-                        inst(0, InstKind::Call(torajs_core::ssa::FuncId(0), vec![])),
+                        inst(
+                            0,
+                            InstKind::Call(
+                                torajs_core::ssa::CallTarget::post_settle(
+                                    torajs_core::ssa::FuncId(0),
+                                ),
+                                vec![],
+                            ),
+                        ),
                         inst(1, InstKind::ICmp(IPred::Ne, v(0), v(0))),
                     ],
                     Terminator::CondBr {
@@ -565,6 +583,7 @@ mod tests {
                 block(2, vec![], Terminator::Ret(None)),
             ],
             current_origin: None,
+            origin: Default::default(),
         };
         let mut stats = BranchFoldStats::default();
         fold_in_function(&mut f, &[], None, &mut stats);

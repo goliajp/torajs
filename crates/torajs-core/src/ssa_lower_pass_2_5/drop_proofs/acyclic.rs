@@ -254,7 +254,7 @@ impl<'a> Private<'a> {
                 InstKind::StoreDyn(v, p, _) | InstKind::StoreDynScaled8(v, p, _) => {
                     !own(p) && !holds(v) && !is(maybe, v)
                 }
-                InstKind::Call(g, args) => self.call_ok(i, *g, args, &holds),
+                InstKind::Call(g, args) => self.call_ok(i, g.fid(), args, &holds),
                 k => {
                     let mut ok = true;
                     crate::ssa::visit_value_operands(k, |v| ok &= !maybe[v.0 as usize]);

@@ -47,7 +47,7 @@ pub(super) fn emit_stage(ctx: &mut LowerCtx<'_>, arr_ptr: ValueId) -> (ValueId, 
     }
     let list = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.arr_sort_stage, vec![Operand::Value(arr_ptr)]),
+        InstKind::call(ctx.intrinsics.arr_sort_stage, vec![Operand::Value(arr_ptr)]),
         ty,
         None,
     );
@@ -67,7 +67,7 @@ pub(super) fn emit_write_back(
     ctx.unpark_owned_temp(tok);
     ctx.f.append_void(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.arr_sort_write_back,
             vec![
                 Operand::Value(arr_ptr),

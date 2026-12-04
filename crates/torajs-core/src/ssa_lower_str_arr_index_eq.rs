@@ -133,7 +133,7 @@ pub(crate) fn emit_compare(
         ),
         Type::Str => ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.str_eq, vec![Operand::Value(elem), needle]),
+            InstKind::call(ctx.intrinsics.str_eq, vec![Operand::Value(elem), needle]),
             Type::Bool,
             None,
         ),
@@ -144,7 +144,7 @@ pub(crate) fn emit_compare(
         // answered -1 — on `let` and `const` alike.
         Type::Substr => ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.substr_eq_str,
                 vec![Operand::Value(elem), needle],
             ),
@@ -165,7 +165,7 @@ pub(crate) fn emit_compare(
             if matches!(needle_ty, Type::Any) {
                 ctx.f.append_inst(
                     ctx.cur_block,
-                    InstKind::Call(
+                    InstKind::call(
                         ctx.intrinsics.any_any_strict_eq,
                         vec![Operand::Value(elem), needle],
                     ),
@@ -221,7 +221,7 @@ pub(crate) fn emit_compare(
                 };
                 ctx.f.append_inst(
                     ctx.cur_block,
-                    InstKind::Call(
+                    InstKind::call(
                         ctx.intrinsics.any_strict_eq,
                         vec![Operand::Value(elem), Operand::ConstI64(tag), value],
                     ),
@@ -340,13 +340,13 @@ fn emit_compare_any_needle(
             };
             let tag = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(tag_fid, vec![Operand::Value(elem)]),
+                InstKind::call(tag_fid, vec![Operand::Value(elem)]),
                 Type::I64,
                 None,
             );
             let value = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(value_fid, vec![Operand::Value(elem)]),
+                InstKind::call(value_fid, vec![Operand::Value(elem)]),
                 Type::I64,
                 None,
             );
@@ -357,7 +357,7 @@ fn emit_compare_any_needle(
             };
             return ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(
+                InstKind::call(
                     fid,
                     vec![needle, Operand::Value(tag), Operand::Value(value)],
                 ),
@@ -426,7 +426,7 @@ fn emit_compare_any_needle(
             };
             return ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(fid, vec![needle, Operand::Value(tag), Operand::Value(bits)]),
+                InstKind::call(fid, vec![needle, Operand::Value(tag), Operand::Value(bits)]),
                 Type::Bool,
                 None,
             );
@@ -442,7 +442,7 @@ fn emit_compare_any_needle(
     };
     ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(fid, vec![needle, Operand::ConstI64(tag), value]),
+        InstKind::call(fid, vec![needle, Operand::ConstI64(tag), value]),
         Type::Bool,
         None,
     )

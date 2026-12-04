@@ -209,6 +209,7 @@ mod tests {
             ],
             blocks,
             current_origin: None,
+            origin: Default::default(),
         }
     }
     fn run(f: &mut Function) -> KnownBranchStats {

@@ -146,7 +146,7 @@ impl<'a> AnyHolds<'a> {
                 }
                 if let InstKind::Call(callee, args) = &inst.kind {
                     for (idx, arg) in args.iter().enumerate() {
-                        let key = (*callee, idx);
+                        let key = (callee.fid(), idx);
                         if matches!(self.params.get(&key), Some(Holds::Cells(_))) {
                             let step = self.eval(fid, arg);
                             changed |= widen(&mut self.params, key, step);
@@ -339,9 +339,15 @@ mod tests {
         let entry = caller.add_block();
         let c = cell(&mut caller, entry, 1);
         let b = boxed(&mut caller, entry, BOX_HEAP, c);
-        caller.append_void(entry, InstKind::Call(ctor, vec![b]));
+        caller.append_void(
+            entry,
+            InstKind::Call(crate::ssa::CallTarget::post_settle(ctor), vec![b]),
+        );
         let n = boxed(&mut caller, entry, BOX_NULL, Operand::ConstI64(0));
-        caller.append_void(entry, InstKind::Call(ctor, vec![n]));
+        caller.append_void(
+            entry,
+            InstKind::Call(crate::ssa::CallTarget::post_settle(ctor), vec![n]),
+        );
         caller.set_term(entry, Terminator::Ret(None));
         push(&mut m, caller);
         let holds = AnyHolds::of(&m);
@@ -363,14 +369,20 @@ mod tests {
         let mut adapter = Function::new("__boxed_ctor", Type::Void);
         let entry = adapter.add_block();
         let num = boxed(&mut adapter, entry, 2, Operand::ConstI64(7));
-        adapter.append_void(entry, InstKind::Call(ctor, vec![num]));
+        adapter.append_void(
+            entry,
+            InstKind::Call(crate::ssa::CallTarget::post_settle(ctor), vec![num]),
+        );
         adapter.set_term(entry, Terminator::Ret(None));
         let a = push(&mut m, adapter);
         let mut caller = Function::new("f", Type::Void);
         let entry = caller.add_block();
         let c = cell(&mut caller, entry, 1);
         let b = boxed(&mut caller, entry, BOX_HEAP, c);
-        caller.append_void(entry, InstKind::Call(ctor, vec![b]));
+        caller.append_void(
+            entry,
+            InstKind::Call(crate::ssa::CallTarget::post_settle(ctor), vec![b]),
+        );
         caller.set_term(entry, Terminator::Ret(None));
         push(&mut m, caller);
         let holds = AnyHolds::of(&m);
@@ -404,7 +416,10 @@ mod tests {
         let entry = caller.add_block();
         caller.append_inst(entry, InstKind::FnAddr(g), Type::Ptr, None);
         let n = boxed(&mut caller, entry, BOX_NULL, Operand::ConstI64(0));
-        caller.append_void(entry, InstKind::Call(g, vec![n]));
+        caller.append_void(
+            entry,
+            InstKind::Call(crate::ssa::CallTarget::post_settle(g), vec![n]),
+        );
         caller.set_term(entry, Terminator::Ret(None));
         push(&mut m, caller);
         let holds = AnyHolds::of(&m);
@@ -422,7 +437,10 @@ mod tests {
         let mut caller = Function::new("f", Type::Void);
         let entry = caller.add_block();
         let n = boxed(&mut caller, entry, BOX_NULL, Operand::ConstI64(0));
-        caller.append_void(entry, InstKind::Call(fid, vec![n]));
+        caller.append_void(
+            entry,
+            InstKind::Call(crate::ssa::CallTarget::post_settle(fid), vec![n]),
+        );
         caller.set_term(entry, Terminator::Ret(None));
         push(&mut m, caller);
         assert_eq!(
@@ -444,7 +462,12 @@ mod tests {
         let mut m = module();
         let mut f = Function::new("f", Type::Void);
         let entry = f.add_block();
-        let bx = f.append_inst(entry, InstKind::Call(FuncId(0), vec![]), Type::Ptr, None);
+        let bx = f.append_inst(
+            entry,
+            InstKind::Call(crate::ssa::CallTarget::post_settle(FuncId(0)), vec![]),
+            Type::Ptr,
+            None,
+        );
         let n = boxed(&mut f, entry, BOX_NULL, Operand::ConstI64(0));
         f.append_void(entry, InstKind::Store(n, Operand::Value(bx), 0));
         let read = f.append_inst(
@@ -467,7 +490,12 @@ mod tests {
         let mut f = Function::new("f", Type::Void);
         let entry = f.add_block();
         let num = boxed(&mut f, entry, 2, Operand::ConstI64(7));
-        let call = f.append_inst(entry, InstKind::Call(FuncId(0), vec![]), Type::Any, None);
+        let call = f.append_inst(
+            entry,
+            InstKind::Call(crate::ssa::CallTarget::post_settle(FuncId(0)), vec![]),
+            Type::Any,
+            None,
+        );
         f.set_term(entry, Terminator::Ret(None));
         let fid = push(&mut m, f);
         let holds = AnyHolds::of(&m);
@@ -489,7 +517,13 @@ mod tests {
         let mut f = Function::new("f", Type::Void);
         let p = f.add_param(Type::Any, "x");
         let entry = f.add_block();
-        f.append_void(entry, InstKind::Call(FuncId(0), vec![Operand::Value(p)]));
+        f.append_void(
+            entry,
+            InstKind::Call(
+                crate::ssa::CallTarget::post_settle(FuncId(0)),
+                vec![Operand::Value(p)],
+            ),
+        );
         f.set_term(entry, Terminator::Ret(None));
         push(&mut m, f);
         let holds = AnyHolds::of(&m);

@@ -212,7 +212,7 @@ pub(crate) fn try_lower(
 
     let result = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.any_index_method_call,
             vec![
                 recv,

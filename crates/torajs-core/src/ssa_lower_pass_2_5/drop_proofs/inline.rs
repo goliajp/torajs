@@ -90,7 +90,7 @@ pub(crate) fn sites(module: &Module) -> Vec<Site> {
         for (b, blk) in f.blocks.iter().enumerate() {
             if let [call] = blk.insts.as_slice()
                 && let InstKind::Call(c, args) = &call.kind
-                && Some(*c) == buffer
+                && Some(c.fid()) == buffer
                 && let [cell] = args.as_slice()
                 && let Some(sid) = sid_of(cell)
                 && leaf_layout(module, sid)
@@ -192,7 +192,7 @@ pub(super) fn skip_unbagged(
                 let leg = &f.blocks[then_blk.0 as usize];
                 leg.term == Terminator::Br(s.blk)
                     && matches!(leg.insts.as_slice(),
-                        [call] if matches!(&call.kind, InstKind::Call(c, _) if *c == seam))
+                        [call] if matches!(&call.kind, InstKind::Call(c, _) if c.fid() == seam))
             }
             _ => false,
         });

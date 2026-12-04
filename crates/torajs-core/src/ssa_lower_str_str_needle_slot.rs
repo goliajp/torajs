@@ -91,7 +91,7 @@ pub(crate) fn lower(ctx: &mut LowerCtx<'_>, a: ExprId, which: i64) -> Operand {
     let cur = ctx.cur_block;
     let _ = ctx.f.append_inst(
         cur,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.anyv_reject_regexp_needle,
             vec![boxed, Operand::ConstI64(which)],
         ),

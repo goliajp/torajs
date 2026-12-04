@@ -15,7 +15,7 @@ pub(crate) fn try_lower_close_pending(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -
     let cur_block = ctx.cur_block;
     ctx.f.append_void(
         cur_block,
-        InstKind::Call(ctx.intrinsics.dstr_close_pending, vec![it]),
+        InstKind::call(ctx.intrinsics.dstr_close_pending, vec![it]),
     );
     ctx.emit_throw_check(None);
     Some(Operand::ConstI64(0))
@@ -32,7 +32,7 @@ pub(crate) fn try_lower_drain_rest(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> O
     let cur_block = ctx.cur_block;
     let out = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(ctx.intrinsics.dstr_drain_rest, vec![park, recv]),
+        InstKind::call(ctx.intrinsics.dstr_drain_rest, vec![park, recv]),
         crate::ssa::Type::Any,
         None,
     );
@@ -52,7 +52,7 @@ pub(crate) fn try_lower_park_take(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Op
     let cur_block = ctx.cur_block;
     let out = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(ctx.intrinsics.anyv_retain, vec![it]),
+        InstKind::call(ctx.intrinsics.anyv_retain, vec![it]),
         crate::ssa::Type::Any,
         None,
     );
@@ -78,7 +78,7 @@ pub(crate) fn try_lower_step_one(ctx: &mut LowerCtx<'_>, args: &[ExprId]) -> Opt
     let cur_block = ctx.cur_block;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.dstr_step_one,
             vec![cur, recv, Operand::Value(out_slot)],
         ),

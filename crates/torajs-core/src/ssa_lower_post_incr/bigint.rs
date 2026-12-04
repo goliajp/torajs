@@ -30,7 +30,7 @@ pub(super) fn step_slot(
     };
     let new_v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(fid, vec![Operand::Value(old), one]),
+        InstKind::call(fid, vec![Operand::Value(old), one]),
         Type::BigInt,
         None,
     );

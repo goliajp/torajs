@@ -87,7 +87,7 @@ pub(super) fn try_lower_static_method_reify(
     let define = ctx.intrinsics.static_method_define;
     ctx.f.append_void(
         cur_block,
-        InstKind::Call(
+        InstKind::call(
             define,
             vec![
                 Operand::ConstI64(tag as i64),
@@ -158,7 +158,7 @@ pub(super) fn try_lower_unit_static_method_reify(
     let define = ctx.intrinsics.class_unit_static_method_define;
     ctx.f.append_void(
         cur_block,
-        InstKind::Call(
+        InstKind::call(
             define,
             vec![
                 unit_op,
@@ -220,7 +220,7 @@ pub(super) fn try_lower_unit_static_accessor_reify(
     let define = ctx.intrinsics.class_unit_static_accessor_define;
     ctx.f.append_void(
         cur_block,
-        InstKind::Call(define, vec![unit_op, name_op, get_op, set_op]),
+        InstKind::call(define, vec![unit_op, name_op, get_op, set_op]),
     );
     let ty = ctx.operand_ty(&name_op);
     ctx.emit_drop_value(name_op, ty);
@@ -248,7 +248,7 @@ pub(super) fn try_lower_unit_static_field_define(
     let cur_block = ctx.cur_block;
     ctx.f.append_void(
         cur_block,
-        InstKind::Call(define, vec![unit_op, name_op, vtag, vvalue]),
+        InstKind::call(define, vec![unit_op, name_op, vtag, vvalue]),
     );
     let ty = ctx.operand_ty(&name_op);
     ctx.emit_drop_value(name_op, ty);
@@ -288,7 +288,7 @@ pub(super) fn try_lower_static_own_move_to_end(
     let mv = ctx.intrinsics.class_static_own_move_to_end;
     ctx.f.append_void(
         cur_block,
-        InstKind::Call(mv, vec![Operand::ConstI64(tag as i64), name_op]),
+        InstKind::call(mv, vec![Operand::ConstI64(tag as i64), name_op]),
     );
     // The lowered Str literal is a caller-owned temp — the move
     // carries the entry's OWN key cell across, never this one.
@@ -464,7 +464,7 @@ pub(super) fn try_lower_class_accessor_reify(
     };
     ctx.f.append_void(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             define,
             vec![Operand::ConstI64(tag as i64), name_op, get_op, set_op],
         ),

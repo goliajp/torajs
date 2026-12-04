@@ -188,7 +188,7 @@ pub(super) fn settle_frees(module: &mut Module, from: usize, late: &Late, arrays
             let InstKind::Call(fid, args) = &mut inst.kind else {
                 continue;
             };
-            let Some(&(sized, twin)) = twins.iter().find(|(s, _)| s == fid) else {
+            let Some(&(sized, twin)) = twins.iter().find(|(s, _)| fid.fid() == *s) else {
                 continue;
             };
             let [_, _, Operand::ConstI64(sid)] = args.as_slice() else {
@@ -197,7 +197,7 @@ pub(super) fn settle_frees(module: &mut Module, from: usize, late: &Late, arrays
             let sid = *sid;
             if arrays && sized == fr.leaf && late.holds[sid as u32 as usize] != own {
                 args.truncate(1);
-                *fid = fr.arr_heap;
+                *fid = fr.arr_heap.into();
                 continue;
             }
             let wider = *admits_wider
@@ -205,7 +205,7 @@ pub(super) fn settle_frees(module: &mut Module, from: usize, late: &Late, arrays
                 .or_insert_with(|| admits_wider_cell(layouts, sid as usize));
             if wider || late.open[sid as usize] || late.unsettled.contains(&(sid as usize)) {
                 args.truncate(1);
-                *fid = twin;
+                *fid = twin.into();
             } else {
                 args.truncate(2);
             }

@@ -23,7 +23,7 @@
 //! method dispatch arms below.
 
 use crate::ast::{Expr, ExprId};
-use crate::ssa::{FuncId, IPred, InstKind, Operand, Type};
+use crate::ssa::{IPred, InstKind, Operand, Type};
 use crate::ssa_lower::LowerCtx;
 use crate::ssa_lower::call_hold::Holds;
 
@@ -120,7 +120,7 @@ fn dispatch_map_method(
             }
             ctx.f.append_void(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.map_clear, vec![recv_op]),
+                InstKind::call(ctx.intrinsics.map_clear, vec![recv_op]),
             );
             Operand::ConstI64(0)
         }
@@ -166,11 +166,11 @@ fn emit_map_set(ctx: &mut LowerCtx<'_>, recv_op: Operand, args: &[ExprId]) -> Op
     }
     // a string key goes borrowed with no entry hint (k_tag holds -1)
     let call = match str_key {
-        true => InstKind::Call(
+        true => InstKind::call(
             ctx.intrinsics.map_set_str,
             vec![recv_op, k_val, k_tag, v_tag, v_val],
         ),
-        false => InstKind::Call(
+        false => InstKind::call(
             ctx.intrinsics.map_set,
             vec![recv_op, k_tag, k_val, v_tag, v_val],
         ),
@@ -219,7 +219,7 @@ fn emit_predicate_call(
     ctx: &mut LowerCtx<'_>,
     recv_op: Operand,
     args: &[ExprId],
-    intrinsic: FuncId,
+    intrinsic: crate::ssa::Kernel,
 ) -> Operand {
     // S264 — trailing args ignored per spec.
     debug_assert!(!args.is_empty());
@@ -231,7 +231,7 @@ fn emit_predicate_call(
     }
     let r = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(intrinsic, vec![recv_op, k_tag, k_val]),
+        InstKind::call(intrinsic, vec![recv_op, k_tag, k_val]),
         Type::I64,
         None,
     );
@@ -269,12 +269,12 @@ fn emit_map_get(ctx: &mut LowerCtx<'_>, recv_op: Operand, args: &[ExprId]) -> Op
     match emit_find_index(ctx, recv_op, args) {
         Ok(idx) => ctx.f.append_void(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.map_entry_get, vec![recv_op, idx, t, v]),
+            InstKind::call(ctx.intrinsics.map_entry_get, vec![recv_op, idx, t, v]),
         ),
         Err((k_tag, k_val, k_raw)) => {
             ctx.f.append_void(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.map_get, vec![recv_op, k_tag, k_val, t, v]),
+                InstKind::call(ctx.intrinsics.map_get, vec![recv_op, k_tag, k_val, t, v]),
             );
             // Chunk 566 share — settle an owned-temp key's mint ref.
             ctx.release_owned_temp(args[0], &k_raw);
@@ -295,7 +295,7 @@ fn emit_map_get(ctx: &mut LowerCtx<'_>, recv_op: Operand, args: &[ExprId]) -> Op
     // Wrap the (tag, val) into an Any-box.
     let box_v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.any_box,
             vec![Operand::Value(tag_v), Operand::Value(val_v)],
         ),
@@ -347,7 +347,7 @@ pub(crate) fn emit_find_index(
     };
     let idx = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.map_find_str, vec![recv_op, s]),
+        InstKind::call(ctx.intrinsics.map_find_str, vec![recv_op, s]),
         Type::I64,
         None,
     );
@@ -363,7 +363,7 @@ fn emit_has(ctx: &mut LowerCtx<'_>, recv_op: Operand, args: &[ExprId]) -> Operan
         Err((k_tag, k_val, k_raw)) => {
             let r = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.map_has, vec![recv_op, k_tag, k_val]),
+                InstKind::call(ctx.intrinsics.map_has, vec![recv_op, k_tag, k_val]),
                 Type::I64,
                 None,
             );
@@ -397,7 +397,7 @@ fn emit_iter_create(
     ctx: &mut LowerCtx<'_>,
     recv_op: Operand,
     args: &[ExprId],
-    intrinsic: FuncId,
+    intrinsic: crate::ssa::Kernel,
 ) -> Operand {
     // S277 — eval-and-drop trailing args.
     for &a in args.iter() {
@@ -405,7 +405,7 @@ fn emit_iter_create(
     }
     let v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(intrinsic, vec![recv_op]),
+        InstKind::call(intrinsic, vec![recv_op]),
         Type::MapIter,
         None,
     );

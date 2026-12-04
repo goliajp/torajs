@@ -107,6 +107,7 @@ pub(crate) fn synthesize_env_trace(
         f.append_void(
             at,
             InstKind::CallIndirect(
+                crate::ssa::IndirectTag::transitional_rt(),
                 visit_sig,
                 Operand::Value(visit_pid),
                 vec![
@@ -123,5 +124,6 @@ pub(crate) fn synthesize_env_trace(
         }
     }
     f.set_term(entry, Terminator::Ret(None));
+    crate::ssa::RtBody::mark(&mut f);
     f
 }

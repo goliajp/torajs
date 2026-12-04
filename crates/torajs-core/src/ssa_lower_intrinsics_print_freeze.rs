@@ -38,68 +38,69 @@
 //!   `obj_check_not_frozen` is the silent-ignore mutation guard
 //!   inline-checked by field-write codegen.
 
-use crate::ssa::{FuncId, Module, Type};
+use crate::ssa::Kernel;
+use crate::ssa::{Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
 pub(crate) struct PrintFreezeIds {
-    pub print_any: FuncId,
-    pub print_any_inline_top: FuncId,
-    pub io_putc_out: FuncId,
-    pub io_sink_to_stderr: FuncId,
-    pub io_sink_to_stdout: FuncId,
-    pub arr_print_i64_inline: FuncId,
-    pub arr_print_f64_inline: FuncId,
-    pub arr_print_bool_inline: FuncId,
-    pub arr_print_str_inline: FuncId,
-    pub arr_print_substr_inline: FuncId,
-    pub map_print_outer: FuncId,
-    pub set_print_outer: FuncId,
-    pub fn_print_outer: FuncId,
-    pub fnsig_to_str: FuncId,
-    pub fn_name_str: FuncId,
+    pub print_any: Kernel,
+    pub print_any_inline_top: Kernel,
+    pub io_putc_out: Kernel,
+    pub io_sink_to_stderr: Kernel,
+    pub io_sink_to_stdout: Kernel,
+    pub arr_print_i64_inline: Kernel,
+    pub arr_print_f64_inline: Kernel,
+    pub arr_print_bool_inline: Kernel,
+    pub arr_print_str_inline: Kernel,
+    pub arr_print_substr_inline: Kernel,
+    pub map_print_outer: Kernel,
+    pub set_print_outer: Kernel,
+    pub fn_print_outer: Kernel,
+    pub fnsig_to_str: Kernel,
+    pub fn_name_str: Kernel,
     /// RFC 20260719-fn-tostring-source B5 — erased-source ToString
     /// kernel keyed on a raw fn_addr (`String(f)` / template lane).
-    pub fn_source_str: FuncId,
+    pub fn_source_str: Kernel,
     /// §7.1.17 step 9 over a FnSig slot — ToPrimitive on the fn's
     /// canonical cell, source row when none is bound (hint arg).
-    pub fnsig_to_primitive_str: FuncId,
-    pub closure_name_str: FuncId,
+    pub fnsig_to_primitive_str: Kernel,
+    pub closure_name_str: Kernel,
     /// B5 — Closure-cell twin of `fn_source_str` (String(c) lane).
-    pub closure_source_str: FuncId,
+    pub closure_source_str: Kernel,
     /// RFC 20260721 刀 9 — plain-fn `.prototype` materialization
     /// (cell → owned AnyValue; undefined without `FLAG_FN_PROTO`).
-    pub closure_prototype_any: FuncId,
+    pub closure_prototype_any: Kernel,
     /// `__torajs_closure_length_or(recv_any, fallback) -> i64` — the
     /// typed lane's `.length`, runtime-first with the compile-time
     /// arity as the fallback.
-    pub closure_length_or: FuncId,
+    pub closure_length_or: Kernel,
     /// RFC 20260721 刀 4 — kind-keyed `.constructor` reflection (a
     /// generator / async cell → its kind's, else %Function%).
-    pub closure_ctor_value: FuncId,
-    pub any_to_str: FuncId,
+    pub closure_ctor_value: Kernel,
+    pub any_to_str: Kernel,
     /// `__torajs_anyv_to_str_param`: ToString for a value landing in a
     /// declared `string` slot — `undefined` keeps the Str undefined
     /// sentinel instead of becoming the text "undefined". The pair
     /// kernel above is the real §7.1.17 and must stay that way.
-    pub any_to_str_slot: FuncId,
+    pub any_to_str_slot: Kernel,
     /// The number twin of `any_to_str_slot`: an Any landing in a
     /// declared `number` SLOT a kernel fills keeps the F64 undefined
     /// sentinel instead of taking §7.1.4. Not for `Number(x)`.
-    pub any_to_f64_slot: FuncId,
+    pub any_to_f64_slot: Kernel,
     /// §23.1.3.30.2 steps 5-8 pre-probe for Any elements (刀 7 G8a).
-    pub any_sort_undef_pre: FuncId,
+    pub any_sort_undef_pre: Kernel,
     /// §13.15.3 concat-position twin — ToPrimitive(default) first.
-    pub any_to_str_prim: FuncId,
-    pub any_to_str_box: FuncId,
-    pub any_to_display_str: FuncId,
-    pub obj_freeze: FuncId,
-    pub obj_freeze_any: FuncId,
-    pub obj_is_frozen: FuncId,
-    pub obj_check_not_frozen: FuncId,
+    pub any_to_str_prim: Kernel,
+    pub any_to_str_box: Kernel,
+    pub any_to_display_str: Kernel,
+    pub obj_freeze: Kernel,
+    pub obj_freeze_any: Kernel,
+    pub obj_is_frozen: Kernel,
+    pub obj_check_not_frozen: Kernel,
     /// The slow leg behind the typed `instance.field = v` store once the
     /// cell's header says it is frozen or its declared fields were
     /// redefined: the any-lane [[Set]].
-    pub obj_field_set_exotic: FuncId,
+    pub obj_field_set_exotic: Kernel,
 }
 
 // CARVE-OUT: dispatch table — a flat declare_intrinsic list (one

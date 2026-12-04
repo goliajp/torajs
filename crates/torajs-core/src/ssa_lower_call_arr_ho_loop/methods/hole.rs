@@ -66,7 +66,7 @@ pub(in crate::ssa_lower_call_arr_ho_loop) fn emit_map_hole_block(
     };
     ctx.f.append_void(
         ctx.cur_block,
-        InstKind::Call(mark, vec![Operand::Value(dst.arr_ptr)]),
+        InstKind::call(mark, vec![Operand::Value(dst.arr_ptr)]),
     );
     ctx.f.set_term(ctx.cur_block, Terminator::Br(step_blk));
     ctx.cur_block = saved;

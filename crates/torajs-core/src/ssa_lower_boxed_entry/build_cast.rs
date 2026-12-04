@@ -91,7 +91,7 @@ pub(super) fn emit_param_cast(
     let args = vec![av, plan_bits, vtables, site];
     let plan = (cast.members, cast.proto_keys, cast.crossed);
     let kernel = (coerce.ids.cast_obj_entries).pick(coerce.ids.cast_obj, plan);
-    let p = f.append_inst(entry, InstKind::Call(kernel, args), Type::Ptr, None);
+    let p = f.append_inst(entry, InstKind::call(kernel, args), Type::Ptr, None);
     let bits = f.append_inst(
         entry,
         InstKind::PtrToInt(Operand::Value(p)),
@@ -100,7 +100,7 @@ pub(super) fn emit_param_cast(
     );
     let held = f.append_inst(
         entry,
-        InstKind::Call(
+        InstKind::call(
             intr.any_box,
             vec![Operand::ConstI64(4), Operand::Value(bits)],
         ),
@@ -131,7 +131,7 @@ pub(super) fn emit_cast_check(
     }
     let pending = f.append_inst(
         entry,
-        InstKind::Call(coerce.ids.throw_check, vec![]),
+        InstKind::call(coerce.ids.throw_check, vec![]),
         Type::I64,
         None,
     );
@@ -161,7 +161,7 @@ pub(super) fn emit_cast_check(
     drop_settle_temps(f, bail, intr.any_unbox_settle, settle_temps);
     let undef = f.append_inst(
         bail,
-        InstKind::Call(
+        InstKind::call(
             intr.any_box,
             vec![Operand::ConstI64(5), Operand::ConstI64(0)],
         ),

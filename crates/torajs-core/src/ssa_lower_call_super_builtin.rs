@@ -32,7 +32,7 @@ pub(crate) fn try_lower(
         Expr::Ident(n) => n.strip_prefix(PREFIX)?.to_string(),
         _ => return None,
     };
-    let fid = *ctx.fn_table.get("__torajs_super_builtin_method")?;
+    let fid = ctx.fn_table.kernel("__torajs_super_builtin_method")?;
     // args[0] is the desugar's `this` (the subclass receiver);
     // box at the any-lane boundary (borrow-shaped, the kernel
     // borrows the receiver).
@@ -53,12 +53,14 @@ pub(crate) fn try_lower(
         .iter()
         .any(|a| matches!(ctx.ast.get_expr(*a), Expr::Spread { .. }))
     {
-        let fid_spread = *ctx.fn_table.get("__torajs_super_builtin_method_spread")?;
+        let fid_spread = ctx
+            .fn_table
+            .kernel("__torajs_super_builtin_method_spread")?;
         let args_arr = crate::ssa_lower_call_spread::build_args_arr(ctx, &args[1..]);
         let arr_any_id = crate::ssa_lower::intern_arr_layout(ctx.arr_layouts, Type::Any);
         let result = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(fid_spread, vec![recv, Operand::ConstI64(mid), args_arr]),
+            InstKind::call(fid_spread, vec![recv, Operand::ConstI64(mid), args_arr]),
             Type::Any,
             None,
         );
@@ -70,7 +72,7 @@ pub(crate) fn try_lower(
     let argv = packed.argv;
     let result = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             fid,
             vec![
                 recv,

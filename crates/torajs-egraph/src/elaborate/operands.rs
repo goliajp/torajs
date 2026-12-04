@@ -30,12 +30,12 @@ pub(super) fn canonicalize_operands(kind: &InstKind, egraph: &mut Egraph) -> Ins
         }
         InstKind::Call(fid, args) => {
             let new_args: Vec<Operand> = args.iter().map(|a| map_operand(a, egraph)).collect();
-            InstKind::Call(*fid, new_args)
+            InstKind::Call(fid.clone(), new_args)
         }
-        InstKind::CallIndirect(sig, ptr, args) => {
+        InstKind::CallIndirect(tag, sig, ptr, args) => {
             let new_ptr = map_operand(ptr, egraph);
             let new_args: Vec<Operand> = args.iter().map(|a| map_operand(a, egraph)).collect();
-            InstKind::CallIndirect(*sig, new_ptr, new_args)
+            InstKind::CallIndirect(tag.clone(), *sig, new_ptr, new_args)
         }
         InstKind::Load(ty, addr, off) => InstKind::Load(*ty, map_operand(addr, egraph), *off),
         InstKind::RcInc(p) => InstKind::RcInc(map_operand(p, egraph)),

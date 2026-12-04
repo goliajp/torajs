@@ -126,19 +126,19 @@ pub(super) fn take(
 fn take_any(ctx: &mut LowerCtx, p: &str) -> Operand {
     let tag_v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.throw_take_tag, vec![]),
+        InstKind::call(ctx.intrinsics.throw_take_tag, vec![]),
         Type::I64,
         None,
     );
     let val_v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.throw_take, vec![]),
+        InstKind::call(ctx.intrinsics.throw_take, vec![]),
         Type::I64,
         Some(p),
     );
     let boxed = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.any_box,
             vec![Operand::Value(tag_v), Operand::Value(val_v)],
         ),
@@ -157,19 +157,19 @@ pub(super) fn release_unbound(ctx: &mut LowerCtx) {
     // message + stack) per catch.
     let tag_v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.throw_take_tag, vec![]),
+        InstKind::call(ctx.intrinsics.throw_take_tag, vec![]),
         Type::I64,
         None,
     );
     let val_v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.throw_take, vec![]),
+        InstKind::call(ctx.intrinsics.throw_take, vec![]),
         Type::I64,
         None,
     );
     let boxed = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.any_box,
             vec![Operand::Value(tag_v), Operand::Value(val_v)],
         ),

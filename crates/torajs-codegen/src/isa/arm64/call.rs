@@ -197,12 +197,16 @@ mod tests {
                 id: BlockId(0),
                 insts: vec![Inst {
                     result: Some(v0),
-                    kind: InstKind::Call(foo_id, Vec::new()),
+                    kind: InstKind::Call(
+                        torajs_core::ssa::CallTarget::post_settle(foo_id),
+                        Vec::new(),
+                    ),
                     origin: None,
                 }],
                 term: Terminator::Ret(Some(Operand::Value(v0))),
             }],
             current_origin: None,
+            origin: Default::default(),
         };
         let compiled = compile_function::<Arm64>(&func);
 
@@ -285,13 +289,19 @@ mod tests {
                     },
                     Inst {
                         result: Some(v1),
-                        kind: InstKind::CallIndirect(SigId(0), Operand::Value(v0), Vec::new()),
+                        kind: InstKind::CallIndirect(
+                            torajs_core::ssa::IndirectTag::post_settle(),
+                            SigId(0),
+                            Operand::Value(v0),
+                            Vec::new(),
+                        ),
                         origin: None,
                     },
                 ],
                 term: Terminator::Ret(Some(Operand::Value(v1))),
             }],
             current_origin: None,
+            origin: Default::default(),
         };
         let compiled = compile_function::<Arm64>(&func);
 

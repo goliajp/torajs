@@ -47,63 +47,64 @@
 //!   AggregateError), `Promise.allSettled<number>` (T-17.c —
 //!   Promise<Array<{status: string, value: number}>>).
 
-use crate::ssa::{FuncId, Module, Type};
+use crate::ssa::Kernel;
+use crate::ssa::{Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
 pub(crate) struct PromiseIds {
-    pub microtask_enqueue_closure: FuncId,
-    pub microtask_enqueue_simple: FuncId,
-    pub promise_alloc_fulfilled: FuncId,
-    pub promise_alloc_rejected: FuncId,
-    pub promise_resolve_thenable: FuncId,
-    pub promise_alloc_fulfilled_heap: FuncId,
-    pub promise_alloc_rejected_heap: FuncId,
+    pub microtask_enqueue_closure: Kernel,
+    pub microtask_enqueue_simple: Kernel,
+    pub promise_alloc_fulfilled: Kernel,
+    pub promise_alloc_rejected: Kernel,
+    pub promise_resolve_thenable: Kernel,
+    pub promise_alloc_fulfilled_heap: Kernel,
+    pub promise_alloc_rejected_heap: Kernel,
     /// §27.2.4.7 PromiseResolve(%Promise%, x) through the any lane
     /// (torajs-anyvalue `promise_thenable`): a %Promise% cell passes
     /// through, a user thenable answers a pending cell the
     /// §27.2.1.3.2 job settles, an abrupt `then` read a rejected one,
     /// anything else the fulfilled_heap + REPR_ANY pair.
-    pub promise_resolve_any: FuncId,
+    pub promise_resolve_any: Kernel,
     /// An async function's settle of its own result promise: a native
     /// promise is adopted by a fresh cell through the §27.2.1.3.2 job
     /// instead of being answered itself.
-    pub promise_resolve_fresh: FuncId,
+    pub promise_resolve_fresh: Kernel,
     /// §27.2.4 static-slot patch consult pair (rotation 448) — the
     /// call-site gate over the ctor cell's expando dict, and the
     /// typed lane's Any→Promise return contract on a patched call.
-    pub promise_ctor_patched: FuncId,
-    pub promise_patched_result: FuncId,
-    pub promise_stamp_repr: FuncId,
-    pub promise_drop: FuncId,
-    pub promise_get_value_as: FuncId,
-    pub promise_then_simple: FuncId,
-    pub promise_then_passthrough: FuncId,
+    pub promise_ctor_patched: Kernel,
+    pub promise_patched_result: Kernel,
+    pub promise_stamp_repr: Kernel,
+    pub promise_drop: Kernel,
+    pub promise_get_value_as: Kernel,
+    pub promise_then_simple: Kernel,
+    pub promise_then_passthrough: Kernel,
     /// Rotation 654 — §7.3.22 SpeciesConstructor(O, %Promise%) for the
     /// injected `finally` helper (undefined = default, owned answer).
-    pub promise_species_ctor: FuncId,
-    pub promise_then2: FuncId,
-    pub promise_then_closure: FuncId,
-    pub promise_catch_simple: FuncId,
-    pub promise_finally: FuncId,
-    pub fetch_sync: FuncId,
-    pub promise_catch_closure: FuncId,
-    pub promise_finally_closure: FuncId,
-    pub promise_all_sync: FuncId,
-    pub promise_with_resolvers: FuncId,
-    pub promise_race_sync: FuncId,
-    pub promise_any_sync: FuncId,
-    pub promise_allsettled_sync: FuncId,
+    pub promise_species_ctor: Kernel,
+    pub promise_then2: Kernel,
+    pub promise_then_closure: Kernel,
+    pub promise_catch_simple: Kernel,
+    pub promise_finally: Kernel,
+    pub fetch_sync: Kernel,
+    pub promise_catch_closure: Kernel,
+    pub promise_finally_closure: Kernel,
+    pub promise_all_sync: Kernel,
+    pub promise_with_resolvers: Kernel,
+    pub promise_race_sync: Kernel,
+    pub promise_any_sync: Kernel,
+    pub promise_allsettled_sync: Kernel,
     /// RFC 20260730 knife A — combinators over a statically
     /// non-iterable (any-boxed) argument; §27.2.4 GetIterator
     /// failure answers a rejected promise at runtime.
-    pub promise_all_dyn: FuncId,
-    pub promise_race_dyn: FuncId,
-    pub promise_any_dyn: FuncId,
-    pub promise_allsettled_dyn: FuncId,
+    pub promise_all_dyn: Kernel,
+    pub promise_race_dyn: Kernel,
+    pub promise_any_dyn: Kernel,
+    pub promise_allsettled_dyn: Kernel,
     /// await-dictionary — keyed combinators over an OBJECT argument;
     /// fulfill with a null-prototype object keyed like the input.
-    pub promise_all_keyed_dyn: FuncId,
-    pub promise_allsettled_keyed_dyn: FuncId,
+    pub promise_all_keyed_dyn: Kernel,
+    pub promise_allsettled_keyed_dyn: Kernel,
 }
 
 // CARVE-OUT: dispatch table — back-to-back `declare_intrinsic` calls

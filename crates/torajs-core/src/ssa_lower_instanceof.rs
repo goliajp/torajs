@@ -232,7 +232,7 @@ fn lower_reparentable_arr(ctx: &mut LowerCtx<'_>, v: Operand, class_name: &str) 
     let object_proto = torajs_rc::builtin_proto::OBJECT_PROTO_TAG as i64;
     let r = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.instanceof_builtin_proto,
             vec![v, Operand::ConstI64(object_proto)],
         ),
@@ -253,7 +253,7 @@ fn lower_any_dispatch(ctx: &mut LowerCtx<'_>, v: Operand, class_name: &str) -> O
         let cur_block = ctx.cur_block;
         let r = ctx.f.append_inst(
             cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.typedarray_is_kind,
                 vec![v, Operand::ConstI64(kind)],
             ),
@@ -266,7 +266,7 @@ fn lower_any_dispatch(ctx: &mut LowerCtx<'_>, v: Operand, class_name: &str) -> O
         let cur_block = ctx.cur_block;
         let r = ctx.f.append_inst(
             cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.instanceof_builtin_proto,
                 vec![v, Operand::ConstI64(t)],
             ),
@@ -281,7 +281,7 @@ fn lower_any_dispatch(ctx: &mut LowerCtx<'_>, v: Operand, class_name: &str) -> O
         let cur_block = ctx.cur_block;
         let r = ctx.f.append_inst(
             cur_block,
-            InstKind::Call(ctx.intrinsics.instanceof_object_any, vec![v]),
+            InstKind::call(ctx.intrinsics.instanceof_object_any, vec![v]),
             Type::Bool,
             None,
         );
@@ -310,7 +310,7 @@ fn lower_any_dispatch(ctx: &mut LowerCtx<'_>, v: Operand, class_name: &str) -> O
         let cur_block = ctx.cur_block;
         let g = ctx.f.append_inst(
             cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.instanceof_generic_any,
                 vec![v, Operand::ConstI64(base_tag)],
             ),
@@ -412,7 +412,7 @@ fn lower_typed_obj_dispatch(ctx: &mut LowerCtx<'_>, v: Operand, class_name: &str
         let cur_block = ctx.cur_block;
         let g = ctx.f.append_inst(
             cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.instanceof_generic_tag,
                 vec![Operand::Value(tag_v), Operand::ConstI64(base_tag)],
             ),
@@ -433,7 +433,7 @@ fn emit_any_class_or_chain(ctx: &mut LowerCtx<'_>, v: Operand, tags: &[u32]) -> 
         let cur_block = ctx.cur_block;
         let one = ctx.f.append_inst(
             cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.instanceof_class_any_tag,
                 vec![v, Operand::ConstI64(t as i64)],
             ),

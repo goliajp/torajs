@@ -56,13 +56,25 @@ fn the_shapes_of_an_inline_array_agree() {
     func(&mut m, "main", Type::Void, |f, b| {
         let xs = inline_array(f, b);
         // an append: the grow, then the fields stored in the new slot
-        f.append_void(b, InstKind::Call(RESERVE, vec![xs, Operand::ConstI64(4)]));
+        f.append_void(
+            b,
+            InstKind::Call(
+                crate::ssa::CallTarget::post_settle(RESERVE),
+                vec![xs, Operand::ConstI64(4)],
+            ),
+        );
         let t = view(f, b, xs);
         f.append_void(b, InstKind::Store(Operand::ConstF64(2.0), t, 0));
         f.append_void(b, InstKind::Store(Operand::ConstF64(1.0), t, 8));
         // a struct field store of the array marks its kind
         let kind = Operand::ConstI64(i64::from(torajs_abi::ARR_KIND_INLINE));
-        f.append_void(b, InstKind::Call(MARK_KIND, vec![xs, kind]));
+        f.append_void(
+            b,
+            InstKind::Call(
+                crate::ssa::CallTarget::post_settle(MARK_KIND),
+                vec![xs, kind],
+            ),
+        );
         // a let binding of the view, and the merge slot of a read past
         // the end, which holds the undefined cell typed as the view
         let slot = f.append_inst(
@@ -99,9 +111,15 @@ fn the_shapes_of_an_inline_array_agree() {
         for other in [Operand::ConstPtrNull, Operand::Value(cell)] {
             f.append_inst(b, InstKind::ICmp(IPred::Eq, v, other), Type::Bool, None);
         }
-        f.append_void(b, InstKind::Call(NULLISH, vec![v]));
+        f.append_void(
+            b,
+            InstKind::Call(crate::ssa::CallTarget::post_settle(NULLISH), vec![v]),
+        );
         f.append_inst(b, InstKind::Load(Type::F64, v, 8), Type::F64, None);
-        f.append_void(b, InstKind::Call(DROP_SCALAR, vec![xs]));
+        f.append_void(
+            b,
+            InstKind::Call(crate::ssa::CallTarget::post_settle(DROP_SCALAR), vec![xs]),
+        );
     });
     assert_eq!(found(&m), Vec::<String>::new());
 }
@@ -113,7 +131,10 @@ fn the_lock_test_of_a_runtime_push_is_reported() {
     let mut m = inline_module();
     func(&mut m, "f", Type::Void, |f, b| {
         let xs = inline_array(f, b);
-        f.append_void(b, InstKind::Call(EXTEND_GUARD, vec![xs]));
+        f.append_void(
+            b,
+            InstKind::Call(crate::ssa::CallTarget::post_settle(EXTEND_GUARD), vec![xs]),
+        );
     });
     reports(&m, "passed to __torajs_arr_extend_guard");
 }
@@ -123,7 +144,13 @@ fn pushing_onto_an_inline_array_through_the_runtime_is_reported() {
     let mut m = inline_module();
     func(&mut m, "f", Type::Void, |f, b| {
         let xs = inline_array(f, b);
-        f.append_void(b, InstKind::Call(PUSH, vec![xs, Operand::ConstI64(0)]));
+        f.append_void(
+            b,
+            InstKind::Call(
+                crate::ssa::CallTarget::post_settle(PUSH),
+                vec![xs, Operand::ConstI64(0)],
+            ),
+        );
     });
     reports(&m, "passed to __torajs_arr_push");
 }
@@ -133,7 +160,10 @@ fn a_runtime_entry_reading_inline_slots_is_reported() {
     let mut m = inline_module();
     func(&mut m, "f", Type::Void, |f, b| {
         let xs = inline_array(f, b);
-        f.append_void(b, InstKind::Call(SORT, vec![xs]));
+        f.append_void(
+            b,
+            InstKind::Call(crate::ssa::CallTarget::post_settle(SORT), vec![xs]),
+        );
     });
     reports(&m, "passed to __torajs_arr_sort");
 }
@@ -146,7 +176,10 @@ fn a_view_handed_to_a_call_is_reported() {
             let xs = inline_array(f, b);
             let t = view(f, b, xs);
             let args = if callee == PUSH { vec![xs, t] } else { vec![t] };
-            f.append_void(b, InstKind::Call(callee, args));
+            f.append_void(
+                b,
+                InstKind::Call(crate::ssa::CallTarget::post_settle(callee), args),
+            );
         });
         let got = found(&m);
         assert!(got.iter().any(|d| d.contains("passed")), "{got:?}");

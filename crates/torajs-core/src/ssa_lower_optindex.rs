@@ -130,7 +130,7 @@ pub(crate) fn emit_nullish_cond(
     if matches!(obj_ty, Type::Any) {
         let tag = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.any_unbox_tag, vec![*obj_op]),
+            InstKind::call(ctx.intrinsics.any_unbox_tag, vec![*obj_op]),
             Type::I64,
             None,
         );
@@ -200,7 +200,7 @@ pub(crate) fn emit_nullish_cond(
         // only against NULL, so it called the method on the sentinel.
         let is_undef = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.is_undef_cell, vec![*obj_op]),
+            InstKind::call(ctx.intrinsics.is_undef_cell, vec![*obj_op]),
             Type::Bool,
             None,
         );
@@ -253,7 +253,7 @@ fn lower_any_hit(ctx: &mut LowerCtx<'_>, eid: ExprId, obj_op: Operand, index: Ex
         let key = crate::ssa_lower_index_any_key::lower_any_key(ctx, index);
         let v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.any_index_get_keyed, vec![obj_op, key]),
+            InstKind::call(ctx.intrinsics.any_index_get_keyed, vec![obj_op, key]),
             Type::Any,
             None,
         );

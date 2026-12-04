@@ -13,7 +13,7 @@
 //! always was.
 
 use crate::ast::ExprId;
-use crate::ssa::{FuncId, InstKind, Operand, Type};
+use crate::ssa::{InstKind, Operand, Type};
 use crate::ssa_lower::LowerCtx;
 
 pub(crate) mod intrinsics;
@@ -22,7 +22,11 @@ pub(crate) mod intrinsics;
 /// substring view, with `argv` completed to the twin's arity (the 1-arg
 /// searches gain the position their spec step defaults to); `target`
 /// itself otherwise.
-pub(crate) fn twin(ctx: &LowerCtx<'_>, target: FuncId, argv: &mut Vec<Operand>) -> FuncId {
+pub(crate) fn twin(
+    ctx: &LowerCtx<'_>,
+    target: crate::ssa::Kernel,
+    argv: &mut Vec<Operand>,
+) -> crate::ssa::Kernel {
     if !argv.iter().any(|op| ctx.operand_ty(op) == Type::Substr) {
         return target;
     }
@@ -31,7 +35,7 @@ pub(crate) fn twin(ctx: &LowerCtx<'_>, target: FuncId, argv: &mut Vec<Operand>) 
     // §22.1.3.{9,8,23}: indexOf / includes / startsWith start at 0;
     // §22.1.3.{7,11}: endsWith ends at, and lastIndexOf searches back
     // from, the length, which the kernels clamp i64::MAX to
-    let (pick, default_pos): (fn(&intrinsics::TwinIds) -> FuncId, _) = match target {
+    let (pick, default_pos): (fn(&intrinsics::TwinIds) -> crate::ssa::Kernel, _) = match target {
         t if t == i.str_index_of => (|v| v.index_of_from_v, Some(0)),
         t if t == i.str_includes => (|v| v.includes_from_v, Some(0)),
         t if t == i.str_starts_with => (|v| v.starts_with_from_v, Some(0)),
@@ -101,7 +105,7 @@ pub(crate) fn lower_substr_search(
     {
         let v = ctx
             .f
-            .append_inst(ctx.cur_block, InstKind::Call(target, argv), ret_ty, None);
+            .append_inst(ctx.cur_block, InstKind::call(target, argv), ret_ty, None);
         crate::ssa_lower_str_str_intrinsic::drain_owned_temps(ctx, owned_base);
         return Operand::Value(v);
     }

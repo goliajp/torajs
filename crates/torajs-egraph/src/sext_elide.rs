@@ -406,6 +406,7 @@ mod tests {
                 }],
                 values,
                 current_origin: None,
+                origin: Default::default(),
             }],
             ..Default::default()
         }
@@ -758,6 +759,7 @@ mod tests {
             ],
             values: vals,
             current_origin: None,
+            origin: Default::default(),
         };
         let mut m = Module {
             funcs: vec![f],
@@ -824,6 +826,7 @@ mod tests {
             ],
             values: vals,
             current_origin: None,
+            origin: Default::default(),
         };
         let mut m = Module {
             funcs: vec![f],

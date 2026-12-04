@@ -27,10 +27,13 @@ use crate::ssa_lower_intrinsics_obj_capture::TAG_GATE_MARK_SYM as MARK;
 /// End `ctx.cur_block` with the stand-in test of the cell `val`: true
 /// goes on to `dec`, false to `after`, past the drop.
 pub(super) fn emit(ctx: &mut LowerCtx, val: Operand, dec: BlockId, after: BlockId) {
-    let mark = *(ctx.fn_table.get(MARK)).unwrap_or_else(|| panic!("{MARK} intrinsic missing"));
+    let mark = ctx
+        .fn_table
+        .kernel(MARK)
+        .unwrap_or_else(|| panic!("{MARK} intrinsic missing"));
     let own = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(mark, vec![val]),
+        InstKind::call(mark, vec![val]),
         Type::Bool,
         None,
     );

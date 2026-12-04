@@ -182,7 +182,7 @@ pub(crate) fn try_dispatch(
         }
         let v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.arr_copy_within,
                 vec![recv_op, target, start, end],
             ),

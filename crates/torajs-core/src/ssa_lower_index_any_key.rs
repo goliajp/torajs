@@ -41,7 +41,10 @@ fn emit_any_member_get_pair(ctx: &mut LowerCtx, obj_val: &Operand, key: ValueId)
     let tag = ctx.f.append_inst(
         ctx.cur_block,
         InstKind::Call(
-            ctx.fn_table[GET_PAIR],
+            ctx.fn_table
+                .kernel(GET_PAIR)
+                .expect("declared with its kernel")
+                .into(),
             vec![*obj_val, Operand::Value(key), Operand::Value(slot)],
         ),
         Type::I64,
@@ -110,7 +113,7 @@ pub(crate) fn lower_typed_arr_any_key(
     let cur_block = ctx.cur_block;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(ctx.intrinsics.any_index_get_keyed, vec![boxed, k_boxed]),
+        InstKind::call(ctx.intrinsics.any_index_get_keyed, vec![boxed, k_boxed]),
         Type::Any,
         None,
     );
@@ -191,7 +194,7 @@ pub(crate) fn lower_str_recv_index(
     let cur_block = ctx.cur_block;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(fid, vec![arr_val, idx_val]),
+        InstKind::call(fid, vec![arr_val, idx_val]),
         Type::Substr,
         None,
     );
@@ -235,7 +238,7 @@ impl AnyNumericKey {
         let cur_block = ctx.cur_block;
         ctx.f.append_inst(
             cur_block,
-            InstKind::Call(fid, vec![recv, key]),
+            InstKind::call(fid, vec![recv, key]),
             Type::Any,
             None,
         )
@@ -313,14 +316,14 @@ pub(crate) fn emit_any_elem_pair(
     let cur_block = ctx.cur_block;
     let tag = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(ctx.intrinsics.arr_get_any_tag, vec![arr_val, idx_val]),
+        InstKind::call(ctx.intrinsics.arr_get_any_tag, vec![arr_val, idx_val]),
         Type::I64,
         None,
     );
     let cur_block = ctx.cur_block;
     let value = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(ctx.intrinsics.arr_get_any_value, vec![arr_val, idx_val]),
+        InstKind::call(ctx.intrinsics.arr_get_any_value, vec![arr_val, idx_val]),
         Type::I64,
         None,
     );
@@ -330,7 +333,7 @@ pub(crate) fn emit_any_elem_pair(
 
     ctx.f.append_inst(
         cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.any_box,
             vec![Operand::Value(tag), Operand::Value(value)],
         ),
@@ -464,7 +467,7 @@ pub(crate) fn lower_struct_like_index(
         let cur_block = ctx.cur_block;
         let v = ctx.f.append_inst(
             cur_block,
-            InstKind::Call(ctx.intrinsics.any_index_get_keyed, vec![boxed, k_raw]),
+            InstKind::call(ctx.intrinsics.any_index_get_keyed, vec![boxed, k_raw]),
             Type::Any,
             None,
         );

@@ -24,7 +24,7 @@ pub(crate) fn to_f64_slot(ctx: &mut LowerCtx<'_>, v: Operand) -> Operand {
     to_f64_via(ctx, v, ctx.intrinsics.any_to_f64_slot)
 }
 
-fn to_f64_via(ctx: &mut LowerCtx<'_>, v: Operand, kernel: crate::ssa::FuncId) -> Operand {
+fn to_f64_via(ctx: &mut LowerCtx<'_>, v: Operand, kernel: crate::ssa::Kernel) -> Operand {
     let slot = ctx.alloca(Type::F64, None);
     let num_blk = ctx.f.add_block();
     let slow_blk = ctx.f.add_block();
@@ -38,7 +38,7 @@ fn to_f64_via(ctx: &mut LowerCtx<'_>, v: Operand, kernel: crate::ssa::FuncId) ->
     store_and_join(ctx, f, slot, done_blk);
 
     ctx.cur_block = slow_blk;
-    let n = inst(ctx, InstKind::Call(kernel, vec![v]), Type::F64);
+    let n = inst(ctx, InstKind::call(kernel, vec![v]), Type::F64);
     ctx.emit_throw_check(None);
     store_and_join(ctx, Operand::Value(n), slot, done_blk);
 

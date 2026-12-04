@@ -7,25 +7,26 @@
 //! Iterator "class" has no per-instance heap tag — membership is
 //! purely prototype-chain). Helper-cell kernels join in 刀 2+.
 
-use crate::ssa::{FuncId, Module, Type};
+use crate::ssa::Kernel;
+use crate::ssa::{Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
 pub(crate) struct IteratorIds {
-    pub proto_chain_builtin: FuncId,
-    pub instanceof_builtin_proto: FuncId,
-    pub iterator_ctor_throw: FuncId,
-    pub iterator_from: FuncId,
-    pub iterator_concat: FuncId,
-    pub iterator_zip: FuncId,
-    pub iterator_zip_keyed: FuncId,
-    pub dstr_close_pending: FuncId,
-    pub dstr_park_pending: FuncId,
-    pub dstr_drain_rest: FuncId,
-    pub dstr_step_one: FuncId,
+    pub proto_chain_builtin: Kernel,
+    pub instanceof_builtin_proto: Kernel,
+    pub iterator_ctor_throw: Kernel,
+    pub iterator_from: Kernel,
+    pub iterator_concat: Kernel,
+    pub iterator_zip: Kernel,
+    pub iterator_zip_keyed: Kernel,
+    pub dstr_close_pending: Kernel,
+    pub dstr_park_pending: Kernel,
+    pub dstr_drain_rest: Kernel,
+    pub dstr_step_one: Kernel,
     /// The two for-of closes under a pending throw, which they set aside
     /// and put back (§7.4.9 IteratorClose: the original completion wins).
-    pub any_iter_close_abrupt: FuncId,
-    pub iter_close_abrupt: FuncId,
+    pub any_iter_close_abrupt: Kernel,
+    pub iter_close_abrupt: Kernel,
 }
 
 pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> IteratorIds {

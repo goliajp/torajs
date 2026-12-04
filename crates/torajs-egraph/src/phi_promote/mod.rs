@@ -268,6 +268,7 @@ mod tests {
                     n_values
                 ],
                 current_origin: None,
+                origin: Default::default(),
             }],
             ..Default::default()
         }
@@ -637,7 +638,10 @@ mod tests {
                     vec![
                         val(0, InstKind::Alloca(Type::I64)),
                         store(Operand::ConstI64(1), 0),
-                        void(InstKind::Call(FuncId(0), vec![Operand::Value(ValueId(0))])),
+                        void(InstKind::Call(
+                            torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
+                            vec![Operand::Value(ValueId(0))],
+                        )),
                     ],
                     Terminator::Br(BlockId(1)),
                 ),

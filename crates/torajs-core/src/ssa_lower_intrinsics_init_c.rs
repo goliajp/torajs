@@ -72,7 +72,7 @@ pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -
     // User-visible `gc()` lowers as a direct call to cycle_collect.
     // Register the alias so the existing global-fn path picks it up
     // without a new desugar.
-    fn_table.insert("gc".to_string(), runtime_misc.cycle_collect);
+    fn_table.insert_kernel("gc", runtime_misc.cycle_collect);
     crate::ssa_lower_main_exit::declare(module, fn_table);
     crate::ssa_lower_process_on::declare(module, fn_table);
     crate::ssa_lower_member_obj_field::exotic_read::declare(module, fn_table);

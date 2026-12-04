@@ -36,7 +36,7 @@ pub(crate) fn to_int32(ctx: &mut LowerCtx<'_>, eid: ExprId, arg: Operand) -> Ope
     let read = (ty != Type::Any).then(|| ctx.box_op_for_read(arg));
     let f = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.any_to_number,
             vec![read.as_ref().map_or(arg, |b| b.op)],
         ),

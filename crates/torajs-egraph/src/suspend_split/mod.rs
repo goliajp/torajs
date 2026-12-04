@@ -126,7 +126,7 @@ fn patch_sizes(
             for i in &mut b.insts {
                 match &mut i.kind {
                     InstKind::Call(fid, args)
-                        if *fid == rt.obj_alloc || *fid == rt.obj_drop_sized =>
+                        if fid.fid() == rt.obj_alloc || fid.fid() == rt.obj_drop_sized =>
                     {
                         args.iter_mut().for_each(size_of)
                     }

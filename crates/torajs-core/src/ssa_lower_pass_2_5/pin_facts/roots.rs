@@ -102,7 +102,7 @@ impl<'a> Roots<'a> {
         }
         seen.push(v);
         let r = match self.defs.get(&v) {
-            Some(InstKind::Call(t, _)) if Some(*t) == self.alloc => Root::Fresh,
+            Some(InstKind::Call(t, _)) if Some(t.fid()) == self.alloc => Root::Fresh,
             Some(InstKind::Copy(_, Operand::Value(x)) | InstKind::Identity(Operand::Value(x))) => {
                 self.walk(*x, seen)
             }

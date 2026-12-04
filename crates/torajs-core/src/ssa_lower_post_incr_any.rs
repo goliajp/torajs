@@ -28,7 +28,7 @@ pub(crate) fn lower_any_slot(
     let cur_block = ctx.cur_block;
     let old = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(fid, vec![slot, flag]),
+        InstKind::call(fid, vec![slot, flag]),
         Type::Any,
         None,
     );
@@ -68,7 +68,7 @@ pub(crate) fn lower_global_object(ctx: &mut LowerCtx<'_>, name: &str, step: Step
     let cur_block = ctx.cur_block;
     let cur = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(getter, vec![Operand::Value(name_str)]),
+        InstKind::call(getter, vec![Operand::Value(name_str)]),
         Type::Any,
         None,
     );
@@ -78,7 +78,7 @@ pub(crate) fn lower_global_object(ctx: &mut LowerCtx<'_>, name: &str, step: Step
     let cur_block = ctx.cur_block;
     let new_v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.anyv_incr_value,
             vec![Operand::Value(cur), flag, Operand::Value(old_slot)],
         ),
@@ -112,7 +112,7 @@ pub(crate) fn lower_global_object(ctx: &mut LowerCtx<'_>, name: &str, step: Step
     // the setter takes a stake of its own and hands the argument back
     let args = vec![Operand::Value(name_str), Operand::Value(new_v)];
     ctx.f
-        .append_inst(cur_block, InstKind::Call(setter, args), Type::Any, None);
+        .append_inst(cur_block, InstKind::call(setter, args), Type::Any, None);
     if !step.is_prefix {
         ctx.emit_drop_value(Operand::Value(spare), Type::Any);
     }
@@ -145,7 +145,7 @@ pub(crate) fn lower_any_field(
     let flag = Operand::ConstI64(if step.is_inc { 1 } else { 0 });
     let new_v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.anyv_incr_value,
             vec![Operand::Value(cur), flag, Operand::Value(old_slot)],
         ),
@@ -215,7 +215,7 @@ pub(crate) fn lower_member_any(
     let flag = Operand::ConstI64(if step.is_inc { 1 } else { 0 });
     let new_v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.anyv_incr_value,
             vec![old_box, flag, Operand::Value(old_slot)],
         ),
@@ -228,13 +228,13 @@ pub(crate) fn lower_member_any(
     // the member-set kernel takes the owned unbox's stake on every path
     let tag_v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.any_unbox_tag, vec![Operand::Value(new_v)]),
+        InstKind::call(ctx.intrinsics.any_unbox_tag, vec![Operand::Value(new_v)]),
         Type::I64,
         None,
     );
     let val_v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.any_unbox_value_owned,
             vec![Operand::Value(new_v)],
         ),

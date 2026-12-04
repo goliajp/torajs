@@ -57,7 +57,7 @@ impl StrAppendSubstr {
         matches!(
             kind,
             InstKind::Call(fid, args)
-                if *fid == self.func
+                if fid.fid() == self.func
                     && matches!(args.as_slice(), [Operand::Value(_), Operand::Value(_)])
         )
     }

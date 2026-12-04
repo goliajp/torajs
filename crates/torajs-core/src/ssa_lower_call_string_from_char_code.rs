@@ -93,7 +93,7 @@ pub(crate) fn try_lower(
         let cur_block = ctx.cur_block;
         let one = ctx.f.append_inst(
             cur_block,
-            InstKind::Call(intrinsic, vec![n]),
+            InstKind::call(intrinsic, vec![n]),
             Type::Str,
             None,
         );
@@ -107,7 +107,7 @@ pub(crate) fn try_lower(
                 let cur_block = ctx.cur_block;
                 let cat = ctx.f.append_inst(
                     cur_block,
-                    InstKind::Call(ctx.intrinsics.str_concat, vec![prev, one_op]),
+                    InstKind::call(ctx.intrinsics.str_concat, vec![prev, one_op]),
                     Type::Str,
                     None,
                 );

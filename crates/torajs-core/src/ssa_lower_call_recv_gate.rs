@@ -166,7 +166,7 @@ fn emit_recv_branch(
     // pad slots decode identically).
     let result = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.closure_call_with_this,
             vec![argv[0], boxed_seed, Operand::Value(buf), argv[1]],
         ),
@@ -188,12 +188,22 @@ fn emit_recv_branch(
     if ret_ty == Type::Void {
         ctx.f.append_void(
             ctx.cur_block,
-            InstKind::CallIndirect(plain_sig, fn_ptr, argv),
+            InstKind::CallIndirect(
+                crate::ssa::IndirectTag::transitional_user(),
+                plain_sig,
+                fn_ptr,
+                argv,
+            ),
         );
     } else {
         let v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::CallIndirect(plain_sig, fn_ptr, argv),
+            InstKind::CallIndirect(
+                crate::ssa::IndirectTag::transitional_user(),
+                plain_sig,
+                fn_ptr,
+                argv,
+            ),
             ret_ty,
             None,
         );
@@ -234,7 +244,12 @@ pub(crate) fn emit_fn_value_call(
 ) -> ValueId {
     let fn_ptr = Operand::Value(fn_ptr);
     let Some((this, is_recv)) = gate else {
-        let call = InstKind::CallIndirect(sig, fn_ptr, argv);
+        let call = InstKind::CallIndirect(
+            crate::ssa::IndirectTag::transitional_user(),
+            sig,
+            fn_ptr,
+            argv,
+        );
         return ctx.f.append_inst(ctx.cur_block, call, ret_ty, None);
     };
     let seed = RecvSeed::Boxed(this);

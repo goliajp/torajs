@@ -39,7 +39,7 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
 use crate::ast::PropKey;
-use crate::ssa::{self, BlockId, FuncId, IPred, InstKind, Operand, Terminator, Type};
+use crate::ssa::{self, BlockId, IPred, InstKind, Operand, Terminator, Type};
 use crate::ssa_lower::{Intrinsics, OBJ_HEADER_SIZE};
 pub(crate) use crate::ssa_lower_emit_drop_value::class_drop_cells::{branch, branch_nullish};
 use crate::ssa_lower_emit_drop_value::class_drop_cells::{
@@ -59,7 +59,7 @@ pub(crate) struct Cx<'a> {
     /// the tags a cell of each sid walks by its compile-time layout
     /// under; an anonymous sid the pool never stamped answers `[0]`
     pub tags: &'a HashMap<u32, Vec<u32>>,
-    pub drop_fids: &'a HashMap<u32, FuncId>,
+    pub drop_fids: &'a HashMap<u32, ssa::RtBody>,
     pub intr: &'a Intrinsics,
     /// the fn's first block, where every loop counter slot is
     /// allocated; it branches to the release once the body is built
@@ -113,7 +113,7 @@ pub(crate) fn emit_release_value(
         Type::Substr => cx.intr.substr_drop,
         _ => cx.intr.value_drop_heap,
     };
-    f.append_void(blk, InstKind::Call(drop_fid, vec![val]));
+    f.append_void(blk, InstKind::call(drop_fid, vec![val]));
     blk
 }
 
@@ -124,7 +124,7 @@ fn emit_call_unless_null(
     f: &mut ssa::Function,
     blk: BlockId,
     val: Operand,
-    fid: FuncId,
+    fid: ssa::RtBody,
 ) -> BlockId {
     let call_blk = f.add_block();
     let after = f.add_block();
@@ -135,7 +135,7 @@ fn emit_call_unless_null(
         None,
     );
     branch(f, blk, Operand::Value(is_null), after, call_blk);
-    f.append_void(call_blk, InstKind::Call(fid, vec![val]));
+    f.append_void(call_blk, InstKind::call(fid, vec![val]));
     f.set_term(call_blk, Terminator::Br(after));
     after
 }
@@ -188,7 +188,7 @@ pub(crate) fn emit_release(
     cx.defer(move |f| {
         let foreign_blk = f.add_block();
         branch(f, tag_blk, known, dec_blk, foreign_blk);
-        f.append_void(foreign_blk, InstKind::Call(obj_drop_rc, vec![val]));
+        f.append_void(foreign_blk, InstKind::call(obj_drop_rc, vec![val]));
         f.set_term(foreign_blk, Terminator::Br(skip));
     });
     // references remain: a candidate cycle root; a cell whose fields
@@ -204,7 +204,7 @@ pub(crate) fn emit_release(
             let has = emit_has_props(f, buffer_blk, val);
             emit_cond_call(f, buffer_blk, has, buffer_slow, val)
         } else {
-            f.append_void(buffer_blk, InstKind::Call(cycle_buffer, vec![val]));
+            f.append_void(buffer_blk, InstKind::call(cycle_buffer, vec![val]));
             buffer_blk
         };
         f.set_term(end, Terminator::Br(skip));
@@ -227,7 +227,7 @@ fn emit_free(f: &mut ssa::Function, cx: &Cx<'_>, blk: BlockId, val: Operand, sid
     if !cx.class_sids.contains(&sid) {
         args.push(Operand::ConstI64(sid as i64));
     }
-    f.append_void(blk, InstKind::Call(cx.intr.obj_drop_sized, args));
+    f.append_void(blk, InstKind::call(cx.intr.obj_drop_sized, args));
 }
 
 /// The release of a cell whose count reached zero, up to the free:

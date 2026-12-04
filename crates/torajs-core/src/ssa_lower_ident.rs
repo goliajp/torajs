@@ -177,7 +177,7 @@ fn try_ns_static_ident(
     let cur_block = ctx.cur_block;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(ctx.intrinsics.ns_static_cell, vec![Operand::ConstI64(id)]),
+        InstKind::call(ctx.intrinsics.ns_static_cell, vec![Operand::ConstI64(id)]),
         Type::Closure(sig),
         None,
     );
@@ -213,7 +213,7 @@ fn try_ns_object_ident(ctx: &mut LowerCtx<'_>, name: &str) -> Option<Operand> {
     let cur_block = ctx.cur_block;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(intrinsic, vec![]),
+        InstKind::call(intrinsic, vec![]),
         Type::Any,
         None,
     );
@@ -276,7 +276,7 @@ pub(crate) fn emit_tdz_raise(ctx: &mut LowerCtx<'_>, eid: crate::ast::ExprId, na
     let cur_block = ctx.cur_block;
     ctx.f.append_void(
         cur_block,
-        InstKind::Call(raiser, vec![Operand::Value(name_str)]),
+        InstKind::call(raiser, vec![Operand::Value(name_str)]),
     );
     ctx.emit_throw_check(None);
 }
@@ -331,7 +331,7 @@ fn try_builtin_ctor_ident(ctx: &mut LowerCtx<'_>, name: &str) -> Option<Operand>
     let cur_block = ctx.cur_block;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.builtin_ctor_value,
             vec![Operand::ConstI64(tag)],
         ),
@@ -447,7 +447,7 @@ fn try_class_sentinel(ctx: &mut LowerCtx<'_>, name: &str) -> Option<Operand> {
     let cur_block = ctx.cur_block;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.class_get,
             vec![Operand::ConstI64(tag as i64)],
         ),
@@ -463,7 +463,7 @@ fn try_proto_sentinel(ctx: &mut LowerCtx<'_>, name: &str) -> Option<Operand> {
     let cur_block = ctx.cur_block;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.proto_get,
             vec![Operand::ConstI64(tag as i64)],
         ),

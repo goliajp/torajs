@@ -4,7 +4,7 @@
 //! settles the pushed value's stake on both edges.
 
 use crate::ast::ExprId;
-use crate::ssa::{BinOp, FuncId, IPred, InstKind, Operand, Terminator, Type, ValueId};
+use crate::ssa::{BinOp, IPred, InstKind, Operand, Terminator, Type, ValueId};
 use crate::ssa_lower::{ARR_CAP_HEAD_OFF, ARR_DATA_PTR_OFF, ARR_LEN_OFF, LowerCtx};
 
 /// The out-of-line push an opened push falls back to: the same kernel
@@ -36,7 +36,7 @@ pub(crate) const PUSH_COLD: &str = "__torajs_arr_push_cold";
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn emit_grow_kernel_checked(
     ctx: &mut LowerCtx<'_>,
-    fid: crate::ssa::FuncId,
+    fid: crate::ssa::Kernel,
     recv: Operand,
     slot_arg: Operand,
     arg_eid: ExprId,
@@ -59,7 +59,7 @@ pub(crate) fn emit_grow_kernel_checked(
     };
     let new_arr = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(fid, vec![recv, slot_arg]),
+        InstKind::call(fid, vec![recv, slot_arg]),
         ret_ty,
         None,
     );
@@ -177,11 +177,14 @@ fn emit_push_opened(
     ctx.f.set_term(fast_blk, Terminator::Br(join_blk));
 
     ctx.cur_block = slow_blk;
-    let cold: FuncId = ctx.fn_table[PUSH_COLD];
+    let cold: crate::ssa::Kernel = ctx
+        .fn_table
+        .kernel(PUSH_COLD)
+        .expect("declared with its kernel");
     let token = ctx.park_owned_temp(arg_eid, &val);
     ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(cold, vec![recv, slot_arg]),
+        InstKind::call(cold, vec![recv, slot_arg]),
         ret_ty,
         None,
     );

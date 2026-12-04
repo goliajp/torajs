@@ -79,7 +79,7 @@ fn try_super_property_raise(ctx: &mut LowerCtx<'_>, operand: ExprId) -> Option<O
     }
     let raiser = ctx.intrinsics.throw_reference_error_super_delete;
     let cur_block = ctx.cur_block;
-    ctx.f.append_void(cur_block, InstKind::Call(raiser, vec![]));
+    ctx.f.append_void(cur_block, InstKind::call(raiser, vec![]));
     ctx.emit_throw_check(None);
     // The value lane past the throw-check is dead; `false` stands in
     // so the enclosing expression still types out, the same posture
@@ -118,7 +118,7 @@ pub(crate) fn lower(ctx: &mut LowerCtx<'_>, operand: ExprId) -> Operand {
                 if k_ty == Type::Any {
                     let k = ctx.f.append_inst(
                         ctx.cur_block,
-                        InstKind::Call(ctx.intrinsics.anyv_to_property_key, vec![k_raw]),
+                        InstKind::call(ctx.intrinsics.anyv_to_property_key, vec![k_raw]),
                         Type::Ptr,
                         None,
                     );
@@ -202,7 +202,7 @@ fn finish(
     let cur_block = ctx.cur_block;
     let ans = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(kernel, vec![recv, Operand::Value(key_v)]),
+        InstKind::call(kernel, vec![recv, Operand::Value(key_v)]),
         Type::I64,
         None,
     );
@@ -210,7 +210,7 @@ fn finish(
     if release_key {
         ctx.f.append_void(
             ctx.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 ctx.intrinsics.anyv_property_key_drop,
                 vec![Operand::Value(key_v)],
             ),

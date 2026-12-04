@@ -27,75 +27,76 @@
 
 pub(crate) mod perf;
 
-use crate::ssa::{FuncId, Module, Type};
+use crate::ssa::Kernel;
+use crate::ssa::{Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
 pub(crate) struct DateIds {
-    pub date_now: FuncId,
-    pub date_from_ms: FuncId,
-    pub date_from_value: FuncId,
-    pub date_drop: FuncId,
-    pub date_now_static: FuncId,
-    pub date_get_time: FuncId,
-    pub date_to_iso_string: FuncId,
-    pub date_to_json: FuncId,
-    pub date_set_time: FuncId,
-    pub date_get_year: FuncId,
-    pub date_set_year: FuncId,
-    pub date_to_gmt_string: FuncId,
-    pub date_to_date_string: FuncId,
-    pub date_to_time_string: FuncId,
-    pub date_to_string: FuncId,
-    pub date_to_locale_string: FuncId,
-    pub date_to_locale_date_string: FuncId,
-    pub date_to_locale_time_string: FuncId,
-    pub date_set_full_year: FuncId,
-    pub date_set_month: FuncId,
-    pub date_set_date: FuncId,
-    pub date_set_hours: FuncId,
-    pub date_set_minutes: FuncId,
-    pub date_set_seconds: FuncId,
-    pub date_set_milliseconds: FuncId,
-    pub date_set_utc_full_year: FuncId,
-    pub date_set_utc_month: FuncId,
-    pub date_set_utc_date: FuncId,
-    pub date_set_utc_hours: FuncId,
-    pub date_set_utc_minutes: FuncId,
-    pub date_set_utc_seconds: FuncId,
-    pub date_set_utc_milliseconds: FuncId,
-    pub date_set_fields_at: FuncId,
-    pub date_get_full_year: FuncId,
-    pub date_get_month: FuncId,
-    pub date_get_date: FuncId,
-    pub date_get_hours: FuncId,
-    pub date_get_minutes: FuncId,
-    pub date_get_seconds: FuncId,
-    pub date_get_milliseconds: FuncId,
-    pub date_get_day: FuncId,
-    pub date_get_timezone_offset: FuncId,
-    pub date_get_utc_full_year: FuncId,
-    pub date_get_utc_month: FuncId,
-    pub date_get_utc_date: FuncId,
-    pub date_get_utc_hours: FuncId,
-    pub date_get_utc_minutes: FuncId,
-    pub date_get_utc_seconds: FuncId,
-    pub date_get_utc_milliseconds: FuncId,
-    pub date_get_utc_day: FuncId,
-    pub date_from_components: FuncId,
-    pub date_utc_components: FuncId,
-    pub date_from_iso: FuncId,
-    pub date_parse_iso: FuncId,
+    pub date_now: Kernel,
+    pub date_from_ms: Kernel,
+    pub date_from_value: Kernel,
+    pub date_drop: Kernel,
+    pub date_now_static: Kernel,
+    pub date_get_time: Kernel,
+    pub date_to_iso_string: Kernel,
+    pub date_to_json: Kernel,
+    pub date_set_time: Kernel,
+    pub date_get_year: Kernel,
+    pub date_set_year: Kernel,
+    pub date_to_gmt_string: Kernel,
+    pub date_to_date_string: Kernel,
+    pub date_to_time_string: Kernel,
+    pub date_to_string: Kernel,
+    pub date_to_locale_string: Kernel,
+    pub date_to_locale_date_string: Kernel,
+    pub date_to_locale_time_string: Kernel,
+    pub date_set_full_year: Kernel,
+    pub date_set_month: Kernel,
+    pub date_set_date: Kernel,
+    pub date_set_hours: Kernel,
+    pub date_set_minutes: Kernel,
+    pub date_set_seconds: Kernel,
+    pub date_set_milliseconds: Kernel,
+    pub date_set_utc_full_year: Kernel,
+    pub date_set_utc_month: Kernel,
+    pub date_set_utc_date: Kernel,
+    pub date_set_utc_hours: Kernel,
+    pub date_set_utc_minutes: Kernel,
+    pub date_set_utc_seconds: Kernel,
+    pub date_set_utc_milliseconds: Kernel,
+    pub date_set_fields_at: Kernel,
+    pub date_get_full_year: Kernel,
+    pub date_get_month: Kernel,
+    pub date_get_date: Kernel,
+    pub date_get_hours: Kernel,
+    pub date_get_minutes: Kernel,
+    pub date_get_seconds: Kernel,
+    pub date_get_milliseconds: Kernel,
+    pub date_get_day: Kernel,
+    pub date_get_timezone_offset: Kernel,
+    pub date_get_utc_full_year: Kernel,
+    pub date_get_utc_month: Kernel,
+    pub date_get_utc_date: Kernel,
+    pub date_get_utc_hours: Kernel,
+    pub date_get_utc_minutes: Kernel,
+    pub date_get_utc_seconds: Kernel,
+    pub date_get_utc_milliseconds: Kernel,
+    pub date_get_utc_day: Kernel,
+    pub date_from_components: Kernel,
+    pub date_utc_components: Kernel,
+    pub date_from_iso: Kernel,
+    pub date_parse_iso: Kernel,
 }
 
 /// `(Date) -> f64` getter shape — 21 of the 42 declarations
 /// (RFC 20260713-date-invalid-time: spec number semantics, NaN when
 /// the receiver is an invalid date)
-fn d_f64(module: &mut Module, fn_table: &mut crate::ssa::FnTable, name: &'static str) -> FuncId {
+fn d_f64(module: &mut Module, fn_table: &mut crate::ssa::FnTable, name: &'static str) -> Kernel {
     declare_intrinsic(module, fn_table, name, &[Type::Date], Type::F64)
 }
 
 /// `(Date) -> Str` rendering shape — the 6 to*String declarations
-fn d_str(module: &mut Module, fn_table: &mut crate::ssa::FnTable, name: &'static str) -> FuncId {
+fn d_str(module: &mut Module, fn_table: &mut crate::ssa::FnTable, name: &'static str) -> Kernel {
     declare_intrinsic(module, fn_table, name, &[Type::Date], Type::Str)
 }
 
@@ -107,7 +108,7 @@ fn d_set(
     fn_table: &mut crate::ssa::FnTable,
     name: &'static str,
     n: usize,
-) -> FuncId {
+) -> Kernel {
     let mut params = vec![Type::Date];
     params.extend(std::iter::repeat_n(Type::F64, n));
     params.push(Type::I64);
@@ -116,7 +117,7 @@ fn d_set(
 
 /// `(Date, f64) -> f64` single-mandatory-arg setter shape
 /// (`setTime` / annexB `setYear` — no present mask)
-fn d_set1(module: &mut Module, fn_table: &mut crate::ssa::FnTable, name: &'static str) -> FuncId {
+fn d_set1(module: &mut Module, fn_table: &mut crate::ssa::FnTable, name: &'static str) -> Kernel {
     declare_intrinsic(module, fn_table, name, &[Type::Date, Type::F64], Type::F64)
 }
 

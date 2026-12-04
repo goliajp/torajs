@@ -22,7 +22,7 @@ pub(super) fn lower_iterator_instanceof(
     let cur_block = ctx.cur_block;
     let r = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.instanceof_builtin_proto,
             vec![v_any, Operand::ConstI64(ITERATOR_PROTO_TAG)],
         ),

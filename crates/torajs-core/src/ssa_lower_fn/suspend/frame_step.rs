@@ -4,9 +4,7 @@
 //! queue resumes one job later.
 
 use crate::ast::Ast;
-use crate::ssa::{
-    FuncId, IPred, InstKind, Module, Operand, SuspendKind, SuspendLane, Terminator, Type,
-};
+use crate::ssa::{IPred, InstKind, Module, Operand, SuspendKind, SuspendLane, Terminator, Type};
 use crate::ssa_lower::LowerCtx;
 use crate::ssa_lower_synthesize_main::declare_intrinsic;
 
@@ -40,9 +38,9 @@ pub(crate) fn declare(ast: &Ast, module: &mut Module, fn_table: &mut crate::ssa:
 }
 
 /// The call `name` [`declare`] put in the function table.
-pub(super) fn call(ctx: &LowerCtx<'_>, name: &str) -> FuncId {
-    *ctx.fn_table
-        .get(name)
+pub(super) fn call(ctx: &LowerCtx<'_>, name: &str) -> crate::ssa::Kernel {
+    ctx.fn_table
+        .kernel(name)
         .expect("the frame for-await calls are declared with the bodies that have one")
 }
 
@@ -75,7 +73,7 @@ pub(super) fn yield_raise(ctx: &mut LowerCtx<'_>, abrupt: bool) {
         let calls = crate::ssa_lower_fn::async_main::ModuleCalls::of(ctx);
         let cb = ctx.cur_block;
         ctx.f
-            .append_void(cb, InstKind::Call(calls.yield_rethrow, Vec::new()));
+            .append_void(cb, InstKind::call(calls.yield_rethrow, Vec::new()));
         return;
     }
     let parked = abrupt.then(|| std::mem::take(&mut ctx.temps.throw_live));
@@ -95,17 +93,17 @@ pub(super) fn take_throw(ctx: &mut LowerCtx<'_>) -> Operand {
     let i = ctx.intrinsics;
     let tag = ctx.f.append_inst(
         cb,
-        InstKind::Call(i.throw_take_tag, vec![]),
+        InstKind::call(i.throw_take_tag, vec![]),
         Type::I64,
         None,
     );
     let value = ctx
         .f
-        .append_inst(cb, InstKind::Call(i.throw_take, vec![]), Type::I64, None);
+        .append_inst(cb, InstKind::call(i.throw_take, vec![]), Type::I64, None);
     let pair = vec![Operand::Value(tag), Operand::Value(value)];
     Operand::Value(
         ctx.f
-            .append_inst(cb, InstKind::Call(i.any_box, pair), Type::Any, None),
+            .append_inst(cb, InstKind::call(i.any_box, pair), Type::Any, None),
     )
 }
 
@@ -113,14 +111,14 @@ pub(super) fn take_throw(ctx: &mut LowerCtx<'_>) -> Operand {
 pub(super) fn restore_throw(ctx: &mut LowerCtx<'_>, boxed: Operand) {
     let cb = ctx.cur_block;
     let i = ctx.intrinsics;
-    let tag = InstKind::Call(i.any_unbox_tag, vec![boxed]);
+    let tag = InstKind::call(i.any_unbox_tag, vec![boxed]);
     let tag = ctx.f.append_inst(cb, tag, Type::I64, None);
-    let value = InstKind::Call(i.any_unbox_value_owned, vec![boxed]);
+    let value = InstKind::call(i.any_unbox_value_owned, vec![boxed]);
     let value = ctx.f.append_inst(cb, value, Type::I64, None);
     ctx.emit_drop_value(boxed, Type::Any);
     let cb = ctx.cur_block;
     let set = vec![Operand::Value(tag), Operand::Value(value)];
-    ctx.f.append_void(cb, InstKind::Call(i.throw_set, set));
+    ctx.f.append_void(cb, InstKind::call(i.throw_set, set));
 }
 
 /// A frame body's await whose rejection is raised one job after the

@@ -8,23 +8,24 @@
 //! (the 398-11 any-boundary family) grow here, not in the
 //! `any_substrate` declare (registered no-growth).
 
-use crate::ssa::{FuncId, Module, Type};
+use crate::ssa::Kernel;
+use crate::ssa::{Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
 pub(crate) struct RecvGateIds {
-    pub closure_call_with_this: FuncId,
+    pub closure_call_with_this: Kernel,
     /// 403-03 — `anyv_to_callable_cell(box) -> ptr`: the fn-typed
     /// return boundary's Any→Closure coercion (Closure cell passes
     /// through, stake riding the pointer; anything else settles its
     /// stake and answers the undefined sentinel the call site's
     /// undefable guard turns into a catchable TypeError).
-    pub anyv_to_callable_cell: FuncId,
+    pub anyv_to_callable_cell: Kernel,
     /// RFC 20260915 — `anyv_require_object_coercible(box)`: §7.1.18 on
     /// an `any` receiver, the ToObject(base) a compound / logical
     /// assignment owes BEFORE the deferred ToPropertyKey it runs up
     /// front (§6.2.5.5 GetValue order); a nullish receiver records the
     /// read TypeError.
-    pub anyv_require_object_coercible: FuncId,
+    pub anyv_require_object_coercible: Kernel,
 }
 
 pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> RecvGateIds {

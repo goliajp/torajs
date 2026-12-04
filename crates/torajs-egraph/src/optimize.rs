@@ -427,6 +427,7 @@ mod tests {
             blocks,
             values,
             current_origin: None,
+            origin: Default::default(),
         }
     }
 
@@ -442,6 +443,7 @@ mod tests {
             blocks,
             values,
             current_origin: None,
+            origin: Default::default(),
         }
     }
 
@@ -499,8 +501,14 @@ mod tests {
         let blocks = vec![Block {
             id: BlockId(0),
             insts: vec![
-                void_inst(InstKind::Call(torajs_core::ssa::FuncId(0), vec![])),
-                void_inst(InstKind::Call(torajs_core::ssa::FuncId(0), vec![])),
+                void_inst(InstKind::Call(
+                    torajs_core::ssa::CallTarget::post_settle(torajs_core::ssa::FuncId(0)),
+                    vec![],
+                )),
+                void_inst(InstKind::Call(
+                    torajs_core::ssa::CallTarget::post_settle(torajs_core::ssa::FuncId(0)),
+                    vec![],
+                )),
             ],
             term: Terminator::Ret(None),
         }];
@@ -935,7 +943,7 @@ mod tests {
             0,
         )));
         assert!(!classify_pure(&InstKind::Call(
-            torajs_core::ssa::FuncId(0),
+            torajs_core::ssa::CallTarget::post_settle(torajs_core::ssa::FuncId(0)),
             vec![],
         )));
         // an any box of a known tag is an encode, not a call
@@ -1040,7 +1048,10 @@ mod tests {
                 insts: vec![
                     empty_inst(
                         ValueId(1),
-                        InstKind::Call(torajs_core::ssa::FuncId(0), vec![]),
+                        InstKind::Call(
+                            torajs_core::ssa::CallTarget::post_settle(torajs_core::ssa::FuncId(0)),
+                            vec![],
+                        ),
                     ),
                     empty_inst(
                         ValueId(2),

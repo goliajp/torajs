@@ -57,7 +57,7 @@ pub(crate) fn root_obj_return_mark(
     fn_sig_ids.insert(fid, sig);
     let mut f = ssa::Function::new(ROOT_NAME, Type::Void);
     let entry = f.add_block();
-    f.append_void(entry, InstKind::Call(mark, Vec::new()));
+    f.append_void(entry, InstKind::call(mark, Vec::new()));
     f.set_term(entry, Terminator::Ret(None));
     module.funcs.push(f);
     module.kept_fns.push(fid);

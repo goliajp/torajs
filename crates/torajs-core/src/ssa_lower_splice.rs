@@ -191,7 +191,7 @@ fn emit_splice_return(
     }
     let removed = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.arr_splice,
             vec![Operand::Value(cur_arr), start, delete_count],
         ),
@@ -261,7 +261,7 @@ pub(crate) fn emit_splice_items(
     }
     let removed = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.arr_splice_items,
             vec![
                 Operand::Value(cur_arr),

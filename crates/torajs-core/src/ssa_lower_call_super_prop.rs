@@ -102,7 +102,7 @@ pub(crate) fn try_lower(ctx: &mut LowerCtx<'_>, name: &str, args: &[ExprId]) -> 
     let cur_block = ctx.cur_block;
     let out = ctx
         .f
-        .append_inst(cur_block, InstKind::Call(kernel, ops), Type::Any, None);
+        .append_inst(cur_block, InstKind::call(kernel, ops), Type::Any, None);
     for b in boxed {
         ctx.emit_drop_value(b, Type::Any);
     }

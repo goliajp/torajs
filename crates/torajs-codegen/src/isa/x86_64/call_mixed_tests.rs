@@ -44,7 +44,7 @@ fn a_double_into_an_integer_stack_slot_truncates_through_rcx() {
     let homes = [(0, x(Fpr::XMM9)), (1, Reg::SpillFpr(24))];
     let mut args: Vec<Operand> = (1..=6).map(Operand::ConstI64).collect();
     args.extend([v(0), v(1)]);
-    let kind = InstKind::Call(FuncId(0), args);
+    let kind = InstKind::Call(torajs_core::ssa::CallTarget::post_settle(FuncId(0)), args);
     let (got, _) = site(&[F, F], (kind, false), &homes, &[], &[vec![I; 8]]);
     let mut want = trunc_sat(X::Rax, Xmm::Xmm9, X::Rcx);
     want.push(mov_mr(at(0), X::Rax));
@@ -83,7 +83,10 @@ fn a_cycle_through_both_classes_parks_one_double() {
         (2, x(Fpr::XMM0)),
         (3, g(Gpr::RSI)),
     ];
-    let kind = InstKind::Call(FuncId(0), vec![v(0), v(1), v(2), v(3)]);
+    let kind = InstKind::Call(
+        torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
+        vec![v(0), v(1), v(2), v(3)],
+    );
     let sigs = [vec![I, F, I, F]];
     let (got, _) = site(&[F, I, F, I], (kind, false), &homes, &[], &sigs);
     let mut want = vec![
@@ -122,7 +125,7 @@ fn doubles_past_the_xmm_lanes_go_to_the_outgoing_slots() {
     homes.extend([(8, x(Fpr::XMM9)), (9, g(Gpr::RSI))]);
     let mut args: Vec<Operand> = (0..10).map(v).collect();
     args.push(Operand::ConstI64(3));
-    let kind = InstKind::Call(FuncId(0), args);
+    let kind = InstKind::Call(torajs_core::ssa::CallTarget::post_settle(FuncId(0)), args);
     let mut types = vec![F; 9];
     types.push(I);
     let (got, _) = site(&types, (kind, false), &homes, &[], &[vec![F; 11]]);

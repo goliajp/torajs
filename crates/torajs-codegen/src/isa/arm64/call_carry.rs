@@ -114,7 +114,7 @@ mod tests {
     fn call(args: Vec<Operand>) -> Inst {
         Inst {
             result: None,
-            kind: InstKind::Call(FuncId(0), args),
+            kind: InstKind::Call(torajs_core::ssa::CallTarget::post_settle(FuncId(0)), args),
             origin: None,
         }
     }

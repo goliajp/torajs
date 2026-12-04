@@ -265,7 +265,7 @@ pub(crate) fn judge(module: &Module, live: &[bool], unit: &[PlacedFacts]) -> Dis
                     eprintln!("[judge] sym: {} calls {name}", f.name);
                     seen_syms.push(name.to_string());
                 }
-                seen.call(caller, name, memo.get(module, *fid), args, diag);
+                seen.call(caller, name, memo.get(module, fid.fid()), args, diag);
             }
         }
     }

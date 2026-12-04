@@ -49,7 +49,7 @@ pub(super) fn absent_member_in(
         // the builtin members answer through the interned prototype tables
         true => {
             let boxed = ctx.box_to_any(obj);
-            let call = InstKind::Call(ctx.intrinsics.in_op_any_str, vec![boxed, k]);
+            let call = InstKind::call(ctx.intrinsics.in_op_any_str, vec![boxed, k]);
             Operand::Value(ctx.f.append_inst(chain, call, Type::Bool, None))
         }
         false => lacking_member_chain(ctx, obj, k, cont),
@@ -139,7 +139,7 @@ fn lacking_member_chain(
     let tag = load(ctx, Type::I64, 8);
     let props = load(ctx, Type::Ptr, crate::ssa_lower::OBJ_PROPS_OFF);
     let args = vec![Operand::Value(flags), tag, props, k];
-    let call = InstKind::Call(ctx.intrinsics.struct_expando.struct_lacks_in, args);
+    let call = InstKind::call(ctx.intrinsics.struct_expando.struct_lacks_in, args);
     let r = ctx.f.append_inst(ctx.cur_block, call, Type::I64, None);
     let cmp = InstKind::ICmp(IPred::Ne, Operand::Value(r), Operand::ConstI64(0));
     Operand::Value(ctx.f.append_inst(ctx.cur_block, cmp, Type::Bool, None))

@@ -182,9 +182,8 @@ impl<'a> Clusters<'a> {
     fn quiet(&self, cluster: &[FuncId]) -> Vec<FuncId> {
         let named = |f: &crate::ssa::Function| {
             (f.blocks.iter().flat_map(|b| &b.insts)).any(|i| match &i.kind {
-                InstKind::Call(t, _) | InstKind::FnAddr(t) | InstKind::BoxedEntryAddr(t) => {
-                    cluster.contains(t)
-                }
+                InstKind::Call(t, _) => cluster.contains(&t.fid()),
+                InstKind::FnAddr(t) | InstKind::BoxedEntryAddr(t) => cluster.contains(t),
                 _ => false,
             })
         };
@@ -221,9 +220,9 @@ impl<'a> Clusters<'a> {
             for inst in f.blocks.iter().flat_map(|b| &b.insts) {
                 if let InstKind::Call(t, _) = &inst.kind
                     && !module.funcs[t.0 as usize].is_declaration()
-                    && seen.insert(*t)
+                    && seen.insert(t.fid())
                 {
-                    stack.push(*t);
+                    stack.push(t.fid());
                 }
             }
         }

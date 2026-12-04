@@ -17,30 +17,31 @@
 //! only its enumerable twin is new, and it lands here rather than
 //! beside it because that declare fn is registered known debt.
 
-use crate::ssa::{FuncId, Module, Type};
+use crate::ssa::Kernel;
+use crate::ssa::{Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct StructExpandoIds {
     /// §7.3.x propertyIsEnumerable over an any-boxed receiver — the
     /// enumerable-flag twin of `__torajs_any_prop_has`.
-    pub any_prop_enumerable: FuncId,
+    pub any_prop_enumerable: Kernel,
     /// The [[GetOwnProperty]] face of `__torajs_any_prop_has`
     /// (`hasOwnProperty` / `Object.hasOwn`): a module namespace
     /// reads the binding, so a dead-zone field raises.
-    pub any_own_prop_has: FuncId,
+    pub any_own_prop_has: Kernel,
     /// §20.1.2.9 getOwnPropertyDescriptors — the plural of the
     /// descriptor read, which had no lowering at all.
-    pub get_property_descriptors: FuncId,
+    pub get_property_descriptors: Kernel,
     /// Is the dict entry under a key a deletion record? 1 / 0 (I32).
-    pub entry_is_hole: FuncId,
+    pub entry_is_hole: Kernel,
     /// Record a declared field deleted (a fresh cell's absent field).
-    pub obj_field_delete: FuncId,
+    pub obj_field_delete: Kernel,
     /// HasProperty past a struct cell that lacks a declared member.
-    pub struct_lacks_in: FuncId,
+    pub struct_lacks_in: Kernel,
     /// `c.m(args…)` with the instance's own expando `m` as the callee
     /// (obj, method id, name Str, argv, argc) → owned Any.
-    pub own_method_call: FuncId,
+    pub own_method_call: Kernel,
 }
 
 pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -> StructExpandoIds {

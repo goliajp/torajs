@@ -48,7 +48,7 @@ pub(super) fn emit_grow_to_fit(
     let target = ctx.bin(BinOp::Add, doubled, short, Type::I64);
     let cb = ctx.cur_block;
     let arr_ty = ctx.operand_ty(&arr);
-    let reserve = InstKind::Call(ctx.intrinsics.arr_reserve, vec![arr, target]);
+    let reserve = InstKind::call(ctx.intrinsics.arr_reserve, vec![arr, target]);
     ctx.f.append_inst(cb, reserve, arr_ty, None);
 }
 

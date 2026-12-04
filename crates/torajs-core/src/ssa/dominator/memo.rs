@@ -149,6 +149,7 @@ mod tests {
                 .collect(),
             values: vec![],
             current_origin: None,
+            origin: Default::default(),
         }
     }
 

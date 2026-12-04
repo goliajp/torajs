@@ -78,7 +78,7 @@ pub(crate) fn lower_bigint(ctx: &mut LowerCtx<'_>, digits: &str, radix: u32) -> 
     let cur_block = ctx.cur_block;
     let v = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(
+        InstKind::call(
             intrinsic,
             vec![Operand::Value(s_ptr), Operand::ConstI64(len)],
         ),
@@ -247,7 +247,7 @@ fn emit_baked_compile(
     let utf16 = addr(wide);
     ctx.f.append_inst(
         cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.regex_compile_baked,
             vec![image, latin1, utf16, meta, Operand::Value(pat_v)],
         ),

@@ -163,7 +163,7 @@ pub(crate) fn try_emit(
     relocs.push(Reloc {
         byte_offset: bytes.len() as u32,
         kind: RelocKind::CallSite {
-            target: CallTarget::Func(*fid),
+            target: CallTarget::Func((*fid).fid()),
         },
     });
     write_u32(bytes, bl_imm26(0));

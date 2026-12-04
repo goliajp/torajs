@@ -59,19 +59,19 @@ pub(crate) fn try_lower(
                 // materialize a to owned, then substr_eq_str(b, a_owned)
                 let owned = ctx.f.append_inst(
                     ctx.cur_block,
-                    InstKind::Call(ctx.intrinsics.substr_to_owned, vec![a]),
+                    InstKind::call(ctx.intrinsics.substr_to_owned, vec![a]),
                     Type::Str,
                     None,
                 );
                 let eq = ctx.f.append_inst(
                     ctx.cur_block,
-                    InstKind::Call(ctx.intrinsics.substr_eq_str, vec![b, Operand::Value(owned)]),
+                    InstKind::call(ctx.intrinsics.substr_eq_str, vec![b, Operand::Value(owned)]),
                     Type::Bool,
                     None,
                 );
                 ctx.f.append_void(
                     ctx.cur_block,
-                    InstKind::Call(ctx.intrinsics.str_drop, vec![Operand::Value(owned)]),
+                    InstKind::call(ctx.intrinsics.str_drop, vec![Operand::Value(owned)]),
                 );
                 if matches!(op, AstBinOp::Neq | AstBinOp::LooseNeq) {
                     let r = ctx.f.append_inst(
@@ -92,7 +92,7 @@ pub(crate) fn try_lower(
         };
         let eq_v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(eq_call, args),
+            InstKind::call(eq_call, args),
             Type::Bool,
             None,
         );
@@ -125,7 +125,7 @@ pub(crate) fn try_lower(
     {
         let c = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.str_locale_compare, vec![a, b]),
+            InstKind::call(ctx.intrinsics.str_locale_compare, vec![a, b]),
             Type::I64,
             None,
         );

@@ -201,6 +201,7 @@ mod tests {
             blocks,
             values,
             current_origin: None,
+            origin: Default::default(),
         });
         let st = fold_number_rcs(&mut m);
         assert_eq!(st.rcs_removed, 3);
@@ -268,6 +269,7 @@ mod tests {
             blocks,
             values,
             current_origin: None,
+            origin: Default::default(),
         });
         let st = fold_number_rcs(&mut m);
         assert_eq!(st.rcs_removed, 0);

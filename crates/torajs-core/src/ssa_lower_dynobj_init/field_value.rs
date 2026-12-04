@@ -117,13 +117,13 @@ impl<'a> LowerCtx<'a> {
     ) {
         let tag_v = self.f.append_inst(
             self.cur_block,
-            InstKind::Call(self.intrinsics.any_unbox_tag, vec![v_raw]),
+            InstKind::call(self.intrinsics.any_unbox_tag, vec![v_raw]),
             Type::I64,
             None,
         );
         let val_v = self.f.append_inst(
             self.cur_block,
-            InstKind::Call(self.intrinsics.any_unbox_value_owned, vec![v_raw]),
+            InstKind::call(self.intrinsics.any_unbox_value_owned, vec![v_raw]),
             Type::I64,
             None,
         );
@@ -154,13 +154,13 @@ impl<'a> LowerCtx<'a> {
     ) {
         let tag_v = self.f.append_inst(
             self.cur_block,
-            InstKind::Call(self.intrinsics.anyv_str_slot_tag, vec![v_raw]),
+            InstKind::call(self.intrinsics.anyv_str_slot_tag, vec![v_raw]),
             Type::I64,
             None,
         );
         let val_v = self.f.append_inst(
             self.cur_block,
-            InstKind::Call(self.intrinsics.anyv_str_slot_value, vec![v_raw]),
+            InstKind::call(self.intrinsics.anyv_str_slot_value, vec![v_raw]),
             Type::I64,
             None,
         );

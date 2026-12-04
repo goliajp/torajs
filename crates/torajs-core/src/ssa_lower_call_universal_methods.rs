@@ -225,7 +225,7 @@ fn try_to_string(
             // (override threw / non-string boundary), divert.
             let v = ctx.f.append_inst(
                 cur_block,
-                InstKind::Call(ctx.intrinsics.error_tostring_dispatch, vec![recv_op]),
+                InstKind::call(ctx.intrinsics.error_tostring_dispatch, vec![recv_op]),
                 Type::Str,
                 None,
             );
@@ -253,7 +253,7 @@ fn try_to_string(
                     .append_inst(ctx.cur_block, InstKind::PtrToInt(recv_op), Type::I64, None);
             let v = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(
+                InstKind::call(
                     ctx.intrinsics.any_to_str,
                     vec![Operand::ConstI64(4), Operand::Value(raw)],
                 ),
@@ -304,7 +304,7 @@ fn try_str_prop_check(
     let key_str = if key_ty == Type::Substr {
         let owned = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.substr_to_owned, vec![key_op]),
+            InstKind::call(ctx.intrinsics.substr_to_owned, vec![key_op]),
             Type::Str,
             None,
         );
@@ -322,7 +322,7 @@ fn try_str_prop_check(
     let recv_str = if recv_ty == Type::Substr {
         let owned = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.substr_to_owned, vec![recv_op]),
+            InstKind::call(ctx.intrinsics.substr_to_owned, vec![recv_op]),
             Type::Str,
             None,
         );
@@ -337,7 +337,7 @@ fn try_str_prop_check(
     };
     let hit_i64 = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(intrinsic, vec![recv_str, key_str]),
+        InstKind::call(intrinsic, vec![recv_str, key_str]),
         Type::I64,
         None,
     );

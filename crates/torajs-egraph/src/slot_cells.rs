@@ -85,6 +85,7 @@ mod tests {
                 name: None,
             }],
             current_origin: None,
+            origin: Default::default(),
         };
         let slots: HashSet<ValueId> = [s].into_iter().collect();
         let want: HashSet<(ValueId, u64)> = [(s, 0), (s, 4)].into_iter().collect();

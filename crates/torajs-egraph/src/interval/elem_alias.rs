@@ -44,7 +44,7 @@ pub(super) fn alias_source(
             val(op).map(|v| (v, AliasKind::Advanced))
         }
         InstKind::Call(f, args) => {
-            let n = name_of(names, *f);
+            let n = name_of(names, (*f).fid());
             if IDENTITY_CALLS.contains(&n)
                 || IDENTITY_PUSH_CALLS.contains(&n)
                 || IDENTITY_PUSH_PAIR_CALLS.contains(&n)

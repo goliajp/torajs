@@ -53,7 +53,7 @@ pub(crate) fn emit_release_arr(
         }
         cx.intr.arr_drop
     };
-    f.append_void(cur, InstKind::Call(drop_fid, vec![val]));
+    f.append_void(cur, InstKind::call(drop_fid, vec![val]));
     f.set_term(cur, Terminator::Br(after));
     after
 }

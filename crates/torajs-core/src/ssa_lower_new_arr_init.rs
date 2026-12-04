@@ -194,7 +194,7 @@ fn emit_pair_entry(
     let cur_block = ctx.cur_block;
     ctx.f.append_void(
         cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.map_set,
             vec![*map_op, k_tag, k_val, v_tag, v_val],
         ),
@@ -207,7 +207,7 @@ fn emit_pair_entry(
     let cur_block = ctx.cur_block;
     let k_any = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(
+        InstKind::call(
             idx_get,
             vec![Operand::Value(inner_arr), Operand::ConstI64(0)],
         ),
@@ -216,7 +216,7 @@ fn emit_pair_entry(
     );
     let v_any = ctx.f.append_inst(
         cur_block,
-        InstKind::Call(
+        InstKind::call(
             idx_get,
             vec![Operand::Value(inner_arr), Operand::ConstI64(1)],
         ),
@@ -228,7 +228,7 @@ fn emit_pair_entry(
     let cur_block = ctx.cur_block;
     ctx.f.append_void(
         cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.map_set,
             vec![*map_op, k_tag, k_val, v_tag, v_val],
         ),
@@ -318,7 +318,7 @@ pub(crate) fn lower_set_from_arr(
     let cur_block = ctx.cur_block;
     ctx.f.append_void(
         cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.map_set,
             vec![
                 set_op,

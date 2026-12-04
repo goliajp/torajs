@@ -165,7 +165,10 @@ mod tests {
         let [a, b, c] = ["a", "b", "c"].map(|n| f.add_param(Type::I64, n));
         f.append_inst(
             entry,
-            InstKind::Call(FuncId(0), Vec::new()),
+            InstKind::Call(
+                torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
+                Vec::new(),
+            ),
             Type::I64,
             None,
         );

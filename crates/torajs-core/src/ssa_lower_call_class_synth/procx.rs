@@ -61,10 +61,10 @@ pub(crate) fn try_lower(ctx: &mut LowerCtx<'_>, name: &str, args: &[ExprId]) -> 
         // may split the block: the current one is read after the loop
         ops.push(ctx.coerce_to_f64_tonumber(v));
     }
-    let f = ctx.fn_table[name];
+    let f = ctx.fn_table.kernel(name).expect("declared with its kernel");
     let cur_block = ctx.cur_block;
     let v = ctx
         .f
-        .append_inst(cur_block, InstKind::Call(f, ops), ret, None);
+        .append_inst(cur_block, InstKind::call(f, ops), ret, None);
     Some(Operand::Value(v))
 }

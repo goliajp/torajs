@@ -116,14 +116,14 @@ pub(crate) fn try_lower(
     match arg_ty {
         Type::FnSig(_) => Some(Operand::Value(ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.fn_source_str, vec![op]),
+            InstKind::call(ctx.intrinsics.fn_source_str, vec![op]),
             Type::Str,
             None,
         ))),
         Type::Closure(_) => {
             let s = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.closure_source_str, vec![op]),
+                InstKind::call(ctx.intrinsics.closure_source_str, vec![op]),
                 Type::Str,
                 None,
             );

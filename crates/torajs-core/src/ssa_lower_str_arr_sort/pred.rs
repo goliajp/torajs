@@ -70,7 +70,7 @@ pub(super) fn emit_sort_pred(
                 Type::I64 => Some((
                     ctx.f.append_inst(
                         ctx.cur_block,
-                        InstKind::Call(ctx.intrinsics.i64_to_str, vec![Operand::Value(v)]),
+                        InstKind::call(ctx.intrinsics.i64_to_str, vec![Operand::Value(v)]),
                         Type::Str,
                         None,
                     ),
@@ -79,7 +79,7 @@ pub(super) fn emit_sort_pred(
                 Type::F64 => Some((
                     ctx.f.append_inst(
                         ctx.cur_block,
-                        InstKind::Call(ctx.intrinsics.f64_to_str, vec![Operand::Value(v)]),
+                        InstKind::call(ctx.intrinsics.f64_to_str, vec![Operand::Value(v)]),
                         Type::Str,
                         None,
                     ),
@@ -88,7 +88,7 @@ pub(super) fn emit_sort_pred(
                 Type::Bool => Some((
                     ctx.f.append_inst(
                         ctx.cur_block,
-                        InstKind::Call(ctx.intrinsics.bool_to_str, vec![Operand::Value(v)]),
+                        InstKind::call(ctx.intrinsics.bool_to_str, vec![Operand::Value(v)]),
                         Type::Str,
                         None,
                     ),
@@ -103,19 +103,19 @@ pub(super) fn emit_sort_pred(
                 Type::Any => {
                     let tag = ctx.f.append_inst(
                         ctx.cur_block,
-                        InstKind::Call(ctx.intrinsics.any_unbox_tag, vec![Operand::Value(v)]),
+                        InstKind::call(ctx.intrinsics.any_unbox_tag, vec![Operand::Value(v)]),
                         Type::I64,
                         None,
                     );
                     let raw = ctx.f.append_inst(
                         ctx.cur_block,
-                        InstKind::Call(ctx.intrinsics.any_unbox_value, vec![Operand::Value(v)]),
+                        InstKind::call(ctx.intrinsics.any_unbox_value, vec![Operand::Value(v)]),
                         Type::I64,
                         None,
                     );
                     let s = ctx.f.append_inst(
                         ctx.cur_block,
-                        InstKind::Call(
+                        InstKind::call(
                             ctx.intrinsics.any_to_str,
                             vec![Operand::Value(tag), Operand::Value(raw)],
                         ),
@@ -127,7 +127,7 @@ pub(super) fn emit_sort_pred(
                     // the coerce_to_str Any arm's settle idiom.
                     ctx.f.append_void(
                         ctx.cur_block,
-                        InstKind::Call(
+                        InstKind::call(
                             ctx.intrinsics.any_unbox_settle,
                             vec![Operand::Value(v), Operand::Value(raw)],
                         ),
@@ -144,7 +144,7 @@ pub(super) fn emit_sort_pred(
                     Some((
                         ctx.f.append_inst(
                             ctx.cur_block,
-                            InstKind::Call(ctx.intrinsics.any_to_str, vec![tag, value]),
+                            InstKind::call(ctx.intrinsics.any_to_str, vec![tag, value]),
                             Type::Str,
                             None,
                         ),
@@ -164,7 +164,7 @@ pub(super) fn emit_sort_pred(
             if let (Some((ps, ps_minted)), Some((cs, cs_minted))) = (prev_s, cur_s) {
                 let r = ctx.f.append_inst(
                     ctx.cur_block,
-                    InstKind::Call(
+                    InstKind::call(
                         ctx.intrinsics.str_sort_cmp,
                         vec![Operand::Value(ps), Operand::Value(cs)],
                     ),
@@ -266,7 +266,7 @@ fn emit_user_cmp_pred(
         Type::Any => {
             let d = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.any_to_number, vec![Operand::Value(cmp_ret)]),
+                InstKind::call(ctx.intrinsics.any_to_number, vec![Operand::Value(cmp_ret)]),
                 Type::F64,
                 None,
             );
@@ -298,13 +298,13 @@ fn emit_user_cmp_undef_pre(
     ct: &Type,
     prev: ValueId,
     cur: ValueId,
-    pre_fid: crate::ssa::FuncId,
+    pre_fid: crate::ssa::Kernel,
     route: &CmpRoute,
 ) -> ValueId {
     let slot = ctx.alloca_in_entry(Type::Bool, Some("__sort_pred"));
     let pre = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(pre_fid, vec![Operand::Value(prev), Operand::Value(cur)]),
+        InstKind::call(pre_fid, vec![Operand::Value(prev), Operand::Value(cur)]),
         Type::I64,
         None,
     );

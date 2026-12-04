@@ -162,13 +162,23 @@ pub(crate) fn emit_closure_callee_with_this(
         if ret_ty == Type::Void {
             ctx.f.append_void(
                 ctx.cur_block,
-                InstKind::CallIndirect(env_first_sig, Operand::Value(fn_ptr), argv),
+                InstKind::CallIndirect(
+                    crate::ssa::IndirectTag::transitional_user(),
+                    env_first_sig,
+                    Operand::Value(fn_ptr),
+                    argv,
+                ),
             );
             None
         } else {
             let v = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::CallIndirect(env_first_sig, Operand::Value(fn_ptr), argv),
+                InstKind::CallIndirect(
+                    crate::ssa::IndirectTag::transitional_user(),
+                    env_first_sig,
+                    Operand::Value(fn_ptr),
+                    argv,
+                ),
                 ret_ty,
                 None,
             );

@@ -30,7 +30,7 @@ pub(crate) fn emit_search(
     }
     let v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.regex_search, vec![recv_op, re_op]),
+        InstKind::call(ctx.intrinsics.regex_search, vec![recv_op, re_op]),
         Type::I64,
         None,
     );
@@ -74,7 +74,7 @@ pub(crate) fn emit_match(
     }
     let v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.regex_match,
             vec![recv_op, re_op, want_exec_shape(ctx, callee)],
         ),
@@ -102,7 +102,7 @@ pub(crate) fn emit_match_all(
     let outer_id = intern_arr_layout(ctx.arr_layouts, Type::Arr(arr_id));
     let v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.regex_match_all, vec![recv_op, re_op]),
+        InstKind::call(ctx.intrinsics.regex_match_all, vec![recv_op, re_op]),
         Type::Arr(outer_id),
         None,
     );
@@ -129,7 +129,7 @@ pub(crate) fn emit_split(
     // dropped at lower-time.
     let split_v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.regex_split, vec![recv_op, re_op]),
+        InstKind::call(ctx.intrinsics.regex_split, vec![recv_op, re_op]),
         Type::Arr(arr_id),
         None,
     );
@@ -190,7 +190,7 @@ pub(crate) fn emit_split(
     );
     let v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.intrinsics.arr_slice,
             vec![
                 Operand::Value(split_v),
@@ -359,7 +359,7 @@ pub(crate) fn emit_replace(
     }
     let v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(target, call_args),
+        InstKind::call(target, call_args),
         Type::Str,
         None,
     );
@@ -427,7 +427,7 @@ pub(crate) fn emit_replace_any_dyn(
     ctx.emit_throw_check_owned(None, Operand::Value(out), Type::Any);
     let v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(ctx.intrinsics.any_to_str_box, vec![Operand::Value(out)]),
+        InstKind::call(ctx.intrinsics.any_to_str_box, vec![Operand::Value(out)]),
         Type::Str,
         None,
     );

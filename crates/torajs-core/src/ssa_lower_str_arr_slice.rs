@@ -142,7 +142,7 @@ pub(crate) fn try_dispatch(
         let out_id = ctx.copied_arr_layout(arr_id);
         let v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(slice_fid, argv),
+            InstKind::call(slice_fid, argv),
             Type::Arr(out_id),
             None,
         );

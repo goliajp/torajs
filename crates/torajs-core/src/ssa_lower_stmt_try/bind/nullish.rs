@@ -98,5 +98,5 @@ fn take_fn(ctx: &mut LowerCtx, (tag, v): (ValueId, ValueId), nullish: ValueId) -
 fn boxed(ctx: &mut LowerCtx, tag: ValueId, v: ValueId) -> Operand {
     let pair = vec![Operand::Value(tag), Operand::Value(v)];
     let any_box = ctx.intrinsics.any_box;
-    Operand::Value(append(ctx, InstKind::Call(any_box, pair), Type::Any))
+    Operand::Value(append(ctx, InstKind::call(any_box, pair), Type::Any))
 }

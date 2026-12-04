@@ -366,7 +366,7 @@ fn finalize_and_bind(
             matches!(ty, Type::Arr(id) if ctx.arr_layouts[id.0 as usize] == Type::Any);
         let owned = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.arr_substr_materialize_owned, vec![init_val]),
+            InstKind::call(ctx.intrinsics.arr_substr_materialize_owned, vec![init_val]),
             owned_ty,
             None,
         );

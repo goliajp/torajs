@@ -52,7 +52,7 @@ pub(super) fn emit<C: Isa>(
     site: u32,
 ) -> bool {
     let args: &[Operand] = match &inst.kind {
-        InstKind::Call(_, args) | InstKind::CallIndirect(_, _, args) => args,
+        InstKind::Call(_, args) | InstKind::CallIndirect(_, _, _, args) => args,
         InstKind::BinOp(BinOp::FRem, ..) | InstKind::RcDecAny(_) => &[],
         _ => return false,
     };
@@ -86,11 +86,11 @@ pub(super) fn emit<C: Isa>(
             let param_types = fn_sigs.get(f.0 as usize);
             call_args::pass::<C>(code, (args, C::SHADOW_BYTES), alloc, param_types);
             match pops.get(f.0 as usize).copied().unwrap_or(0) {
-                0 => call_to(code, relocs, CallTarget::Func(*f)),
-                n => super::pop::call_to::<C>(code, relocs, (*f, n)),
+                0 => call_to(code, relocs, CallTarget::Func((*f).fid())),
+                n => super::pop::call_to::<C>(code, relocs, ((*f).fid(), n)),
             }
         }
-        InstKind::CallIndirect(_, target, args) => indirect::<C>(code, target, args, alloc),
+        InstKind::CallIndirect(_, _, target, args) => indirect::<C>(code, target, args, alloc),
         InstKind::BinOp(_, a, b) => {
             let args = [*a, *b];
             let fp = Some(&[Type::F64, Type::F64][..]);

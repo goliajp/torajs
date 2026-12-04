@@ -131,7 +131,7 @@ pub(crate) fn try_dispatch(
         };
         let v = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.str_normalize, vec![recv_op, form_op]),
+            InstKind::call(ctx.intrinsics.str_normalize, vec![recv_op, form_op]),
             Type::Str,
             None,
         );
@@ -179,7 +179,7 @@ pub(crate) fn try_dispatch(
         if method == "toWellFormed" {
             let v = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(ctx.intrinsics.str_to_well_formed, vec![recv_op]),
+                InstKind::call(ctx.intrinsics.str_to_well_formed, vec![recv_op]),
                 Type::Str,
                 None,
             );
@@ -187,7 +187,7 @@ pub(crate) fn try_dispatch(
         }
         let r = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(ctx.intrinsics.str_is_well_formed, vec![recv_op]),
+            InstKind::call(ctx.intrinsics.str_is_well_formed, vec![recv_op]),
             Type::I64,
             None,
         );
@@ -251,7 +251,7 @@ pub(crate) fn lower_locale_case(
             ctx.emit_arr_mark_kind(&arr_op);
             let v = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(
+                InstKind::call(
                     ctx.intrinsics.str_locale_case_arr,
                     vec![recv_op, arr_op, Operand::ConstI64(upper as i64)],
                 ),
@@ -265,7 +265,7 @@ pub(crate) fn lower_locale_case(
             let boxed = ctx.box_to_any_from_expr(args[0], op);
             let v = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::Call(
+                InstKind::call(
                     ctx.intrinsics.str_locale_case_any,
                     vec![recv_op, boxed, Operand::ConstI64(upper as i64)],
                 ),
@@ -292,7 +292,7 @@ fn emit_locale_call(
     };
     let v = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(target, vec![recv_op, locale_op]),
+        InstKind::call(target, vec![recv_op, locale_op]),
         Type::Str,
         None,
     );
