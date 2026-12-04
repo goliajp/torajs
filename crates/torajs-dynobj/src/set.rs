@@ -3,7 +3,7 @@
 //! Implements spec §10.1.5.1 OrdinarySet → §10.1.6.2 CreateDataProperty
 //! for the "writable=true" path; throws TypeError when overwriting a
 //! non-writable entry (`__torajs_throw_type_error` records pending +
-//! returns; caller's ssa-lower-side `emit_throw_check` propagates).
+//! returns; caller's ssa-lower-side `check_kernel` propagates).
 //!
 //! Fresh inserts append to the dense entry array (insertion order) and
 //! point the probed index slot (first tombstone, else first empty) at

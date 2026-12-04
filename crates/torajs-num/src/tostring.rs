@@ -14,7 +14,7 @@ use crate::str_bridge::alloc_str;
 
 unsafe extern "C" {
     /// Cross-tier — torajs-throw. Records a pending RangeError via
-    /// TLS; returns normally so the caller's `emit_throw_check`
+    /// TLS; returns normally so the caller's `check_kernel`
     /// after the call site propagates the throw.
     fn __torajs_throw_range_error(msg: *const u8);
 }

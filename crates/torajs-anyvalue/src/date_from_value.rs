@@ -30,7 +30,7 @@ unsafe extern "C" {
 }
 
 /// A type-correct placeholder when a coercion left a throw in
-/// flight — an invalid date the caller's `emit_throw_check` unwinds
+/// flight — an invalid date the caller's `check_kernel` unwinds
 /// past without ever observing.
 unsafe fn invalid_date() -> *mut c_void {
     unsafe { __torajs_date_from_ms(f64::NAN) }

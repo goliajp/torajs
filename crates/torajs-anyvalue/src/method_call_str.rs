@@ -422,7 +422,7 @@ unsafe fn str_replace_arm(s: *mut u8, mid: i64, argv: *const u64, argc: i64) -> 
             // `needle` as a placeholder — drop it and return early
             // so ToString(replaceValue) does not stash a second
             // pending throw that would clobber the first. Caller's
-            // emit_throw_check unwinds.
+            // check_kernel unwinds.
             if __torajs_throw_check() != 0 {
                 __torajs_str_drop(needle);
                 return VALUE_UNDEFINED;

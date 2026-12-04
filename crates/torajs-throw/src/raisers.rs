@@ -31,7 +31,7 @@ pub(crate) unsafe fn quote_room(s: *const u8, rest: usize) -> usize {
 /// Cross-TU wrapper: torajs-bigint / torajs-regex / etc. call
 /// this to raise a catchable `RangeError` (div-by-zero,
 /// negative exponent, shift-too-large, `s.matchAll(re)` without
-/// `g` flag, ...). The ssa_lower-side `emit_throw_check` after the
+/// `g` flag, ...). The ssa_lower-side `check_kernel` after the
 /// call propagates to the user's try/catch.
 ///
 /// # Safety

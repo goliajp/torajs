@@ -173,7 +173,7 @@ pub unsafe extern "C" fn __torajs_arr_any_to_typed(arr: *mut u8, kind: i64) -> *
 }
 
 /// Arm the catchable TypeError and answer NULL (the SSA caller's
-/// `emit_throw_check` diverts before the NULL is touched).
+/// `check_kernel` diverts before the NULL is touched).
 pub(crate) unsafe fn throw_mismatch() -> *mut u8 {
     unsafe {
         __torajs_throw_type_error(

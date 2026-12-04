@@ -18,13 +18,13 @@
 //! became something else.
 //!
 //! On the throw path the return value is not meaningful — the
-//! caller's `emit_throw_check` makes it unreachable — but it is 0
+//! caller's `check_kernel` makes it unreachable — but it is 0
 //! rather than a poison value so a caller that forgets is merely
 //! wrong and not undefined.
 
 unsafe extern "C" {
     /// Resolved at link time to torajs-throw's record-pending-throw
-    /// helper; the SSA caller's `emit_throw_check` turns the pending
+    /// helper; the SSA caller's `check_kernel` turns the pending
     /// throw into a user-visible `RangeError`.
     fn __torajs_throw_range_error(msg: *const u8);
 }

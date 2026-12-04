@@ -17,7 +17,7 @@
 //!   toLocale*) — the kernel returns a fresh +1 Str; the box
 //!   transfers that ownership out. An invalid receiver makes
 //!   toISOString/toJSON record a pending RangeError which the
-//!   any-call site's `emit_throw_check` propagates.
+//!   any-call site's `check_kernel` propagates.
 //! - **setters** — arguments decode through `anyv_to_number` (ms
 //!   values stay exact: f64 holds integers to 2^53); per-field
 //!   setters (setFullYear 3 / setMonth 2 / setDate 1 / setHours 4 /

@@ -29,7 +29,7 @@ unsafe extern "C" {
     fn __torajs_anyv_unbox_tag(v: u64) -> i64;
     fn __torajs_anyv_unbox_value(v: u64) -> i64;
     /// Cross-tier — torajs-throw catchable TypeError (records via
-    /// TLS; the caller's emit_throw_check propagates).
+    /// TLS; the caller's check_kernel propagates).
     fn __torajs_throw_type_error(msg: *const core::ffi::c_char);
     /// Cross-tier — torajs-anyvalue. §23.1.3.1 step 5 for an item the
     /// raw-slot spread cannot answer (`@@isConcatSpreadable`, holes,

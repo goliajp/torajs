@@ -220,7 +220,7 @@ pub unsafe extern "C" fn __torajs_bigint_to_string_radix(a_: *const c_void, radi
     // `radix_chunk`, whose `chunk *= radix` loop never overflows a u64
     // when radix < 2 — a non-terminating spin (the `tr run` hung).
     // Mirror `__torajs_num_to_string_radix_i`'s runtime gate; the
-    // pending throw propagates via the caller's SSA emit_throw_check.
+    // pending throw propagates via the caller's SSA check_kernel.
     if !(2..=36).contains(&radix) {
         unsafe {
             __torajs_throw_range_error(

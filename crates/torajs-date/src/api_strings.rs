@@ -82,7 +82,7 @@ fn fmt_iso_year(y: i64) -> String {
 pub unsafe extern "C" fn __torajs_date_to_iso_string(d_ptr: *const c_void) -> *mut u8 {
     let Some(ms) = valid_ms(d_ptr) else {
         // invalid time value → RangeError (§21.4.4.36 step 3); the
-        // call-site emit_throw_check propagates before the value is
+        // call-site check_kernel propagates before the value is
         // consumed. Message matches bun/JSC ("Invalid Date").
         unsafe { __torajs_throw_range_error(c"Invalid Date".as_ptr().cast()) };
         return alloc_str("");

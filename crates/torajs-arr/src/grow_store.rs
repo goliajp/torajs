@@ -22,7 +22,7 @@ const ARR_HEAD_OFF: usize = ARR_CAP_OFF + 4;
 
 unsafe extern "C" {
     /// Cross-tier — torajs-throw catchable RangeError (returns
-    /// normally; the caller's `emit_throw_check` propagates).
+    /// normally; the caller's `check_kernel` propagates).
     fn __torajs_throw_range_error(msg: *const u8);
 
     /// Cross-tier — torajs-throw catchable TypeError (returns normally).

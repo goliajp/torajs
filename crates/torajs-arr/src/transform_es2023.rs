@@ -18,7 +18,7 @@ unsafe extern "C" {
 
 unsafe extern "C" {
     /// Cross-tier — torajs-throw catchable RangeError (records via
-    /// TLS; the caller's emit_throw_check propagates).
+    /// TLS; the caller's check_kernel propagates).
     fn __torajs_throw_range_error(msg: *const u8);
 }
 

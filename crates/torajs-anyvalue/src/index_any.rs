@@ -4,7 +4,7 @@
 //! Dispatch tree (ES ordinary property access semantics):
 //! - `null` / `undefined` receiver → catchable TypeError (ES §13.3.2
 //!   RequireObjectCoercible), returns `undefined` after recording the
-//!   pending throw (caller's `emit_throw_check` propagates).
+//!   pending throw (caller's `check_kernel` propagates).
 //! - numeric / bool immediates → `undefined` (primitives have no
 //!   own indexed properties).
 //! - ShortStr — ASCII payloads answer inline (byte == code unit);

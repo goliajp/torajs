@@ -15,7 +15,7 @@ use core::ffi::c_void;
 
 unsafe extern "C" {
     /// Cross-tier — torajs-throw. Arms a catchable TypeError; the
-    /// caller's SSA-level emit_throw_check propagates it. Signature
+    /// caller's SSA-level check_kernel propagates it. Signature
     /// matches the existing index_any.rs declaration (c_char).
     fn __torajs_throw_type_error(msg: *const core::ffi::c_char);
 }

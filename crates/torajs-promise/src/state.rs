@@ -32,7 +32,7 @@ unsafe extern "C" {
     fn __torajs_microtask_enqueue(fn_: MicrotaskFn, arg: i64);
 
     /// Throw substrate (libtorajs_throw.a) — sets the per-thread
-    /// throw slot so the next emit_throw_check after `get_value`'s
+    /// throw slot so the next check_kernel after `get_value`'s
     /// rejected path propagates the throw to the active try/catch.
     fn __torajs_throw_set(tag: i64, value: i64);
 
@@ -144,7 +144,7 @@ pub unsafe extern "C" fn __torajs_promise_reject(p: *mut c_void, reason: i64) {
 /// `await p` value extraction:
 ///   - FULFILLED → return value (raw i64 — heap ptrs returned as bits)
 ///   - REJECTED  → route through `__torajs_throw_set` + return 0;
-///     emit_throw_check after the call sees the throw slot non-empty
+///     check_kernel after the call sees the throw slot non-empty
 ///     and propagates.
 ///   - PENDING   → return 0 (sync-resolve model; the silent 0 guards
 ///     against crashes pre-event-loop).

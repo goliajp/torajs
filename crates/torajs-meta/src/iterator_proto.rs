@@ -48,7 +48,7 @@ unsafe extern "C" {
 /// with Iterator itself as NewTarget throws a TypeError (only a
 /// subclass's `super()` passes through, and tr's stripped-heritage
 /// shape never routes that here). Records the pending throw and
-/// answers undefined; the lowering's `emit_throw_check` propagates.
+/// answers undefined; the lowering's `check_kernel` propagates.
 ///
 /// # Safety
 /// No preconditions.

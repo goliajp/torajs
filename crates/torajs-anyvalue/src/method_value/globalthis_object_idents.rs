@@ -74,7 +74,7 @@ const PAIR_TAG_ACCESSOR: u64 = torajs_abi::ANY_ACCESSOR_TAG;
 ///
 /// The throw is RECORDED, not raised: `__torajs_throw_reference_error_
 /// name` parks a pending throw and returns, and the caller's
-/// `emit_throw_check` propagates it. The `undefined` handed back on
+/// `check_kernel` propagates it. The `undefined` handed back on
 /// that path is never used.
 ///
 /// # Safety

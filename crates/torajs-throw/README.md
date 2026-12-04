@@ -15,8 +15,8 @@ helpers: a Rust-side helper that wants to raise (e.g. `bigint /
 `__torajs_throw_range_error("msg")`, which builds a real catchable
 Error-subclass instance via the registered factory and stores it in
 the TLS throw slot. Caller-site IR emits a poll (`__torajs_throw_check`)
-after the call and unwinds via the `emit_throw_check` SSA pass when
-non-zero — no `setjmp` / `longjmp`, no Rust `panic!` integration.
+after the call and unwinds through the throw check the compiler emits
+there when non-zero — no `setjmp` / `longjmp`, no Rust `panic!` integration.
 
 ## Why TLS slot rather than longjmp / unwind
 

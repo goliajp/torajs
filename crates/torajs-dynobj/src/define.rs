@@ -17,7 +17,7 @@
 //!   exact (tag, value) match — same heuristic as Any===Any).
 //!
 //! Each rejection records pending TypeError via TLS + returns — the
-//! caller's ssa-lower-side `emit_throw_check` propagates. Matches
+//! caller's ssa-lower-side `check_kernel` propagates. Matches
 //! `feedback_throw_extern_returns_void`: throw extern is `()` not `-> !`.
 
 use core::ffi::c_void;

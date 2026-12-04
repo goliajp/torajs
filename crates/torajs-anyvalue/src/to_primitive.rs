@@ -229,7 +229,7 @@ pub(crate) unsafe fn heap_to_primitive_default(cell: *mut c_void) -> Option<AnyV
 /// catchable TypeError and returns `None`. A user method that
 /// throws propagates immediately (pending-throw short circuit) —
 /// the caller must answer a type-correct placeholder and let its
-/// `emit_throw_check` unwind.
+/// `check_kernel` unwind.
 pub(crate) unsafe fn heap_to_primitive(cell: *mut c_void, hint_string: bool) -> Option<AnyValue> {
     let hint: &[u8] = if hint_string { b"string" } else { b"number" };
     match unsafe { exotic_to_primitive(cell, hint) } {

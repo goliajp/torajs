@@ -93,7 +93,7 @@ pub(super) unsafe fn __torajs_buffer_family_proto_key(
 
 pub(super) unsafe fn __torajs_throw_type_error(_msg: *const u8) {
     // The real symbol records a pending throw in TLS for ssa_lower's
-    // emit_throw_check to propagate; here we only need to observe
+    // check_kernel to propagate; here we only need to observe
     // that the rhs gate fired, since the return value alone cannot
     // tell "not an own property" from "not an object".
     THROWN.with(|c| c.set(c.get() + 1));
