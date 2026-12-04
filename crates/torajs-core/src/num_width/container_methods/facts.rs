@@ -60,3 +60,18 @@ pub(in crate::num_width) fn written_args<'x>(
         _ => &[],
     }
 }
+
+/// True for the methods of [`written_args`] that store into an array's
+/// element slots (§23.1.3), which hold the value as it is: every row
+/// but a Map's `set` and a Set's `add`. A typed array's `set` converts
+/// each value to a number before it stores it (§23.2.3.26).
+pub(in crate::num_width) fn writes_array_elems(name: &str) -> bool {
+    matches!(
+        name,
+        "push" | "unshift" | "fill" | "splice" | "toSpliced" | "with"
+    )
+}
+
+#[cfg(test)]
+#[path = "facts_tests.rs"]
+mod tests;

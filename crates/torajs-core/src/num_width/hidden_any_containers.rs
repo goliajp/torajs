@@ -18,6 +18,7 @@
 //! is an await of a promise whose value point escaped.
 
 use super::container::canon_key_frozen;
+use super::container_methods::{writes_array_elems, written_args};
 use super::hidden_any::{Graph, Node};
 use super::{Analysis, Scope, SlotKeyData};
 use crate::ast::{Expr, ExprId};
@@ -41,16 +42,13 @@ impl Graph<'_> {
                 let Expr::Member { obj, name } = a.ast.get_expr(*callee) else {
                     return;
                 };
-                let stored = match name.as_str() {
-                    "push" | "unshift" => &args[..],
-                    "splice" => args.get(2..).unwrap_or_default(),
-                    "fill" => args.get(..1).unwrap_or_default(),
-                    "set" if matches!(a.expr_types.get(obj), Some(Type::Map(..))) => {
-                        args.get(1..2).unwrap_or_default()
-                    }
-                    _ => &[],
-                };
-                for &v in stored {
+                // a Map's typed number lane holds the value raw as an
+                // array slot does; a Set has no typed lane
+                let map_set = name == "set" && matches!(a.expr_types.get(obj), Some(Type::Map(..)));
+                if !map_set && !writes_array_elems(name) {
+                    return;
+                }
+                for &v in written_args(a.ast, name, args) {
                     self.store_into(a, sc, *obj, v);
                 }
             }
