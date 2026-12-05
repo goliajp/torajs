@@ -19,7 +19,7 @@
 
 use crate::id_hash::HashMap;
 
-use torajs_core::ssa::{FuncId, Function, InstKind, Module, Operand, Type, ValueId};
+use torajs_core::ssa::{CallTarget, FuncId, Function, InstKind, Module, Operand, Type, ValueId};
 
 use crate::branch_fold::accum::cell_bound_after_loop;
 use crate::branch_fold::point_eval::PointEval;
@@ -133,10 +133,8 @@ fn narrow_calls(
         }
     }
     for ((bi, ii), twin, w) in rewrites {
-        func.blocks[bi].insts[ii].kind = InstKind::Call(
-            torajs_core::ssa::CallTarget::post_settle(twin),
-            vec![Operand::Value(w)],
-        );
+        func.blocks[bi].insts[ii].kind =
+            InstKind::Call(CallTarget::post_settle(twin), vec![Operand::Value(w)]);
         stats.narrowed += 1;
     }
 }

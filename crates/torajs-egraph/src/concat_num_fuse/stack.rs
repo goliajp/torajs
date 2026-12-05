@@ -51,7 +51,7 @@
 use crate::id_hash::{HashMap, HashSet};
 
 use torajs_core::ssa::{
-    FuncId, Function, Inst, InstKind, Module, Operand, Type, ValueId, ValueInfo,
+    CallTarget, FuncId, Function, Inst, InstKind, Module, Operand, Type, ValueId, ValueInfo,
 };
 
 use crate::str_append::literal::{drop_unread, immediates};
@@ -342,7 +342,7 @@ fn apply(f: &mut Function, p: Plan, into: impl Fn(Mint) -> FuncId) {
         let InstKind::Call(fid, args) = &mut call.kind else {
             unreachable!("a planned mint is a call");
         };
-        *fid = torajs_core::ssa::CallTarget::post_settle(into(m));
+        *fid = CallTarget::post_settle(into(m));
         if let Mint::ViewLit { bits, meta } = m {
             if let Operand::Value(l) = args[1] {
                 moved_lits.insert(l);

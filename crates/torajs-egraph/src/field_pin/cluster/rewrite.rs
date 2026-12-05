@@ -5,8 +5,8 @@
 use crate::id_hash::{HashMap, HashSet};
 
 use torajs_core::ssa::{
-    BlockId, FuncId, Function, IPred, InstKind, Operand, PinWord, THROW_ACTIVE_SYM, Terminator,
-    Type, ValueId, rewrite_value_operands,
+    BlockId, CallTarget, FuncId, Function, IPred, InstKind, Operand, PinWord, THROW_ACTIVE_SYM,
+    Terminator, Type, ValueId, rewrite_value_operands,
 };
 
 use super::{aliases, passes_own, words};
@@ -25,7 +25,7 @@ pub(super) fn entry(member: &Function, body: FuncId) -> Function {
     let b0 = f.add_block();
     let ok = f.add_block();
     let thrown = f.add_block();
-    let call = InstKind::Call(torajs_core::ssa::CallTarget::post_settle(body), params);
+    let call = InstKind::Call(CallTarget::post_settle(body), params);
     let result = match f.ret {
         Type::Void => {
             f.append_void(b0, call);
@@ -149,7 +149,7 @@ pub(super) fn retarget(
             && let Some(&body) = body_of.get(t)
             && passes_own(recv, args)
         {
-            *t = torajs_core::ssa::CallTarget::post_settle(body);
+            *t = CallTarget::post_settle(body);
         }
     }
 }

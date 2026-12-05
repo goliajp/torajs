@@ -38,7 +38,7 @@ use crate::id_hash::{HashMap, HashSet};
 use torajs_core::ssa::dominator::DominatorTree;
 use torajs_core::ssa::loop_analysis::LoopAnalysis;
 use torajs_core::ssa::{
-    FuncId, Function, Inst, InstKind, Module, Operand, Type, ValueId, ValueInfo,
+    CallTarget, FuncId, Function, Inst, InstKind, Module, Operand, Type, ValueId, ValueInfo,
 };
 
 use crate::concat_num_fuse::stack::READERS;
@@ -139,7 +139,7 @@ pub(super) fn reserve_accumulators(module: &mut Module) -> u32 {
                 Inst {
                     result: Some(cell),
                     kind: InstKind::Call(
-                        torajs_core::ssa::CallTarget::post_settle(fid),
+                        CallTarget::post_settle(fid),
                         vec![Operand::ConstI64(bytes)],
                     ),
                     origin,

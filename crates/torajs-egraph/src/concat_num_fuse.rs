@@ -36,7 +36,7 @@
 //! Then [`stack`] moves the number strings that are only read into
 //! the caller's frame (`TORAJS_STR_STACK_OFF=1` skips that half).
 
-use torajs_core::ssa::{FuncId, Inst, InstKind, Module, Operand, ValueId};
+use torajs_core::ssa::{CallTarget, FuncId, Inst, InstKind, Module, Operand, ValueId};
 
 pub(crate) mod stack;
 
@@ -111,7 +111,7 @@ fn fuse(module: &mut Module) -> ConcatNumFuseStats {
                 let InstKind::Call(fid, args) = &mut block.insts[i + 1].kind else {
                     unreachable!("concat_right_of matched a Call");
                 };
-                *fid = torajs_core::ssa::CallTarget::post_settle(target_fid);
+                *fid = CallTarget::post_settle(target_fid);
                 args[1] = n;
                 block.insts.remove(i + 2);
                 block.insts.remove(i);

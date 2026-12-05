@@ -56,7 +56,7 @@ mod sink;
 use crate::id_hash::{HashMap, HashSet};
 
 use torajs_core::ssa::{
-    BlockId, FuncId, Function, Inst, InstKind, Module, Operand, Terminator, ValueId,
+    BlockId, CallTarget, FuncId, Function, Inst, InstKind, Module, Operand, Terminator, ValueId,
     rewrite_value_operands,
 };
 
@@ -224,10 +224,7 @@ fn apply(func: &mut Function, mut plan: Hoist, str_drop: FuncId) -> u32 {
         .iter()
         .map(|h| Inst {
             result: None,
-            kind: InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(str_drop),
-                vec![Operand::Value(*h)],
-            ),
+            kind: InstKind::Call(CallTarget::post_settle(str_drop), vec![Operand::Value(*h)]),
             origin: None,
         })
         .collect();

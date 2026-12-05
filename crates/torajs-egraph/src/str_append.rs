@@ -73,7 +73,8 @@ pub(crate) mod test_support;
 use crate::id_hash::{HashMap, HashSet};
 
 use torajs_core::ssa::{
-    Function, Inst, InstKind, Module, Operand, StringId, Terminator, ValueId, visit_value_operands,
+    CallTarget, Function, Inst, InstKind, Module, Operand, StringId, Terminator, ValueId,
+    visit_value_operands,
 };
 
 use kernels::{Kernels, Kind};
@@ -154,7 +155,7 @@ fn rewrite_pairs(
         match closing_drop(insts, i, &left, kernels, statics) {
             Some(at) => {
                 if let InstKind::Call(fid, _) = &mut insts[i].kind {
-                    *fid = torajs_core::ssa::CallTarget::post_settle(append);
+                    *fid = CallTarget::post_settle(append);
                 }
                 insts.remove(at);
                 stats.rewritten += 1;

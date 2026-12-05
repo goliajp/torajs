@@ -49,8 +49,8 @@
 use crate::id_hash::HashMap;
 
 use torajs_core::ssa::{
-    Block, BlockId, FuncId, IPred, Inst, InstKind, Module, Operand, Terminator, Type, ValueId,
-    ValueInfo,
+    Block, BlockId, CallTarget, FuncId, IPred, Inst, InstKind, Module, Operand, Terminator, Type,
+    ValueId, ValueInfo,
 };
 
 use crate::slot_forward::rewrite_operands;
@@ -376,7 +376,7 @@ fn copy_inst(ty: Type, dst: ValueId, src: Operand) -> Inst {
 fn void_call(fid: FuncId, args: Vec<Operand>) -> Inst {
     Inst {
         result: None,
-        kind: InstKind::Call(torajs_core::ssa::CallTarget::post_settle(fid), args),
+        kind: InstKind::Call(CallTarget::post_settle(fid), args),
         origin: None,
     }
 }

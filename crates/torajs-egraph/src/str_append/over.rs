@@ -42,8 +42,8 @@
 //! time a site is found, so a program without one pays nothing.
 
 use torajs_core::ssa::{
-    BinOp, BlockId, FnName, FuncId, Function, IPred, Inst, InstKind, Module, Operand, Terminator,
-    Type, ValueId, visit_value_operands,
+    BinOp, BlockId, CallTarget, FnName, FuncId, Function, IPred, Inst, InstKind, Module, Operand,
+    Terminator, Type, ValueId, visit_value_operands,
 };
 
 use torajs_core::ssa::dominator::DominatorTree;
@@ -436,7 +436,7 @@ fn rewrite(func: &mut Function, site: Site, over: FuncId) {
     call_args.extend(args);
     func.blocks[site.x].insts.push(Inst {
         result: concat.result,
-        kind: InstKind::Call(torajs_core::ssa::CallTarget::post_settle(over), call_args),
+        kind: InstKind::Call(CallTarget::post_settle(over), call_args),
         origin: concat.origin,
     });
     let s = &mut func.blocks[site.s].insts;

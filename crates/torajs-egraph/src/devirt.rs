@@ -43,7 +43,7 @@
 use crate::id_hash::{HashMap, HashSet};
 
 use torajs_core::ssa::{
-    FuncId, Function, Inst, InstKind, Module, Operand, SigId, Terminator, Type, ValueId,
+    CallTarget, FuncId, Function, Inst, InstKind, Module, Operand, SigId, Terminator, Type, ValueId,
 };
 use torajs_core::ssa_lower::{CLOSURE_DROP_FN_OFF, CLOSURE_FN_ADDR_OFF};
 
@@ -321,10 +321,7 @@ pub fn devirtualize_module(module: &mut Module) -> DevirtStats {
             let InstKind::CallIndirect(_, _, _, args) = &inst.kind else {
                 continue;
             };
-            inst.kind = InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(target),
-                args.clone(),
-            );
+            inst.kind = InstKind::Call(CallTarget::post_settle(target), args.clone());
             stats.rewritten += 1;
             chain_roots.push(ptr);
         }

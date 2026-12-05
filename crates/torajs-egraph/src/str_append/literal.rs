@@ -32,7 +32,7 @@
 use crate::id_hash::{HashMap, HashSet};
 
 use torajs_core::ssa::{
-    FuncId, Function, InstKind, Module, Operand, StringId, StringLiteral, ValueId,
+    CallTarget, FuncId, Function, InstKind, Module, Operand, StringId, StringLiteral, ValueId,
     visit_value_operands,
 };
 
@@ -145,7 +145,7 @@ impl LiteralForms {
                 continue;
             };
             inst.kind = InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(fid),
+                CallTarget::post_settle(fid),
                 vec![other, Operand::ConstI64(bits), Operand::ConstI64(meta)],
             );
             moved.insert(literal);

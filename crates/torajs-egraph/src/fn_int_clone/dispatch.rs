@@ -11,7 +11,8 @@
 use crate::id_hash::HashMap;
 
 use torajs_core::ssa::{
-    BlockId, FuncId, Function, IPred, Inst, InstKind, Operand, Terminator, Type, ValueId,
+    BlockId, CallTarget, FuncId, Function, IPred, Inst, InstKind, Operand, Terminator, Type,
+    ValueId,
 };
 
 use super::body::bridge;
@@ -44,8 +45,7 @@ pub(super) fn redirect_internal(
         count += 1;
         match internal_route(args, windows, aff) {
             Route::Clone(fast, tests) if tests.is_empty() => {
-                f.blocks[b].insts[i].kind =
-                    InstKind::Call(torajs_core::ssa::CallTarget::post_settle(clone_id), fast);
+                f.blocks[b].insts[i].kind = InstKind::Call(CallTarget::post_settle(clone_id), fast);
             }
             Route::Clone(fast, tests) => {
                 checks += tests.len() as u32;
@@ -180,7 +180,7 @@ pub(super) fn fast_call(
     let insts = &mut f.blocks[at.0 as usize].insts;
     insts.push(Inst {
         result,
-        kind: InstKind::Call(torajs_core::ssa::CallTarget::post_settle(clone_id), args),
+        kind: InstKind::Call(CallTarget::post_settle(clone_id), args),
         origin,
     });
     if let (Some((r, ty)), Some(fresh)) = (cell, result) {

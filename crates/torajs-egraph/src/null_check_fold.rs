@@ -36,7 +36,9 @@ use crate::id_hash::{HashMap, HashSet};
 
 use torajs_core::ssa::dominator::DominatorTree;
 use torajs_core::ssa::loop_analysis::{LoopAnalysis, NaturalLoop};
-use torajs_core::ssa::{BlockId, FuncId, Function, Inst, InstKind, Module, Operand, ValueId};
+use torajs_core::ssa::{
+    BlockId, CallTarget, FuncId, Function, Inst, InstKind, Module, Operand, ValueId,
+};
 
 use crate::throw_check_fold::{
     insert_entry_probe, is_clobber, probe_of, propagate_path_reads, successors,
@@ -110,10 +112,7 @@ fn fold_in_function(func: &mut Function, check: FuncId, stats: &mut NullCheckFol
             0,
             Inst {
                 result: None,
-                kind: InstKind::Call(
-                    torajs_core::ssa::CallTarget::post_settle(check),
-                    vec![Operand::Value(value)],
-                ),
+                kind: InstKind::Call(CallTarget::post_settle(check), vec![Operand::Value(value)]),
                 origin: None,
             },
         );

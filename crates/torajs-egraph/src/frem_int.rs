@@ -24,7 +24,8 @@
 use crate::id_hash::{HashMap, HashSet};
 
 use torajs_core::ssa::{
-    BinOp, FuncId, Function, Inst, InstKind, Module, Operand, Terminator, Type, ValueId, ValueInfo,
+    BinOp, CallTarget, FuncId, Function, Inst, InstKind, Module, Operand, Terminator, Type,
+    ValueId, ValueInfo,
 };
 
 use crate::interval::NumFact;
@@ -189,7 +190,7 @@ fn rewrite_function(
                 && let Some(s) = remainders.get(n)
             {
                 *args.last_mut().expect("matched above") = Operand::Value(*s);
-                *fid = torajs_core::ssa::CallTarget::post_settle(i64_fid);
+                *fid = CallTarget::post_settle(i64_fid);
                 stats.to_str_int += 1;
             }
         }

@@ -20,8 +20,8 @@
 use crate::id_hash::HashSet;
 
 use torajs_core::ssa::{
-    BlockId, FuncId, Function, IPred, Inst, InstKind, Operand, Terminator, Type, ValueId,
-    visit_value_operands,
+    BlockId, CallTarget, FuncId, Function, IPred, Inst, InstKind, Operand, Terminator, Type,
+    ValueId, visit_value_operands,
 };
 
 use super::retarget;
@@ -99,10 +99,7 @@ fn walk(
             preds[s.0 as usize] += 1;
         }
     }
-    let release = InstKind::Call(
-        torajs_core::ssa::CallTarget::post_settle(str_drop),
-        vec![Operand::Value(h)],
-    );
+    let release = InstKind::Call(CallTarget::post_settle(str_drop), vec![Operand::Value(h)]);
     let mut plan = Sink::default();
     let mut work = vec![(header, start)];
     let mut pending: Vec<(BlockId, BlockId)> = Vec::new();
