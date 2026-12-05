@@ -12,8 +12,10 @@ use crate::ast::{Ast, Expr, ExprId, Stmt};
 /// A binding, a field and an element all say what they hold, and only
 /// the declaration position was reading it — so the second line of
 ///
-///     let g: (n: number) => number = (n) => n;
-///     g = (n) => n + 1;
+/// ```ts
+/// let g: (n: number) => number = (n) => n;
+/// g = (n) => n + 1;
+/// ```
 ///
 /// left the arrow contextless while the call still dispatched through
 /// the declared signature, and `g(3)` SIGSEGVed. `fs[0] = cb` on a
