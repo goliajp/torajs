@@ -365,8 +365,10 @@ fn rewrite_terminator(
 mod tests {
     use super::*;
     use crate::optimize::remove_pure_and_optimize;
+    use crate::test_support::call_to;
     use torajs_core::ssa::{
-        BinOp, Block, BlockId, Function, IPred, Inst, Operand, Terminator, Type, ValueId, ValueInfo,
+        BinOp, Block, BlockId, FuncId, Function, IPred, Inst, Operand, Terminator, Type, ValueId,
+        ValueInfo,
     };
 
     fn val_inst(result: ValueId, kind: InstKind) -> Inst {
@@ -451,10 +453,7 @@ mod tests {
                     ValueId(3),
                     InstKind::BinOp(BinOp::Sub, Operand::ConstI64(9), Operand::ConstI64(4)),
                 ),
-                void_inst(InstKind::Call(
-                    torajs_core::ssa::CallTarget::post_settle(torajs_core::ssa::FuncId(0)),
-                    vec![],
-                )),
+                void_inst(call_to(FuncId(0), vec![])),
             ],
             term: Terminator::Ret(None),
         }];
@@ -616,14 +615,8 @@ mod tests {
         let blocks = vec![Block {
             id: BlockId(0),
             insts: vec![
-                void_inst(InstKind::Call(
-                    torajs_core::ssa::CallTarget::post_settle(torajs_core::ssa::FuncId(0)),
-                    vec![],
-                )),
-                void_inst(InstKind::Call(
-                    torajs_core::ssa::CallTarget::post_settle(torajs_core::ssa::FuncId(0)),
-                    vec![],
-                )),
+                void_inst(call_to(FuncId(0), vec![])),
+                void_inst(call_to(FuncId(0), vec![])),
                 val_inst(
                     ValueId(0),
                     InstKind::ICmp(IPred::Eq, Operand::ConstI64(0), Operand::ConstI64(0)),

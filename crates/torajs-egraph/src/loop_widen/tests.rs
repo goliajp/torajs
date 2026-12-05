@@ -1,3 +1,4 @@
+use crate::test_support::call_to;
 use torajs_core::ssa::{
     BinOp, Block, BlockId, FuncId, Function, IPred, Inst, InstKind, Module, Operand, Terminator,
     Type, ValueId, ValueInfo, VecInst,
@@ -154,7 +155,7 @@ fn guarded_sum_loop_is_widened_in_front_of_the_scalar_loop() {
 fn call_in_the_body_keeps_the_loop_scalar() {
     let call = Inst {
         result: None,
-        kind: InstKind::Call(torajs_core::ssa::CallTarget::post_settle(FuncId(0)), vec![]),
+        kind: call_to(FuncId(0), vec![]),
         origin: None,
     };
     let (n, f) = widened(sum_loop(high_bits_guard(), vec![call]));

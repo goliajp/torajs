@@ -1,4 +1,5 @@
 use super::*;
+use crate::test_support::call_to;
 use torajs_core::ssa::{BinOp, Block, BlockId, Inst, Terminator, Type, ValueInfo};
 
 fn decl(name: &str) -> Function {
@@ -30,13 +31,7 @@ fn v(i: u32) -> Operand {
 /// `extra` goes in b0 after the compare.
 fn module(alloc: &str, extra: Vec<Inst>) -> Module {
     let mut insts = vec![
-        mk(
-            0,
-            InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                vec![Operand::ConstI64(0)],
-            ),
-        ),
+        mk(0, call_to(FuncId(0), vec![Operand::ConstI64(0)])),
         mk(1, InstKind::Copy(Type::Ptr, v(0))),
         mk(2, InstKind::PtrToInt(v(1))),
         mk(3, InstKind::ICmp(IPred::Ne, v(2), Operand::ConstI64(0))),
@@ -169,13 +164,7 @@ fn any_read(alloc: &str) -> Module {
             blk(
                 0,
                 vec![
-                    mk(
-                        0,
-                        InstKind::Call(
-                            torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                            vec![Operand::ConstI64(4)],
-                        ),
-                    ),
+                    mk(0, call_to(FuncId(0), vec![Operand::ConstI64(4)])),
                     mk(1, InstKind::Load(Type::I64, v(0), 0)),
                     and(2, 1, MASK),
                     eq(3, 2, ANY),

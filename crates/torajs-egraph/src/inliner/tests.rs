@@ -1,14 +1,11 @@
 use super::*;
+use crate::test_support::{call_through, call_to};
 use torajs_core::ssa::{
     BinOp, Block, BlockId, FuncId, Function, Inst, InstKind, Module, Operand, SigId, SuspendKind,
     SuspendLane, TargetFacts, Terminator, Type, ValueId, ValueInfo,
 };
 
 mod recursion;
-
-fn call_to(f: FuncId, args: Vec<Operand>) -> InstKind {
-    InstKind::Call(torajs_core::ssa::CallTarget::post_settle(f), args)
-}
 
 fn val_inst(result: ValueId, kind: InstKind) -> Inst {
     Inst {
@@ -327,8 +324,7 @@ fn callee_grown_within_pass_is_priced_at_its_grown_cost() {
 fn indirect_call_is_skipped_without_consuming_candidate_slot() {
     let main = caller(
         "main",
-        vec![void_inst(InstKind::CallIndirect(
-            torajs_core::ssa::IndirectTag::post_settle(),
+        vec![void_inst(call_through(
             SigId(0),
             Operand::ConstI64(0),
             vec![],

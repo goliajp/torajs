@@ -1,6 +1,7 @@
 use super::super::tests::{block, has, inst, v};
 use super::super::*;
 use crate::null_check_fold::str_reads::STR_IS_LATIN1;
+use crate::test_support::call_to;
 use torajs_core::ssa::loop_analysis::LoopAnalysis;
 use torajs_core::ssa::{BinOp, FuncId, IPred, Inst, InstKind, Type, ValueInfo};
 
@@ -51,10 +52,7 @@ fn flag_store_loop(mask: i64, reread_in_latch: bool) -> Module {
     ];
     let kernel = Inst {
         result: None,
-        kind: InstKind::Call(
-            torajs_core::ssa::CallTarget::post_settle(FuncId(1)),
-            vec![v(0)],
-        ),
+        kind: call_to(FuncId(1), vec![v(0)]),
         origin: None,
     };
     let (mut cold, mut latch) = (
@@ -83,13 +81,7 @@ fn flag_store_loop(mask: i64, reread_in_latch: bool) -> Module {
             block(
                 0,
                 vec![
-                    inst(
-                        0,
-                        InstKind::Call(
-                            torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                            vec![],
-                        ),
-                    ),
+                    inst(0, call_to(FuncId(0), vec![])),
                     inst(1, InstKind::Load(Type::I64, v(0), 0)),
                     inst(
                         2,
@@ -217,10 +209,7 @@ fn the_loop_kept_for_set_bits_is_not_copied_for_its_width_test() {
         f.values.push(ValueInfo { ty, name: None });
     }
     f.blocks[0].insts.extend([
-        inst(
-            10,
-            InstKind::Call(torajs_core::ssa::CallTarget::post_settle(FuncId(2)), vec![]),
-        ),
+        inst(10, call_to(FuncId(2), vec![])),
         inst(11, InstKind::Load(Type::I64, v(10), 0)),
         inst(
             12,

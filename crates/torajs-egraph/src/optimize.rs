@@ -393,9 +393,11 @@ const _PHASE1_REWRITE_HOOK: () = ();
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::call_to;
     use torajs_core::ssa::dominator::DominatorTree;
     use torajs_core::ssa::{
-        BinOp, Block, BlockId, Function, IPred, Inst, Operand, Terminator, Type, ValueId, ValueInfo,
+        BinOp, Block, BlockId, FuncId, Function, IPred, Inst, Operand, Terminator, Type, ValueId,
+        ValueInfo,
     };
 
     fn empty_inst(result: ValueId, kind: InstKind) -> Inst {
@@ -501,14 +503,8 @@ mod tests {
         let blocks = vec![Block {
             id: BlockId(0),
             insts: vec![
-                void_inst(InstKind::Call(
-                    torajs_core::ssa::CallTarget::post_settle(torajs_core::ssa::FuncId(0)),
-                    vec![],
-                )),
-                void_inst(InstKind::Call(
-                    torajs_core::ssa::CallTarget::post_settle(torajs_core::ssa::FuncId(0)),
-                    vec![],
-                )),
+                void_inst(call_to(FuncId(0), vec![])),
+                void_inst(call_to(FuncId(0), vec![])),
             ],
             term: Terminator::Ret(None),
         }];
@@ -942,10 +938,7 @@ mod tests {
             Operand::ConstPtrNull,
             0,
         )));
-        assert!(!classify_pure(&InstKind::Call(
-            torajs_core::ssa::CallTarget::post_settle(torajs_core::ssa::FuncId(0)),
-            vec![],
-        )));
+        assert!(!classify_pure(&call_to(FuncId(0), vec![])));
         // an any box of a known tag is an encode, not a call
         assert!(classify_pure(&InstKind::BoxAny(5, Operand::ConstI64(0))));
         // Alloca explicitly NOT pure (unique pointer per invoke).
@@ -1046,13 +1039,7 @@ mod tests {
             Block {
                 id: BlockId(2),
                 insts: vec![
-                    empty_inst(
-                        ValueId(1),
-                        InstKind::Call(
-                            torajs_core::ssa::CallTarget::post_settle(torajs_core::ssa::FuncId(0)),
-                            vec![],
-                        ),
-                    ),
+                    empty_inst(ValueId(1), call_to(FuncId(0), vec![])),
                     empty_inst(
                         ValueId(2),
                         InstKind::BinOp(

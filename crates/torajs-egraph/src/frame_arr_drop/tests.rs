@@ -1,4 +1,5 @@
 use super::*;
+use crate::test_support::call_to;
 use torajs_core::ssa::{ArrId, Block, Inst, ValueInfo};
 
 fn mk(result: Option<u32>, kind: InstKind) -> Inst {
@@ -48,13 +49,7 @@ fn module(size: u64, ty: Type, released: Operand) -> Module {
         Block {
             id: BlockId(1),
             insts: vec![
-                mk(
-                    None,
-                    InstKind::Call(
-                        torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                        vec![released],
-                    ),
-                ),
+                mk(None, call_to(FuncId(0), vec![released])),
                 mk(Some(2), InstKind::Copy(Type::I64, Operand::ConstI64(7))),
             ],
             term: Terminator::Br(BlockId(2)),

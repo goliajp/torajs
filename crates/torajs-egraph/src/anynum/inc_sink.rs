@@ -287,6 +287,7 @@ fn plan(func: &Function, shape: &Shape, site: Site, v: ValueId) -> Option<Vec<(S
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::call_to;
     use torajs_core::ssa::{Block, FuncId, IPred, Type, ValueInfo};
 
     fn v(id: u32) -> Operand {
@@ -362,13 +363,7 @@ mod tests {
                 id: BlockId(2),
                 insts: vec![
                     inst(Some(4), InstKind::PtrToInt(v(2))),
-                    inst(
-                        None,
-                        InstKind::Call(
-                            torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                            vec![v(2)],
-                        ),
-                    ),
+                    inst(None, call_to(FuncId(0), vec![v(2)])),
                 ],
                 term: Terminator::Br(BlockId(3)),
             },
@@ -426,13 +421,7 @@ mod tests {
             },
             Block {
                 id: BlockId(3),
-                insts: vec![inst(
-                    None,
-                    InstKind::Call(
-                        torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                        vec![v(0)],
-                    ),
-                )],
+                insts: vec![inst(None, call_to(FuncId(0), vec![v(0)]))],
                 term: Terminator::Ret(None),
             },
         ];
@@ -487,13 +476,7 @@ mod tests {
             },
             Block {
                 id: BlockId(5),
-                insts: vec![inst(
-                    None,
-                    InstKind::Call(
-                        torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                        vec![v(2)],
-                    ),
-                )],
+                insts: vec![inst(None, call_to(FuncId(0), vec![v(2)]))],
                 term: Terminator::Ret(None),
             },
         ];
@@ -580,13 +563,7 @@ mod tests {
             },
             Block {
                 id: BlockId(5),
-                insts: vec![inst(
-                    None,
-                    InstKind::Call(
-                        torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                        vec![v(2)],
-                    ),
-                )],
+                insts: vec![inst(None, call_to(FuncId(0), vec![v(2)]))],
                 term: Terminator::Ret(None),
             },
         ];
@@ -627,13 +604,7 @@ mod tests {
             },
             Block {
                 id: BlockId(1),
-                insts: vec![inst(
-                    None,
-                    InstKind::Call(
-                        torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                        vec![v(0)],
-                    ),
-                )],
+                insts: vec![inst(None, call_to(FuncId(0), vec![v(0)]))],
                 term: Terminator::Ret(None),
             },
             Block {
@@ -647,24 +618,12 @@ mod tests {
             },
             Block {
                 id: BlockId(3),
-                insts: vec![inst(
-                    None,
-                    InstKind::Call(
-                        torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                        vec![v(0)],
-                    ),
-                )],
+                insts: vec![inst(None, call_to(FuncId(0), vec![v(0)]))],
                 term: Terminator::Ret(None),
             },
             Block {
                 id: BlockId(4),
-                insts: vec![inst(
-                    None,
-                    InstKind::Call(
-                        torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                        vec![v(0)],
-                    ),
-                )],
+                insts: vec![inst(None, call_to(FuncId(0), vec![v(0)]))],
                 term: Terminator::Ret(None),
             },
         ];
@@ -716,13 +675,7 @@ mod tests {
                         InstKind::BinOp(torajs_core::ssa::BinOp::Sub, v(3), Operand::ConstI32(1)),
                     ),
                     inst(None, InstKind::Store(v(4), v(2), 0)),
-                    inst(
-                        None,
-                        InstKind::Call(
-                            torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                            vec![v(0)],
-                        ),
-                    ),
+                    inst(None, call_to(FuncId(0), vec![v(0)])),
                 ],
                 term: Terminator::Ret(None),
             },
@@ -750,13 +703,7 @@ mod tests {
             },
             Block {
                 id: BlockId(1),
-                insts: vec![inst(
-                    None,
-                    InstKind::Call(
-                        torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                        vec![v(0)],
-                    ),
-                )],
+                insts: vec![inst(None, call_to(FuncId(0), vec![v(0)]))],
                 term: Terminator::CondBr {
                     cond: v(1),
                     then_blk: BlockId(1),

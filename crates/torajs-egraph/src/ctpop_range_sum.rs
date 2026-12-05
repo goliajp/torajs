@@ -368,7 +368,8 @@ fn rewrite_loop(func: &mut Function, m: &Matched) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use torajs_core::ssa::{Block, Function, Module};
+    use crate::test_support::call_to;
+    use torajs_core::ssa::{Block, FuncId, Function, Module};
 
     fn v(id: u32) -> Operand {
         Operand::Value(ValueId(id))
@@ -503,13 +504,7 @@ mod tests {
     #[test]
     fn call_in_body_blocks_fire() {
         let mut m = popcount_outer_module(
-            vec![inst(
-                9,
-                InstKind::Call(
-                    torajs_core::ssa::CallTarget::post_settle(torajs_core::ssa::FuncId(0)),
-                    Vec::new(),
-                ),
-            )],
+            vec![inst(9, call_to(FuncId(0), Vec::new()))],
             Terminator::Ret(Some(v(0))),
         );
         assert_eq!(form_ctpop_range_sums(&mut m).loops_rewritten, 0);

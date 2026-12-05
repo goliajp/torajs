@@ -281,6 +281,7 @@ mod tests {
     use super::super::rewrite_str_appends;
     use super::super::test_support::*;
     use super::*;
+    use crate::test_support::call_to;
     use torajs_core::ssa::Terminator;
 
     /// `(m, k, v) => v + ":" + k` inlined into the walk: `%1` is `v`,
@@ -427,10 +428,7 @@ mod tests {
         let mut insts = callback_two_pieces();
         let between = Inst {
             result: None,
-            kind: InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(FuncId(BODY as u32)),
-                vec![v(1)],
-            ),
+            kind: call_to(FuncId(BODY as u32), vec![v(1)]),
             origin: None,
         };
         insts.insert(4, between);

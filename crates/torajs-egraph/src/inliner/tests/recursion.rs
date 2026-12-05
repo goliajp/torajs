@@ -1,14 +1,9 @@
 use super::*;
+use crate::test_support::call_to;
 
 #[test]
 fn self_recursive_call_is_rejected_at_depth_zero() {
-    let main = caller(
-        "main",
-        vec![void_inst(InstKind::Call(
-            torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-            vec![],
-        ))],
-    );
+    let main = caller("main", vec![void_inst(call_to(FuncId(0), vec![]))]);
     let mut m = module_of(vec![main]);
     let budget = InlineBudget {
         max_recursion_depth: 0,
@@ -58,17 +53,11 @@ fn fib_like() -> Function {
                 insts: vec![
                     val_inst(
                         ValueId(2),
-                        InstKind::Call(
-                            torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                            vec![Operand::Value(ValueId(0))],
-                        ),
+                        call_to(FuncId(0), vec![Operand::Value(ValueId(0))]),
                     ),
                     val_inst(
                         ValueId(3),
-                        InstKind::Call(
-                            torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                            vec![Operand::Value(ValueId(0))],
-                        ),
+                        call_to(FuncId(0), vec![Operand::Value(ValueId(0))]),
                     ),
                     val_inst(
                         ValueId(4),

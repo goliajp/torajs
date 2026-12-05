@@ -197,6 +197,7 @@ pub fn inline_multi_block_leaf(
 mod tests {
     use super::*;
     use crate::inliner::splice2_emit::fixtures::*;
+    use crate::test_support::call_to;
     use torajs_core::ssa::{Block, BlockId, FuncId, Function, Operand, Terminator, Type, ValueId};
 
     #[test]
@@ -204,10 +205,7 @@ mod tests {
         let mut callee = two_block_void();
         callee.blocks[1].term = Terminator::Unreachable;
         let mut caller = caller_with_call(
-            void_inst(InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(FuncId(1)),
-                vec![],
-            )),
+            void_inst(call_to(FuncId(1), vec![])),
             Type::Void,
             Terminator::Ret(None),
         );
@@ -226,10 +224,7 @@ mod tests {
         let mut caller = caller_with_call(
             val_inst(
                 ValueId(0),
-                InstKind::Call(
-                    torajs_core::ssa::CallTarget::post_settle(FuncId(1)),
-                    vec![Operand::ConstI64(1), Operand::ConstI64(2)],
-                ),
+                call_to(FuncId(1), vec![Operand::ConstI64(1), Operand::ConstI64(2)]),
             ),
             Type::I64,
             Terminator::Ret(Some(Operand::Value(ValueId(0)))),
@@ -265,10 +260,7 @@ mod tests {
             origin: Default::default(),
         };
         let mut caller = caller_with_call(
-            void_inst(InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(FuncId(1)),
-                vec![],
-            )),
+            void_inst(call_to(FuncId(1), vec![])),
             Type::Void,
             Terminator::Ret(None),
         );
@@ -282,13 +274,7 @@ mod tests {
     fn rejects_arity_mismatch() {
         let callee = min_callee_via_branches();
         let mut caller = caller_with_call(
-            val_inst(
-                ValueId(0),
-                InstKind::Call(
-                    torajs_core::ssa::CallTarget::post_settle(FuncId(1)),
-                    vec![Operand::ConstI64(1)],
-                ),
-            ),
+            val_inst(ValueId(0), call_to(FuncId(1), vec![Operand::ConstI64(1)])),
             Type::I64,
             Terminator::Ret(Some(Operand::Value(ValueId(0)))),
         );

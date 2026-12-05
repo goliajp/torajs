@@ -384,6 +384,7 @@ fn void_call(fid: FuncId, args: Vec<Operand>) -> Inst {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::{call_through, call_to};
     use torajs_core::ssa::SigId;
 
     fn extern_fn(name: &str) -> torajs_core::ssa::Function {
@@ -443,20 +444,12 @@ mod tests {
                     },
                     Inst {
                         result: Some(ValueId(5)),
-                        kind: InstKind::CallIndirect(
-                            torajs_core::ssa::IndirectTag::post_settle(),
-                            sig,
-                            v(4),
-                            vec![v(3), Operand::ConstI64(1), v(2)],
-                        ),
+                        kind: call_through(sig, v(4), vec![v(3), Operand::ConstI64(1), v(2)]),
                         origin: None,
                     },
                     Inst {
                         result: Some(ValueId(6)),
-                        kind: InstKind::Call(
-                            torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                            vec![],
-                        ),
+                        kind: call_to(FuncId(0), vec![]),
                         origin: None,
                     },
                     Inst {
@@ -561,10 +554,7 @@ mod tests {
         // shape the rebind protocol knows
         m.funcs[3].blocks[2].insts.push(Inst {
             result: None,
-            kind: InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(FuncId(2)),
-                vec![Operand::Value(ValueId(0))],
-            ),
+            kind: call_to(FuncId(2), vec![Operand::Value(ValueId(0))]),
             origin: None,
         });
         let stats = eliminate_self_tail_calls(&mut m);

@@ -295,6 +295,7 @@ fn innermost_loop(la: &LoopAnalysis, b: BlockId) -> Option<&NaturalLoop> {
 #[cfg(test)]
 mod tests {
     use super::super::{BranchFoldStats, fold_in_function};
+    use crate::test_support::call_to;
     use torajs_core::ssa::{
         BinOp, Block, BlockId, FuncId, Function, IPred, Inst, InstKind, Operand, Terminator, Type,
         ValueId, ValueInfo,
@@ -381,22 +382,10 @@ mod tests {
                 block(
                     0,
                     vec![
-                        inst(
-                            0,
-                            InstKind::Call(
-                                torajs_core::ssa::CallTarget::post_settle(FuncId(ALLOC)),
-                                vec![c(0)],
-                            ),
-                        ),
+                        inst(0, call_to(FuncId(ALLOC), vec![c(0)])),
                         inst(1, InstKind::Load(Type::I64, v(0), 8)),
                         inst(2, InstKind::BinOp(BinOp::Add, v(1), c(10_000_000))),
-                        inst(
-                            3,
-                            InstKind::Call(
-                                torajs_core::ssa::CallTarget::post_settle(FuncId(RESERVE)),
-                                vec![v(0), v(2)],
-                            ),
-                        ),
+                        inst(3, call_to(FuncId(RESERVE), vec![v(0), v(2)])),
                         inst(4, InstKind::Load(Type::Ptr, v(3), 32)),
                         inst(5, InstKind::Load(Type::I64, v(3), 8)),
                         inst(6, InstKind::Copy(Type::I64, c(0))),
@@ -483,8 +472,8 @@ mod tests {
     /// def and the guard stays.
     #[test]
     fn push_in_the_loop_keeps_the_guard() {
-        let mut f = reduction(vec![void(InstKind::Call(
-            torajs_core::ssa::CallTarget::post_settle(FuncId(PUSH_UNCHECKED)),
+        let mut f = reduction(vec![void(call_to(
+            FuncId(PUSH_UNCHECKED),
             vec![v(3), v(15)],
         ))]);
         let mut stats = BranchFoldStats::default();

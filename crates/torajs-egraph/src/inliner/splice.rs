@@ -210,6 +210,7 @@ pub fn inline_single_block_leaf(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::call_to;
     use torajs_core::ssa::{
         BinOp, Block, BlockId, FuncId, Function, Inst, InstKind, Operand, Terminator, Type,
         ValueId, ValueInfo,
@@ -297,10 +298,7 @@ mod tests {
                 id: BlockId(0),
                 insts: vec![val_inst(
                     ValueId(0),
-                    InstKind::Call(
-                        torajs_core::ssa::CallTarget::post_settle(FuncId(1)),
-                        vec![Operand::ConstI64(3), Operand::ConstI64(4)],
-                    ),
+                    call_to(FuncId(1), vec![Operand::ConstI64(3), Operand::ConstI64(4)]),
                 )],
                 term: Terminator::Ret(Some(Operand::Value(ValueId(0)))),
             }],
@@ -351,13 +349,7 @@ mod tests {
             current_origin: None,
             origin: Default::default(),
         };
-        let mut caller = caller(
-            "main",
-            vec![void_inst(InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(FuncId(1)),
-                vec![],
-            ))],
-        );
+        let mut caller = caller("main", vec![void_inst(call_to(FuncId(1), vec![]))]);
         let before_inst_count = caller.blocks[0].insts.len();
         let res = inline_single_block_leaf(&mut caller, 0, 0, &callee, &[], None);
         assert!(res.is_ok());
@@ -390,13 +382,7 @@ mod tests {
             current_origin: None,
             origin: Default::default(),
         };
-        let mut caller = caller(
-            "main",
-            vec![void_inst(InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(FuncId(1)),
-                vec![],
-            ))],
-        );
+        let mut caller = caller("main", vec![void_inst(call_to(FuncId(1), vec![]))]);
         let res = inline_single_block_leaf(&mut caller, 0, 0, &multi, &[], None);
         assert_eq!(res, Err(SpliceError::NotSingleBlock));
     }
@@ -411,23 +397,14 @@ mod tests {
             ret: Type::Void,
             blocks: vec![Block {
                 id: BlockId(0),
-                insts: vec![void_inst(InstKind::Call(
-                    torajs_core::ssa::CallTarget::post_settle(FuncId(2)),
-                    vec![],
-                ))],
+                insts: vec![void_inst(call_to(FuncId(2), vec![]))],
                 term: Terminator::Ret(None),
             }],
             values: vec![],
             current_origin: None,
             origin: Default::default(),
         };
-        let mut caller = caller(
-            "main",
-            vec![void_inst(InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(FuncId(1)),
-                vec![],
-            ))],
-        );
+        let mut caller = caller("main", vec![void_inst(call_to(FuncId(1), vec![]))]);
         let res = inline_single_block_leaf(&mut caller, 0, 0, &non_leaf, &[], None);
         assert_eq!(res, Ok(()));
         assert_eq!(caller.blocks[0].insts.len(), 1);
@@ -452,13 +429,7 @@ mod tests {
             current_origin: None,
             origin: Default::default(),
         };
-        let mut caller = caller(
-            "main",
-            vec![void_inst(InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(FuncId(1)),
-                vec![],
-            ))],
-        );
+        let mut caller = caller("main", vec![void_inst(call_to(FuncId(1), vec![]))]);
         let res = inline_single_block_leaf(&mut caller, 0, 0, &branchy, &[], None);
         assert_eq!(res, Err(SpliceError::NotRetTerminator));
     }
@@ -468,8 +439,8 @@ mod tests {
         let callee = add_callee_2_params();
         let mut caller = caller(
             "main",
-            vec![void_inst(InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(FuncId(1)),
+            vec![void_inst(call_to(
+                FuncId(1),
                 vec![Operand::ConstI64(0), Operand::ConstI64(0)],
             ))],
         );
@@ -495,10 +466,7 @@ mod tests {
                 id: BlockId(0),
                 insts: vec![val_inst(
                     ValueId(0),
-                    InstKind::Call(
-                        torajs_core::ssa::CallTarget::post_settle(FuncId(1)),
-                        vec![Operand::ConstI64(3)],
-                    ),
+                    call_to(FuncId(1), vec![Operand::ConstI64(3)]),
                 )],
                 term: Terminator::Ret(Some(Operand::Value(ValueId(0)))),
             }],
@@ -579,13 +547,7 @@ mod tests {
                         ValueId(0),
                         InstKind::BinOp(BinOp::Add, Operand::ConstI64(100), Operand::ConstI64(0)),
                     ),
-                    val_inst(
-                        ValueId(1),
-                        InstKind::Call(
-                            torajs_core::ssa::CallTarget::post_settle(FuncId(1)),
-                            vec![],
-                        ),
-                    ),
+                    val_inst(ValueId(1), call_to(FuncId(1), vec![])),
                     val_inst(
                         ValueId(2),
                         InstKind::BinOp(
@@ -665,10 +627,7 @@ mod tests {
                 id: BlockId(0),
                 insts: vec![val_inst(
                     ValueId(1),
-                    InstKind::Call(
-                        torajs_core::ssa::CallTarget::post_settle(FuncId(1)),
-                        vec![Operand::Value(ValueId(0))],
-                    ),
+                    call_to(FuncId(1), vec![Operand::Value(ValueId(0))]),
                 )],
                 term: Terminator::Ret(Some(Operand::Value(ValueId(1)))),
             }],

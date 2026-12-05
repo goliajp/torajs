@@ -154,6 +154,7 @@ mod tests {
     use crate::anynum::inc_sink::sink_number_retains;
     use crate::anynum::motion_facts::MotionFacts;
     use crate::pass_gates::gated_pass;
+    use crate::test_support::call_to;
     use torajs_core::ssa::{
         Block, BlockId, FuncId, Function, Inst, InstKind, Module, Operand, Terminator, Type,
         ValueId, ValueInfo,
@@ -218,13 +219,7 @@ mod tests {
     }
 
     fn call() -> Inst {
-        inst(
-            None,
-            InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                vec![v(0)],
-            ),
-        )
+        inst(None, call_to(FuncId(0), vec![v(0)]))
     }
 
     /// The int arm proves `%0` a number, the call arm does not: the

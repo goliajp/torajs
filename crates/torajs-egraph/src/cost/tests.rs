@@ -31,7 +31,8 @@ fn loop_depth_scales_exponentially() {
 
 #[test]
 fn opcode_costs_match_pipeline_units() {
-    use torajs_core::ssa::{IPred, Operand, Type};
+    use crate::test_support::call_to;
+    use torajs_core::ssa::{FuncId, IPred, Operand, Type};
     let dummy = Operand::ConstI64(0);
 
     // Integer ALU and shifts are 1 cycle.
@@ -79,16 +80,7 @@ fn opcode_costs_match_pipeline_units() {
         cost_of_kind(&InstKind::ICmp(IPred::Eq, dummy, dummy), T),
         ALU_COST
     );
-    assert_eq!(
-        cost_of_kind(
-            &InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(torajs_core::ssa::FuncId(0)),
-                vec![]
-            ),
-            T
-        ),
-        CALL_COST
-    );
+    assert_eq!(cost_of_kind(&call_to(FuncId(0), vec![]), T), CALL_COST);
 
     // Alloca folds into prologue.
     assert_eq!(cost_of_kind(&InstKind::Alloca(Type::I64), T), Cost::ZERO);

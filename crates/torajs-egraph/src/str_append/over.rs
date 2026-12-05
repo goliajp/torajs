@@ -448,6 +448,7 @@ fn rewrite(func: &mut Function, site: Site, over: FuncId) {
 mod tests {
     use super::super::test_support::*;
     use super::*;
+    use crate::test_support::call_to;
 
     const BITS: i64 = 0x78;
     const META: i64 = 0x1012;
@@ -463,8 +464,8 @@ mod tests {
     fn concat_lit_of(result: u32, a: u32) -> Inst {
         inst(
             Some(result),
-            InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(STR_CONCAT_LIT),
+            call_to(
+                STR_CONCAT_LIT,
                 vec![v(a), Operand::ConstI64(BITS), Operand::ConstI64(META)],
             ),
         )
@@ -527,8 +528,8 @@ mod tests {
             body.blocks[0].insts[1],
             inst(
                 Some(1),
-                InstKind::Call(
-                    torajs_core::ssa::CallTarget::post_settle(over),
+                call_to(
+                    over,
                     vec![
                         v(8),
                         v(2),

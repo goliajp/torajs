@@ -1,4 +1,5 @@
 use super::*;
+use crate::test_support::call_to;
 use torajs_core::ssa::{BinOp, Block, IPred, Inst, Type, ValueInfo};
 
 const B: Operand = Operand::Value(ValueId(0));
@@ -41,13 +42,7 @@ fn block(id: u32, insts: Vec<Inst>, term: Terminator) -> Block {
 }
 
 fn alloc() -> Inst {
-    val(
-        0,
-        InstKind::Call(
-            torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-            vec![Operand::ConstI64(48)],
-        ),
-    )
+    val(0, call_to(FuncId(0), vec![Operand::ConstI64(48)]))
 }
 
 fn store(v: Operand, off: u64) -> Inst {
@@ -124,10 +119,7 @@ fn header_word_forwards_and_default_store_dies() {
     assert_eq!(
         kinds(&f, 0),
         vec![
-            InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                vec![Operand::ConstI64(48)]
-            ),
+            call_to(FuncId(0), vec![Operand::ConstI64(48)]),
             InstKind::Store(Operand::ConstI32(1), B, 4),
             InstKind::BinOp(
                 BinOp::And,
@@ -160,10 +152,7 @@ fn call_taking_the_pointer_ends_the_window() {
     let (stats, f) = one_block(vec![
         alloc(),
         store(Operand::ConstI64(0), 32),
-        void(InstKind::Call(
-            torajs_core::ssa::CallTarget::post_settle(FuncId(1)),
-            vec![B],
-        )),
+        void(call_to(FuncId(1), vec![B])),
         store(Operand::ConstI64(7), 32),
         load(4, Type::I64, 32),
     ]);
@@ -176,10 +165,7 @@ fn call_without_the_pointer_keeps_the_window() {
     let (stats, _) = one_block(vec![
         alloc(),
         store(Operand::ConstI32(1), 4),
-        void(InstKind::Call(
-            torajs_core::ssa::CallTarget::post_settle(FuncId(1)),
-            vec![Operand::ConstI64(5)],
-        )),
+        void(call_to(FuncId(1), vec![Operand::ConstI64(5)])),
         load(1, Type::I32, 4),
     ]);
     assert_eq!(stats.loads_forwarded, 1);
@@ -247,10 +233,7 @@ fn guard_shape(between: Vec<Inst>) -> Vec<Block> {
         ),
         block(
             2,
-            vec![void(InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(FuncId(1)),
-                vec![B],
-            ))],
+            vec![void(call_to(FuncId(1), vec![B]))],
             Terminator::Br(BlockId(3)),
         ),
         block(
@@ -285,10 +268,7 @@ fn guard_over_the_fresh_header_folds_and_the_path_continues() {
 
 #[test]
 fn guard_after_a_call_with_the_pointer_stays() {
-    let (stats, f) = run(guard_shape(vec![void(InstKind::Call(
-        torajs_core::ssa::CallTarget::post_settle(FuncId(1)),
-        vec![B],
-    ))]));
+    let (stats, f) = run(guard_shape(vec![void(call_to(FuncId(1), vec![B]))]));
     assert_eq!(stats, FreshCellStats::default());
     assert_eq!(f.blocks[1].insts.len(), 3);
     assert!(matches!(f.blocks[1].term, Terminator::CondBr { .. }));
@@ -325,18 +305,12 @@ fn frame_cell_whose_address_stays_in_address_position_forwards() {
         val(0, InstKind::AllocaBytes(48)),
         store(Operand::ConstI64(5), 32),
         load(4, Type::I64, 32),
-        void(InstKind::Call(
-            torajs_core::ssa::CallTarget::post_settle(FuncId(1)),
-            vec![Operand::Value(ValueId(4))],
-        )),
+        void(call_to(FuncId(1), vec![Operand::Value(ValueId(4))])),
     ]);
     assert_eq!(stats.loads_forwarded, 1);
     assert_eq!(
         kinds(&f, 0)[2],
-        InstKind::Call(
-            torajs_core::ssa::CallTarget::post_settle(FuncId(1)),
-            vec![Operand::ConstI64(5)]
-        )
+        call_to(FuncId(1), vec![Operand::ConstI64(5)])
     );
 }
 
@@ -348,10 +322,7 @@ fn frame_cell_whose_address_escapes_anywhere_is_not_fresh() {
         val(0, InstKind::AllocaBytes(48)),
         store(Operand::ConstI64(5), 32),
         load(4, Type::I64, 32),
-        void(InstKind::Call(
-            torajs_core::ssa::CallTarget::post_settle(FuncId(1)),
-            vec![B],
-        )),
+        void(call_to(FuncId(1), vec![B])),
     ]);
     assert_eq!(stats.loads_forwarded, 0);
 }

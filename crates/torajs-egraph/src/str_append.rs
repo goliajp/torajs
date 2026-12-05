@@ -273,6 +273,7 @@ fn drops_value(inst: &Inst, kernels: &Kernels, left: &Operand) -> bool {
 mod tests {
     use super::test_support::*;
     use super::*;
+    use crate::test_support::call_to;
     use torajs_core::ssa::{FuncId, Type};
 
     fn body(m: &Module) -> &[Inst] {
@@ -420,10 +421,7 @@ mod tests {
             call(SUBSTR_CONCAT_SUBSTR_STR, 4, &[2, 3]),
             Inst {
                 result: None,
-                kind: InstKind::Call(
-                    torajs_core::ssa::CallTarget::post_settle(SUBSTR_DROP),
-                    vec![v(2)],
-                ),
+                kind: call_to(SUBSTR_DROP, vec![v(2)]),
                 origin: None,
             },
         ]);

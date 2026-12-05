@@ -1,3 +1,4 @@
+use crate::test_support::call_to;
 use torajs_core::ssa::{
     Block, BlockId, FuncId, Function, Inst, InstKind, Module, Operand, StringId, StringLiteral,
     Terminator, Type, ValueId, ValueInfo,
@@ -32,23 +33,11 @@ fn inst(result: Option<u32>, kind: InstKind) -> Inst {
 }
 
 fn call(result: u32, fid: FuncId, args: &[Operand]) -> Inst {
-    inst(
-        Some(result),
-        InstKind::Call(
-            torajs_core::ssa::CallTarget::post_settle(fid),
-            args.to_vec(),
-        ),
-    )
+    inst(Some(result), call_to(fid, args.to_vec()))
 }
 
 fn void(fid: FuncId, args: &[Operand]) -> Inst {
-    inst(
-        None,
-        InstKind::Call(
-            torajs_core::ssa::CallTarget::post_settle(fid),
-            args.to_vec(),
-        ),
-    )
+    inst(None, call_to(fid, args.to_vec()))
 }
 
 fn drop_of(id: u32) -> Inst {

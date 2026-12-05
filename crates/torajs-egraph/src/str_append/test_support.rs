@@ -1,6 +1,7 @@
 //! Modules for the append tests: every kernel declared at a fixed
 //! index, then a body function holding the instructions under test.
 
+use crate::test_support::call_to;
 use torajs_core::ssa::{
     Block, BlockId, FuncId, Function, Inst, InstKind, Module, Operand, StringId, Terminator, Type,
     ValueId, ValueInfo,
@@ -102,10 +103,7 @@ pub(crate) fn module_with_blocks(blocks: Vec<Vec<Inst>>, last: Terminator) -> Mo
 pub(crate) fn call(fid: FuncId, result: u32, args: &[u32]) -> Inst {
     Inst {
         result: Some(ValueId(result)),
-        kind: InstKind::Call(
-            torajs_core::ssa::CallTarget::post_settle(fid),
-            args.iter().map(|&a| v(a)).collect(),
-        ),
+        kind: call_to(fid, args.iter().map(|&a| v(a)).collect()),
         origin: None,
     }
 }
@@ -117,10 +115,7 @@ pub(crate) fn concat(result: u32, left: u32, right: u32) -> Inst {
 pub(crate) fn drop_of(x: u32) -> Inst {
     Inst {
         result: None,
-        kind: InstKind::Call(
-            torajs_core::ssa::CallTarget::post_settle(STR_DROP),
-            vec![v(x)],
-        ),
+        kind: call_to(STR_DROP, vec![v(x)]),
         origin: None,
     }
 }

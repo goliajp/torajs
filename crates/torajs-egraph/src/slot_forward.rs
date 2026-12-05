@@ -211,6 +211,7 @@ fn sole_predecessors(func: &Function) -> Vec<Option<usize>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::call_to;
     use torajs_core::ssa::{Block, BlockId, FuncId, Inst, Terminator, Type, ValueInfo};
 
     fn val(result: u32, ty: Type, kind: InstKind, values: &mut Vec<ValueInfo>) -> Inst {
@@ -321,10 +322,7 @@ mod tests {
                 InstKind::Load(Type::I64, Operand::Value(ValueId(0)), 0),
                 &mut vals,
             ),
-            void(InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                vec![Operand::Value(ValueId(1))],
-            )),
+            void(call_to(FuncId(0), vec![Operand::Value(ValueId(1))])),
         ];
         let mut m = module_one_block(insts, vals);
         let stats = forward_slot_loads(&mut m);
@@ -507,10 +505,7 @@ mod tests {
                 InstKind::Load(Type::I64, Operand::Value(ValueId(0)), 0),
                 &mut vals,
             ),
-            void(InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                vec![Operand::Value(ValueId(1))],
-            )),
+            void(call_to(FuncId(0), vec![Operand::Value(ValueId(1))])),
         ];
         let mut m = module_one_block(insts, vals);
         forward_slot_loads(&mut m);
@@ -530,10 +525,7 @@ mod tests {
                     slot(),
                     st(3),
                     ld(1),
-                    void(InstKind::Call(
-                        torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                        vec![Operand::Value(ValueId(1))],
-                    )),
+                    void(call_to(FuncId(0), vec![Operand::Value(ValueId(1))])),
                 ],
                 cbr(1, 2),
             ),
@@ -585,10 +577,7 @@ mod tests {
                 InstKind::Load(Type::I64, Operand::Value(ValueId(2)), 0),
                 &mut vals,
             ),
-            void(InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                vec![Operand::Value(ValueId(3))],
-            )),
+            void(call_to(FuncId(0), vec![Operand::Value(ValueId(3))])),
         ];
         let mut m = module_one_block(insts, vals);
         let stats = forward_slot_loads(&mut m);

@@ -188,6 +188,7 @@ fn sweep_unused_sitofp(func: &mut Function) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::call_to;
     use torajs_core::ssa::{BinOp, Block, BlockId, IPred, Inst, Terminator, ValueInfo};
 
     fn inst(result: u32, kind: InstKind) -> Inst {
@@ -267,10 +268,7 @@ mod tests {
                 id: BlockId(3),
                 insts: vec![
                     inst(5, InstKind::SiToFp(v(0))),
-                    void(InstKind::Call(
-                        torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                        vec![v(5)],
-                    )),
+                    void(call_to(FuncId(0), vec![v(5)])),
                 ],
                 term: Terminator::Ret(None),
             },

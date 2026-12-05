@@ -1,9 +1,10 @@
 use super::*;
 use crate::id_hash::HashMap;
 use crate::interval::NumFact;
+use crate::test_support::call_to;
 use torajs_core::ssa::{
-    BinOp, Block, Function, IPred, Inst, InstKind, Terminator, Type, ValueInfo, VecInst, VecOp,
-    VecShape,
+    BinOp, Block, FuncId, Function, IPred, Inst, InstKind, Terminator, Type, ValueInfo, VecInst,
+    VecOp, VecShape,
 };
 
 pub(super) fn v(id: u32) -> Operand {
@@ -295,10 +296,7 @@ fn a_call_in_the_body_keeps_the_loop() {
         0,
         Inst {
             result: None,
-            kind: InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(torajs_core::ssa::FuncId(0)),
-                Vec::new(),
-            ),
+            kind: call_to(FuncId(0), Vec::new()),
             origin: None,
         },
     );

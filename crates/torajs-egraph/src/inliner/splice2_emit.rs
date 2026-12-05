@@ -447,6 +447,7 @@ pub(crate) mod fixtures {
 mod tests {
     use super::super::splice2::inline_multi_block_leaf;
     use super::fixtures::*;
+    use crate::test_support::call_to;
     use torajs_core::ssa::{
         Block, BlockId, FuncId, Function, Inst, InstKind, Operand, Terminator, Type, ValueId,
         ValueInfo,
@@ -456,10 +457,7 @@ mod tests {
     fn multi_block_void_callee_splices_in() {
         let callee = two_block_void();
         let mut caller = caller_with_call(
-            void_inst(InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(FuncId(1)),
-                vec![],
-            )),
+            void_inst(call_to(FuncId(1), vec![])),
             Type::Void,
             Terminator::Ret(None),
         );
@@ -488,10 +486,7 @@ mod tests {
         let mut caller = caller_with_call(
             val_inst(
                 ValueId(0),
-                InstKind::Call(
-                    torajs_core::ssa::CallTarget::post_settle(FuncId(1)),
-                    vec![Operand::ConstI64(7), Operand::ConstI64(3)],
-                ),
+                call_to(FuncId(1), vec![Operand::ConstI64(7), Operand::ConstI64(3)]),
             ),
             Type::I64,
             Terminator::Ret(Some(Operand::Value(ValueId(0)))),
@@ -536,15 +531,11 @@ mod tests {
         // Phase 2.1: a non-leaf multi-block callee inlines fine — the
         // nested call clones verbatim into the spliced blocks.
         let mut callee = two_block_void();
-        callee.blocks[0].insts.push(void_inst(InstKind::Call(
-            torajs_core::ssa::CallTarget::post_settle(FuncId(2)),
-            vec![],
-        )));
+        callee.blocks[0]
+            .insts
+            .push(void_inst(call_to(FuncId(2), vec![])));
         let mut caller = caller_with_call(
-            void_inst(InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(FuncId(1)),
-                vec![],
-            )),
+            void_inst(call_to(FuncId(1), vec![])),
             Type::Void,
             Terminator::Ret(None),
         );
@@ -571,10 +562,7 @@ mod tests {
         let mut caller = caller_with_call(
             val_inst(
                 ValueId(0),
-                InstKind::Call(
-                    torajs_core::ssa::CallTarget::post_settle(FuncId(1)),
-                    vec![Operand::ConstI64(1), Operand::ConstI64(2)],
-                ),
+                call_to(FuncId(1), vec![Operand::ConstI64(1), Operand::ConstI64(2)]),
             ),
             Type::I64,
             Terminator::Ret(Some(Operand::Value(ValueId(0)))),
@@ -656,10 +644,7 @@ mod tests {
                     id: BlockId(0),
                     insts: vec![val_inst(
                         ValueId(0),
-                        InstKind::Call(
-                            torajs_core::ssa::CallTarget::post_settle(FuncId(1)),
-                            vec![Operand::ConstI64(7), Operand::ConstI64(3)],
-                        ),
+                        call_to(FuncId(1), vec![Operand::ConstI64(7), Operand::ConstI64(3)]),
                     )],
                     term: Terminator::Br(BlockId(1)),
                 },
@@ -748,10 +733,7 @@ mod tests {
                 0,
                 vec![val_inst(
                     ValueId(1),
-                    InstKind::Call(
-                        torajs_core::ssa::CallTarget::post_settle(FuncId(1)),
-                        vec![Operand::Value(ValueId(0))],
-                    ),
+                    call_to(FuncId(1), vec![Operand::Value(ValueId(0))]),
                 )],
                 Terminator::Ret(Some(Operand::Value(ValueId(1)))),
             )],

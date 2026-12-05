@@ -1,4 +1,5 @@
 use super::*;
+use crate::test_support::call_to;
 use torajs_core::ssa::{Block, IPred, Inst, Type, ValueId, ValueInfo};
 
 fn mk(result: Option<u32>, kind: InstKind) -> Inst {
@@ -24,13 +25,7 @@ fn decl(name: &str) -> Function {
 const SLOT: Operand = Operand::Value(ValueId(0));
 
 fn release() -> Inst {
-    mk(
-        None,
-        InstKind::Call(
-            torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-            vec![SLOT],
-        ),
-    )
+    mk(None, call_to(FuncId(0), vec![SLOT]))
 }
 
 /// b0: release %0 · br b1 | b1: release %0 · %1 = %0 == null ·

@@ -437,6 +437,7 @@ pub(crate) fn remove_unused(func: &mut Function, candidates: &[ValueId]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::call_to;
     use torajs_core::ssa::FuncId;
 
     /// Append a flag probe to `b` branching to `(then_blk, else_blk)`.
@@ -470,13 +471,7 @@ mod tests {
     }
 
     fn call(f: &mut Function, b: BlockId) {
-        f.append_void(
-            b,
-            InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                Vec::new(),
-            ),
-        );
+        f.append_void(b, call_to(FuncId(0), Vec::new()));
     }
 
     fn run(f: &mut Function) -> ThrowCheckFoldStats {

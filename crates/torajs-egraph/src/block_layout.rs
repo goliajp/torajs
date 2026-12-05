@@ -314,7 +314,10 @@ fn sink_latch(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use torajs_core::ssa::{BinOp, IPred, Inst, InstKind, Operand, Type, ValueId, ValueInfo};
+    use crate::test_support::call_to;
+    use torajs_core::ssa::{
+        BinOp, FuncId, IPred, Inst, InstKind, Operand, Type, ValueId, ValueInfo,
+    };
 
     fn block(id: u32, insts: Vec<Inst>, term: Terminator) -> Block {
         Block {
@@ -550,10 +553,7 @@ mod tests {
         };
         let call = Inst {
             result: None,
-            kind: InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(torajs_core::ssa::FuncId(0)),
-                vec![],
-            ),
+            kind: call_to(FuncId(0), vec![]),
             origin: None,
         };
         let mut f = Function {
@@ -614,10 +614,7 @@ mod tests {
         };
         let call = Inst {
             result: None,
-            kind: InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(torajs_core::ssa::FuncId(0)),
-                vec![],
-            ),
+            kind: call_to(FuncId(0), vec![]),
             origin: None,
         };
         let mut f = void_fn(vec![

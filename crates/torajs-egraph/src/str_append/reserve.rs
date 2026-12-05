@@ -201,6 +201,7 @@ fn seeds(f: &Function, k: &Kernels, empty: &[bool]) -> Vec<Seed> {
 mod tests {
     use super::super::test_support::*;
     use super::*;
+    use crate::test_support::call_to;
     use torajs_core::ssa::{BlockId, StringLiteral, Terminator};
 
     fn copy_of(result: u32, src: u32) -> Inst {
@@ -219,8 +220,8 @@ mod tests {
     fn append_lit(result: u32, acc: u32, meta: i64) -> Inst {
         Inst {
             result: Some(ValueId(result)),
-            kind: InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(STR_APPEND_LIT),
+            kind: call_to(
+                STR_APPEND_LIT,
                 vec![v(acc), Operand::ConstI64(120), Operand::ConstI64(meta)],
             ),
             origin: None,

@@ -178,6 +178,7 @@ pub(crate) fn promote_in_function(func: &mut Function, stats: &mut Mem2RegStats)
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::call_to;
     use torajs_core::ssa::{Block, BlockId, FuncId, Inst, Terminator, Type, ValueInfo};
 
     fn val(result: u32, kind: InstKind) -> Inst {
@@ -471,10 +472,7 @@ mod tests {
                     vec![
                         val(0, InstKind::Alloca(Type::I64)),
                         store(Operand::ConstI64(3), 0),
-                        void(InstKind::Call(
-                            torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                            vec![Operand::Value(ValueId(0))],
-                        )),
+                        void(call_to(FuncId(0), vec![Operand::Value(ValueId(0))])),
                     ],
                     Terminator::Br(BlockId(1)),
                 ),

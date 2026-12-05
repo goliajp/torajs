@@ -1,5 +1,6 @@
 use super::*;
 use crate::null_check_fold::str_reads::STR_IS_LATIN1;
+use crate::test_support::call_to;
 use torajs_core::ssa::loop_analysis::LoopAnalysis;
 use torajs_core::ssa::{BinOp, Block, FuncId, IPred, Inst, InstKind, Type, ValueInfo};
 
@@ -84,13 +85,7 @@ fn char_sum_loop(extra: Vec<Inst>, ret: Operand) -> Module {
             block(
                 0,
                 vec![
-                    inst(
-                        0,
-                        InstKind::Call(
-                            torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                            vec![],
-                        ),
-                    ),
+                    inst(0, call_to(FuncId(0), vec![])),
                     inst(1, InstKind::Load(Type::I64, v(0), 0)),
                     inst(
                         2,
@@ -197,13 +192,7 @@ fn nested_char_loops(outer_on_width: bool) -> Module {
             block(
                 0,
                 vec![
-                    inst(
-                        0,
-                        InstKind::Call(
-                            torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                            vec![],
-                        ),
-                    ),
+                    inst(0, call_to(FuncId(0), vec![])),
                     inst(1, InstKind::Load(Type::I64, v(0), 0)),
                     inst(
                         2,

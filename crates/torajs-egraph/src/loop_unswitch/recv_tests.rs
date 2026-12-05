@@ -1,6 +1,7 @@
 use super::tests::{block, inst, v};
 use super::*;
 use crate::null_check_fold::str_reads::STR_IS_LATIN1;
+use crate::test_support::call_to;
 use torajs_core::ssa::{BinOp, FuncId, IPred, InstKind, SigId, Type, ValueInfo};
 
 const RECV: i64 = (torajs_abi::FLAG_CLOSURE_RECV_FIRST as i64) << 48;
@@ -62,13 +63,7 @@ fn nested_callback_loop(cell_ty: Type, mask: i64) -> Module {
             block(
                 0,
                 vec![
-                    inst(
-                        0,
-                        InstKind::Call(
-                            torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                            vec![],
-                        ),
-                    ),
+                    inst(0, call_to(FuncId(0), vec![])),
                     inst(9, InstKind::Copy(Type::I64, zero())),
                 ],
                 br(1),
@@ -103,22 +98,8 @@ fn nested_callback_loop(cell_ty: Type, mask: i64) -> Module {
                 cond_br(6, 4, 7),
             ),
             block(4, vec![], cond_br(4, 5, 6)),
-            block(
-                5,
-                vec![inst(
-                    7,
-                    InstKind::Call(torajs_core::ssa::CallTarget::post_settle(FuncId(1)), vec![]),
-                )],
-                br(9),
-            ),
-            block(
-                6,
-                vec![inst(
-                    8,
-                    InstKind::Call(torajs_core::ssa::CallTarget::post_settle(FuncId(2)), vec![]),
-                )],
-                br(9),
-            ),
+            block(5, vec![inst(7, call_to(FuncId(1), vec![]))], br(9)),
+            block(6, vec![inst(8, call_to(FuncId(2), vec![]))], br(9)),
             block(
                 7,
                 vec![
@@ -207,10 +188,7 @@ fn with_second_receiver_test(m: &mut Module) {
     ] {
         f.values.push(ValueInfo { ty, name: None });
     }
-    f.blocks[0].insts.push(inst(
-        12,
-        InstKind::Call(torajs_core::ssa::CallTarget::post_settle(FuncId(0)), vec![]),
-    ));
+    f.blocks[0].insts.push(inst(12, call_to(FuncId(0), vec![])));
     f.blocks[2].insts.extend([
         inst(13, InstKind::Load(Type::I64, v(12), 0)),
         inst(
@@ -226,10 +204,7 @@ fn with_second_receiver_test(m: &mut Module) {
     };
     f.blocks.push(block(
         10,
-        vec![inst(
-            16,
-            InstKind::Call(torajs_core::ssa::CallTarget::post_settle(FuncId(3)), vec![]),
-        )],
+        vec![inst(16, call_to(FuncId(3), vec![]))],
         Terminator::Br(BlockId(9)),
     ));
     f.blocks.push(block(11, vec![], Terminator::Br(BlockId(9))));

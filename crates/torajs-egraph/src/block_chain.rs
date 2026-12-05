@@ -240,6 +240,7 @@ fn is_cold(func: &Function, id: u32, calls: bool) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::call_to;
     use torajs_core::ssa::dominator::DominatorTree;
     use torajs_core::ssa::{FuncId, Inst, Operand, Type};
 
@@ -260,10 +261,7 @@ mod tests {
         f.set_term(b[2], cond(3, 4));
         f.blocks[3].insts.push(Inst {
             result: None,
-            kind: InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                Vec::new(),
-            ),
+            kind: call_to(FuncId(0), Vec::new()),
             origin: None,
         });
         f.set_term(b[3], Terminator::Br(b[7]));

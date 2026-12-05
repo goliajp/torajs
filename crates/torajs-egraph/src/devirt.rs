@@ -396,6 +396,7 @@ fn sweep_dead_chain(func: &mut Function, roots: Vec<ValueId>) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::{call_through, call_to};
     use torajs_core::ssa::{Block, BlockId, Inst, Type, ValueInfo};
 
     fn decl(name: &str) -> Function {
@@ -501,12 +502,7 @@ mod tests {
             val(
                 1,
                 Type::I64,
-                InstKind::CallIndirect(
-                    torajs_core::ssa::IndirectTag::post_settle(),
-                    SIG,
-                    Operand::Value(ValueId(0)),
-                    vec![Operand::ConstI64(7)],
-                ),
+                call_through(SIG, Operand::Value(ValueId(0)), vec![Operand::ConstI64(7)]),
                 &mut vals,
             ),
         ];
@@ -545,12 +541,7 @@ mod tests {
             val(
                 3,
                 Type::I64,
-                InstKind::CallIndirect(
-                    torajs_core::ssa::IndirectTag::post_settle(),
-                    SIG,
-                    Operand::Value(ValueId(2)),
-                    vec![Operand::ConstI64(1)],
-                ),
+                call_through(SIG, Operand::Value(ValueId(2)), vec![Operand::ConstI64(1)]),
                 &mut vals,
             ),
         ];
@@ -590,10 +581,7 @@ mod tests {
             val(
                 1,
                 Type::Ptr,
-                InstKind::Call(
-                    torajs_core::ssa::CallTarget::post_settle(ALLOC),
-                    vec![Operand::ConstI64(48)],
-                ),
+                call_to(ALLOC, vec![Operand::ConstI64(48)]),
                 &mut vals,
             ),
             val(2, Type::FnSig(SIG), InstKind::FnAddr(CB), &mut vals),
@@ -627,8 +615,7 @@ mod tests {
             val(
                 5,
                 Type::I64,
-                InstKind::CallIndirect(
-                    torajs_core::ssa::IndirectTag::post_settle(),
+                call_through(
                     SIG,
                     Operand::Value(ValueId(4)),
                     vec![Operand::Value(ValueId(3)), Operand::ConstI64(7)],
@@ -685,12 +672,7 @@ mod tests {
             val(
                 4,
                 Type::I64,
-                InstKind::CallIndirect(
-                    torajs_core::ssa::IndirectTag::post_settle(),
-                    SIG,
-                    Operand::Value(ValueId(3)),
-                    vec![Operand::ConstI64(1)],
-                ),
+                call_through(SIG, Operand::Value(ValueId(3)), vec![Operand::ConstI64(1)]),
                 &mut vals,
             ),
         ];
@@ -719,10 +701,7 @@ mod tests {
                 Operand::Value(ValueId(0)),
                 0,
             )),
-            void(InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(ALLOC),
-                vec![Operand::Value(ValueId(0))],
-            )),
+            void(call_to(ALLOC, vec![Operand::Value(ValueId(0))])),
             val(
                 2,
                 Type::FnSig(SIG),
@@ -732,12 +711,7 @@ mod tests {
             val(
                 3,
                 Type::I64,
-                InstKind::CallIndirect(
-                    torajs_core::ssa::IndirectTag::post_settle(),
-                    SIG,
-                    Operand::Value(ValueId(2)),
-                    vec![Operand::ConstI64(1)],
-                ),
+                call_through(SIG, Operand::Value(ValueId(2)), vec![Operand::ConstI64(1)]),
                 &mut vals,
             ),
         ];
@@ -762,12 +736,7 @@ mod tests {
             val(
                 1,
                 Type::I64,
-                InstKind::CallIndirect(
-                    torajs_core::ssa::IndirectTag::post_settle(),
-                    SIG,
-                    Operand::Value(ValueId(0)),
-                    vec![Operand::ConstI64(7)],
-                ),
+                call_through(SIG, Operand::Value(ValueId(0)), vec![Operand::ConstI64(7)]),
                 &mut vals,
             ),
         ];
@@ -799,10 +768,7 @@ mod tests {
             val(
                 1,
                 Type::Ptr,
-                InstKind::Call(
-                    torajs_core::ssa::CallTarget::post_settle(ALLOC),
-                    vec![Operand::ConstI64(48)],
-                ),
+                call_to(ALLOC, vec![Operand::ConstI64(48)]),
                 &mut vals,
             ),
             val(2, Type::FnSig(SIG), InstKind::FnAddr(CB), &mut vals),
@@ -836,8 +802,7 @@ mod tests {
             val(
                 5,
                 Type::I64,
-                InstKind::CallIndirect(
-                    torajs_core::ssa::IndirectTag::post_settle(),
+                call_through(
                     SIG,
                     Operand::Value(ValueId(4)),
                     vec![Operand::Value(ValueId(3)), Operand::ConstI64(7)],

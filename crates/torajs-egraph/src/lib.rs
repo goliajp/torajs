@@ -102,6 +102,8 @@ pub mod str_len_fold;
 mod strip_assumes;
 pub mod suspend_split;
 mod tail_dup;
+#[cfg(test)]
+pub(crate) mod test_support;
 pub mod throw_check_fold;
 pub mod unroll_jam;
 pub mod unroll_pair;

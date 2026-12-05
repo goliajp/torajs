@@ -234,6 +234,7 @@ fn earlier_find(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::call_to;
     use torajs_core::ssa::{Block, IPred, Inst, Type, ValueInfo};
 
     // FuncIds in the test module: 0 find, 1 set, 2 opaque call.
@@ -254,7 +255,7 @@ mod tests {
     fn call(r: Option<u32>, f: FuncId, args: Vec<Operand>) -> Inst {
         Inst {
             result: r.map(ValueId),
-            kind: InstKind::Call(torajs_core::ssa::CallTarget::post_settle(f), args),
+            kind: call_to(f, args),
             origin: None,
         }
     }
@@ -330,8 +331,8 @@ mod tests {
         assert_eq!(bb1.len(), 1);
         assert_eq!(
             bb1[0].kind,
-            InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(SET_F),
+            call_to(
+                SET_F,
                 vec![v(0), v(1), v(2), Operand::ConstI64(2), Operand::ConstI64(7)]
             )
         );

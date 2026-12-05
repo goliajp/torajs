@@ -223,6 +223,7 @@ fn cell_has_load(func: &Function, (slot, off): (ValueId, u64)) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::call_to;
     use torajs_core::ssa::FuncId;
     use torajs_core::ssa::{Block, Inst, ValueInfo};
 
@@ -638,10 +639,7 @@ mod tests {
                     vec![
                         val(0, InstKind::Alloca(Type::I64)),
                         store(Operand::ConstI64(1), 0),
-                        void(InstKind::Call(
-                            torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                            vec![Operand::Value(ValueId(0))],
-                        )),
+                        void(call_to(FuncId(0), vec![Operand::Value(ValueId(0))])),
                     ],
                     Terminator::Br(BlockId(1)),
                 ),
