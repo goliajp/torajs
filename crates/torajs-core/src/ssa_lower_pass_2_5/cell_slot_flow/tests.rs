@@ -58,7 +58,7 @@ pub(super) fn body(m: &mut Module, build: impl FnOnce(&mut Function, BlockId)) -
 pub(super) fn any(f: &mut Function, entry: BlockId) -> Operand {
     Operand::Value(f.append_inst(
         entry,
-        InstKind::Call(crate::ssa::CallTarget::post_settle(FuncId(2)), vec![]),
+        InstKind::call(crate::ssa::CallTarget::post_settle(FuncId(2)), vec![]),
         Type::Any,
         None,
     ))
@@ -67,7 +67,7 @@ pub(super) fn any(f: &mut Function, entry: BlockId) -> Operand {
 pub(super) fn cell(f: &mut Function, entry: BlockId, sid: u32) -> Operand {
     Operand::Value(f.append_inst(
         entry,
-        InstKind::Call(
+        InstKind::call(
             crate::ssa::CallTarget::post_settle(FuncId(0)),
             vec![Operand::ConstI64(40)],
         ),
@@ -220,7 +220,7 @@ fn the_four_element_channels_open_the_element_layout() {
         let v = any(f, entry);
         f.append_inst(
             entry,
-            InstKind::Call(
+            InstKind::call(
                 crate::ssa::CallTarget::post_settle(FuncId(3)),
                 vec![Operand::Value(xs), v],
             ),
@@ -239,7 +239,7 @@ fn the_four_element_channels_open_the_element_layout() {
         let v = f.append_inst(entry, InstKind::AllocaBytes(8), Type::Arr(any_arr), None);
         f.append_inst(
             entry,
-            InstKind::Call(
+            InstKind::call(
                 crate::ssa::CallTarget::post_settle(FuncId(3)),
                 vec![Operand::Value(v), Operand::ConstI64(4)],
             ),
@@ -256,7 +256,7 @@ fn the_four_element_channels_open_the_element_layout() {
         let v = f.append_inst(entry, InstKind::AllocaBytes(8), Type::Arr(arr), None);
         f.append_inst(
             entry,
-            InstKind::Call(
+            InstKind::call(
                 crate::ssa::CallTarget::post_settle(FuncId(3)),
                 vec![Operand::Value(v), Operand::ConstI64(4)],
             ),
@@ -289,7 +289,7 @@ fn a_runtime_call_over_typed_arrays_and_scalars_keeps_them_closed() {
         let wide = cell(f, entry, 1);
         f.append_inst(
             entry,
-            InstKind::Call(
+            InstKind::call(
                 crate::ssa::CallTarget::post_settle(FuncId(3)),
                 vec![Operand::Value(xs), wide],
             ),
@@ -298,7 +298,7 @@ fn a_runtime_call_over_typed_arrays_and_scalars_keeps_them_closed() {
         );
         let n = f.append_inst(
             entry,
-            InstKind::Call(
+            InstKind::call(
                 crate::ssa::CallTarget::post_settle(FuncId(3)),
                 vec![Operand::Value(xs), Operand::ConstI64(3)],
             ),
@@ -307,7 +307,7 @@ fn a_runtime_call_over_typed_arrays_and_scalars_keeps_them_closed() {
         );
         f.append_inst(
             entry,
-            InstKind::Call(
+            InstKind::call(
                 crate::ssa::CallTarget::post_settle(FuncId(3)),
                 vec![Operand::Value(xs), Operand::Value(n)],
             ),
@@ -332,7 +332,7 @@ fn a_typed_parameter_and_a_declared_return_open_on_an_any() {
         let v = any(f, entry);
         f.append_void(
             entry,
-            InstKind::Call(crate::ssa::CallTarget::post_settle(take), vec![v]),
+            InstKind::call(crate::ssa::CallTarget::post_settle(take), vec![v]),
         );
     });
     assert_eq!(open(&m), vec![false, true, true]);
@@ -359,7 +359,7 @@ fn a_slot_behind_a_pointer_is_typed_by_what_is_loaded_from_it() {
         let v = any(f, entry);
         let bx = f.append_inst(
             entry,
-            InstKind::Call(crate::ssa::CallTarget::post_settle(FuncId(1)), vec![v]),
+            InstKind::call(crate::ssa::CallTarget::post_settle(FuncId(1)), vec![v]),
             Type::Ptr,
             None,
         );

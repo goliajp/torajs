@@ -16,7 +16,7 @@ use crate::ssa::{
 };
 
 fn call_to(f: FuncId, args: Vec<Operand>) -> InstKind {
-    InstKind::Call(crate::ssa::CallTarget::post_settle(f), args)
+    InstKind::call(crate::ssa::CallTarget::post_settle(f), args)
 }
 
 /// Layout 0 `{left: 0}` (a tree), layout 1 `{held: 0}` (a container of
