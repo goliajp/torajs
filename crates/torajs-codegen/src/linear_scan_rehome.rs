@@ -104,6 +104,7 @@ mod tests {
     use crate::isa::{Arm64, Isa};
     use crate::linear_scan::allocate_linear_scan;
     use crate::reg::Reg;
+    use crate::test_support::call_to;
     use torajs_core::ssa::{
         BinOp, Block, BlockId, FuncId, Function, IPred, Inst, InstKind, Operand, THROW_ACTIVE_SYM,
         Terminator, Type, ValueId, ValueInfo,
@@ -122,13 +123,7 @@ mod tests {
     }
 
     fn call(v: u32) -> Inst {
-        inst(
-            v,
-            InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                Vec::new(),
-            ),
-        )
+        inst(v, call_to(FuncId(0), Vec::new()))
     }
 
     /// v0 crosses only the call of an arm that raises (cold), so the

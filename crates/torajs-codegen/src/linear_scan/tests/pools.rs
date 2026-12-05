@@ -1,4 +1,5 @@
 use super::*;
+use crate::test_support::call_to;
 
 /// Overlapping intervals must claim distinct registers:
 ///
@@ -42,12 +43,12 @@ fn ls_separate_regs_when_intervals_overlap() {
             insts: vec![
                 Inst {
                     result: Some(v0),
-                    kind: InstKind::Call(torajs_core::ssa::CallTarget::post_settle(f0), Vec::new()),
+                    kind: call_to(f0, Vec::new()),
                     origin: None,
                 },
                 Inst {
                     result: Some(v1),
-                    kind: InstKind::Call(torajs_core::ssa::CallTarget::post_settle(f0), Vec::new()),
+                    kind: call_to(f0, Vec::new()),
                     origin: None,
                 },
                 Inst {
@@ -93,7 +94,7 @@ fn ls_param_crossing_leading_call_relocated() {
             insts: vec![
                 Inst {
                     result: Some(v1),
-                    kind: InstKind::Call(torajs_core::ssa::CallTarget::post_settle(f0), Vec::new()),
+                    kind: call_to(f0, Vec::new()),
                     origin: None,
                 },
                 Inst {
@@ -165,7 +166,7 @@ fn ls_separate_pools_for_int_and_fp() {
             insts: vec![
                 Inst {
                     result: Some(v0),
-                    kind: InstKind::Call(torajs_core::ssa::CallTarget::post_settle(f0), Vec::new()),
+                    kind: call_to(f0, Vec::new()),
                     origin: None,
                 },
                 Inst {
@@ -226,7 +227,7 @@ fn ls_preserves_alloca_offsets_and_has_calls() {
                 },
                 Inst {
                     result: Some(v1),
-                    kind: InstKind::Call(torajs_core::ssa::CallTarget::post_settle(f0), Vec::new()),
+                    kind: call_to(f0, Vec::new()),
                     origin: None,
                 },
             ],

@@ -220,6 +220,7 @@ fn emit_saved(
 
 #[cfg(test)]
 mod tests {
+    use crate::test_support::call_to;
     use torajs_core::ssa::id_hash::HashMap;
 
     use super::emit_inst_at;
@@ -229,7 +230,7 @@ mod tests {
     use crate::isa::arm64::slot;
     use crate::reg::{Gpr, Reg};
     use crate::regalloc::Assignment;
-    use torajs_core::ssa::{FuncId, Function, Inst, InstKind, Type, ValueId};
+    use torajs_core::ssa::{FuncId, Function, Inst, Type, ValueId};
 
     fn words(bytes: &[u8]) -> Vec<u32> {
         bytes
@@ -255,10 +256,7 @@ mod tests {
             HashMap::from_iter([(7, vec![(Reg::Gpr(Gpr::X5), 16), (Reg::Gpr(Gpr::X6), 24)])]);
         let inst = Inst {
             result: Some(ValueId(0)),
-            kind: InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                Vec::new(),
-            ),
+            kind: call_to(FuncId(0), Vec::new()),
             origin: None,
         };
         let mut bytes = Vec::new();

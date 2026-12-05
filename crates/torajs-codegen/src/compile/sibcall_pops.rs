@@ -186,6 +186,7 @@ fn tail_calls(f: &Function, i: usize, facts: &ModuleFacts) -> Vec<Tail> {
 mod tests {
     use super::super::ModuleFacts;
     use crate::isa::{Arm64, Complete, X86_64};
+    use crate::test_support::{call_through, call_to};
     use torajs_core::ssa::{FuncId, Function, InstKind, Module, Operand, SigId, Terminator, Type};
 
     const WIDE: FuncId = FuncId(0);
@@ -203,12 +204,7 @@ mod tests {
             .collect();
         let b = wide.add_block();
         let ret = if tail {
-            let call = InstKind::CallIndirect(
-                torajs_core::ssa::IndirectTag::post_settle(),
-                SigId(0),
-                Operand::Value(ps[0]),
-                Vec::new(),
-            );
+            let call = call_through(SigId(0), Operand::Value(ps[0]), Vec::new());
             Operand::Value(wide.append_inst(b, call, Type::I64, None))
         } else {
             Operand::ConstI64(0)
@@ -219,23 +215,13 @@ mod tests {
         let b = boxed.add_block();
         let mut args = vec![Operand::Value(p)];
         args.extend((1..width).map(Operand::ConstI64));
-        let r = boxed.append_inst(
-            b,
-            InstKind::Call(torajs_core::ssa::CallTarget::post_settle(WIDE), args),
-            Type::I64,
-            None,
-        );
+        let r = boxed.append_inst(b, call_to(WIDE, args), Type::I64, None);
         boxed.set_term(b, Terminator::Ret(Some(Operand::Value(r))));
         let mut main = Function::new("main", Type::I64);
         let b = main.add_block();
         main.append_inst(b, InstKind::FnAddr(BOXED), Type::Ptr, None);
         let args = (0..main_args).map(Operand::ConstI64).collect();
-        let r = main.append_inst(
-            b,
-            InstKind::Call(torajs_core::ssa::CallTarget::post_settle(WIDE), args),
-            Type::I64,
-            None,
-        );
+        let r = main.append_inst(b, call_to(WIDE, args), Type::I64, None);
         main.set_term(b, Terminator::Ret(Some(Operand::Value(r))));
         Module {
             funcs: vec![wide, boxed, main],
@@ -263,12 +249,7 @@ mod tests {
                 .map(|i| Operand::Value(f.add_param(Type::I64, &format!("p{i}"))))
                 .collect();
             let b = f.add_block();
-            let r = f.append_inst(
-                b,
-                InstKind::Call(torajs_core::ssa::CallTarget::post_settle(callee), ps),
-                Type::I64,
-                None,
-            );
+            let r = f.append_inst(b, call_to(callee, ps), Type::I64, None);
             f.set_term(b, Terminator::Ret(Some(Operand::Value(r))));
             f
         };
@@ -277,24 +258,14 @@ mod tests {
         let b = h.add_block();
         let mut args = vec![Operand::Value(p)];
         args.extend((1..7).map(Operand::ConstI64));
-        let r = h.append_inst(
-            b,
-            InstKind::Call(torajs_core::ssa::CallTarget::post_settle(F), args),
-            Type::I64,
-            None,
-        );
+        let r = h.append_inst(b, call_to(F, args), Type::I64, None);
         h.set_term(b, Terminator::Ret(Some(Operand::Value(r))));
         let mut main = Function::new("main", Type::I64);
         let b = main.add_block();
         main.append_inst(b, InstKind::FnAddr(H), Type::Ptr, None);
         if short_g {
             let args = (0..6).map(Operand::ConstI64).collect();
-            main.append_inst(
-                b,
-                InstKind::Call(torajs_core::ssa::CallTarget::post_settle(G), args),
-                Type::I64,
-                None,
-            );
+            main.append_inst(b, call_to(G, args), Type::I64, None);
         }
         main.set_term(b, Terminator::Ret(Some(Operand::ConstI64(0))));
         Module {

@@ -299,6 +299,7 @@ mod tests {
     use crate::isa::arm64::enc::cmp_imm;
     use crate::linear_scan::allocate_linear_scan;
     use crate::reg::Gpr;
+    use crate::test_support::call_to;
     use torajs_core::ssa::{BinOp, Block, FuncId, IPred, Inst, Type, ValueId, ValueInfo};
 
     fn inst(r: u32, kind: InstKind) -> Inst {
@@ -321,16 +322,7 @@ mod tests {
             InstKind::ICmp(IPred::Slt, v(0), Operand::ConstI64(2)),
         )];
         if call_in_entry {
-            entry.insert(
-                0,
-                inst(
-                    5,
-                    InstKind::Call(
-                        torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                        vec![v(0)],
-                    ),
-                ),
-            );
+            entry.insert(0, inst(5, call_to(FuncId(0), vec![v(0)])));
         }
         Function {
             name: "f".into(),
@@ -366,13 +358,7 @@ mod tests {
                     id: BlockId(2),
                     insts: vec![
                         inst(2, InstKind::BinOp(BinOp::Sub, v(0), Operand::ConstI64(1))),
-                        inst(
-                            3,
-                            InstKind::Call(
-                                torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                                vec![v(2)],
-                            ),
-                        ),
+                        inst(3, call_to(FuncId(0), vec![v(2)])),
                         inst(4, InstKind::BinOp(BinOp::Add, v(3), v(0))),
                     ],
                     term: Terminator::Ret(Some(v(4))),
@@ -452,13 +438,7 @@ mod tests {
         func.blocks[1].insts = vec![add1(7, 6)];
         func.blocks[1].term = Terminator::Ret(Some(v(7)));
         let rec = &mut func.blocks[2];
-        rec.insts[1] = inst(
-            3,
-            InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                vec![v(2), v(6)],
-            ),
-        );
+        rec.insts[1] = inst(3, call_to(FuncId(0), vec![v(2), v(6)]));
         rec.insts
             .push(inst(8, InstKind::BinOp(BinOp::Add, v(4), v(6))));
         rec.term = Terminator::Ret(Some(v(8)));
@@ -582,13 +562,7 @@ mod tests {
                     id: BlockId(2),
                     insts: vec![
                         inst(2, InstKind::BinOp(BinOp::Sub, v(0), Operand::ConstI64(1))),
-                        inst(
-                            3,
-                            InstKind::Call(
-                                torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                                vec![v(2), v(6), v(7)],
-                            ),
-                        ),
+                        inst(3, call_to(FuncId(0), vec![v(2), v(6), v(7)])),
                         inst(4, InstKind::BinOp(BinOp::FAdd, v(3), v(7))),
                     ],
                     term: Terminator::Ret(Some(v(4))),

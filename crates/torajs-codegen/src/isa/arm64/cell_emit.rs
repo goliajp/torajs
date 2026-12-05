@@ -141,6 +141,7 @@ fn emit_bl(bytes: &mut Vec<u8>, relocs: &mut Vec<Reloc>, fid: FuncId) {
 
 #[cfg(test)]
 mod tests {
+    use crate::test_support::call_to;
     use torajs_core::ssa::id_hash::HashMap;
 
     use torajs_core::ssa::ValueId;
@@ -168,7 +169,7 @@ mod tests {
     fn call(fid: FuncId, args: Vec<Operand>, result: Option<u32>) -> Inst {
         Inst {
             result: result.map(ValueId),
-            kind: InstKind::Call(torajs_core::ssa::CallTarget::post_settle(fid), args),
+            kind: call_to(fid, args),
             origin: None,
         }
     }

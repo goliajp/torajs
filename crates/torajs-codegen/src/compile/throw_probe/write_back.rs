@@ -113,6 +113,7 @@ impl WriteBack {
 #[cfg(test)]
 mod tests {
     use super::super::ProbedCalls;
+    use crate::test_support::call_to;
     use torajs_core::ssa::{
         BlockId, FuncId, Function, IPred, InstKind, Operand, PinWord, StructId, THROW_ACTIVE_SYM,
         Terminator, Type, ValueId,
@@ -132,15 +133,7 @@ mod tests {
         let g = f.append_inst(b0, InstKind::GlobalRef("nodes".into()), Type::Ptr, None);
         let l = f.append_inst(b0, InstKind::Load(Type::I64, v(g), 0), Type::I64, None);
         f.append_void(b0, InstKind::PinSet(PinWord::Scalar(0), v(l)));
-        let r = f.append_inst(
-            b0,
-            InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(FuncId(1)),
-                vec![v(p)],
-            ),
-            Type::I64,
-            None,
-        );
+        let r = f.append_inst(b0, call_to(FuncId(1), vec![v(p)]), Type::I64, None);
         let q = f.append_inst(b0, InstKind::Pinned(PinWord::Scalar(0)), Type::I64, None);
         let h = f.append_inst(b0, InstKind::GlobalRef(back.into()), Type::Ptr, None);
         f.append_void(b0, InstKind::Store(v(q), v(h), 0));

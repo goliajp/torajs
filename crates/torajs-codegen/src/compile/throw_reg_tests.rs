@@ -4,6 +4,7 @@ use crate::isa::Arm64;
 use crate::isa::arm64::enc::{movz_imm, ret};
 use crate::reg::Gpr;
 use crate::reloc::{CallTarget, Reloc, RelocKind};
+use crate::test_support::call_to;
 use torajs_core::ssa::{
     BinOp, BlockId, FuncId, Function, IPred, Inst, InstKind, Module, Operand, THROW_ACTIVE_SYM,
     Terminator, Type, ValueId,
@@ -58,15 +59,7 @@ fn propagate(f: &mut Function) -> BlockId {
 }
 
 fn call(f: &mut Function, b: BlockId, g: FuncId) -> ValueId {
-    f.append_inst(
-        b,
-        InstKind::Call(
-            torajs_core::ssa::CallTarget::post_settle(g),
-            vec![Operand::ConstI64(1)],
-        ),
-        Type::I64,
-        None,
-    )
+    f.append_inst(b, call_to(g, vec![Operand::ConstI64(1)]), Type::I64, None)
 }
 
 /// `x != 0 ? <throw> : x`
@@ -122,12 +115,7 @@ fn catcher() -> Function {
     let caught = f.add_block();
     let join = f.add_block();
     probe(&mut f, b, caught, join);
-    f.append_inst(
-        caught,
-        InstKind::Call(torajs_core::ssa::CallTarget::post_settle(TAKE), Vec::new()),
-        Type::I64,
-        None,
-    );
+    f.append_inst(caught, call_to(TAKE, Vec::new()), Type::I64, None);
     f.set_term(caught, Terminator::Br(join));
     let r = call(&mut f, join, THROWER);
     ret_probed(&mut f, join, r);
@@ -276,8 +264,7 @@ fn a_caught_throw_zeroes_x21_once_on_its_way_in() {
     // throw pending and x21 set, so the take zeroes it all the same
     let mut m2 = module();
     let f = &mut m2.funcs[CATCHER.0 as usize];
-    f.blocks[0].insts[0].kind =
-        InstKind::Call(torajs_core::ssa::CallTarget::post_settle(TAKE), Vec::new());
+    f.blocks[0].insts[0].kind = call_to(TAKE, Vec::new());
     assert_eq!(zeroes(&words(&m2, CATCHER)), 1);
 }
 
@@ -365,12 +352,7 @@ fn hollow_catcher() -> Function {
         None,
     );
     f.set_term(caught, Terminator::Br(catch));
-    f.append_inst(
-        catch,
-        InstKind::Call(torajs_core::ssa::CallTarget::post_settle(TAKE), Vec::new()),
-        Type::I64,
-        None,
-    );
+    f.append_inst(catch, call_to(TAKE, Vec::new()), Type::I64, None);
     let keep = InstKind::BinOp(BinOp::Add, Operand::Value(x), Operand::ConstI64(0));
     f.append_inst(catch, keep, Type::I64, None);
     f.set_term(catch, Terminator::Ret(Some(Operand::Value(j))));
@@ -392,12 +374,7 @@ fn early_taker(name: &str) -> Function {
     let mut f = Function::new(name, Type::I64);
     let b = f.add_block();
     f.add_param(Type::I64, "x");
-    f.append_inst(
-        b,
-        InstKind::Call(torajs_core::ssa::CallTarget::post_settle(TAKE), Vec::new()),
-        Type::I64,
-        None,
-    );
+    f.append_inst(b, call_to(TAKE, Vec::new()), Type::I64, None);
     let r = call(&mut f, b, THROWER);
     ret_probed(&mut f, b, r);
     f
