@@ -7,6 +7,7 @@
 
 use crate::ast::{Ast, Expr, ExprId};
 use crate::check::{Checker, Type};
+use crate::num_width::container_methods::stores;
 
 use super::elems::{enter_store, key_of, record_array_flow, record_elem_store, strip_nullable};
 
@@ -42,7 +43,8 @@ pub(crate) fn record_made_array(
             return;
         }
         "with" if !from => {
-            if let Some(&v) = args.get(1)
+            if let Some(s) = stores(name)
+                && let Some(&v) = args[s.positions(args.len())].first()
                 && let Some(t) = checker.expr_types.get(&v).cloned()
             {
                 record_elem_store(checker, ast, elem, (v, &t));

@@ -283,3 +283,18 @@ fn a_parameter_stored_by_any_row_seeds_the_store_sink() {
         assert!(seeds.contains(&("put".to_string(), 1)), "{call}");
     }
 }
+
+/// A row's own positions, spreads aside, for the readers that take the
+/// value of a Map's `set`, a Set's `add` or `with` by its index.
+#[test]
+fn a_row_answers_its_value_position() {
+    let at = |m: &str, n: usize| stores(m).map(|s| s.positions(n));
+    assert_eq!(at("set", 2), Some(1..2));
+    assert_eq!(at("set", 1), Some(1..1));
+    assert_eq!(at("set", 3), Some(1..2));
+    assert_eq!(at("add", 1), Some(0..1));
+    assert_eq!(at("with", 2), Some(1..2));
+    assert_eq!(at("with", 1), Some(1..1));
+    assert!(stores("set").is_some_and(|s| !s.array_elems));
+    assert!(stores("add").is_some_and(|s| !s.array_elems));
+}
