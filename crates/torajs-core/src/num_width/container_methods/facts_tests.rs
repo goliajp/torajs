@@ -1,4 +1,4 @@
-use super::{stores, writes_array_elems, written_args};
+use super::{kept_positions, stores, writes_array_elems, written_args, written_positions};
 use crate::ast::{Ast, ExprId};
 use crate::num_width::{SlotKey, analyze};
 use crate::{lexer, parser};
@@ -209,11 +209,53 @@ fn only_with_and_to_spliced_store_into_a_product() {
     for name in ["push", "unshift", "fill", "splice", "set", "add"] {
         assert!(stores(name).is_some_and(|s| s.in_place), "{name}");
     }
-    for name in ["toSpliced", "with"] {
+    for name in ["toSpliced", "with", "concat"] {
         assert!(stores(name).is_some_and(|s| !s.in_place), "{name}");
     }
-    for name in ["copyWithin", "concat", "map", "at"] {
+    for name in ["copyWithin", "map", "at"] {
         assert!(stores(name).is_none(), "{name}");
+    }
+}
+
+/// `concat` keeps every argument, but none of them is known to land as
+/// one element: the readers of the written positions see no row.
+#[test]
+fn concat_keeps_every_argument_and_writes_none_as_it_is() {
+    let (ast, args) = args4();
+    assert!(stores("concat").is_some_and(|s| s.spreads && s.array_elems));
+    assert!(!writes_array_elems("concat"));
+    assert_eq!(written_positions(&ast, "concat", &args), 0..0);
+    assert_eq!(kept_positions(&ast, "concat", &args), 0..4);
+    let src = "f(1, ...xs, 3);";
+    let tokens = lexer::tokenize(src).expect("lex");
+    let spread = parser::parse(src, &tokens).expect("parse");
+    let sargs: Vec<ExprId> = (0..spread.exprs.len() as u32)
+        .map(ExprId)
+        .filter(|e| {
+            matches!(
+                spread.get_expr(*e),
+                crate::ast::Expr::Number(_) | crate::ast::Expr::Spread { .. }
+            )
+        })
+        .collect();
+    assert_eq!(written_positions(&spread, "concat", &sargs), 0..0);
+    assert_eq!(kept_positions(&spread, "concat", &sargs), 0..3);
+    for name in [
+        "push",
+        "unshift",
+        "fill",
+        "splice",
+        "toSpliced",
+        "with",
+        "set",
+        "add",
+    ] {
+        assert!(stores(name).is_some_and(|s| !s.spreads), "{name}");
+        assert_eq!(
+            kept_positions(&ast, name, &args),
+            written_positions(&ast, name, &args),
+            "{name}"
+        );
     }
 }
 
@@ -228,6 +270,7 @@ fn a_parameter_stored_by_any_row_seeds_the_store_sink() {
         "xs.unshift(f)",
         "xs.with(0, f)",
         "xs.toSpliced(0, 0, f)",
+        "xs.concat(f)",
     ];
     for call in calls {
         let src = format!(

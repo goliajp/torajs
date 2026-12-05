@@ -61,8 +61,20 @@ pub(crate) fn written_positions(ast: &Ast, name: &str, args: &[ExprId]) -> Range
     let spread = || (args.iter()).any(|a| matches!(ast.get_expr(*a), Expr::Spread { .. }));
     match stores(name) {
         None => 0..0,
+        Some(s) if s.spreads => 0..0,
         Some(_) if spread() => 0..n,
-        Some(s) => n.min(s.from)..n.min(s.to),
+        Some(s) => s.positions(n),
+    }
+}
+
+/// The positions among `args` whose value the receiver or the product
+/// keeps, as it is or element by element: [`written_positions`], and
+/// every argument of a [`Stores::spreads`] row. For a reader that asks
+/// whether a value stays on the heap, not where it lands.
+pub(crate) fn kept_positions(ast: &Ast, name: &str, args: &[ExprId]) -> Range<usize> {
+    match stores(name) {
+        Some(s) if s.spreads => 0..args.len(),
+        _ => written_positions(ast, name, args),
     }
 }
 
@@ -81,19 +93,34 @@ pub(crate) struct Stores {
     /// `toSpliced` and `with` leave the receiver as it was (§23.1.3.35,
     /// §23.1.3.39).
     pub(crate) in_place: bool,
+    /// An argument IsConcatSpreadable answers true for is stored
+    /// element by element, any other as one element (§23.1.3.2 step
+    /// 5.b / 5.c): no position is known to land as it is, so
+    /// [`written_positions`] answers none and [`writes_array_elems`]
+    /// false for such a row.
+    pub(crate) spreads: bool,
+}
+
+impl Stores {
+    /// The positions this row writes among `n` arguments, spreads
+    /// aside.
+    pub(crate) fn positions(self, n: usize) -> Range<usize> {
+        n.min(self.from)..n.min(self.to)
+    }
 }
 
 /// The row of the method `name`, or `None` for a method that stores
 /// none of its arguments.
 pub(crate) fn stores(name: &str) -> Option<Stores> {
-    let (from, to, array_elems, in_place) = match name {
-        "push" | "unshift" => (0, usize::MAX, true, true),
-        "fill" => (0, 1, true, true),
-        "splice" => (2, usize::MAX, true, true),
-        "toSpliced" => (2, usize::MAX, true, false),
-        "with" => (1, 2, true, false),
-        "set" => (1, 2, false, true),
-        "add" => (0, 1, false, true),
+    let (from, to, array_elems, in_place, spreads) = match name {
+        "push" | "unshift" => (0, usize::MAX, true, true, false),
+        "fill" => (0, 1, true, true, false),
+        "splice" => (2, usize::MAX, true, true, false),
+        "toSpliced" => (2, usize::MAX, true, false, false),
+        "with" => (1, 2, true, false, false),
+        "concat" => (0, usize::MAX, true, false, true),
+        "set" => (1, 2, false, true, false),
+        "add" => (0, 1, false, true, false),
         _ => return None,
     };
     Some(Stores {
@@ -101,13 +128,14 @@ pub(crate) fn stores(name: &str) -> Option<Stores> {
         to,
         array_elems,
         in_place,
+        spreads,
     })
 }
 
 /// True for the methods of [`written_args`] that store into an array's
-/// element slots ([`Stores::array_elems`]).
+/// element slots ([`Stores::array_elems`]), a value as it is.
 pub(crate) fn writes_array_elems(name: &str) -> bool {
-    stores(name).is_some_and(|s| s.array_elems)
+    stores(name).is_some_and(|s| s.array_elems && !s.spreads)
 }
 
 #[cfg(test)]
