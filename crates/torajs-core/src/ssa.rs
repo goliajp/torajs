@@ -44,7 +44,7 @@ pub use arr_layouts::ArrLayouts;
 pub use call_hold::{CallHold, CallHolds, HoldGuard};
 pub(crate) use call_target::Ask;
 pub use call_target::{
-    CallGroup, CallTarget, Called, Callee, FnOrigin, IndirectTag, Kernel, RtBody,
+    CallGroup, CallTarget, Called, Callee, FnOrigin, IndirectTag, IntoCallTarget, Kernel, RtBody,
 };
 pub use consts::{
     ANY_SLOT_TAG_HEAP, DEFAULT_NAN_BITS, HEADER_FLAGS_COLLECTOR, HEADER_WORD_ARR_ANY,

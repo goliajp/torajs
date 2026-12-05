@@ -189,11 +189,57 @@ impl CallTarget {
     }
 }
 
+mod sealed {
+    pub trait Sealed {}
+    impl Sealed for super::Kernel {}
+    impl Sealed for super::RtBody {}
+    impl Sealed for super::CallTarget {}
+}
+
+/// What a direct call can name: a kernel, a runtime body, or a callee
+/// already typed as one.
+///
+/// A bare function id says nothing about what kind of function it
+/// names, so it is not accepted:
+///
+/// ```compile_fail,E0277
+/// use torajs_core::ssa::{FuncId, InstKind};
+/// let _ = InstKind::call(FuncId(0), vec![]);
+/// ```
+#[diagnostic::on_unimplemented(
+    message = "`InstKind::call` takes a typed callee, not `{Self}`",
+    label = "a `{Self}` does not say what kind of function it names",
+    note = "a runtime kernel: pass the `Kernel` from the function table or the intrinsics",
+    note = "a compiler-made runtime body: pass the `RtBody` that `RtBody::push` returned",
+    note = "a user function during lowering: `Function::call_user`; after the calls are settled (egraph, codegen, tests): `CallTarget::post_settle(fid)`"
+)]
+pub trait IntoCallTarget: sealed::Sealed {
+    fn into_call_target(self) -> CallTarget;
+}
+
+impl IntoCallTarget for Kernel {
+    fn into_call_target(self) -> CallTarget {
+        CallTarget(self.0)
+    }
+}
+
+impl IntoCallTarget for RtBody {
+    fn into_call_target(self) -> CallTarget {
+        CallTarget(self.0)
+    }
+}
+
+impl IntoCallTarget for CallTarget {
+    fn into_call_target(self) -> CallTarget {
+        self
+    }
+}
+
 impl super::InstKind {
     /// A direct call of a kernel, a runtime body or an already typed
     /// callee.
-    pub fn call(target: impl Into<CallTarget>, args: Vec<super::Operand>) -> super::InstKind {
-        super::InstKind::Call(target.into(), args)
+    pub fn call(target: impl IntoCallTarget, args: Vec<super::Operand>) -> super::InstKind {
+        super::InstKind::Call(target.into_call_target(), args)
     }
 }
 
