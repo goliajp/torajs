@@ -61,7 +61,7 @@ impl<'a> LowerCtx<'a> {
         };
         self.f.append_inst(
             self.cur_block,
-            InstKind::Call(self.capture_box_alloc_fid(ty).into(), vec![init_i64]),
+            InstKind::call(self.capture_box_alloc_fid(ty), vec![init_i64]),
             Type::Ptr,
             None,
         )

@@ -40,11 +40,10 @@ fn emit_any_member_get_pair(ctx: &mut LowerCtx, obj_val: &Operand, key: ValueId)
     };
     let tag = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::Call(
+        InstKind::call(
             ctx.fn_table
                 .kernel(GET_PAIR)
-                .expect("declared with its kernel")
-                .into(),
+                .expect("declared with its kernel"),
             vec![*obj_val, Operand::Value(key), Operand::Value(slot)],
         ),
         Type::I64,

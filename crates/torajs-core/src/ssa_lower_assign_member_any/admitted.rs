@@ -8,7 +8,7 @@
 //! shadow, which only by-name readers see.
 
 use crate::ast::ExprId;
-use crate::ssa::{InstKind, Operand, StructId, Type};
+use crate::ssa::{InstKind, Kernel, Operand, StructId, Type};
 use crate::ssa_lower::LowerCtx;
 
 /// `obj.field = value` with `obj` (the expression `obj_expr`, of the
@@ -90,12 +90,12 @@ fn lower_any_into_arr_slot(
     class_tag: u32,
 ) -> Operand {
     let transfers = ctx.expr_transfers_ownership(value);
-    let unbox = |ctx: &mut LowerCtx<'_>, f| {
-        let call = InstKind::Call(f, vec![v_raw]);
+    let unbox = |ctx: &mut LowerCtx<'_>, f: Kernel| {
+        let call = InstKind::call(f, vec![v_raw]);
         Operand::Value(ctx.f.append_inst(ctx.cur_block, call, Type::I64, None))
     };
-    let tag = unbox(ctx, ctx.intrinsics.any_unbox_tag.into());
-    let val = unbox(ctx, ctx.intrinsics.any_unbox_value_owned.into());
+    let tag = unbox(ctx, ctx.intrinsics.any_unbox_tag);
+    let val = unbox(ctx, ctx.intrinsics.any_unbox_value_owned);
     let key = ctx.intern_string_literal(field);
     let entry = ctx
         .fn_table

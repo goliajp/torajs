@@ -84,7 +84,7 @@ pub fn release_copy_inline(
     };
     f.set_term(held, term);
     let size = Operand::ConstI64(torajs_abi::capture_box::BOX_SIZE as i64);
-    let call = InstKind::Call(free, vec![Operand::Value(hdr), size]);
+    let call = InstKind::call(free, vec![Operand::Value(hdr), size]);
     f.append_void(free_blk, call);
     f.set_term(free_blk, Terminator::Br(join));
     join

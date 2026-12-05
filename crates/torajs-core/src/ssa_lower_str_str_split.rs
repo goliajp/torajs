@@ -208,10 +208,7 @@ pub(crate) fn lower_split(
         }
         let n = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::Call(
-                twin(ctx, ctx.intrinsics.str_split_count, &mut argv).into(),
-                argv,
-            ),
+            InstKind::call(twin(ctx, ctx.intrinsics.str_split_count, &mut argv), argv),
             Type::I64,
             None,
         );

@@ -147,11 +147,10 @@ impl LowerCtx<'_> {
         };
         let v = self.f.append_inst(
             self.cur_block,
-            InstKind::Call(
+            InstKind::call(
                 self.fn_table
                     .kernel(name)
-                    .expect("declared with its kernel")
-                    .into(),
+                    .expect("declared with its kernel"),
                 vec![value, Operand::ConstI64(repr)],
             ),
             Type::Promise,
