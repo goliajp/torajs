@@ -321,8 +321,8 @@ mod tests {
     use torajs_codegen::isa::Arm64;
     use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
     use torajs_core::ssa::{
-        BinOp, Block, BlockId, FuncId, Function, Inst, InstKind, Operand, Terminator, Type,
-        ValueId, ValueInfo,
+        BinOp, Block, BlockId, CallTarget as SsaCallTarget, FuncId, Function, Inst, InstKind,
+        Operand, Terminator, Type, ValueId, ValueInfo,
     };
 
     use torajs_macho::{ARM64_RELOC_BRANCH26, ARM64_RELOC_UNSIGNED};
@@ -600,10 +600,7 @@ mod tests {
                 id: BlockId(0),
                 insts: vec![Inst {
                     result: Some(v0),
-                    kind: InstKind::Call(
-                        torajs_core::ssa::CallTarget::post_settle(callee),
-                        Vec::new(),
-                    ),
+                    kind: InstKind::Call(SsaCallTarget::post_settle(callee), Vec::new()),
                     origin: None,
                 }],
                 term: Terminator::Ret(Some(Operand::Value(v0))),

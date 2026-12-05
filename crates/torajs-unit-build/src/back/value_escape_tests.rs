@@ -2,8 +2,8 @@
 //! case, and the walk says whether it can leave the typed lanes.
 
 use torajs_core::ssa::{
-    BinOp, BlockId, DataGlobal, FuncId, Function, IPred, InstKind, Module, Operand, Terminator,
-    Type, ValueId,
+    BinOp, BlockId, CallTarget, DataGlobal, FuncId, Function, IPred, InstKind, Module, Operand,
+    Terminator, Type, ValueId,
 };
 
 use crate::back::value_escape::escapes;
@@ -38,10 +38,7 @@ impl Fixture {
 
     fn call(&mut self, name: &str, args: Vec<Operand>, ty: Type) -> ValueId {
         let fid = self.ext(name);
-        self.inst(
-            InstKind::Call(torajs_core::ssa::CallTarget::post_settle(fid), args),
-            ty,
-        )
+        self.inst(InstKind::Call(CallTarget::post_settle(fid), args), ty)
     }
 
     /// A RegExp minted by the typed compile kernel.
@@ -89,7 +86,7 @@ fn a_regexp_kept_in_a_typed_slot_and_handed_to_its_kernels_stays() {
     );
     let callee = fx.user_fn(Type::RegExp);
     fx.inst(
-        InstKind::Call(torajs_core::ssa::CallTarget::post_settle(callee), vec![re]),
+        InstKind::Call(CallTarget::post_settle(callee), vec![re]),
         Type::Void,
     );
     assert!(!fx.escapes());
@@ -131,7 +128,7 @@ fn an_untyped_parameter_or_a_foreign_kernel_lets_it_out() {
     let re = fx.regexp();
     let callee = fx.user_fn(Type::Any);
     fx.inst(
-        InstKind::Call(torajs_core::ssa::CallTarget::post_settle(callee), vec![re]),
+        InstKind::Call(CallTarget::post_settle(callee), vec![re]),
         Type::Void,
     );
     assert!(fx.escapes());
@@ -211,7 +208,7 @@ fn a_fn_holding_only_a_tracked_global_slot_is_still_walked() {
     let b = a.add_block();
     let re = a.append_inst(
         b,
-        InstKind::Call(torajs_core::ssa::CallTarget::post_settle(compile), vec![]),
+        InstKind::Call(CallTarget::post_settle(compile), vec![]),
         Type::RegExp,
         None,
     );
@@ -230,7 +227,7 @@ fn a_fn_holding_only_a_tracked_global_slot_is_still_walked() {
     h.append_inst(
         b,
         InstKind::Call(
-            torajs_core::ssa::CallTarget::post_settle(push),
+            CallTarget::post_settle(push),
             vec![Operand::ConstI64(0), Operand::Value(g)],
         ),
         Type::Void,

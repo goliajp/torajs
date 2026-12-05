@@ -4,7 +4,9 @@
 use std::collections::BTreeSet;
 
 use torajs_codegen::isa::{Arm64, Isa};
-use torajs_core::ssa::{BlockId, FuncId, Function, InstKind, Module, Operand, Terminator, Type};
+use torajs_core::ssa::{
+    BlockId, CallTarget, FuncId, Function, InstKind, Module, Operand, Terminator, Type,
+};
 use torajs_core::{check, lexer, parser, ssa_lower};
 
 use crate::cmd_build_dispatch_judge::MID_CARRIERS;
@@ -52,7 +54,7 @@ impl Prog {
         let fid = self.ext(name);
         let v = (self.f).append_inst(
             self.b,
-            InstKind::Call(torajs_core::ssa::CallTarget::post_settle(fid), args),
+            InstKind::Call(CallTarget::post_settle(fid), args),
             Type::Any,
             None,
         );
