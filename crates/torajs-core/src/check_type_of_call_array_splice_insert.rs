@@ -5,8 +5,9 @@
 //! `(Number, Number) -> Array<T>` and the narrow wedge only shrinks
 //! params for FEWER args, so the ES §23.1.3.31 `...items` insert
 //! form was arity-rejected outright. This wedge admits it: every
-//! item must match the element type, or be `Any` where an appended
-//! `any` value is admitted (`admits_any_into`, paired with
+//! item must be assignable to the element type as an appended one is
+//! (`elem_admits`), or be `Any` where an appended `any` value is
+//! admitted (`admits_any_into`, paired with
 //! `coerce_push_value` on the lowering side, as the push and fill
 //! lanes are).
 //!
@@ -80,7 +81,17 @@ pub(crate) fn try_match(
             continue;
         }
         crate::check::face_slots::record_elem_store(checker, ast, &inner, (*aid, &aty));
-        if aty != inner && !(any_ok && aty == Type::Any) {
+        let admitted = if aty == Type::Any {
+            any_ok
+        } else {
+            crate::check_type_of_call_array_push_unshift::elem_admits(
+                checker,
+                ast,
+                &inner,
+                (*aid, &aty),
+            )
+        };
+        if !admitted {
             return Some(Err(format!(
                 "Array.{m_name} item {i}: expected element type {:?}, got {aty:?}",
                 inner

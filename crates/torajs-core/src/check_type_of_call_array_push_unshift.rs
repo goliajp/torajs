@@ -88,26 +88,7 @@ pub(crate) fn try_match(
             return Some(Err(format!("argument {i}: expected {inner:?}, got Any")));
         }
         crate::check::face_slots::record_elem_store(checker, ast, &inner, (*aid, &aty));
-        let admitted = inner == Type::Any
-            || aty == Type::Any
-            || crate::check_assignable::class_crossing::literal_scope(
-                ast,
-                crate::check_assignable::lit_pin::LitSite::ArrayPushArg,
-                (*aid, &aty),
-                || {
-                    crate::check_assignable::is_assignable_to(&inner, &aty)
-                        || crate::iface_witness::class_admit(&inner, &aty) == Some(true)
-                        || crate::check_assignable::class_crossing::declared_leaf(&inner)
-                            && crate::check_assignable::is_assignable_to_resolved(
-                                &inner,
-                                &aty,
-                                &checker.class_structs,
-                                &checker.aliases,
-                                &checker.generic_alias_decls,
-                            )
-                },
-            );
-        if !admitted {
+        if !elem_admits(checker, ast, &inner, (*aid, &aty)) {
             return Some(Err(format!(
                 "Array.{m_name} arg {i}: expected element type {:?}, got {aty:?}",
                 inner
@@ -120,6 +101,39 @@ pub(crate) fn try_match(
         }
     }
     Some(Ok(Type::Number))
+}
+
+/// Whether a value of type `aty`, the argument `aid`, fits an element of
+/// type `inner` when an array method stores it as it is (§23.1.3): an
+/// `any` on either side, or TS assignability (a nullable element takes
+/// its nullish members, a class element a subclass instance). The
+/// arguments of a push or unshift of two or more, the items of
+/// `splice` / `toSpliced` and the value of `fill` are admitted by it.
+pub(crate) fn elem_admits(
+    checker: &Checker,
+    ast: &Ast,
+    inner: &Type,
+    (aid, aty): (ExprId, &Type),
+) -> bool {
+    *inner == Type::Any
+        || *aty == Type::Any
+        || crate::check_assignable::class_crossing::literal_scope(
+            ast,
+            crate::check_assignable::lit_pin::LitSite::ArrayPushArg,
+            (aid, aty),
+            || {
+                crate::check_assignable::is_assignable_to(inner, aty)
+                    || crate::iface_witness::class_admit(inner, aty) == Some(true)
+                    || crate::check_assignable::class_crossing::declared_leaf(inner)
+                        && crate::check_assignable::is_assignable_to_resolved(
+                            inner,
+                            aty,
+                            &checker.class_structs,
+                            &checker.aliases,
+                            &checker.generic_alias_decls,
+                        )
+            },
+        )
 }
 
 /// Whether an `any` value stored into an element of `recv`, an array of
@@ -220,6 +234,16 @@ mod tests {
         refused("interface S { area(): number }\nconst xs: S[] = [];\nxs.push(a);\n");
         refused("interface S { area(): number }\nconst xs: S[] = [];\nxs.push(a, a);\n");
         refused("type T = { n: number; f(): number };\nconst xs: T[] = [];\nxs.unshift(a);\n");
+    }
+
+    #[test]
+    fn splice_and_fill_take_what_push_takes() {
+        for m in ["splice(1, 0, null)", "fill(null, 1)", "push(null, 3)"] {
+            accepted(&format!("const ys: (number | null)[] = [1, 2];\nys.{m};\n"));
+            let body = format!("const ys: number[] = [1, 2];\nys.{m};\n");
+            let err = check_src(&format!("{P}{body}")).expect_err(&body);
+            assert!(err.contains("got Null"), "{err}");
+        }
     }
 
     #[test]
