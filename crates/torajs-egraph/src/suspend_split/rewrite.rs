@@ -3,17 +3,17 @@
 
 use torajs_core::ssa::suspend::{FRAME_STATE_OFF, ValueWord};
 use torajs_core::ssa::{
-    BlockId, CallTarget, FuncId, Function, Inst, InstKind, Operand, SuspendFn, SuspendLane,
-    SuspendRuntime, Terminator, Type, ValueId,
+    BlockId, Function, Inst, InstKind, Kernel, Operand, SuspendFn, SuspendLane, SuspendRuntime,
+    Terminator, Type, ValueId,
 };
 
 use super::cut::{Point, fresh_block, load, position, store};
 use super::spill::new_value;
 
-fn call(fid: FuncId, args: Vec<Operand>) -> Inst {
+fn call(kernel: Kernel, args: Vec<Operand>) -> Inst {
     Inst {
         result: None,
-        kind: InstKind::Call(CallTarget::post_settle(fid), args),
+        kind: InstKind::call(kernel, args),
         origin: None,
     }
 }

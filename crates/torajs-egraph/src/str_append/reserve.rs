@@ -38,7 +38,7 @@ use crate::id_hash::{HashMap, HashSet};
 use torajs_core::ssa::dominator::DominatorTree;
 use torajs_core::ssa::loop_analysis::LoopAnalysis;
 use torajs_core::ssa::{
-    CallTarget, FuncId, Function, Inst, InstKind, Module, Operand, Type, ValueId, ValueInfo,
+    FuncId, Function, Inst, InstKind, Kernel, Module, Operand, Type, ValueId, ValueInfo,
 };
 
 use crate::concat_num_fuse::stack::READERS;
@@ -100,16 +100,20 @@ pub(super) fn reserve_accumulators(module: &mut Module) -> u32 {
     if plans.is_empty() {
         return 0;
     }
-    let mut declare = |name: &str| {
-        find(module, name).unwrap_or_else(|| {
-            let mut f = Function::new(name, Type::Str);
-            f.add_param(Type::I64, "cap");
-            module.funcs.push(f);
-            FuncId(module.funcs.len() as u32 - 1)
-        })
-    };
     let wide = plans.iter().any(|(_, s)| s.iter().any(|s| s.utf16));
     let narrow = plans.iter().any(|(_, s)| s.iter().any(|s| !s.utf16));
+    if (narrow && crate::func_ids::has_non_kernel(module, ALLOC_CAPACITY))
+        || (wide && crate::func_ids::has_non_kernel(module, ALLOC_CAPACITY_UTF16))
+    {
+        return 0;
+    }
+    let mut declare = |name: &str| {
+        crate::func_ids::find_kernel(module, name).unwrap_or_else(|| {
+            let mut f = Function::new(name, Type::Str);
+            f.add_param(Type::I64, "cap");
+            Kernel::declare_outside_table(module, f)
+        })
+    };
     let alloc = narrow.then(|| declare(ALLOC_CAPACITY));
     let alloc_utf16 = wide.then(|| declare(ALLOC_CAPACITY_UTF16));
     let mut seeded = 0;
@@ -138,10 +142,7 @@ pub(super) fn reserve_accumulators(module: &mut Module) -> u32 {
                 i,
                 Inst {
                     result: Some(cell),
-                    kind: InstKind::Call(
-                        CallTarget::post_settle(fid),
-                        vec![Operand::ConstI64(bytes)],
-                    ),
+                    kind: InstKind::call(fid, vec![Operand::ConstI64(bytes)]),
                     origin,
                 },
             );
@@ -289,6 +290,7 @@ mod tests {
         let mut m = accumulator(vec![length_of(4, 2), drop_of(2)], Terminator::Ret(None));
         assert_eq!(reserve_accumulators(&mut m), 1);
         let alloc = seeded(&m).expect("the seed is a reserved cell");
+        assert!(m.kernel(alloc).is_some());
         assert_eq!(m.funcs[alloc.0 as usize].name, ALLOC_CAPACITY);
         let seed = &m.funcs[BODY].blocks[0].insts[2];
         let cell = m.funcs[BODY].blocks[0].insts[1].result.unwrap();

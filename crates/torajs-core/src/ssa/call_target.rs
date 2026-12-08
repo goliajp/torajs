@@ -73,9 +73,10 @@ impl Kernel {
         k
     }
 
-    /// Declares a runtime routine that no name lookup reaches: the
-    /// caller keeps the answer.
-    pub(crate) fn declare_outside_table(module: &mut Module, f: Function) -> Kernel {
+    /// Appends a bodyless runtime declaration without registering it in
+    /// the lowering table. Callers retain the returned kernel or look it
+    /// up in the module after lowering.
+    pub fn declare_outside_table(module: &mut Module, f: Function) -> Kernel {
         Kernel::push_declaration(module, f)
     }
 
@@ -211,7 +212,7 @@ mod sealed {
     label = "a `{Self}` does not say what kind of function it names",
     note = "a runtime kernel: pass the `Kernel` from the function table or the intrinsics",
     note = "a compiler-made runtime body: pass the `RtBody` that `RtBody::push` returned",
-    note = "a user function during lowering: `Function::call_user`; after the calls are settled (egraph, codegen, tests): `CallTarget::post_settle(fid)`"
+    note = "a user function during lowering: `Function::call_user`; after settling user calls and clones (egraph, codegen, tests): `CallTarget::post_settle(fid)`"
 )]
 pub trait IntoCallTarget: sealed::Sealed {
     fn into_call_target(self) -> CallTarget;

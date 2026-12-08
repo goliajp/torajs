@@ -92,12 +92,12 @@ pub(crate) fn module_with_blocks(blocks: Vec<Vec<Inst>>, last: Terminator) -> Mo
         current_origin: None,
         origin: Default::default(),
     };
-    let mut funcs: Vec<Function> = KERNELS.iter().map(|n| decl(n)).collect();
-    funcs.push(body);
-    Module {
-        funcs,
-        ..Module::default()
+    let mut module = Module::default();
+    for name in KERNELS {
+        torajs_core::ssa::Kernel::declare_outside_table(&mut module, decl(name));
     }
+    module.funcs.push(body);
+    module
 }
 
 pub(crate) fn call(fid: FuncId, result: u32, args: &[u32]) -> Inst {

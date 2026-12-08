@@ -20,13 +20,36 @@ use std::hash::{BuildHasher, BuildHasherDefault};
 
 use crate::id_hash::{HashMap, IdHasher};
 
-use torajs_core::ssa::{FuncId, Function, Module};
+use torajs_core::ssa::{FuncId, Kernel, Module};
 
 struct Table {
     /// name hash to the first function whose name has it
-    first: HashMap<u64, u32>,
+    first: HashMap<u64, Entry>,
     /// how many of the module's functions are in `first`
     seen: usize,
+}
+
+#[derive(Clone, Copy)]
+enum Entry {
+    Kernel(Kernel),
+    Other(FuncId),
+}
+
+impl Entry {
+    fn new(module: &Module, slot: usize) -> Self {
+        let id = FuncId(slot as u32);
+        match module.kernel(id) {
+            Some(kernel) => Self::Kernel(kernel),
+            None => Self::Other(id),
+        }
+    }
+
+    fn id(self) -> FuncId {
+        match self {
+            Self::Kernel(kernel) => kernel.fid(),
+            Self::Other(id) => id,
+        }
+    }
 }
 
 thread_local! {
@@ -141,27 +164,46 @@ fn hash(name: &str) -> u64 {
     BuildHasherDefault::<IdHasher>::default().hash_one(name)
 }
 
-fn scan(funcs: &[Function], name: &str) -> Option<FuncId> {
-    let at = funcs.iter().position(|f| f.name == name)?;
-    Some(FuncId(at as u32))
+fn scan(module: &Module, name: &str) -> Option<Entry> {
+    let at = module.funcs.iter().position(|f| f.name == name)?;
+    Some(Entry::new(module, at))
 }
 
 /// The first function of `module` named `name`.
 pub(crate) fn find(module: &Module, name: &str) -> Option<FuncId> {
+    lookup(module, name).map(Entry::id)
+}
+
+/// The first function named `name`, when lowering marked it as a kernel.
+pub(crate) fn find_kernel(module: &Module, name: &str) -> Option<Kernel> {
+    match lookup(module, name)? {
+        Entry::Kernel(kernel) => Some(kernel),
+        Entry::Other(_) => None,
+    }
+}
+
+/// Whether the first function named `name` already belongs to another origin.
+pub(crate) fn has_non_kernel(module: &Module, name: &str) -> bool {
+    matches!(lookup(module, name), Some(Entry::Other(_)))
+}
+
+fn lookup(module: &Module, name: &str) -> Option<Entry> {
     let funcs = &module.funcs;
     let hit = TABLE.with_borrow_mut(|t| {
         let t = t.as_mut()?;
         t.first.reserve(funcs.len().saturating_sub(t.seen));
         for (i, f) in funcs.iter().enumerate().skip(t.seen) {
-            t.first.entry(hash(&f.name)).or_insert(i as u32);
+            t.first
+                .entry(hash(&f.name))
+                .or_insert_with(|| Entry::new(module, i));
         }
         t.seen = funcs.len();
         Some(t.first.get(&hash(name)).copied())
     });
     let found = match hit {
         Some(None) => None,
-        Some(Some(i)) if funcs[i as usize].name == name => Some(FuncId(i)),
-        _ => scan(funcs, name),
+        Some(Some(entry)) if funcs[entry.id().0 as usize].name == name => Some(entry),
+        _ => scan(module, name),
     };
     if found.is_none() && torajs_core::ssa::compact::was_removed(name) {
         eprintln!("[pre-egraph-compact] looked up a removed declaration: {name}");
@@ -172,7 +214,7 @@ pub(crate) fn find(module: &Module, name: &str) -> Option<FuncId> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use torajs_core::ssa::Type;
+    use torajs_core::ssa::{Function, Type};
 
     fn module(names: &[&str]) -> Module {
         let mut m = Module::default();
@@ -188,7 +230,7 @@ mod tests {
         let mut m = module(&names);
         let _s = Scope::enter();
         for n in ["a", "b", "c", "d"] {
-            assert_eq!(find(&m, n), scan(&m.funcs, n), "{n}");
+            assert_eq!(find(&m, n), scan(&m, n).map(Entry::id), "{n}");
         }
         m.funcs.push(Function::new("d", Type::Void));
         assert_eq!(find(&m, "d"), Some(FuncId(4)));
@@ -199,5 +241,31 @@ mod tests {
         let m = module(&["x", "y"]);
         assert_eq!(find(&m, "y"), Some(FuncId(1)));
         assert_eq!(find(&m, "z"), None);
+    }
+
+    #[test]
+    fn a_same_named_non_kernel_keeps_the_first_slot() {
+        let mut m = module(&["same"]);
+        let later = Kernel::declare_outside_table(&mut m, Function::new("same", Type::Void));
+        let other = Kernel::declare_outside_table(&mut m, Function::new("kernel", Type::Void));
+        let verify = |module: &Module| {
+            assert_eq!(find(module, "same"), Some(FuncId(0)));
+            assert_eq!(find_kernel(module, "same"), None);
+            assert!(has_non_kernel(module, "same"));
+            assert!(!has_non_kernel(module, "missing"));
+            assert_eq!(module.kernel(later.fid()), Some(later));
+            assert_eq!(find_kernel(module, "kernel"), Some(other));
+        };
+        verify(&m);
+        let _scope = Scope::enter();
+        verify(&m);
+        TABLE.with_borrow_mut(|table| {
+            table
+                .as_mut()
+                .unwrap()
+                .first
+                .insert(hash("kernel"), Entry::Other(FuncId(0)));
+        });
+        assert_eq!(find_kernel(&m, "kernel"), Some(other));
     }
 }

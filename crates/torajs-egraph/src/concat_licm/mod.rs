@@ -56,7 +56,7 @@ mod sink;
 use crate::id_hash::{HashMap, HashSet};
 
 use torajs_core::ssa::{
-    BlockId, CallTarget, FuncId, Function, Inst, InstKind, Module, Operand, Terminator, ValueId,
+    BlockId, FuncId, Function, Inst, InstKind, Kernel, Module, Operand, Terminator, ValueId,
     rewrite_value_operands,
 };
 
@@ -173,7 +173,7 @@ fn find_hoist(func: &Function, borrowing: &[FuncId]) -> Option<Hoist> {
 }
 
 /// Answers how many header reads of the hoisted cells left the loop.
-fn apply(func: &mut Function, mut plan: Hoist, str_drop: FuncId) -> u32 {
+fn apply(func: &mut Function, mut plan: Hoist, str_drop: Kernel) -> u32 {
     let pre = new_block(func);
     retarget(
         &mut func.blocks[plan.entry.0 as usize].term,
@@ -224,7 +224,7 @@ fn apply(func: &mut Function, mut plan: Hoist, str_drop: FuncId) -> u32 {
         .iter()
         .map(|h| Inst {
             result: None,
-            kind: InstKind::Call(CallTarget::post_settle(str_drop), vec![Operand::Value(*h)]),
+            kind: InstKind::call(str_drop, vec![Operand::Value(*h)]),
             origin: None,
         })
         .collect();
@@ -397,30 +397,29 @@ mod tests {
             blk(4, vec![], Terminator::Ret(None)),
         ];
         let ty = |t| ValueInfo { ty: t, name: None };
-        Module {
-            funcs: vec![
-                decl("__torajs_str_concat"),
-                decl("__torajs_str_drop"),
-                decl("sink"),
-                Function {
-                    name: "main".into(),
-                    params: vec![],
-                    ret: Type::I64,
-                    blocks,
-                    values: vec![
-                        ty(Type::Str),
-                        ty(Type::Str),
-                        ty(Type::I64),
-                        ty(Type::Str),
-                        ty(Type::I64),
-                        ty(Type::Bool),
-                    ],
-                    current_origin: None,
-                    origin: Default::default(),
-                },
-            ],
-            ..Default::default()
-        }
+        let mut module = Module::default();
+        Kernel::declare_outside_table(&mut module, decl("__torajs_str_concat"));
+        Kernel::declare_outside_table(&mut module, decl("__torajs_str_drop"));
+        module.funcs.extend([
+            decl("sink"),
+            Function {
+                name: "main".into(),
+                params: vec![],
+                ret: Type::I64,
+                blocks,
+                values: vec![
+                    ty(Type::Str),
+                    ty(Type::Str),
+                    ty(Type::I64),
+                    ty(Type::Str),
+                    ty(Type::I64),
+                    ty(Type::Bool),
+                ],
+                current_origin: None,
+                origin: Default::default(),
+            },
+        ]);
+        module
     }
 
     fn is_drop(inst: &Inst, h: ValueId) -> bool {

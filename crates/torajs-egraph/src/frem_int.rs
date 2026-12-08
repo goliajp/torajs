@@ -24,8 +24,7 @@
 use crate::id_hash::{HashMap, HashSet};
 
 use torajs_core::ssa::{
-    BinOp, CallTarget, FuncId, Function, Inst, InstKind, Module, Operand, Terminator, Type,
-    ValueId, ValueInfo,
+    BinOp, Function, Inst, InstKind, Kernel, Module, Operand, Terminator, Type, ValueId, ValueInfo,
 };
 
 use crate::interval::NumFact;
@@ -49,8 +48,8 @@ pub struct FremIntStats {
 
 pub fn exact_frems(module: &mut Module, facts: &[HashMap<ValueId, NumFact>]) -> FremIntStats {
     let mut stats = FremIntStats::default();
-    let find = |name: &str| crate::func_ids::find(module, name);
-    let twins: Vec<(FuncId, FuncId)> = TWINS
+    let find = |name: &str| crate::func_ids::find_kernel(module, name);
+    let twins: Vec<(Kernel, Kernel)> = TWINS
         .iter()
         .filter_map(|(f, i)| find(f).zip(find(i)))
         .collect();
@@ -116,7 +115,7 @@ pub(crate) fn positive_int_const(op: &Operand, defs: &HashMap<ValueId, InstKind>
 fn rewrite_function(
     func: &mut Function,
     facts: &HashMap<ValueId, NumFact>,
-    twins: &[(FuncId, FuncId)],
+    twins: &[(Kernel, Kernel)],
     stats: &mut FremIntStats,
 ) {
     if !const_divisor(func) {
@@ -182,7 +181,7 @@ fn rewrite_function(
             let InstKind::Call(fid, args) = &mut inst.kind else {
                 continue;
             };
-            let Some(&(_, i64_fid)) = twins.iter().find(|(f, _)| *f == fid.fid()) else {
+            let Some(&(_, i64_fid)) = twins.iter().find(|(f, _)| f.fid() == fid.fid()) else {
                 continue;
             };
             // the number is the last argument of both kernels
@@ -190,7 +189,7 @@ fn rewrite_function(
                 && let Some(s) = remainders.get(n)
             {
                 *args.last_mut().expect("matched above") = Operand::Value(*s);
-                *fid = CallTarget::post_settle(i64_fid);
+                *fid = i64_fid.into();
                 stats.to_str_int += 1;
             }
         }

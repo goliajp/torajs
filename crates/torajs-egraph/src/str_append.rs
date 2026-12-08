@@ -73,8 +73,7 @@ pub(crate) mod test_support;
 use crate::id_hash::{HashMap, HashSet};
 
 use torajs_core::ssa::{
-    CallTarget, Function, Inst, InstKind, Module, Operand, StringId, Terminator, ValueId,
-    visit_value_operands,
+    Function, Inst, InstKind, Module, Operand, StringId, Terminator, ValueId, visit_value_operands,
 };
 
 use kernels::{Kernels, Kind};
@@ -155,7 +154,7 @@ fn rewrite_pairs(
         match closing_drop(insts, i, &left, kernels, statics) {
             Some(at) => {
                 if let InstKind::Call(fid, _) = &mut insts[i].kind {
-                    *fid = CallTarget::post_settle(append);
+                    *fid = append.into();
                 }
                 insts.remove(at);
                 stats.rewritten += 1;
@@ -265,7 +264,7 @@ fn borrowed_str_left(inst: &Inst, kernels: &Kernels) -> Option<(Kind, Operand)> 
 /// Result-less matters: removing an instruction that defines a value
 /// would orphan its uses.
 fn drops_value(inst: &Inst, kernels: &Kernels, left: &Operand) -> bool {
-    matches!(&inst.kind, InstKind::Call(fid, _) if fid.fid() == kernels.str_drop)
+    matches!(&inst.kind, InstKind::Call(fid, _) if fid.fid() == kernels.str_drop.fid())
         && kernels.dropped(inst) == Some(left)
 }
 

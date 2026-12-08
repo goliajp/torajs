@@ -31,7 +31,7 @@ fn box_across(apart: bool, used_after: bool) -> Vec<Vec<trace::Word>> {
         f.append_void(at, call_to(FuncId(61), vec![Operand::Value(b)]));
     }
     f.set_term(at, Terminator::Ret(None));
-    split_function(&mut f, &sfn(0, 7), &RT).0
+    split_function(&mut f, &sfn(0, 7), &runtime()).0
 }
 
 /// The box pointer crosses in a frame word: from its own slot when the
@@ -67,7 +67,11 @@ fn the_trace_reports_a_box_word_as_the_box() {
     }
     let b = t.add_block();
     t.set_term(b, Terminator::Ret(None));
-    points::add_points(&mut t, &[vec![(64, false), (72, true)]], RT.visit_sig);
+    points::add_points(
+        &mut t,
+        &[vec![(64, false), (72, true)]],
+        runtime().visit_sig,
+    );
     let insts: Vec<&InstKind> = (t.blocks.iter().flat_map(|b| &b.insts))
         .map(|i| &i.kind)
         .collect();

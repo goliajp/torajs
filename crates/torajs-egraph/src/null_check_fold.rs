@@ -37,7 +37,7 @@ use crate::id_hash::{HashMap, HashSet};
 use torajs_core::ssa::dominator::DominatorTree;
 use torajs_core::ssa::loop_analysis::{LoopAnalysis, NaturalLoop};
 use torajs_core::ssa::{
-    BlockId, CallTarget, FuncId, Function, Inst, InstKind, Module, Operand, ValueId,
+    BlockId, FuncId, Function, Inst, InstKind, Kernel, Module, Operand, ValueId,
 };
 
 use crate::throw_check_fold::{
@@ -63,7 +63,7 @@ pub(crate) fn run(module: &mut Module) {
 
 pub fn fold_null_checks(module: &mut Module) -> NullCheckFoldStats {
     let mut stats = NullCheckFoldStats::default();
-    let Some(check) = crate::func_ids::find(module, STR_NULL_CHECK) else {
+    let Some(check) = crate::func_ids::find_kernel(module, STR_NULL_CHECK) else {
         return stats;
     };
     for func in module.funcs.iter_mut() {
@@ -81,11 +81,11 @@ struct Site {
     passed: BlockId,
 }
 
-fn fold_in_function(func: &mut Function, check: FuncId, stats: &mut NullCheckFoldStats) {
+fn fold_in_function(func: &mut Function, check: Kernel, stats: &mut NullCheckFoldStats) {
     let mut first_round = true;
     let mut guarded: HashSet<BlockId> = HashSet::default();
     loop {
-        let sites = sites_of(func, check);
+        let sites = sites_of(func, check.fid());
         if first_round {
             stats.checks += sites.len() as u32;
             first_round = false;
@@ -101,7 +101,7 @@ fn fold_in_function(func: &mut Function, check: FuncId, stats: &mut NullCheckFol
                 stats.folded += 1;
             }
         }
-        let sites = sites_of(func, check);
+        let sites = sites_of(func, check.fid());
         let Some((lp, b)) = loop_to_guard(func, &sites, &guarded) else {
             return;
         };
@@ -112,7 +112,7 @@ fn fold_in_function(func: &mut Function, check: FuncId, stats: &mut NullCheckFol
             0,
             Inst {
                 result: None,
-                kind: InstKind::Call(CallTarget::post_settle(check), vec![Operand::Value(value)]),
+                kind: InstKind::call(check, vec![Operand::Value(value)]),
                 origin: None,
             },
         );
@@ -263,7 +263,12 @@ mod tests {
 
     fn run(f: &mut Function) -> NullCheckFoldStats {
         let mut stats = NullCheckFoldStats::default();
-        fold_in_function(f, CHECK, &mut stats);
+        let check = Kernel::declare_outside_table(
+            &mut Module::default(),
+            Function::new(STR_NULL_CHECK, Type::Void),
+        );
+        assert_eq!(check.fid(), CHECK);
+        fold_in_function(f, check, &mut stats);
         stats
     }
 

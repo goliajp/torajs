@@ -36,7 +36,7 @@ fn held_local(forwarded: bool, rewritten: bool) -> Vec<Vec<trace::Word>> {
     let after = f.append_inst(b, read, Type::Str, None);
     f.append_void(b, call_to(FuncId(50), vec![Operand::Value(after)]));
     f.set_term(b, Terminator::Ret(None));
-    split_function(&mut f, &sfn(0, 7), &RT).0
+    split_function(&mut f, &sfn(0, 7), &runtime()).0
 }
 
 /// A value the body owns at a point is reported from the frame word of
@@ -71,7 +71,7 @@ fn held_in_moved_cell(called: bool) -> Vec<Vec<trace::Word>> {
     }
     f.append_void(b, direct(vec![Operand::Value(held)]));
     f.set_term(b, Terminator::Ret(None));
-    split_function(&mut f, &sfn(0, 7), &RT).0
+    split_function(&mut f, &sfn(0, 7), &runtime()).0
 }
 
 /// A value read from a cell that lives in the frame is reported from
@@ -119,6 +119,6 @@ fn a_store_on_one_arm_does_not_report_the_cell() {
     let after = f.append_inst(join, read, Type::Str, None);
     f.append_void(join, call_to(FuncId(50), vec![Operand::Value(after)]));
     f.set_term(join, Terminator::Ret(None));
-    let (words, _) = split_function(&mut f, &sfn(0, 7), &RT);
+    let (words, _) = split_function(&mut f, &sfn(0, 7), &runtime());
     assert_eq!(words, vec![Vec::<trace::Word>::new()]);
 }

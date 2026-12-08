@@ -36,7 +36,7 @@
 //! Then [`stack`] moves the number strings that are only read into
 //! the caller's frame (`TORAJS_STR_STACK_OFF=1` skips that half).
 
-use torajs_core::ssa::{CallTarget, FuncId, Inst, InstKind, Module, Operand, ValueId};
+use torajs_core::ssa::{FuncId, Inst, InstKind, Kernel, Module, Operand, ValueId};
 
 pub(crate) mod stack;
 
@@ -77,8 +77,10 @@ fn fuse(module: &mut Module) -> ConcatNumFuseStats {
     else {
         return stats;
     };
-    let i64_pair = find_func(module, I64_TO_STR).zip(find_func(module, CONCAT_I64));
-    let f64_pair = find_func(module, F64_TO_STR).zip(find_func(module, CONCAT_F64));
+    let i64_pair =
+        find_func(module, I64_TO_STR).zip(crate::func_ids::find_kernel(module, CONCAT_I64));
+    let f64_pair =
+        find_func(module, F64_TO_STR).zip(crate::func_ids::find_kernel(module, CONCAT_F64));
     if i64_pair.is_none() && f64_pair.is_none() {
         return stats;
     }
@@ -111,7 +113,7 @@ fn fuse(module: &mut Module) -> ConcatNumFuseStats {
                 let InstKind::Call(fid, args) = &mut block.insts[i + 1].kind else {
                     unreachable!("concat_right_of matched a Call");
                 };
-                *fid = CallTarget::post_settle(target_fid);
+                *fid = target_fid.into();
                 args[1] = n;
                 block.insts.remove(i + 2);
                 block.insts.remove(i);
@@ -137,9 +139,9 @@ fn find_func(module: &Module, name: &str) -> Option<FuncId> {
 /// a one-argument call to either `to_str` kernel with a result.
 fn to_str_result(
     inst: &Inst,
-    i64_pair: Option<(FuncId, FuncId)>,
-    f64_pair: Option<(FuncId, FuncId)>,
-) -> Option<(ValueId, Operand, FuncId, bool)> {
+    i64_pair: Option<(FuncId, Kernel)>,
+    f64_pair: Option<(FuncId, Kernel)>,
+) -> Option<(ValueId, Operand, Kernel, bool)> {
     let InstKind::Call(fid, args) = &inst.kind else {
         return None;
     };

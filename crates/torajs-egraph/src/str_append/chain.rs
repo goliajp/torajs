@@ -46,8 +46,7 @@
 use crate::id_hash::HashMap;
 
 use torajs_core::ssa::{
-    Block, CallTarget, FuncId, Inst, InstKind, Operand, Type, ValueId, ValueInfo,
-    visit_value_operands,
+    Block, Inst, InstKind, Kernel, Operand, Type, ValueId, ValueInfo, visit_value_operands,
 };
 
 use super::kernels::{Kernels, Kind};
@@ -67,7 +66,7 @@ struct Plan {
     delete: Vec<usize>,
     pieces: Vec<Piece>,
     /// The kernel each piece goes onto the cell through.
-    fids: Vec<FuncId>,
+    fids: Vec<Kernel>,
 }
 
 /// Flatten every chain in `block`; answers how many.
@@ -169,7 +168,7 @@ fn expand(
         let Some((v, j)) = inner else {
             let drop = consumed.then(|| Inst {
                 result: None,
-                kind: InstKind::Call(CallTarget::post_settle(kernels.str_drop), vec![op]),
+                kind: InstKind::call(kernels.str_drop, vec![op]),
                 origin: insts[i].origin,
             });
             plan.pieces.push(Piece { op, kind, drop });
@@ -249,7 +248,7 @@ fn apply(
         };
         seq.push(Inst {
             result: Some(result),
-            kind: InstKind::Call(CallTarget::post_settle(fid), vec![acc, piece.op]),
+            kind: InstKind::call(fid, vec![acc, piece.op]),
             origin,
         });
         seq.extend(piece.drop);
@@ -282,6 +281,7 @@ mod tests {
     use super::super::test_support::*;
     use super::*;
     use crate::test_support::call_to;
+    use torajs_core::ssa::FuncId;
     use torajs_core::ssa::Terminator;
 
     /// `(m, k, v) => v + ":" + k` inlined into the walk: `%1` is `v`,

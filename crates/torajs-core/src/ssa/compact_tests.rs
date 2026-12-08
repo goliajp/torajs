@@ -63,6 +63,25 @@ fn an_unnamed_declaration_goes_and_a_call_follows_its_callee() {
 }
 
 #[test]
+fn a_kernel_keeps_its_origin_when_its_slot_moves() {
+    use crate::ssa::Kernel;
+
+    let mut m = module(vec![decl("unused")]);
+    let kernel = Kernel::declare_outside_table(&mut m, decl("runtime"));
+    m.funcs
+        .push(body("main", vec![InstKind::call(kernel, Vec::new())]));
+
+    assert_eq!(kernel.fid(), FuncId(1));
+    assert_eq!(compact(&mut m, &[]), ["unused"]);
+    let shifted = m
+        .kernel(FuncId(0))
+        .expect("compaction retains the kernel origin");
+    assert_eq!(m.kernel_named("runtime"), Some(shifted));
+    assert_eq!(insts(&m, 1), [InstKind::call(shifted, Vec::new())]);
+    assert!(m.kernel(FuncId(1)).is_none());
+}
+
+#[test]
 fn addresses_and_aliases_are_renumbered() {
     let mut m = module(vec![
         decl("gone0"),
@@ -128,12 +147,15 @@ fn every_side_table_keeps_its_function_and_follows_it() {
         "pin_body",
         "scalar",
     ];
-    let mut funcs = Vec::new();
+    let mut m = Module::default();
     for h in held {
-        funcs.push(decl(&format!("gone_{h}")));
-        funcs.push(decl(h));
+        m.funcs.push(decl(&format!("gone_{h}")));
+        if matches!(h, "await_p" | "await_d" | "ret" | "throw") {
+            crate::ssa::Kernel::declare_outside_table(&mut m, decl(h));
+        } else {
+            m.funcs.push(decl(h));
+        }
     }
-    let mut m = module(funcs);
     let id = |h: &str| FuncId(2 * held.iter().position(|x| *x == h).unwrap() as u32 + 1);
     m.class_drop_fns.push(id("drop_fn"));
     m.kept_fns.push(id("kept"));
@@ -164,10 +186,10 @@ fn every_side_table_keeps_its_function_and_follows_it() {
     m.suspend_runtime = Some(SuspendRuntime {
         trace_links: id("links"),
         visit_sig: SigId(0),
-        await_promise: id("await_p"),
-        await_direct: id("await_d"),
-        ret: id("ret"),
-        throw: id("throw"),
+        await_promise: m.kernel(id("await_p")).unwrap(),
+        await_direct: m.kernel(id("await_d")).unwrap(),
+        ret: m.kernel(id("ret")).unwrap(),
+        throw: m.kernel(id("throw")).unwrap(),
         obj_alloc: id("alloc"),
         obj_drop_sized: id("free"),
     });
@@ -220,13 +242,18 @@ fn every_side_table_keeps_its_function_and_follows_it() {
         ["wrapper", "resume", "drop", "trace"].map(now)
     );
     let r = m.suspend_runtime.unwrap();
+    assert!(
+        [r.await_promise, r.await_direct, r.ret, r.throw]
+            .iter()
+            .all(|kernel| m.kernel(kernel.fid()) == Some(*kernel))
+    );
     assert_eq!(
         [
             r.trace_links,
-            r.await_promise,
-            r.await_direct,
-            r.ret,
-            r.throw,
+            r.await_promise.fid(),
+            r.await_direct.fid(),
+            r.ret.fid(),
+            r.throw.fid(),
             r.obj_alloc,
             r.obj_drop_sized
         ],

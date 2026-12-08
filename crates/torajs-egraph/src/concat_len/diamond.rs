@@ -6,8 +6,8 @@ use crate::str_append::kernels::{Kernels, Kind};
 use crate::str_facts::StrFact;
 
 use torajs_core::ssa::{
-    BinOp, BlockId, CallTarget, Function, IPred, Inst, InstKind, Operand, Terminator, Type,
-    ValueId, visit_terminator_values, visit_value_operands,
+    BinOp, BlockId, Function, IPred, Inst, InstKind, Operand, Terminator, Type, ValueId,
+    visit_terminator_values, visit_value_operands,
 };
 
 use super::{STR_LEN_OFF, STR_MAX_LEN, SUBSTR_LEN_OFF};
@@ -70,10 +70,7 @@ pub(super) fn fold_site(
     let slow_block = &mut func.blocks[slow.0 as usize];
     slow_block.insts.push(Inst {
         result: None,
-        kind: InstKind::Call(
-            CallTarget::post_settle(kernels.str_drop),
-            vec![Operand::Value(r)],
-        ),
+        kind: InstKind::call(kernels.str_drop, vec![Operand::Value(r)]),
         origin,
     });
     slow_block.insts.push(Inst {
