@@ -191,7 +191,7 @@ fn trampoline(module: &mut Module, idx: u32, m: &str, sig: SigId, n: usize) -> F
     let (r, group) = f
         .call_user_indirect(b, callee, argv, Some(ret), unknown)
         .split();
-    group.forwarded();
+    group.forwarded(&mut f);
     let r = (ret != Type::Void).then_some(Operand::Value(r));
     f.set_term(b, Terminator::Ret(r));
     module.add_function(f)

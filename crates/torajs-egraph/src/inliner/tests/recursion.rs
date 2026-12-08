@@ -94,6 +94,7 @@ fn fib_like() -> Function {
             },
         ],
         current_origin: None,
+        throw_ledger: None,
         origin: Default::default(),
     }
 }

@@ -333,6 +333,7 @@ mod tests {
             blocks: vec![],
             values: vec![],
             current_origin: None,
+            throw_ledger: None,
             origin: Default::default(),
         }
     }
@@ -412,6 +413,7 @@ mod tests {
                         ty(Type::Ptr),
                     ],
                     current_origin: None,
+                    throw_ledger: None,
                     origin: Default::default(),
                 },
             ],

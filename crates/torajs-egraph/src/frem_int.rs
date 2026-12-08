@@ -296,6 +296,7 @@ mod tests {
             }],
             values: vec![ty(Type::I64), ty(Type::F64), ty(Type::F64)],
             current_origin: None,
+            throw_ledger: None,
             origin: Default::default(),
         }
     }

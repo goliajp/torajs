@@ -257,6 +257,7 @@ mod tests {
             }],
             values: vec![],
             current_origin: None,
+            throw_ledger: None,
             origin: Default::default(),
         };
         let mut caller = caller_with_call(

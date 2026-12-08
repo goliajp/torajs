@@ -18,6 +18,7 @@ fn decl(name: &str) -> Function {
         blocks: vec![],
         values: vec![],
         current_origin: None,
+        throw_ledger: None,
         origin: Default::default(),
     }
 }
@@ -69,6 +70,7 @@ fn module() -> Module {
         blocks,
         values: vec![info(Type::Ptr), info(Type::Bool)],
         current_origin: None,
+        throw_ledger: None,
         origin: Default::default(),
     });
     module

@@ -277,6 +277,7 @@ mod tests {
                 term: Terminator::Ret(Some(Operand::Value(ValueId(2)))),
             }],
             current_origin: None,
+            throw_ledger: None,
             origin: Default::default(),
         }
     }

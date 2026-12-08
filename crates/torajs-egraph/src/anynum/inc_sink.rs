@@ -314,6 +314,7 @@ mod tests {
                 .map(|t| ValueInfo { ty: *t, name: None })
                 .collect(),
             current_origin: None,
+            throw_ledger: None,
             origin: Default::default(),
         });
         m

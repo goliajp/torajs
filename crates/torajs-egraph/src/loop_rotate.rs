@@ -357,6 +357,7 @@ mod tests {
             ],
             values: vec![ty(Type::I64), ty(Type::I64), ty(Type::I64), ty(Type::Bool)],
             current_origin: None,
+            throw_ledger: None,
             origin: Default::default(),
         }
     }

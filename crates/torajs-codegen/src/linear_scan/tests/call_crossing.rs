@@ -45,6 +45,7 @@ fn param_kept_in_arg_register_is_not_shared() {
             term: Terminator::Ret(Some(Operand::Value(acc))),
         }],
         current_origin: None,
+        throw_ledger: None,
         origin: Default::default(),
     };
     let a = allocate_linear_scan::<Arm64>(&func);
@@ -127,6 +128,7 @@ fn crossing_values_past_the_callee_pool_are_saved_around_calls() {
             },
         ],
         current_origin: None,
+        throw_ledger: None,
         origin: Default::default(),
     };
     let alloc = allocate_linear_scan::<Arm64>(&func);
@@ -205,6 +207,7 @@ fn value_live_into_a_block_that_opens_with_a_call_crosses_it() {
             },
         ],
         current_origin: None,
+        throw_ledger: None,
         origin: Default::default(),
     };
     let a = allocate_linear_scan::<Arm64>(&func);

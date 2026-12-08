@@ -261,6 +261,7 @@ mod tests {
             blocks: vec![],
             values: vec![],
             current_origin: None,
+            throw_ledger: None,
             origin: Default::default(),
         }
     }
@@ -303,6 +304,7 @@ mod tests {
                 3
             ],
             current_origin: None,
+            throw_ledger: None,
             origin: Default::default(),
         };
         Module {

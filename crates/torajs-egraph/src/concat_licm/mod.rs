@@ -311,6 +311,7 @@ mod tests {
             blocks: vec![],
             values: vec![],
             current_origin: None,
+            throw_ledger: None,
             origin: Default::default(),
         }
     }
@@ -416,6 +417,7 @@ mod tests {
                     ty(Type::Bool),
                 ],
                 current_origin: None,
+                throw_ledger: None,
                 origin: Default::default(),
             },
         ]);

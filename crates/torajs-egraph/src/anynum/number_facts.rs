@@ -438,6 +438,7 @@ mod tests {
             blocks,
             values,
             current_origin: None,
+            throw_ledger: None,
             origin: Default::default(),
         };
         let facts = NumberFacts::compute(&func, &[ValueId(4)]);

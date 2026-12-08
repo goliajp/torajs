@@ -34,6 +34,7 @@ pub(crate) fn build_binop_const(name: &str, op: BinOp, lhs: i64, rhs: i64) -> Fu
             term: Terminator::Ret(Some(Operand::Value(v0))),
         }],
         current_origin: None,
+        throw_ledger: None,
         origin: Default::default(),
     }
 }
@@ -65,6 +66,7 @@ pub(crate) fn build_fp_binop_const(name: &str, op: BinOp, lhs: f64, rhs: f64) ->
             term: Terminator::Ret(Some(Operand::Value(v0))),
         }],
         current_origin: None,
+        throw_ledger: None,
         origin: Default::default(),
     }
 }
@@ -91,6 +93,7 @@ pub(crate) fn build_icmp_const(name: &str, pred: IPred, lhs: i64, rhs: i64) -> F
             term: Terminator::Ret(Some(Operand::Value(v0))),
         }],
         current_origin: None,
+        throw_ledger: None,
         origin: Default::default(),
     }
 }
@@ -144,6 +147,7 @@ pub(crate) fn build_alloca_store_load_42() -> Function {
             term: Terminator::Ret(Some(Operand::Value(v1))),
         }],
         current_origin: None,
+        throw_ledger: None,
         origin: Default::default(),
     }
 }
@@ -200,6 +204,7 @@ pub(crate) fn build_alloca_store_dyn_load_dyn_42() -> Function {
             term: Terminator::Ret(Some(Operand::Value(v1))),
         }],
         current_origin: None,
+        throw_ledger: None,
         origin: Default::default(),
     }
 }
@@ -225,6 +230,7 @@ pub(crate) fn build_fcmp_const(name: &str, pred: FPred, lhs: f64, rhs: f64) -> F
             term: Terminator::Ret(Some(Operand::Value(v0))),
         }],
         current_origin: None,
+        throw_ledger: None,
         origin: Default::default(),
     }
 }

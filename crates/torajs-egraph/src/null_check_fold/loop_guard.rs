@@ -445,6 +445,7 @@ mod tests {
                 blk(10, vec![], Terminator::Unreachable),
             ],
             current_origin: None,
+            throw_ledger: None,
             origin: Default::default(),
         }
     }

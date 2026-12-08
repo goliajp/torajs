@@ -120,6 +120,7 @@ fn nested_callback_loop(cell_ty: Type, mask: i64) -> Module {
         ],
         values,
         current_origin: None,
+        throw_ledger: None,
         origin: Default::default(),
     };
     Module {

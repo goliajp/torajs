@@ -193,6 +193,7 @@ mod tests {
                 term: Terminator::Unreachable,
             }],
             current_origin: None,
+            throw_ledger: None,
             origin: Default::default(),
         };
         let compiled = compile_function::<Arm64>(&func);
@@ -234,6 +235,7 @@ mod tests {
                 },
             ],
             current_origin: None,
+            throw_ledger: None,
             origin: Default::default(),
         };
         let compiled = compile_function::<Arm64>(&func);
@@ -309,6 +311,7 @@ mod tests {
                 },
             ],
             current_origin: None,
+            throw_ledger: None,
             origin: Default::default(),
         };
         let compiled = compile_function::<Arm64>(&func);
@@ -410,6 +413,7 @@ mod tests {
                 term: Terminator::Ret(Some(acc)),
             }],
             current_origin: None,
+            throw_ledger: None,
             origin: Default::default(),
         };
         let alloc = allocate_linear_scan::<Arm64>(&func);

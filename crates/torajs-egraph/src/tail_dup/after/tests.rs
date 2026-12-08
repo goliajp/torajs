@@ -142,6 +142,7 @@ fn random_function(rng: &mut Rng) -> Function {
         ],
         blocks,
         current_origin: None,
+        throw_ledger: None,
         origin: Default::default(),
     };
     // one graph in four keeps its unreachable blocks
@@ -308,6 +309,7 @@ fn a_copy_that_writes_a_value_read_outside_drops_the_cold_edges() {
         ],
         blocks,
         current_origin: None,
+        throw_ledger: None,
         origin: Default::default(),
     };
     let dom = DominatorTree::compute(&f);

@@ -165,6 +165,7 @@ fn pair_loop(addend: InstKind) -> Module {
             blocks,
             values,
             current_origin: None,
+            throw_ledger: None,
             origin: Default::default(),
         });
     }

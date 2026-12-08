@@ -154,6 +154,7 @@ mod tests {
                 name: None,
             }],
             current_origin: None,
+            throw_ledger: None,
             origin: Default::default(),
         };
         let e = Entered {

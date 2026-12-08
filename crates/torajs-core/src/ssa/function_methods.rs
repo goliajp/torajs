@@ -32,6 +32,7 @@ impl Function {
             blocks: Vec::new(),
             values: Vec::new(),
             current_origin: None,
+            throw_ledger: None,
             origin: super::FnOrigin::default(),
         }
     }

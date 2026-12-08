@@ -163,9 +163,8 @@ pub(crate) fn build_wrapper(
     // the caller's reference; the frame keeps its own
     crate::ssa_lower_rc_emit::emit_rc_inc_in_fn(&mut f, b, res, Type::Promise);
     // a throw in the body settles the result promise
-    f.call_user(b, shape.resume, vec![fr], None)
-        .group
-        .settles_inside();
+    let group = f.call_user(b, shape.resume, vec![fr], None).group;
+    group.settles_inside(&mut f);
     f.set_term(b, Terminator::Ret(Some(res)));
     f
 }

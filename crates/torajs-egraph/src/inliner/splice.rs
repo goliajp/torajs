@@ -244,6 +244,7 @@ mod tests {
             }],
             values: vec![],
             current_origin: None,
+            throw_ledger: None,
             origin: Default::default(),
         }
     }
@@ -284,6 +285,7 @@ mod tests {
             }],
             values,
             current_origin: None,
+            throw_ledger: None,
             origin: Default::default(),
         }
     }
@@ -307,6 +309,7 @@ mod tests {
                 name: Some("r".into()),
             }],
             current_origin: None,
+            throw_ledger: None,
             origin: Default::default(),
         };
         let callee = add_callee_2_params();
@@ -347,6 +350,7 @@ mod tests {
             }],
             values: vec![],
             current_origin: None,
+            throw_ledger: None,
             origin: Default::default(),
         };
         let mut caller = caller("main", vec![void_inst(call_to(FuncId(1), vec![]))]);
@@ -380,6 +384,7 @@ mod tests {
             ],
             values: vec![],
             current_origin: None,
+            throw_ledger: None,
             origin: Default::default(),
         };
         let mut caller = caller("main", vec![void_inst(call_to(FuncId(1), vec![]))]);
@@ -402,6 +407,7 @@ mod tests {
             }],
             values: vec![],
             current_origin: None,
+            throw_ledger: None,
             origin: Default::default(),
         };
         let mut caller = caller("main", vec![void_inst(call_to(FuncId(1), vec![]))]);
@@ -427,6 +433,7 @@ mod tests {
             }],
             values: vec![],
             current_origin: None,
+            throw_ledger: None,
             origin: Default::default(),
         };
         let mut caller = caller("main", vec![void_inst(call_to(FuncId(1), vec![]))]);
@@ -475,6 +482,7 @@ mod tests {
                 name: None,
             }],
             current_origin: None,
+            throw_ledger: None,
             origin: Default::default(),
         };
         let res = inline_single_block_leaf(
@@ -534,6 +542,7 @@ mod tests {
                 name: None,
             }],
             current_origin: None,
+            throw_ledger: None,
             origin: Default::default(),
         };
         let mut caller = Function {
@@ -574,6 +583,7 @@ mod tests {
                 },
             ],
             current_origin: None,
+            throw_ledger: None,
             origin: Default::default(),
         };
         let res = inline_single_block_leaf(&mut caller, 0, 1, &callee, &[], Some(ValueId(1)));
@@ -617,6 +627,7 @@ mod tests {
                 name: Some("s".into()),
             }],
             current_origin: None,
+            throw_ledger: None,
             origin: Default::default(),
         };
         let mut caller = Function {
@@ -642,6 +653,7 @@ mod tests {
                 },
             ],
             current_origin: None,
+            throw_ledger: None,
             origin: Default::default(),
         };
         let res = inline_single_block_leaf(

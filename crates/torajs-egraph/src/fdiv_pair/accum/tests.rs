@@ -92,6 +92,7 @@ fn divisor_sums() -> Function {
             .map(|t| ValueInfo { ty: *t, name: None })
             .collect(),
         current_origin: None,
+        throw_ledger: None,
         origin: Default::default(),
     }
 }

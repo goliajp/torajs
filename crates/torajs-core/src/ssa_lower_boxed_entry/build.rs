@@ -198,7 +198,7 @@ pub(super) fn build_boxed_entry(
     // address
     let ret = (ret_ty != Type::Void).then_some(ret_ty);
     let called = f.call_user(entry, body_fid, args, ret);
-    called.group.forwarded();
+    called.group.forwarded(&mut f);
     let r = called.value;
     drop_str_temps(&mut f, entry, intr, &str_temps);
     drop_obj_temps(&mut f, entry, coerce.ids.anyv_rc_dec, &obj_temps);

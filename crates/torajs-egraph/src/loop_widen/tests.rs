@@ -104,6 +104,7 @@ fn sum_loop(elem_guard: InstKind, body_extra: Vec<Inst>) -> Function {
         blocks,
         values,
         current_origin: None,
+        throw_ledger: None,
         origin: Default::default(),
     }
 }

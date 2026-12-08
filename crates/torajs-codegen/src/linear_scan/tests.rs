@@ -35,6 +35,7 @@ fn ls_one_plus_two_returns_x0() {
             term: Terminator::Ret(Some(Operand::Value(v0))),
         }],
         current_origin: None,
+        throw_ledger: None,
         origin: Default::default(),
     };
     let alloc = allocate_linear_scan::<Arm64>(&func);
@@ -64,6 +65,7 @@ fn ls_ninth_param_gets_stack_entry_load() {
             term: Terminator::Ret(Some(Operand::Value(ValueId(8)))),
         }],
         current_origin: None,
+        throw_ledger: None,
         origin: Default::default(),
     };
     let alloc = allocate_linear_scan::<Arm64>(&func);
@@ -99,6 +101,7 @@ fn ls_nine_arg_call_reserves_outgoing_area() {
             term: Terminator::Ret(Some(Operand::Value(ValueId(0)))),
         }],
         current_origin: None,
+        throw_ledger: None,
         origin: Default::default(),
     };
     let alloc = allocate_linear_scan::<Arm64>(&func);
@@ -125,6 +128,7 @@ fn ls_single_param_in_x0() {
             term: Terminator::Ret(Some(Operand::Value(x))),
         }],
         current_origin: None,
+        throw_ledger: None,
         origin: Default::default(),
     };
     let alloc = allocate_linear_scan::<Arm64>(&func);
@@ -162,6 +166,7 @@ fn ls_mixed_params_separate_lanes() {
             term: Terminator::Ret(Some(Operand::Value(a))),
         }],
         current_origin: None,
+        throw_ledger: None,
         origin: Default::default(),
     };
     let alloc = allocate_linear_scan::<Arm64>(&func);
@@ -232,6 +237,7 @@ fn ls_reuses_register_after_expiry() {
             term: Terminator::Ret(None),
         }],
         current_origin: None,
+        throw_ledger: None,
         origin: Default::default(),
     };
     let alloc = allocate_linear_scan::<Arm64>(&func);

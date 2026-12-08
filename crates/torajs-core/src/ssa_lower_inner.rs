@@ -64,6 +64,7 @@ pub(crate) fn lower_inner(
     // set only shrinks, so this ends. Classes are kept out by name:
     // nothing promises a second lowering numbers its structs alike.
     let mut held_as_cells: HashSet<String> = HashSet::new();
+    let _settle = ssa::throw_ledger::SettleScope::enter();
     loop {
         let (module, disagree) = lower_once(
             expr_types,
@@ -274,6 +275,15 @@ fn lower_once(
         boxed_entries: &boxed_entries,
     };
     after_bodies(&mut module, &mut fn_table, &mut fn_sig_ids, parts);
+    let inputs = crate::ssa_lower::throw_settle::Inputs {
+        predicted: &may_throw,
+        fn_table: &fn_table,
+        retargets: call_retargets,
+    };
+    let settled = crate::ssa_lower::throw_settle::settle(&mut module, inputs);
+    scans
+        .tag_gates
+        .set(scans.tag_gates.get() - settled.stand_ins);
     let (built, ft) = ((&drop_hooks, &intrinsics, &class_drop_fids), &fn_table);
     let tables = (ft, scans.tag_gates.get());
     module.shell_requests = scans.shell_notes.requests();

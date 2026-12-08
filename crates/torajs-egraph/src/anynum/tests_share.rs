@@ -164,6 +164,7 @@ fn result_cell_loop(latch: Vec<Inst>) -> Module {
             blocks,
             values,
             current_origin: None,
+            throw_ledger: None,
             origin: Default::default(),
         });
     }

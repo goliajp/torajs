@@ -272,6 +272,7 @@ pub fn elaborate(
         blocks: out_blocks,
         values: func.values.clone(),
         current_origin: func.current_origin,
+        throw_ledger: None,
         origin: func.origin,
     };
     (func_out, stats)
@@ -399,6 +400,7 @@ mod tests {
             blocks,
             values,
             current_origin: None,
+            throw_ledger: None,
             origin: Default::default(),
         }
     }
@@ -415,6 +417,7 @@ mod tests {
             blocks,
             values,
             current_origin: None,
+            throw_ledger: None,
             origin: Default::default(),
         }
     }

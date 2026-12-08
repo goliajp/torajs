@@ -396,6 +396,7 @@ mod tests {
             .map(|ty| ValueInfo { ty, name: None })
             .collect(),
             current_origin: None,
+            throw_ledger: None,
             origin: Default::default(),
         };
         let facts = analyze_function(&f);

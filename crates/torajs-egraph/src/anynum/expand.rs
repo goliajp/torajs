@@ -439,6 +439,7 @@ mod tests {
             }],
             values,
             current_origin: None,
+            throw_ledger: None,
             origin: Default::default(),
         }
     }
@@ -565,6 +566,7 @@ mod tests {
             ],
             values,
             current_origin: None,
+            throw_ledger: None,
             origin: Default::default(),
         };
         let mut m = Module::default();

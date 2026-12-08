@@ -223,6 +223,9 @@ fn lower_catch(
         _ => None,
     };
     let catch_type = catch_type.or(inferred.as_ref());
+    if inferred.is_some() {
+        crate::ssa::throw_ledger::note_catch_typed();
+    }
     // An annotated parameter the body never reads binds nothing: the
     // value is released as an unbound `catch {}` releases it, so its
     // type is never asked (`catch (e: number) {}` around a RangeError).

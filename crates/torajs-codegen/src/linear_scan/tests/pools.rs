@@ -60,6 +60,7 @@ fn ls_separate_regs_when_intervals_overlap() {
             term: Terminator::Ret(Some(Operand::Value(v2))),
         }],
         current_origin: None,
+        throw_ledger: None,
         origin: Default::default(),
     };
     let alloc = allocate_linear_scan::<Arm64>(&func);
@@ -116,6 +117,7 @@ fn ls_param_crossing_leading_call_relocated() {
             },
         ],
         current_origin: None,
+        throw_ledger: None,
         origin: Default::default(),
     };
     let alloc = allocate_linear_scan::<Arm64>(&func);
@@ -187,6 +189,7 @@ fn ls_separate_pools_for_int_and_fp() {
             term: Terminator::Ret(Some(Operand::Value(v2))),
         }],
         current_origin: None,
+        throw_ledger: None,
         origin: Default::default(),
     };
     let alloc = allocate_linear_scan::<Arm64>(&func);
@@ -234,6 +237,7 @@ fn ls_preserves_alloca_offsets_and_has_calls() {
             term: Terminator::Ret(None),
         }],
         current_origin: None,
+        throw_ledger: None,
         origin: Default::default(),
     };
     let alloc = allocate_linear_scan::<Arm64>(&func);

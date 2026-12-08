@@ -341,6 +341,7 @@ mod tests {
                 },
             ],
             current_origin: None,
+            throw_ledger: None,
             origin: Default::default(),
         };
         let bytes = compile_function::<Arm64>(&func).bytes;
@@ -412,6 +413,7 @@ mod tests {
                 block(4, ret(4)),
             ],
             current_origin: None,
+            throw_ledger: None,
             origin: Default::default(),
         };
         compile_function::<Arm64>(&func)
@@ -490,6 +492,7 @@ mod tests {
             values,
             blocks,
             current_origin: None,
+            throw_ledger: None,
             origin: Default::default(),
         };
         compile_function::<Arm64>(&func)
@@ -608,6 +611,7 @@ mod tests {
             values: vec![info(Type::I64), info(Type::Bool)],
             blocks,
             current_origin: None,
+            throw_ledger: None,
             origin: Default::default(),
         };
         let words: Vec<u32> = compile_function::<Arm64>(&func)

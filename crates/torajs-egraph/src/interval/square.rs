@@ -320,6 +320,7 @@ mod tests {
                 })
                 .collect(),
             current_origin: None,
+            throw_ledger: None,
             origin: Default::default(),
         }
     }
@@ -434,6 +435,7 @@ mod tests {
                 })
                 .collect(),
             current_origin: None,
+            throw_ledger: None,
             origin: Default::default(),
         };
         let facts = super::super::analyze_function(&f);
@@ -482,6 +484,7 @@ mod tests {
                 })
                 .collect(),
             current_origin: None,
+            throw_ledger: None,
             origin: Default::default(),
         }
     }

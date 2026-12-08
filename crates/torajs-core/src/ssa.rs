@@ -31,6 +31,7 @@ mod reach_tables;
 mod shape_text;
 pub mod suspend;
 mod sweep;
+pub(crate) mod throw_ledger;
 mod type_def;
 pub mod vec;
 mod visit;
@@ -64,6 +65,7 @@ pub use op_impls::{BinOp, FPred, IPred, Operand};
 pub use shape_text::{ShapeTables, shape_text, type_text};
 pub use suspend::{Boxes, SuspendFn, SuspendKind, SuspendLane, SuspendRuntime};
 pub use sweep::sweep_unreachable_blocks;
+pub use throw_ledger::{ThrowCheck, ThrowLedger};
 pub use type_def::Type;
 pub use vec::{VecInst, VecOp, VecShape};
 pub use visit::{
@@ -428,6 +430,9 @@ pub struct Function {
     /// What kind of function this is; the user's unless its maker
     /// said otherwise.
     pub origin: FnOrigin,
+    /// Set only while throw checks wait to be settled; always `None`
+    /// once lowering returns.
+    pub throw_ledger: Option<Box<ThrowLedger>>,
 }
 
 /// Hand-built fib(n: i64) -> i64 module. Used by `tr ssa-demo` to

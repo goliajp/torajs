@@ -132,20 +132,30 @@ impl CallGroup {
 
     /// The calls hand whatever their callees leave pending back to the
     /// caller's own caller, unchecked.
-    pub fn forwarded(self) {
-        self.take();
+    pub fn forwarded(self, f: &mut Function) {
+        let (callees, _) = self.take();
+        if let Some(l) = f.ledger_mut() {
+            l.forward(callees);
+        }
     }
 
     /// The call of `kernel` right after these calls takes what they
     /// leave pending.
-    pub(crate) fn taken_by(self, _kernel: super::Kernel) {
-        self.take();
+    pub(crate) fn taken_by(self, f: &mut Function, _kernel: super::Kernel) {
+        self.settled_by_other(f);
     }
 
     /// The callee is a suspendable function's resume body: a throw in it
     /// settles the result promise.
-    pub(crate) fn settles_inside(self) {
-        self.take();
+    pub(crate) fn settles_inside(self, f: &mut Function) {
+        self.settled_by_other(f);
+    }
+
+    fn settled_by_other(self, f: &mut Function) {
+        let (callees, _) = self.take();
+        if let Some(l) = f.ledger_mut() {
+            l.take(callees);
+        }
     }
 }
 
@@ -178,7 +188,11 @@ impl Function {
                 None
             }
         };
-        let group = CallGroup::of(Callee::Fn(fid), vec![Ask::Callee(fid)]);
+        let callee = Callee::Fn(fid);
+        if let Some(l) = self.ledger_mut() {
+            l.declare(&callee);
+        }
+        let group = CallGroup::of(callee, vec![Ask::Callee(fid)]);
         Called { value, group }
     }
 
@@ -199,6 +213,9 @@ impl Function {
                 None
             }
         };
+        if let Some(l) = self.ledger_mut() {
+            l.declare(&callee);
+        }
         let group = CallGroup::of(callee, Vec::new());
         Called { value, group }
     }
@@ -213,6 +230,9 @@ impl Function {
         ret: Option<Type>,
     ) -> Option<ValueId> {
         let kind = InstKind::CallIndirect(IndirectTag(Tag::Rt), sig, ptr, args);
+        if let Some(l) = self.ledger_mut() {
+            l.declared_rt_indirect += 1;
+        }
         match ret {
             Some(ty) => Some(self.append_inst(block, kind, ty, None)),
             None => {
@@ -225,9 +245,12 @@ impl Function {
     /// Points the direct call at `at` in `block` at the user function
     /// `to`, keeping its arguments.
     pub(crate) fn retarget_call(&mut self, block: BlockId, at: usize, to: FuncId) {
-        match &mut self.blocks[block.0 as usize].insts[at].kind {
-            InstKind::Call(target, _) => target.0 = to,
+        let from = match &mut self.blocks[block.0 as usize].insts[at].kind {
+            InstKind::Call(target, _) => std::mem::replace(&mut target.0, to),
             other => panic!("retarget_call: not a direct call: {other:?}"),
+        };
+        if let Some(l) = self.throw_ledger.as_deref_mut() {
+            l.retarget(from, to);
         }
     }
 }

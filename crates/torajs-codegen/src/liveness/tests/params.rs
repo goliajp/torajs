@@ -39,6 +39,7 @@ fn func(params: u32, values: Vec<ValueInfo>, blocks: Vec<Block>) -> Function {
         values,
         blocks,
         current_origin: None,
+        throw_ledger: None,
         origin: Default::default(),
     }
 }

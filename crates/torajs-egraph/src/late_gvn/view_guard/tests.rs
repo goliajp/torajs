@@ -107,6 +107,7 @@ fn view_read(elem_ty: Type, j_extra: Vec<Inst>, b6_extra: Vec<Inst>) -> Module {
                 blk(6, b6, Terminator::Ret(Some(v(14)))),
             ],
             current_origin: None,
+            throw_ledger: None,
             origin: Default::default(),
         }],
         ..Default::default()

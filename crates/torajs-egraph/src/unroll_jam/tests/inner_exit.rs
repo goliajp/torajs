@@ -84,6 +84,7 @@ fn early_exit(write_first: bool, divide: bool) -> Function {
             })
             .collect(),
         current_origin: None,
+        throw_ledger: None,
         origin: Default::default(),
     }
 }

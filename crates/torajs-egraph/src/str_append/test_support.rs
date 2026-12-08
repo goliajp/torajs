@@ -51,6 +51,7 @@ fn decl(name: &str) -> Function {
         blocks: vec![],
         values: vec![],
         current_origin: None,
+        throw_ledger: None,
         origin: Default::default(),
     }
 }
@@ -90,6 +91,7 @@ pub(crate) fn module_with_blocks(blocks: Vec<Vec<Inst>>, last: Terminator) -> Mo
         blocks,
         values,
         current_origin: None,
+        throw_ledger: None,
         origin: Default::default(),
     };
     let mut module = Module::default();

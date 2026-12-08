@@ -305,6 +305,7 @@ mod tests {
                 },
             ],
             current_origin: None,
+            throw_ledger: None,
             origin: Default::default(),
         }
     }
@@ -390,6 +391,7 @@ mod tests {
                 },
             ],
             current_origin: None,
+            throw_ledger: None,
             origin: Default::default(),
         }
     }
@@ -504,6 +506,7 @@ mod tests {
                 },
             ],
             current_origin: None,
+            throw_ledger: None,
             origin: Default::default(),
         };
         let words = words_of(&compile_function::<Arm64>(&func).bytes);

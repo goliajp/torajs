@@ -171,6 +171,7 @@ mod tests {
                 })
                 .collect(),
             current_origin: None,
+            throw_ledger: None,
             origin: Default::default(),
         };
         let all: Vec<ValueId> = (0..f.values.len() as u32).map(ValueId).collect();

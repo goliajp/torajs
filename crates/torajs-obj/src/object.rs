@@ -353,6 +353,7 @@ mod tests {
                 term: Terminator::Ret(Some(Operand::Value(v0))),
             }],
             current_origin: None,
+            throw_ledger: None,
             origin: Default::default(),
         }
     }
@@ -578,6 +579,7 @@ mod tests {
                 term: Terminator::Ret(Some(Operand::Value(v0))),
             }],
             current_origin: None,
+            throw_ledger: None,
             origin: Default::default(),
         }
     }
@@ -606,6 +608,7 @@ mod tests {
                 term: Terminator::Ret(Some(Operand::Value(v0))),
             }],
             current_origin: None,
+            throw_ledger: None,
             origin: Default::default(),
         }
     }

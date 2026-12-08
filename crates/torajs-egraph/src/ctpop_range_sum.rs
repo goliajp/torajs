@@ -459,6 +459,7 @@ mod tests {
                 blk(4, Vec::new(), exit_term),
             ],
             current_origin: None,
+            throw_ledger: None,
             origin: Default::default(),
         };
         Module {

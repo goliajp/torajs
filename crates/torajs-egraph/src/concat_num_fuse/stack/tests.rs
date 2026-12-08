@@ -81,6 +81,7 @@ fn module(blocks: Vec<Vec<Inst>>, last: Terminator) -> Module {
             })
             .collect(),
         current_origin: None,
+        throw_ledger: None,
         origin: Default::default(),
     };
     let mut module = Module {

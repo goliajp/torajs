@@ -171,6 +171,7 @@ fn sum_loop(extra_body: Vec<Inst>) -> Module {
         blocks: vec![],
         values: vec![],
         current_origin: None,
+        throw_ledger: None,
         origin: Default::default(),
     });
     m.funcs.push(torajs_core::ssa::Function {
@@ -180,6 +181,7 @@ fn sum_loop(extra_body: Vec<Inst>) -> Module {
         blocks,
         values,
         current_origin: None,
+        throw_ledger: None,
         origin: Default::default(),
     });
     m

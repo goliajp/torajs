@@ -178,7 +178,7 @@ pub(super) fn emit_twin_reroute(
         let (v, group) = f
             .call_user(reroute, rr.adapter, argv, Some(Type::Any))
             .split();
-        group.forwarded();
+        group.forwarded(f);
         v
     } else {
         let recv = if feeds_env {

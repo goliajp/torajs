@@ -70,6 +70,7 @@ fn scan(body: Vec<Inst>) -> Function {
             })
             .collect(),
         current_origin: None,
+        throw_ledger: None,
         origin: Default::default(),
     }
 }

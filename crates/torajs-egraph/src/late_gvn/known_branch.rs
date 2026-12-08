@@ -209,6 +209,7 @@ mod tests {
             ],
             blocks,
             current_origin: None,
+            throw_ledger: None,
             origin: Default::default(),
         }
     }

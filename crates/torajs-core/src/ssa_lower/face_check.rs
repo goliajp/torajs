@@ -97,6 +97,17 @@ pub(crate) fn instrument(module: &mut Module) {
             None => {
                 let name = format!("__torajs_face_check_{}", checks.len());
                 let c = crate::ssa::RtBody::push(module, check_fn(name, &ok, &rt));
+                if std::env::var_os("TORAJS_THROW_SETTLE").is_some_and(|v| v == "1") {
+                    let f = &module.funcs[c.fid().0 as usize];
+                    let strays =
+                        crate::ssa_lower::throw_settle::reconcile::rt_body_strays(module, f);
+                    if strays > 0 {
+                        eprintln!(
+                            "THROW-SETTLE\tR4\t0\t{}\trt-body-call\t-\t{strays}\t0",
+                            f.name.as_str()
+                        );
+                    }
+                }
                 checks.insert(ok, c);
                 c
             }
