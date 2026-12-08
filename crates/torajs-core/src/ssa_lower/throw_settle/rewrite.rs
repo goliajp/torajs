@@ -10,7 +10,6 @@
 use std::collections::HashMap;
 
 use super::dump::Out;
-use crate::ssa::call_hold::{CallHold, HoldGuard};
 use crate::ssa::{
     Block, BlockId, FuncId, Function, IPred, Inst, InstKind, Kernel, Module, Operand,
     THROW_ACTIVE_SYM, Terminator, ThrowCheck, ThrowLedger, Type, visit_terminator_values,
@@ -86,7 +85,7 @@ fn probe_at(f: &Function, c: &ThrowCheck, uses: &[u32]) -> Option<usize> {
 
 /// Each block's new number once the rewrite folded the dropped checks
 /// away; `None` for a block it removed.
-type BlockMap = Vec<Option<u32>>;
+pub(super) type BlockMap = Vec<Option<u32>>;
 
 /// Rewrites the dropped checks; answers how many calls of `mark` the
 /// removed blocks held.
@@ -126,7 +125,7 @@ pub(super) fn run(
         out.step("blocks-removed", gone.len() as u64);
         moved.insert(FuncId(i as u32), to);
     }
-    renumber_holds(module, &moved, out);
+    super::holds::renumber(module, &moved, out);
     marks
 }
 
@@ -274,77 +273,4 @@ fn calls_of(blocks: &[Block], k: Option<Kernel>) -> usize {
     insts
         .filter(|i| matches!(&i.kind, InstKind::Call(t, _) if t.fid() == k.fid()))
         .count()
-}
-
-enum Guard {
-    Kept(HoldGuard),
-    Gone,
-    Half,
-}
-
-/// A piece the rewrite kept whole, renumbered; one it removed whole is
-/// gone; any other is half.
-fn guard(g: &HoldGuard, to: &BlockMap) -> Guard {
-    let new = |b: u32| to[b as usize];
-    let blocks = || [g.at.0, g.join.0].into_iter().chain(g.body.0..g.body.1);
-    if blocks().all(|b| new(b).is_none()) {
-        return Guard::Gone;
-    }
-    let start = new(g.body.0);
-    let len = g.body.1 - g.body.0;
-    let run = start.is_some_and(|s| (g.body.0..g.body.1).all(|b| new(b) == Some(s + b - g.body.0)));
-    match (new(g.at.0), new(g.join.0), start) {
-        (Some(at), Some(join), Some(s)) if run => Guard::Kept(HoldGuard {
-            at: crate::ssa::BlockId(at),
-            body: (s, s + len),
-            join: crate::ssa::BlockId(join),
-        }),
-        _ => Guard::Half,
-    }
-}
-
-fn renumber_holds(module: &mut Module, moved: &HashMap<FuncId, BlockMap>, out: &mut Out) {
-    for (fid, holds) in module.call_holds.iter_mut() {
-        let Some(to) = moved.get(fid) else { continue };
-        let name = module.funcs[fid.0 as usize].name.as_str();
-        holds.retain_mut(|h| match guard(&h.take, to) {
-            Guard::Gone => {
-                out.step("holds-dropped", 1);
-                false
-            }
-            Guard::Half => {
-                out.issue("holds-half", &[&name, &"take"]);
-                true
-            }
-            Guard::Kept(g) => {
-                h.take = g;
-                renumber_drops(h, to, name, out);
-                true
-            }
-        });
-    }
-}
-
-fn renumber_drops(h: &mut CallHold, to: &BlockMap, name: &str, out: &mut Out) {
-    let mut at = Vec::with_capacity(h.drops.len());
-    let mut drops = Vec::with_capacity(h.drops.len());
-    for d in &h.drops {
-        match guard(d, to) {
-            Guard::Kept(g) => {
-                at.push(Some(drops.len()));
-                drops.push(g);
-            }
-            Guard::Gone => {
-                out.step("hold-drops-gone", 1);
-                at.push(None);
-            }
-            Guard::Half => {
-                out.issue("holds-half", &[&name, &"drop"]);
-                at.push(Some(drops.len()));
-                drops.push(*d);
-            }
-        }
-    }
-    h.drops = drops;
-    h.ends = h.ends.iter().filter_map(|e| at[*e]).collect();
 }

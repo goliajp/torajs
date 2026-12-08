@@ -111,6 +111,10 @@ pub(crate) fn settle(
         })
         .collect();
     drop(judge);
+    for ((fid, _), keep) in holds.iter().zip(&verdicts) {
+        let f = module.funcs[fid.0 as usize].name.as_str();
+        super::settle_census::holds(f, keep.iter().filter(|k| **k).count(), keep.len());
+    }
     let mut moved = HashMap::new();
     for ((fid, hs), keep) in holds.iter().zip(verdicts) {
         if let Some(to) = guards::settle(&mut module.funcs[fid.0 as usize], hs, &keep) {

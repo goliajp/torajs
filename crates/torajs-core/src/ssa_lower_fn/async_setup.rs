@@ -198,6 +198,7 @@ pub(crate) fn install(
             tag: intrinsics.throw_take_tag,
             value: intrinsics.throw_take,
         };
+        crate::ssa::throw_ledger::note_sync_body(f.name.as_str());
         let mut settled = setup.sync.settle_in_place(f, repr, take);
         super::async_wrapper::answer_as(&mut settled, module.funcs[fid.0 as usize].ret);
         module.funcs[fid.0 as usize] = settled;

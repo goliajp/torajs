@@ -1,7 +1,9 @@
 //! What a function body records about the user calls it emits and the
 //! throw checks that wait on them, until the checks are settled once
 //! every body is lowered. Recorded only while settling is switched on
-//! (`TORAJS_THROW_SETTLE=1`); off, every body's ledger stays `None`.
+//! (`TORAJS_THROW_SETTLE=1`, or `2`, which also turns each mismatch the
+//! settling finds into an internal error); off, every body's ledger
+//! stays `None`.
 
 use std::cell::{Cell, RefCell};
 use std::panic::Location;
@@ -70,14 +72,31 @@ pub(crate) struct CheckKind {
 thread_local! {
     static SETTLE: Cell<bool> = const { Cell::new(false) };
     static DUMP: Cell<bool> = const { Cell::new(false) };
+    static STRICT: Cell<bool> = const { Cell::new(false) };
     static ROUND: Cell<u32> = const { Cell::new(0) };
     static CATCH_TYPED: Cell<u32> = const { Cell::new(0) };
     static SLOT_DROPS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    static SYNC_BODIES: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
 }
 
 /// Settling is switched on for the lowering in progress.
 pub(crate) fn settling() -> bool {
     SETTLE.with(Cell::get)
+}
+
+/// `TORAJS_THROW_SETTLE`: 0 off, 1 on, 2 on with each finding an
+/// internal error.
+pub(crate) fn switch_from_env() -> u8 {
+    match std::env::var_os("TORAJS_THROW_SETTLE") {
+        Some(v) if v == "1" => 1,
+        Some(v) if v == "2" => 2,
+        _ => 0,
+    }
+}
+
+/// A finding of the settling is an internal error.
+pub(crate) fn strict() -> bool {
+    STRICT.with(Cell::get)
 }
 
 /// The settling's dump is asked for.
@@ -91,9 +110,12 @@ pub(crate) struct SettleScope(());
 
 impl SettleScope {
     pub(crate) fn enter() -> SettleScope {
-        let on = |k: &str| std::env::var_os(k).is_some_and(|v| v == "1");
-        SETTLE.with(|c| c.set(on("TORAJS_THROW_SETTLE")));
-        DUMP.with(|c| c.set(on("TORAJS_THROW_SETTLE_DUMP")));
+        let switch = switch_from_env();
+        SETTLE.with(|c| c.set(switch > 0));
+        STRICT.with(|c| c.set(switch == 2));
+        DUMP.with(|c| {
+            c.set(std::env::var_os("TORAJS_THROW_SETTLE_DUMP").is_some_and(|v| v == "1"))
+        });
         SettleScope(())
     }
 }
@@ -101,6 +123,7 @@ impl SettleScope {
 impl Drop for SettleScope {
     fn drop(&mut self) {
         SETTLE.with(|c| c.set(false));
+        STRICT.with(|c| c.set(false));
         DUMP.with(|c| c.set(false));
     }
 }
@@ -115,6 +138,11 @@ impl SettleScope {
 }
 
 /// The next settling's number in this process, for the dump.
+/// The round [`next_round`] last started.
+pub(crate) fn round() -> u32 {
+    ROUND.with(Cell::get)
+}
+
 pub(crate) fn next_round() -> u32 {
     ROUND.with(|c| {
         c.set(c.get() + 1);
@@ -140,6 +168,18 @@ pub(crate) fn note_slot_drop(name: &str) {
 /// The names dropped since the last call.
 pub(crate) fn take_slot_drops() -> Vec<String> {
     SLOT_DROPS.with(|v| std::mem::take(&mut *v.borrow_mut()))
+}
+
+/// An async body that never awaits, settled in place, while settling.
+pub(crate) fn note_sync_body(name: &str) {
+    if settling() {
+        SYNC_BODIES.with(|v| v.borrow_mut().push(name.to_string()));
+    }
+}
+
+/// The bodies noted since the last call.
+pub(crate) fn take_sync_bodies() -> Vec<String> {
+    SYNC_BODIES.with(|v| std::mem::take(&mut *v.borrow_mut()))
 }
 
 pub(crate) fn bump<K: PartialEq>(list: &mut Vec<(K, u32)>, key: K, n: u32) {

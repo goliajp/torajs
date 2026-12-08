@@ -1,5 +1,5 @@
 //! Settling the throw checks that wait after user calls
-//! (`TORAJS_THROW_SETTLE=1`), once every body is lowered and before the
+//! (`TORAJS_THROW_SETTLE=1` or `2`), once every body is lowered and before the
 //! call holds are settled. Off, no body has a ledger and nothing here
 //! runs.
 //!
@@ -8,10 +8,13 @@
 //! in its probe; T, the functions that may hand a throw back to their
 //! caller, is read off the bodies and closed over the kept checks and
 //! the forwards ([`reach`]); the checks T did not keep are folded away,
-//! leaving their blocks as if never emitted ([`rewrite`]). Findings are
-//! printed, not raised.
+//! leaving their blocks as if never emitted ([`rewrite`]), and the call
+//! holds of those bodies renumbered ([`holds`]). Findings are printed,
+//! and with `2` they are an internal error; a hold piece the rewrite
+//! left in a state no rule covers is one either way.
 
 mod dump;
+mod holds;
 mod reach;
 pub(crate) mod reconcile;
 mod rewrite;
@@ -73,10 +76,13 @@ pub(crate) fn settle(module: &mut Module, inputs: Inputs<'_>) -> Settled {
     out.line("catch-typed", &[&throw_ledger::take_catch_typed()]);
     out.step("stand-ins-removed", stand_ins as u64);
     out.finish();
-    Settled {
-        issues: out.issues.values().sum(),
-        stand_ins,
-    }
+    let issues = out.issues.values().sum();
+    assert!(
+        issues == 0 || !throw_ledger::strict(),
+        "settling the throw checks found {issues} mismatches: {:?}",
+        out.issues
+    );
+    Settled { issues, stand_ins }
 }
 
 /// The reads of the in-flight flag in the module.
@@ -112,6 +118,10 @@ fn checks(
     for (i, l) in ledgers.iter().enumerate() {
         let Some(l) = l else { continue };
         let caller = module.funcs[i].name.as_str();
+        let (direct, slot) = (total(&l.declared), total(&l.declared_slot));
+        let (fw, tk) = (total(&l.forwarded), total(&l.taken));
+        let unknown = l.declared_unknown;
+        out.line("ledger", &[&caller, &direct, &slot, &unknown, &fw, &tk]);
         for (ci, c) in l.checks.iter().enumerate() {
             let v = verdict(c, shape[i][ci], kept[i][ci]);
             let via = !c.covers_kernel.is_empty();
@@ -140,6 +150,9 @@ fn checks(
                 &[&caller, &ci, &who, &c.asks, &site, &c.probes],
             );
             count(v, 1);
+            if v == "shape-bad" {
+                out.issue("shape-bad", &[&caller, &at.0, &site]);
+            }
             if c.always && c.callees.is_empty() {
                 count("kernel-always", 1);
             }
@@ -186,6 +199,10 @@ fn checks(
     }
 }
 
+fn total<T>(v: &[(T, u32)]) -> u32 {
+    v.iter().map(|e| e.1).sum()
+}
+
 /// The names that resolve to no body: the prediction's, the slots'
 /// dropped ones, and the clones calls were pointed at.
 fn names(module: &Module, inputs: &Inputs<'_>, out: &Out) {
@@ -198,6 +215,9 @@ fn names(module: &Module, inputs: &Inputs<'_>, out: &Out) {
     pred.sort();
     for n in pred {
         out.line("unresolved-predicted", &[n]);
+    }
+    for n in throw_ledger::take_sync_bodies() {
+        out.line("sync-body", &[&n]);
     }
     let mut drops = throw_ledger::take_slot_drops();
     drops.sort();
