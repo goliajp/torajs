@@ -153,7 +153,7 @@ pub(crate) fn try_dispatch(
         // the walk then incs the slot like every copied box.
         let elem_layout = ctx.arr_layouts[arr_id.0 as usize];
         let v_val = if elem_layout == Type::Any && v_ty != Type::Any {
-            ctx.box_to_any(v_raw)
+            ctx.box_to_any_from_expr(args[1], v_raw)
         } else if elem_layout == Type::F64 {
             // RFC 20260726-array-elem-width — the helper's slot
             // argument is spelled i64 because a slot is 8 bytes, not

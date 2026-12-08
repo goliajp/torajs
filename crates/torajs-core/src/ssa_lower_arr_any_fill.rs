@@ -42,6 +42,7 @@ impl<'a> LowerCtx<'a> {
         let v_ty = self.operand_ty(&v_raw);
         let v_keep = v_raw;
         let (tag_op, val_op): (Operand, Operand) = match v_ty {
+            _ if self.stores_undef(args[0], v_ty) => (Operand::ConstI64(5), Operand::ConstI64(0)),
             Type::I64 | Type::I32 => (Operand::ConstI64(2), v_raw),
             Type::F64 => {
                 let bits = self.f.append_inst(
