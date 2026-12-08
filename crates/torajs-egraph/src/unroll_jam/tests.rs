@@ -7,6 +7,7 @@ mod rising;
 mod shared;
 
 use super::*;
+use crate::test_support::call_to;
 use interp::run;
 use torajs_core::ssa::{
     BinOp, Block, FuncId, Function, Inst, InstKind, Terminator, Type, ValueInfo,
@@ -170,13 +171,7 @@ fn gcd_loop(s: Shape) -> Function {
         ];
     }
     if s.call {
-        inner_body.insert(
-            0,
-            inst(
-                19,
-                InstKind::Call(torajs_core::ssa::CallTarget::post_settle(FuncId(0)), vec![]),
-            ),
-        );
+        inner_body.insert(0, inst(19, call_to(FuncId(0), vec![])));
     }
     let mut blocks = vec![
         blk(0, vec![copy(3, c(0)), copy(4, c(1))], br(1)),

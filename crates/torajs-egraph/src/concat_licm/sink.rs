@@ -20,7 +20,7 @@
 use crate::id_hash::HashSet;
 
 use torajs_core::ssa::{
-    BlockId, FuncId, Function, IPred, Inst, InstKind, Operand, Terminator, Type, ValueId,
+    BlockId, Function, IPred, Inst, InstKind, Kernel, Operand, Terminator, Type, ValueId,
     visit_value_operands,
 };
 
@@ -49,7 +49,7 @@ pub(super) fn sink_minted(
     body: &mut HashSet<BlockId>,
     header: BlockId,
     h: ValueId,
-    str_drop: FuncId,
+    str_drop: Kernel,
 ) {
     let retain = InstKind::RcInc(Operand::Value(h));
     let Some(start) = func.blocks[header.0 as usize]
@@ -91,7 +91,7 @@ fn walk(
     header: BlockId,
     start: usize,
     h: ValueId,
-    str_drop: FuncId,
+    str_drop: Kernel,
 ) -> Sink {
     let mut preds = vec![0u32; func.blocks.len()];
     for block in &func.blocks {
@@ -99,10 +99,7 @@ fn walk(
             preds[s.0 as usize] += 1;
         }
     }
-    let release = InstKind::Call(
-        torajs_core::ssa::CallTarget::post_settle(str_drop),
-        vec![Operand::Value(h)],
-    );
+    let release = InstKind::call(str_drop, vec![Operand::Value(h)]);
     let mut plan = Sink::default();
     let mut work = vec![(header, start)];
     let mut pending: Vec<(BlockId, BlockId)> = Vec::new();
@@ -177,7 +174,7 @@ fn swap_unless_same(
     b: BlockId,
     i: usize,
     h: ValueId,
-    str_drop: FuncId,
+    str_drop: Kernel,
 ) -> Option<[BlockId; 2]> {
     let insts = &func.blocks[b.0 as usize].insts;
     if i < 2 {
@@ -186,7 +183,7 @@ fn swap_unless_same(
     let (InstKind::Call(f, args), Some(old)) = (&insts[i - 1].kind, insts[i - 2].result) else {
         return None;
     };
-    if f.fid() != str_drop || args.as_slice() != [Operand::Value(old)] {
+    if f.fid() != str_drop.fid() || args.as_slice() != [Operand::Value(old)] {
         return None;
     }
     let hv = Operand::Value(h);

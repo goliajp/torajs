@@ -4,6 +4,7 @@
 
 use super::*;
 use crate::float_demote::cfg::successors;
+use crate::test_support::call_to;
 use torajs_core::ssa::Block;
 
 fn calls(f: u32) -> impl Fn(&InstKind) -> bool {
@@ -73,10 +74,7 @@ fn two_cell_loop(pred: IPred) -> Module {
         ],
     );
     f.blocks[0].insts.extend([
-        inst(
-            10,
-            InstKind::Call(torajs_core::ssa::CallTarget::post_settle(FuncId(2)), vec![]),
-        ),
+        inst(10, call_to(FuncId(2), vec![])),
         inst(11, InstKind::Load(Type::I64, v(10), 0)),
         inst(
             12,
@@ -93,10 +91,7 @@ fn two_cell_loop(pred: IPred) -> Module {
     };
     let kernel = Inst {
         result: None,
-        kind: InstKind::Call(
-            torajs_core::ssa::CallTarget::post_settle(FuncId(3)),
-            vec![v(10)],
-        ),
+        kind: call_to(FuncId(3), vec![v(10)]),
         origin: None,
     };
     f.blocks.extend([
@@ -217,10 +212,7 @@ fn string_loop_then_store_loop() -> Module {
         ],
     );
     f.blocks[0].insts.extend([
-        inst(
-            10,
-            InstKind::Call(torajs_core::ssa::CallTarget::post_settle(FuncId(2)), vec![]),
-        ),
+        inst(10, call_to(FuncId(2), vec![])),
         inst(11, InstKind::Load(Type::I64, v(10), 0)),
         inst(
             12,

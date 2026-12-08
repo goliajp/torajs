@@ -135,7 +135,7 @@ mod tests {
             for c in *callees {
                 f.append_void(
                     ssa::BlockId(0),
-                    InstKind::Call(fids[*c as usize].into(), vec![Operand::ConstPtrNull]),
+                    InstKind::call(fids[*c as usize], vec![Operand::ConstPtrNull]),
                 );
             }
         }

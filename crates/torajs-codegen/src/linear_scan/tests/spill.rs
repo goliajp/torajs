@@ -1,4 +1,5 @@
 use super::*;
+use crate::test_support::call_to;
 
 /// LS-3 — GPR-pool pressure beyond `CALLER_SAVED_SCRATCH.len()`
 /// is now handled by spilling to the frame's spill region.
@@ -26,7 +27,7 @@ fn ls_spills_when_gpr_pool_exhausted() {
         });
         insts.push(Inst {
             result: Some(ValueId(i as u32)),
-            kind: InstKind::Call(torajs_core::ssa::CallTarget::post_settle(f0), Vec::new()),
+            kind: call_to(f0, Vec::new()),
             origin: None,
         });
     }
@@ -121,7 +122,7 @@ fn ls_spills_self_when_new_arrival_has_furthest_end() {
         });
         insts.push(Inst {
             result: Some(ValueId(i)),
-            kind: InstKind::Call(torajs_core::ssa::CallTarget::post_settle(f0), Vec::new()),
+            kind: call_to(f0, Vec::new()),
             origin: None,
         });
     }

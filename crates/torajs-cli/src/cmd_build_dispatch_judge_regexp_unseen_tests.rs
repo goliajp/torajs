@@ -3,7 +3,7 @@
 //! could hide behind it.
 
 use torajs_core::ssa::{
-    BlockId, FuncId, Function, InstKind, Module, Operand, SigId, Type, ValueId,
+    BlockId, CallTarget, FuncId, Function, InstKind, Module, Operand, SigId, Type, ValueId,
 };
 
 use crate::cmd_build_dispatch_judge_regexp_unseen::unseen_protocol_call;
@@ -42,7 +42,7 @@ impl Fixture {
         let fid = self.ext(name);
         self.f.append_inst(
             self.b,
-            InstKind::Call(torajs_core::ssa::CallTarget::post_settle(fid), args),
+            InstKind::Call(CallTarget::post_settle(fid), args),
             ty,
             None,
         )

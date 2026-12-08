@@ -32,7 +32,7 @@
 use crate::id_hash::{HashMap, HashSet};
 
 use torajs_core::ssa::{
-    FuncId, Function, InstKind, Module, Operand, StringId, StringLiteral, ValueId,
+    Function, InstKind, Kernel, Module, Operand, StringId, StringLiteral, ValueId,
     visit_value_operands,
 };
 
@@ -73,18 +73,18 @@ pub(crate) fn immediates(lit: &StringLiteral) -> Option<(i64, i64)> {
 /// The literal kernels a module declares and the immediates of each of
 /// its short strings.
 pub(super) struct LiteralForms {
-    concat: Option<FuncId>,
-    prepend: Option<FuncId>,
-    append: Option<FuncId>,
-    substr_concat: Option<FuncId>,
-    substr_prepend: Option<FuncId>,
+    concat: Option<Kernel>,
+    prepend: Option<Kernel>,
+    append: Option<Kernel>,
+    substr_concat: Option<Kernel>,
+    substr_prepend: Option<Kernel>,
     /// Indexed by `StringId`.
     immediates: Vec<Option<(i64, i64)>>,
 }
 
 impl LiteralForms {
     pub fn find(module: &Module) -> Self {
-        let find = |name: &str| crate::func_ids::find(module, name);
+        let find = |name: &str| crate::func_ids::find_kernel(module, name);
         Self {
             concat: find(CONCAT_NAME),
             prepend: find(PREPEND_NAME),
@@ -144,8 +144,8 @@ impl LiteralForms {
             let Some((fid, other, literal, (bits, meta))) = plan else {
                 continue;
             };
-            inst.kind = InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(fid),
+            inst.kind = InstKind::call(
+                fid,
                 vec![other, Operand::ConstI64(bits), Operand::ConstI64(meta)],
             );
             moved.insert(literal);
@@ -184,6 +184,7 @@ mod tests {
     use super::super::rewrite_str_appends;
     use super::super::test_support::*;
     use super::*;
+    use torajs_core::ssa::FuncId;
     use torajs_core::ssa::{Inst, Type};
 
     /// `@0` = ",", `@1` = "中文", `@2` = nine bytes, `@3` = "",

@@ -409,7 +409,7 @@ mod tests {
     fn call() -> Inst {
         Inst {
             result: None,
-            kind: InstKind::Call(crate::ssa::CallTarget::post_settle(FuncId(0)), vec![]),
+            kind: InstKind::call(crate::ssa::CallTarget::post_settle(FuncId(0)), vec![]),
             origin: None,
         }
     }

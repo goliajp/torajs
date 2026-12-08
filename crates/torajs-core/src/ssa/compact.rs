@@ -230,17 +230,17 @@ fn each_side_fid(module: &mut Module, f: &mut impl FnMut(&mut FuncId)) {
         }
     }
     if let Some(r) = &mut module.suspend_runtime {
-        let rt = [
-            &mut r.trace_links,
+        let rt = [&mut r.trace_links, &mut r.obj_alloc, &mut r.obj_drop_sized];
+        for g in rt {
+            f(g);
+        }
+        for kernel in [
             &mut r.await_promise,
             &mut r.await_direct,
             &mut r.ret,
             &mut r.throw,
-            &mut r.obj_alloc,
-            &mut r.obj_drop_sized,
-        ];
-        for g in rt {
-            f(g);
+        ] {
+            kernel.renumber(&mut *f);
         }
     }
     for m in module.class_layouts.iter_mut().flat_map(|c| &mut c.methods) {

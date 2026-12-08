@@ -1,5 +1,6 @@
 use super::*;
 use crate::anynum::expand::{expand_number_nodes, is_number_node};
+use crate::test_support::call_to;
 use torajs_core::ssa::{
     BinOp, Block, FPred, FuncId, Inst, InstKind, Operand, Terminator, Type, ValueId, ValueInfo,
 };
@@ -70,10 +71,7 @@ fn pair_loop(addend: InstKind) -> Module {
         block(
             0,
             vec![
-                inst(
-                    0,
-                    InstKind::Call(torajs_core::ssa::CallTarget::post_settle(FuncId(0)), vec![]),
-                ),
+                inst(0, call_to(FuncId(0), vec![])),
                 inst(1, InstKind::BoxInt32(Operand::ConstI64(0))),
                 inst(2, InstKind::Copy(Any, v(1))),
                 inst(3, InstKind::Copy(I64, Operand::ConstI64(0))),
@@ -125,13 +123,7 @@ fn pair_loop(addend: InstKind) -> Module {
         block(
             6,
             vec![
-                inst(
-                    23,
-                    InstKind::Call(
-                        torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                        vec![v(2), v(6)],
-                    ),
-                ),
+                inst(23, call_to(FuncId(0), vec![v(2), v(6)])),
                 inst(2, InstKind::Copy(Any, v(23))),
             ],
             br(7),
@@ -148,10 +140,7 @@ fn pair_loop(addend: InstKind) -> Module {
             8,
             vec![Inst {
                 result: None,
-                kind: InstKind::Call(
-                    torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                    vec![v(2)],
-                ),
+                kind: call_to(FuncId(0), vec![v(2)]),
                 origin: None,
             }],
             Terminator::Ret(None),
@@ -196,10 +185,7 @@ fn and_branches(f: &torajs_core::ssa::Function) -> usize {
 
 #[test]
 fn an_addend_that_may_be_a_double_tests_its_tag_before_the_flag() {
-    let mut m = pair_loop(InstKind::Call(
-        torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-        vec![],
-    ));
+    let mut m = pair_loop(call_to(FuncId(0), vec![]));
     let stats = unbox_loop_cells(&mut m);
     assert_eq!(stats.loops_versioned, 1);
     assert_eq!(stats.tag_first, 1);
@@ -277,10 +263,7 @@ fn an_int32_addend_keeps_its_pair_test() {
 
 #[test]
 fn a_length_addend_keeps_its_pair_test() {
-    let mut m = pair_loop(InstKind::Call(
-        torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-        vec![],
-    ));
+    let mut m = pair_loop(call_to(FuncId(0), vec![]));
     m.funcs[0].name = "__torajs_any_length_get".into();
     let stats = unbox_loop_cells(&mut m);
     assert_eq!(stats.loops_versioned, 1);
@@ -305,10 +288,7 @@ fn a_parameter_addend_tests_its_tag_first() {
 
 #[test]
 fn the_tag_first_gate_leaves_the_pair_test() {
-    let mut m = pair_loop(InstKind::Call(
-        torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-        vec![],
-    ));
+    let mut m = pair_loop(call_to(FuncId(0), vec![]));
     // SAFETY: nextest runs each test in its own process, so no other
     // thread reads the variable while it is set
     unsafe {
@@ -340,20 +320,11 @@ fn number_branches(f: &torajs_core::ssa::Function) -> usize {
 /// `pair_loop` with a call addend made a cell: a second def of %6 goes
 /// into bb0, and with `after_tag` a third into bb2 after its tag test.
 fn cell_addend(after_tag: bool) -> usize {
-    let mut m = pair_loop(InstKind::Call(
-        torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-        vec![],
-    ));
+    let mut m = pair_loop(call_to(FuncId(0), vec![]));
     let f = &mut m.funcs[1];
-    f.blocks[0].insts.push(inst(
-        6,
-        InstKind::Call(torajs_core::ssa::CallTarget::post_settle(FuncId(0)), vec![]),
-    ));
+    f.blocks[0].insts.push(inst(6, call_to(FuncId(0), vec![])));
     if after_tag {
-        f.blocks[2].insts.push(inst(
-            6,
-            InstKind::Call(torajs_core::ssa::CallTarget::post_settle(FuncId(0)), vec![]),
-        ));
+        f.blocks[2].insts.push(inst(6, call_to(FuncId(0), vec![])));
     }
     let stats = unbox_loop_cells(&mut m);
     assert_eq!(stats.tag_first, 1);
@@ -362,10 +333,7 @@ fn cell_addend(after_tag: bool) -> usize {
 
 #[test]
 fn a_cell_addend_keeps_its_number_test_only_when_written_past_its_tag() {
-    let mut m = pair_loop(InstKind::Call(
-        torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-        vec![],
-    ));
+    let mut m = pair_loop(call_to(FuncId(0), vec![]));
     unbox_loop_cells(&mut m);
     let one_def = number_branches(&m.funcs[1]);
     assert_eq!(cell_addend(false), one_def);

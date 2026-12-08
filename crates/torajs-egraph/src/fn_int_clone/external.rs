@@ -9,7 +9,7 @@
 use crate::id_hash::HashMap;
 
 use torajs_core::ssa::{
-    BlockId, FuncId, Function, InstKind, Module, Operand, Terminator, Type, ValueId,
+    BlockId, CallTarget, FuncId, Function, InstKind, Module, Operand, Terminator, Type, ValueId,
 };
 
 use super::dispatch::{calls_to, fast_call, split_call};
@@ -183,8 +183,7 @@ fn route(
     tests: &Tests,
 ) {
     if needs.is_empty() {
-        g.blocks[b].insts[i].kind =
-            InstKind::Call(torajs_core::ssa::CallTarget::post_settle(clone_id), fast);
+        g.blocks[b].insts[i].kind = InstKind::Call(CallTarget::post_settle(clone_id), fast);
         return;
     }
     let (slow, open) = split_call(g, b, i, &[]);

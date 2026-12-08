@@ -154,7 +154,7 @@ fn rewrite_pairs(
         match closing_drop(insts, i, &left, kernels, statics) {
             Some(at) => {
                 if let InstKind::Call(fid, _) = &mut insts[i].kind {
-                    *fid = torajs_core::ssa::CallTarget::post_settle(append);
+                    *fid = append.into();
                 }
                 insts.remove(at);
                 stats.rewritten += 1;
@@ -264,7 +264,7 @@ fn borrowed_str_left(inst: &Inst, kernels: &Kernels) -> Option<(Kind, Operand)> 
 /// Result-less matters: removing an instruction that defines a value
 /// would orphan its uses.
 fn drops_value(inst: &Inst, kernels: &Kernels, left: &Operand) -> bool {
-    matches!(&inst.kind, InstKind::Call(fid, _) if fid.fid() == kernels.str_drop)
+    matches!(&inst.kind, InstKind::Call(fid, _) if fid.fid() == kernels.str_drop.fid())
         && kernels.dropped(inst) == Some(left)
 }
 
@@ -272,6 +272,7 @@ fn drops_value(inst: &Inst, kernels: &Kernels, left: &Operand) -> bool {
 mod tests {
     use super::test_support::*;
     use super::*;
+    use crate::test_support::call_to;
     use torajs_core::ssa::{FuncId, Type};
 
     fn body(m: &Module) -> &[Inst] {
@@ -419,10 +420,7 @@ mod tests {
             call(SUBSTR_CONCAT_SUBSTR_STR, 4, &[2, 3]),
             Inst {
                 result: None,
-                kind: InstKind::Call(
-                    torajs_core::ssa::CallTarget::post_settle(SUBSTR_DROP),
-                    vec![v(2)],
-                ),
+                kind: call_to(SUBSTR_DROP, vec![v(2)]),
                 origin: None,
             },
         ]);

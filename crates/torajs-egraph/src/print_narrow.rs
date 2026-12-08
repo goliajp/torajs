@@ -19,7 +19,7 @@
 
 use crate::id_hash::HashMap;
 
-use torajs_core::ssa::{FuncId, Function, InstKind, Module, Operand, Type, ValueId};
+use torajs_core::ssa::{Function, InstKind, Kernel, Module, Operand, Type, ValueId};
 
 use crate::branch_fold::accum::cell_bound_after_loop;
 use crate::branch_fold::point_eval::PointEval;
@@ -51,9 +51,9 @@ pub fn narrow_prints(
     cache: Option<&FactCache>,
 ) -> PrintNarrowStats {
     let mut stats = PrintNarrowStats::default();
-    let mut pairs: Vec<(FuncId, FuncId)> = Vec::new();
+    let mut pairs: Vec<(Kernel, Kernel)> = Vec::new();
     for (f64_name, i64_name) in PAIRS {
-        let find = |n: &str| crate::func_ids::find(module, n);
+        let find = |n: &str| crate::func_ids::find_kernel(module, n);
         if let (Some(a), Some(b)) = (find(f64_name), find(i64_name)) {
             pairs.push((a, b));
         }
@@ -74,13 +74,13 @@ pub fn narrow_prints(
 
 fn narrow_in_function(
     func: &mut Function,
-    pairs: &[(FuncId, FuncId)],
+    pairs: &[(Kernel, Kernel)],
     names: &[String],
     seed: Seed,
     stats: &mut PrintNarrowStats,
 ) {
     let prints = func.blocks.iter().flat_map(|b| &b.insts).any(
-        |i| matches!(&i.kind, InstKind::Call(fid, _) if pairs.iter().any(|(f, _)| *f == fid.fid())),
+        |i| matches!(&i.kind, InstKind::Call(fid, _) if pairs.iter().any(|(f, _)| f.fid() == fid.fid())),
     );
     if prints {
         narrow_calls(func, pairs, names, seed, stats);
@@ -94,7 +94,7 @@ fn narrow_in_function(
 /// the bounds of their operands.
 fn narrow_calls(
     func: &mut Function,
-    pairs: &[(FuncId, FuncId)],
+    pairs: &[(Kernel, Kernel)],
     names: &[String],
     seed: Seed,
     stats: &mut PrintNarrowStats,
@@ -103,13 +103,13 @@ fn narrow_calls(
     let la = LoopAnalysis::compute(func, &dom);
     let pe = PointEval::new(func, &dom, &la, names, seed);
     // (block, inst) → (i64 twin, integer operand)
-    let mut rewrites: Vec<((usize, usize), FuncId, ValueId)> = Vec::new();
+    let mut rewrites: Vec<((usize, usize), Kernel, ValueId)> = Vec::new();
     for (bi, block) in func.blocks.iter().enumerate() {
         for (ii, inst) in block.insts.iter().enumerate() {
             let InstKind::Call(fid, args) = &inst.kind else {
                 continue;
             };
-            let Some((_, twin)) = pairs.iter().find(|(f, _)| *f == fid.fid()) else {
+            let Some((_, twin)) = pairs.iter().find(|(f, _)| f.fid() == fid.fid()) else {
                 continue;
             };
             let [Operand::Value(v)] = args.as_slice() else {
@@ -133,10 +133,7 @@ fn narrow_calls(
         }
     }
     for ((bi, ii), twin, w) in rewrites {
-        func.blocks[bi].insts[ii].kind = InstKind::Call(
-            torajs_core::ssa::CallTarget::post_settle(twin),
-            vec![Operand::Value(w)],
-        );
+        func.blocks[bi].insts[ii].kind = InstKind::call(twin, vec![Operand::Value(w)]);
         stats.narrowed += 1;
     }
 }
@@ -190,6 +187,8 @@ fn sweep_unused_sitofp(func: &mut Function) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::call_to;
+    use torajs_core::ssa::FuncId;
     use torajs_core::ssa::{BinOp, Block, BlockId, IPred, Inst, Terminator, ValueInfo};
 
     fn inst(result: u32, kind: InstKind) -> Inst {
@@ -227,8 +226,8 @@ mod tests {
     /// the exit edge, f64 print.
     fn sum_loop(k: i64) -> Module {
         let mut m = Module::default();
-        m.funcs.push(decl("__torajs_print_f64", Type::F64)); // 0
-        m.funcs.push(decl("__torajs_print_i64", Type::I64)); // 1
+        Kernel::declare_outside_table(&mut m, decl("__torajs_print_f64", Type::F64)); // 0
+        Kernel::declare_outside_table(&mut m, decl("__torajs_print_i64", Type::I64)); // 1
         let values: Vec<Type> = vec![
             Type::I64,  // %0 sum cell
             Type::I64,  // %1 counter cell
@@ -269,10 +268,7 @@ mod tests {
                 id: BlockId(3),
                 insts: vec![
                     inst(5, InstKind::SiToFp(v(0))),
-                    void(InstKind::Call(
-                        torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                        vec![v(5)],
-                    )),
+                    void(call_to(FuncId(0), vec![v(5)])),
                 ],
                 term: Terminator::Ret(None),
             },

@@ -36,7 +36,9 @@ use crate::id_hash::{HashMap, HashSet};
 
 use torajs_core::ssa::dominator::DominatorTree;
 use torajs_core::ssa::loop_analysis::{LoopAnalysis, NaturalLoop};
-use torajs_core::ssa::{BlockId, FuncId, Function, Inst, InstKind, Module, Operand, ValueId};
+use torajs_core::ssa::{
+    BlockId, FuncId, Function, Inst, InstKind, Kernel, Module, Operand, ValueId,
+};
 
 use crate::throw_check_fold::{
     insert_entry_probe, is_clobber, probe_of, propagate_path_reads, successors,
@@ -61,7 +63,7 @@ pub(crate) fn run(module: &mut Module) {
 
 pub fn fold_null_checks(module: &mut Module) -> NullCheckFoldStats {
     let mut stats = NullCheckFoldStats::default();
-    let Some(check) = crate::func_ids::find(module, STR_NULL_CHECK) else {
+    let Some(check) = crate::func_ids::find_kernel(module, STR_NULL_CHECK) else {
         return stats;
     };
     for func in module.funcs.iter_mut() {
@@ -79,11 +81,11 @@ struct Site {
     passed: BlockId,
 }
 
-fn fold_in_function(func: &mut Function, check: FuncId, stats: &mut NullCheckFoldStats) {
+fn fold_in_function(func: &mut Function, check: Kernel, stats: &mut NullCheckFoldStats) {
     let mut first_round = true;
     let mut guarded: HashSet<BlockId> = HashSet::default();
     loop {
-        let sites = sites_of(func, check);
+        let sites = sites_of(func, check.fid());
         if first_round {
             stats.checks += sites.len() as u32;
             first_round = false;
@@ -99,7 +101,7 @@ fn fold_in_function(func: &mut Function, check: FuncId, stats: &mut NullCheckFol
                 stats.folded += 1;
             }
         }
-        let sites = sites_of(func, check);
+        let sites = sites_of(func, check.fid());
         let Some((lp, b)) = loop_to_guard(func, &sites, &guarded) else {
             return;
         };
@@ -110,10 +112,7 @@ fn fold_in_function(func: &mut Function, check: FuncId, stats: &mut NullCheckFol
             0,
             Inst {
                 result: None,
-                kind: InstKind::Call(
-                    torajs_core::ssa::CallTarget::post_settle(check),
-                    vec![Operand::Value(value)],
-                ),
+                kind: InstKind::call(check, vec![Operand::Value(value)]),
                 origin: None,
             },
         );
@@ -226,19 +225,14 @@ fn loop_to_guard(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::call_to;
     use torajs_core::ssa::{IPred, THROW_ACTIVE_SYM, Terminator, Type};
 
     const CHECK: FuncId = FuncId(0);
 
     /// Append `check(v)` and its probe to `b`.
     fn check(f: &mut Function, b: BlockId, v: ValueId, raised: BlockId, passed: BlockId) {
-        f.append_void(
-            b,
-            InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(CHECK),
-                vec![Operand::Value(v)],
-            ),
-        );
+        f.append_void(b, call_to(CHECK, vec![Operand::Value(v)]));
         let p = f.append_inst(
             b,
             InstKind::GlobalRef(THROW_ACTIVE_SYM.into()),
@@ -269,7 +263,12 @@ mod tests {
 
     fn run(f: &mut Function) -> NullCheckFoldStats {
         let mut stats = NullCheckFoldStats::default();
-        fold_in_function(f, CHECK, &mut stats);
+        let check = Kernel::declare_outside_table(
+            &mut Module::default(),
+            Function::new(STR_NULL_CHECK, Type::Void),
+        );
+        assert_eq!(check.fid(), CHECK);
+        fold_in_function(f, check, &mut stats);
         stats
     }
 

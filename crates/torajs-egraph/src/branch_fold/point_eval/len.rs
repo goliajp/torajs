@@ -64,6 +64,7 @@ impl PointEval<'_> {
 #[cfg(test)]
 mod tests {
     use crate::branch_fold::{BranchFoldStats, fold_in_function};
+    use crate::test_support::call_to;
     use torajs_core::ssa::{
         BinOp, Block, BlockId, FuncId, Function, IPred, Inst, InstKind, Operand, Terminator, Type,
         ValueId, ValueInfo,
@@ -117,13 +118,7 @@ mod tests {
                 block(
                     0,
                     vec![
-                        inst(
-                            Some(0),
-                            InstKind::Call(
-                                torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                                vec![c(8)],
-                            ),
-                        ),
+                        inst(Some(0), call_to(FuncId(0), vec![c(8)])),
                         inst(None, InstKind::Store(c(8), v(0), 8)),
                         inst(Some(1), InstKind::Copy(Type::I64, c(0))),
                     ],
@@ -143,10 +138,7 @@ mod tests {
                     3,
                     vec![inst(
                         None,
-                        InstKind::Call(
-                            torajs_core::ssa::CallTarget::post_settle(FuncId(oob)),
-                            vec![v(0), v(2), c(0), c(0)],
-                        ),
+                        call_to(FuncId(oob), vec![v(0), v(2), c(0), c(0)]),
                     )],
                     Terminator::Br(BlockId(4)),
                 ),

@@ -3,6 +3,7 @@
 //! lands and ends.
 
 use super::*;
+use crate::test_support::call_to;
 
 mod held;
 
@@ -12,16 +13,23 @@ use torajs_core::ssa::{
     BinOp, FuncId, IPred, Inst, SuspendKind, SuspendLane, Terminator, Type, visit_value_operands,
 };
 
-const RT: SuspendRuntime = SuspendRuntime {
-    trace_links: FuncId(90),
-    visit_sig: torajs_core::ssa::SigId(0),
-    await_promise: FuncId(91),
-    await_direct: FuncId(92),
-    ret: FuncId(93),
-    throw: FuncId(94),
-    obj_alloc: FuncId(95),
-    obj_drop_sized: FuncId(96),
-};
+fn runtime() -> SuspendRuntime {
+    use torajs_core::ssa::Kernel;
+
+    let mut module = Module::default();
+    let mut kernel =
+        |name| Kernel::declare_outside_table(&mut module, Function::new(name, Type::Void));
+    SuspendRuntime {
+        trace_links: FuncId(90),
+        visit_sig: torajs_core::ssa::SigId(0),
+        await_promise: kernel("await_promise"),
+        await_direct: kernel("await_direct"),
+        ret: kernel("ret"),
+        throw: kernel("throw"),
+        obj_alloc: FuncId(95),
+        obj_drop_sized: FuncId(96),
+    }
+}
 
 fn sfn(nparams: u32, ret_repr: i64) -> SuspendFn {
     SuspendFn {
@@ -104,13 +112,13 @@ fn a_direct_await_carries_a_computed_value_and_rereads_the_parameter() {
         None,
     );
     f.set_term(b, Terminator::Ret(Some(Operand::Value(s))));
-    let (words, size) = split_function(&mut f, &sfn(1, 1), &RT);
+    let (words, size) = split_function(&mut f, &sfn(1, 1), &runtime());
     assert_eq!(words.len(), 1);
     // header, one parameter word, one cell for `t`
     assert_eq!(size, FRAME_PARAMS_OFF + 16);
     assert_eq!(f.ret, Type::Void);
-    assert_eq!(calls_to(&f, RT.await_direct), 1);
-    assert_eq!(calls_to(&f, RT.ret), 1);
+    assert_eq!(calls_to(&f, runtime().await_direct.fid()), 1);
+    assert_eq!(calls_to(&f, runtime().ret.fid()), 1);
     // the park records the point and spills `t`
     assert_eq!(
         frame_stores(&f, frame),
@@ -152,17 +160,11 @@ fn a_promise_await_lands_with_the_settled_cell() {
         Type::Promise,
         None,
     );
-    f.append_void(
-        b,
-        InstKind::Call(
-            torajs_core::ssa::CallTarget::post_settle(FuncId(50)),
-            vec![Operand::Value(settled)],
-        ),
-    );
+    f.append_void(b, call_to(FuncId(50), vec![Operand::Value(settled)]));
     f.set_term(b, Terminator::Ret(None));
-    let (_, size) = split_function(&mut f, &sfn(1, 7), &RT);
+    let (_, size) = split_function(&mut f, &sfn(1, 7), &runtime());
     assert_eq!(size, FRAME_PARAMS_OFF + 8, "nothing but the parameter");
-    assert_eq!(calls_to(&f, RT.await_promise), 1);
+    assert_eq!(calls_to(&f, runtime().await_promise.fid()), 1);
     let landing = (f.blocks.iter())
         .find(|b| (b.insts.iter()).any(|i| i.result == Some(settled)))
         .unwrap();
@@ -183,13 +185,7 @@ fn an_escaping_buffer_moves_into_the_frame() {
     let (mut f, frame, _) = body(Type::Void, &[]);
     let b = f.blocks[0].id;
     let buf = f.append_inst(b, InstKind::AllocaBytes(20), Type::Ptr, None);
-    f.append_void(
-        b,
-        InstKind::Call(
-            torajs_core::ssa::CallTarget::post_settle(FuncId(50)),
-            vec![Operand::Value(buf)],
-        ),
-    );
+    f.append_void(b, call_to(FuncId(50), vec![Operand::Value(buf)]));
     f.append_void(
         b,
         InstKind::Suspend(
@@ -206,15 +202,9 @@ fn an_escaping_buffer_moves_into_the_frame() {
         Type::I64,
         None,
     );
-    f.append_void(
-        b,
-        InstKind::Call(
-            torajs_core::ssa::CallTarget::post_settle(FuncId(50)),
-            vec![Operand::Value(v)],
-        ),
-    );
+    f.append_void(b, call_to(FuncId(50), vec![Operand::Value(v)]));
     f.set_term(b, Terminator::Ret(None));
-    let (_, size) = split_function(&mut f, &sfn(0, 7), &RT);
+    let (_, size) = split_function(&mut f, &sfn(0, 7), &runtime());
     assert_eq!(
         size,
         FRAME_PARAMS_OFF + 24,
@@ -240,25 +230,9 @@ fn a_value_read_after_a_loop_with_a_suspension_crosses_once() {
     let head = f.add_block();
     let looped = f.add_block();
     let exit = f.add_block();
-    let a = f.append_inst(
-        entry,
-        InstKind::Call(
-            torajs_core::ssa::CallTarget::post_settle(FuncId(51)),
-            vec![],
-        ),
-        Type::I64,
-        None,
-    );
+    let a = f.append_inst(entry, call_to(FuncId(51), vec![]), Type::I64, None);
     f.set_term(entry, Terminator::Br(head));
-    let c = f.append_inst(
-        head,
-        InstKind::Call(
-            torajs_core::ssa::CallTarget::post_settle(FuncId(52)),
-            vec![],
-        ),
-        Type::Bool,
-        None,
-    );
+    let c = f.append_inst(head, call_to(FuncId(52), vec![]), Type::Bool, None);
     f.set_term(
         head,
         Terminator::CondBr {
@@ -279,7 +253,7 @@ fn a_value_read_after_a_loop_with_a_suspension_crosses_once() {
     );
     f.set_term(looped, Terminator::Br(head));
     f.set_term(exit, Terminator::Ret(Some(Operand::Value(a))));
-    let (_, size) = split_function(&mut f, &sfn(0, 1), &RT);
+    let (_, size) = split_function(&mut f, &sfn(0, 1), &runtime());
     assert_eq!(size, FRAME_PARAMS_OFF + 8);
     // `a` is read only through its slot outside the entry
     for b in &f.blocks {
@@ -315,9 +289,9 @@ fn a_propagating_return_rejects_the_result() {
     f.set_term(b, Terminator::Br(thrown));
     f.append_void(thrown, InstKind::ThrowSignal);
     f.set_term(thrown, Terminator::Ret(Some(Operand::ConstI64(0))));
-    split_function(&mut f, &sfn(0, 1), &RT);
-    assert_eq!(calls_to(&f, RT.throw), 1);
-    assert_eq!(calls_to(&f, RT.ret), 0);
+    split_function(&mut f, &sfn(0, 1), &runtime());
+    assert_eq!(calls_to(&f, runtime().throw.fid()), 1);
+    assert_eq!(calls_to(&f, runtime().ret.fid()), 0);
 }
 
 #[test]
@@ -326,15 +300,7 @@ fn the_sizes_reach_the_allocation_and_the_drop_only() {
     let mut alloc = Function::new("w", Type::Void);
     let b = alloc.add_block();
     let ph = Operand::ConstI64(s.size_placeholder);
-    alloc.append_inst(
-        b,
-        InstKind::Call(
-            torajs_core::ssa::CallTarget::post_settle(RT.obj_alloc),
-            vec![ph],
-        ),
-        Type::Ptr,
-        None,
-    );
+    alloc.append_inst(b, call_to(runtime().obj_alloc, vec![ph]), Type::Ptr, None);
     let p = alloc.add_param(Type::Ptr, "p");
     alloc.append_void(b, InstKind::Store(ph, Operand::Value(p), 0));
     alloc.set_term(b, Terminator::Ret(None));
@@ -346,7 +312,7 @@ fn the_sizes_reach_the_allocation_and_the_drop_only() {
     };
     let sizes: HashMap<i64, i64> = [(s.size_placeholder, 64)].into_iter().collect();
     let drops: HashSet<u32> = [2].into_iter().collect();
-    patch_sizes(&mut m, &RT, &sizes, &drops);
+    patch_sizes(&mut m, &runtime(), &sizes, &drops);
     let arg = |f: usize, i: usize| match &m.funcs[f].blocks[0].insts[i].kind {
         InstKind::Call(_, a) => a[0],
         InstKind::Store(v, _, _) => *v,
@@ -380,7 +346,7 @@ fn the_trace_visits_the_words_of_the_parked_point() {
     points::add_points(
         &mut t,
         &[vec![], vec![(64, false), (72, false)]],
-        RT.visit_sig,
+        runtime().visit_sig,
     );
     let idx: Vec<Operand> = (t.blocks.iter().flat_map(|b| &b.insts))
         .filter_map(|i| match &i.kind {
@@ -402,7 +368,7 @@ fn many_points_dispatch_through_a_binary_search() {
         f.append_void(b, direct(Vec::new()));
     }
     f.set_term(b, Terminator::Ret(None));
-    let (words, _) = split_function(&mut f, &sfn(0, 7), &RT);
+    let (words, _) = split_function(&mut f, &sfn(0, 7), &runtime());
     assert_eq!(words.len(), 9);
     let compares = |p: IPred| {
         (f.blocks.iter().flat_map(|b| &b.insts))

@@ -4,7 +4,7 @@
 //! the caller's reference to `left` (the append family) or only
 //! borrows it (the concat family).
 
-use torajs_core::ssa::{FuncId, Inst, InstKind, Module, Operand};
+use torajs_core::ssa::{FuncId, Inst, InstKind, Kernel, Module, Operand};
 
 /// The static shape of a string operand: an owned or borrowed Str
 /// cell, or a Substr view.
@@ -15,8 +15,8 @@ pub(crate) enum Kind {
 }
 
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct Kernel {
-    pub fid: FuncId,
+pub(crate) struct BinaryKernel {
+    target: Kernel,
     pub left: Kind,
     pub right: Kind,
     /// The kernel releases the caller's reference to `left`.
@@ -51,21 +51,21 @@ const SUBSTR_DROP: &str = "__torajs_substr_drop";
 
 /// The kernels a module declares.
 pub(crate) struct Kernels {
-    binary: Vec<Kernel>,
-    pub str_drop: FuncId,
-    substr_drop: Option<FuncId>,
+    binary: Vec<BinaryKernel>,
+    pub str_drop: Kernel,
+    substr_drop: Option<Kernel>,
 }
 
 impl Kernels {
     /// `None` when the module concatenates no strings at all, or
     /// lacks the drop the rewrites pair with.
     pub fn find(module: &Module) -> Option<Self> {
-        let find = |name: &str| crate::func_ids::find(module, name);
-        let binary: Vec<Kernel> = TABLE
+        let find = |name: &str| crate::func_ids::find_kernel(module, name);
+        let binary: Vec<BinaryKernel> = TABLE
             .iter()
             .filter_map(|&(name, left, right, consumes_left)| {
-                Some(Kernel {
-                    fid: find(name)?,
+                Some(BinaryKernel {
+                    target: find(name)?,
                     left,
                     right,
                     consumes_left,
@@ -87,15 +87,15 @@ impl Kernels {
         self.binary
             .iter()
             .filter(|k| !k.consumes_left)
-            .map(|k| k.fid)
+            .map(|k| k.target.fid())
     }
 
-    pub fn get(&self, fid: FuncId) -> Option<&Kernel> {
-        self.binary.iter().find(|k| k.fid == fid)
+    pub fn get(&self, fid: FuncId) -> Option<&BinaryKernel> {
+        self.binary.iter().find(|k| k.target.fid() == fid)
     }
 
     /// The kernel behind `inst` when it is a two-operand call to one.
-    pub fn call<'a>(&self, inst: &'a Inst) -> Option<(&Kernel, &'a [Operand])> {
+    pub fn call<'a>(&self, inst: &'a Inst) -> Option<(&BinaryKernel, &'a [Operand])> {
         match &inst.kind {
             InstKind::Call(fid, args) if args.len() == 2 => Some((self.get((*fid).fid())?, args)),
             _ => None,
@@ -103,7 +103,7 @@ impl Kernels {
     }
 
     pub fn is_drop(&self, fid: FuncId) -> bool {
-        fid == self.str_drop || Some(fid) == self.substr_drop
+        fid == self.str_drop.fid() || Some(fid) == self.substr_drop.map(Kernel::fid)
     }
 
     /// A call whose only effect is on its own operands' cells: one
@@ -114,11 +114,11 @@ impl Kernels {
 
     /// The kernel for `left ++ right` under the given shapes, when
     /// the module declares it.
-    pub fn flavor(&self, left: Kind, consumes_left: bool, right: Kind) -> Option<FuncId> {
+    pub fn flavor(&self, left: Kind, consumes_left: bool, right: Kind) -> Option<Kernel> {
         self.binary
             .iter()
             .find(|k| k.left == left && k.right == right && k.consumes_left == consumes_left)
-            .map(|k| k.fid)
+            .map(|k| k.target)
     }
 
     /// The value a result-less drop call releases.

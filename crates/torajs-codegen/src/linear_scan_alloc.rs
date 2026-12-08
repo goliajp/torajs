@@ -229,6 +229,7 @@ mod tests {
     use crate::isa::{Arm64, Isa};
     use crate::linear_scan::allocate_linear_scan;
     use crate::reg::Reg;
+    use crate::test_support::call_to;
     use torajs_core::ssa::{
         BinOp, Block, BlockId, FuncId, Function, Inst, InstKind, Operand, Terminator, Type,
         ValueId, ValueInfo,
@@ -252,10 +253,7 @@ mod tests {
         };
         let call = Inst {
             result: None,
-            kind: InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                Vec::new(),
-            ),
+            kind: call_to(FuncId(0), Vec::new()),
             origin: None,
         };
         let func = Function {

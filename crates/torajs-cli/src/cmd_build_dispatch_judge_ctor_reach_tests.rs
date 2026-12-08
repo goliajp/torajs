@@ -3,7 +3,9 @@
 //! dropped; `hooks_fixed` over the reads and writes whose role turns
 //! on whether their key is a literal.
 
-use torajs_core::ssa::{BlockId, Function, InstKind, Module, Operand, Terminator, Type, ValueId};
+use torajs_core::ssa::{
+    BlockId, CallTarget, Function, InstKind, Module, Operand, Terminator, Type, ValueId,
+};
 
 use crate::cmd_build_dispatch_judge_coerce_hooks::{DEFINER_KEYS, HOOK_KEYS, hooks_fixed};
 use crate::cmd_build_dispatch_judge_ctor_reach::ctor_cell_reachable;
@@ -32,7 +34,7 @@ fn read_with(
     let answer = f.append_inst(
         b,
         InstKind::Call(
-            torajs_core::ssa::CallTarget::post_settle(read),
+            CallTarget::post_settle(read),
             vec![Operand::Value(o), Operand::Value(key)],
         ),
         Type::Any,
@@ -89,7 +91,7 @@ fn pair_read_in(ret: bool, hand_out: bool, stack: bool) -> bool {
     let args = vec![Operand::Value(o), Operand::Value(k), Operand::Value(slot)];
     f.append_inst(
         b,
-        InstKind::Call(torajs_core::ssa::CallTarget::post_settle(read), args),
+        InstKind::Call(CallTarget::post_settle(read), args),
         Type::I64,
         None,
     );
@@ -97,10 +99,7 @@ fn pair_read_in(ret: bool, hand_out: bool, stack: bool) -> bool {
     let value = f.append_inst(b, load, Type::I64, None);
     if hand_out {
         let user = m.add_function(Function::new("user_fn", Type::Any));
-        let call = InstKind::Call(
-            torajs_core::ssa::CallTarget::post_settle(user),
-            vec![Operand::Value(slot)],
-        );
+        let call = InstKind::Call(CallTarget::post_settle(user), vec![Operand::Value(slot)]);
         f.append_inst(b, call, Type::Any, None);
     }
     f.set_term(b, Terminator::Ret(ret.then_some(Operand::Value(value))));
@@ -134,10 +133,7 @@ fn boxed_lit(m: &mut Module, f: &mut Function, s: &str) -> ValueId {
     let boxer = m.add_function(Function::new("__torajs_anyv_box_str_slot", Type::Any));
     f.append_inst(
         BlockId(0),
-        InstKind::Call(
-            torajs_core::ssa::CallTarget::post_settle(boxer),
-            vec![Operand::Value(lit)],
-        ),
+        InstKind::Call(CallTarget::post_settle(boxer), vec![Operand::Value(lit)]),
         Type::Any,
         None,
     )
@@ -171,7 +167,7 @@ fn hooks_with(
     args.push(Operand::Value(key));
     f.append_inst(
         b,
-        InstKind::Call(torajs_core::ssa::CallTarget::post_settle(callee), args),
+        InstKind::Call(CallTarget::post_settle(callee), args),
         Type::Any,
         None,
     );

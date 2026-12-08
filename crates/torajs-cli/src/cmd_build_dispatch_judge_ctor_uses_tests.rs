@@ -6,7 +6,8 @@
 use std::collections::HashSet;
 
 use torajs_core::ssa::{
-    BinOp, BlockId, FuncId, Function, Inst, InstKind, Module, Operand, Terminator, Type, ValueId,
+    BinOp, BlockId, CallTarget, FuncId, Function, Inst, InstKind, Module, Operand, Terminator,
+    Type, ValueId,
 };
 
 use crate::cmd_build_dispatch_judge_ctor_uses::{
@@ -47,7 +48,7 @@ impl Fixture {
         let fid = self.ext(name);
         self.f.append_inst(
             self.b,
-            InstKind::Call(torajs_core::ssa::CallTarget::post_settle(fid), args),
+            InstKind::Call(CallTarget::post_settle(fid), args),
             ty,
             None,
         )

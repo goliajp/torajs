@@ -8,6 +8,7 @@ use super::*;
 use crate::isa::Arm64;
 use crate::linear_scan::allocate_linear_scan;
 use crate::reg::{Gpr, Reg};
+use crate::test_support::call_to;
 use torajs_core::ssa::{Block, BlockId, FuncId, Inst, Type, ValueInfo};
 
 fn info(ty: Type) -> ValueInfo {
@@ -43,10 +44,7 @@ fn func(params: u32, values: Vec<ValueInfo>, blocks: Vec<Block>) -> Function {
 }
 
 fn call(result: u32, args: Vec<Operand>) -> Inst {
-    inst(
-        Some(result),
-        InstKind::Call(torajs_core::ssa::CallTarget::post_settle(FuncId(9)), args),
-    )
+    inst(Some(result), call_to(FuncId(9), args))
 }
 
 fn moves_from(f: &Function, arg: Gpr) -> bool {

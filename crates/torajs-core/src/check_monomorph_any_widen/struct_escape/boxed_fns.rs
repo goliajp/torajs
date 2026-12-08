@@ -29,8 +29,13 @@ use crate::check::{Checker, Type};
 /// every declaration whose function object may be called other than
 /// through its typed face.
 pub(super) fn mint_shells(c: &mut Checker, ast: &mut Ast) {
-    let mut names = face_names(c, ast);
-    let loose = super::decl_reads::loose_decls(c, ast);
+    // the shared reads borrow the program, so they end before it grows
+    let (mut names, loose) = {
+        let mut value_reads = ValueReads::default();
+        let names = face_names(c, ast, &mut value_reads);
+        let loose = super::decl_reads::loose_decls(c, ast, &mut value_reads);
+        (names, loose)
+    };
     // the reaction table finds the twin of each `then_bare` handler by
     // its declaration's address, so each one must be loose
     debug_assert!(
@@ -70,23 +75,38 @@ pub(super) fn mint_shells(c: &mut Checker, ast: &mut Ast) {
     }
 }
 
+/// The identifiers the program reads other than as a callee, gathered
+/// on first use.
+#[derive(Default)]
+pub(super) struct ValueReads<'a> {
+    names: Option<HashSet<&'a str>>,
+}
+
+impl<'a> ValueReads<'a> {
+    pub(super) fn names(&mut self, ast: &'a Ast) -> &HashSet<&'a str> {
+        self.names.get_or_insert_with(|| {
+            let callees: HashSet<ExprId> = (ast.exprs.iter())
+                .filter_map(|e| match e {
+                    Expr::Call { callee, .. } => Some(*callee),
+                    _ => None,
+                })
+                .collect();
+            (ast.exprs.iter().enumerate())
+                .filter_map(|(i, e)| match e {
+                    Expr::Ident(n) if !callees.contains(&ExprId(i as u32)) => Some(n.as_str()),
+                    _ => None,
+                })
+                .collect()
+        })
+    }
+}
+
 /// The declarations read as a value that fit a recorded face.
-fn face_names(c: &Checker, ast: &Ast) -> Vec<String> {
+fn face_names<'a>(c: &Checker, ast: &'a Ast, value_reads: &mut ValueReads<'a>) -> Vec<String> {
     if c.boxed_callees.faces.is_empty() {
         return Vec::new();
     }
-    let callees: HashSet<ExprId> = (ast.exprs.iter())
-        .filter_map(|e| match e {
-            Expr::Call { callee, .. } => Some(*callee),
-            _ => None,
-        })
-        .collect();
-    let read: HashSet<&str> = (ast.exprs.iter().enumerate())
-        .filter_map(|(i, e)| match e {
-            Expr::Ident(n) if !callees.contains(&ExprId(i as u32)) => Some(n.as_str()),
-            _ => None,
-        })
-        .collect();
+    let read = value_reads.names(ast);
     (ast.stmts.iter())
         .filter_map(|s| match s {
             Stmt::FnDecl { name, .. } if read.contains(name.as_str()) => Some(name.clone()),

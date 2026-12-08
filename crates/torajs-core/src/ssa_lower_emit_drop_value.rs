@@ -143,7 +143,7 @@ pub(crate) fn emit(ctx: &mut LowerCtx, val: Operand, ty: Type) {
         other => panic!("ssa-lower: no drop sequence for type {other:?}"),
     };
     ctx.f
-        .append_void(ctx.cur_block, InstKind::Call(drop_fid, vec![val]));
+        .append_void(ctx.cur_block, InstKind::call(drop_fid, vec![val]));
 }
 
 /// `Type::Arr` drop — NULL guard (regex/match no-match yields null),

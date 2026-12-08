@@ -151,6 +151,7 @@ mod tests {
     use crate::isa::arm64::enc;
     use crate::reg::Gpr;
     use crate::reloc::{CallTarget, RelocKind};
+    use crate::test_support::{call_through, call_to};
     use torajs_core::ssa::{
         Block, BlockId, FuncId, Function, Inst, InstKind, Operand, Terminator, Type, ValueId,
         ValueInfo,
@@ -197,10 +198,7 @@ mod tests {
                 id: BlockId(0),
                 insts: vec![Inst {
                     result: Some(v0),
-                    kind: InstKind::Call(
-                        torajs_core::ssa::CallTarget::post_settle(foo_id),
-                        Vec::new(),
-                    ),
+                    kind: call_to(foo_id, Vec::new()),
                     origin: None,
                 }],
                 term: Terminator::Ret(Some(Operand::Value(v0))),
@@ -289,12 +287,7 @@ mod tests {
                     },
                     Inst {
                         result: Some(v1),
-                        kind: InstKind::CallIndirect(
-                            torajs_core::ssa::IndirectTag::post_settle(),
-                            SigId(0),
-                            Operand::Value(v0),
-                            Vec::new(),
-                        ),
+                        kind: call_through(SigId(0), Operand::Value(v0), Vec::new()),
                         origin: None,
                     },
                 ],

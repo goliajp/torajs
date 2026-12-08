@@ -365,6 +365,7 @@ mod tests {
     fn ls_spill_end_to_end_byte_stream_has_str_and_ldr() {
         use crate::isa::arm64::enc;
         use crate::linear_scan::allocate_linear_scan;
+        use crate::test_support::call_to;
         use torajs_core::ssa::{
             BinOp, Block, BlockId, FuncId, Function, Inst, InstKind, Operand, Terminator, Type,
             ValueId, ValueInfo,
@@ -380,7 +381,7 @@ mod tests {
             });
             insts.push(Inst {
                 result: Some(ValueId(i as u32)),
-                kind: InstKind::Call(torajs_core::ssa::CallTarget::post_settle(f0), Vec::new()),
+                kind: call_to(f0, Vec::new()),
                 origin: None,
             });
         }

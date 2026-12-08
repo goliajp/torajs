@@ -232,7 +232,7 @@ fn take<const N: usize>(data: &mut &[u8]) -> Result<[u8; N], String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use torajs_core::ssa::{Function, StringLiteral, Type};
+    use torajs_core::ssa::{CallTarget, Function, StringLiteral, Type};
 
     #[test]
     fn facts_read_back() {
@@ -276,7 +276,7 @@ mod tests {
         let s = torajs_core::ssa::StringId(0);
         let lit = f.append_inst(b, InstKind::StaticStrRef(s), Type::Str, None);
         let boxed = InstKind::Call(
-            torajs_core::ssa::CallTarget::post_settle(FuncId(1)),
+            CallTarget::post_settle(FuncId(1)),
             vec![Operand::Value(lit)],
         );
         let boxed = f.append_inst(b, boxed, Type::Any, None);
@@ -286,7 +286,7 @@ mod tests {
             Operand::Value(p),
         ] {
             let call = InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
+                CallTarget::post_settle(FuncId(0)),
                 vec![Operand::Value(p), key],
             );
             f.append_inst(b, call, Type::I64, None);

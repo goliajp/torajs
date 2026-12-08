@@ -352,6 +352,7 @@ fn own_image(insts: &[Inst], image: ValueId, own: ValueId, test: &mut Inst) -> I
 #[cfg(test)]
 mod tests {
     use super::super::version_loops;
+    use crate::test_support::call_to;
     use torajs_core::ssa::{
         BinOp, Block, BlockId, FPred, FuncId, Function, IPred, Inst, InstKind, Module, Operand,
         Terminator, Type, ValueId, ValueInfo,
@@ -390,13 +391,7 @@ mod tests {
                 name: None,
             })
             .collect();
-        let mut body = vec![inst(
-            None,
-            InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                vec![v(1)],
-            ),
-        )];
+        let mut body = vec![inst(None, call_to(FuncId(0), vec![v(1)]))];
         body.extend(extra);
         body.push(inst(
             Some(4),
@@ -408,10 +403,7 @@ mod tests {
             inst(Some(3), InstKind::FCmp(pred, v(2), v(0))),
         ];
         let entry = vec![
-            inst(
-                Some(0),
-                InstKind::Call(torajs_core::ssa::CallTarget::post_settle(FuncId(0)), vec![]),
-            ),
+            inst(Some(0), call_to(FuncId(0), vec![])),
             inst(Some(1), InstKind::Copy(Type::I64, Operand::ConstI64(0))),
         ];
         let block = |id: u32, insts: Vec<Inst>, term: Terminator| Block {
@@ -506,26 +498,14 @@ mod tests {
             inst(Some(7), InstKind::BinOp(BinOp::FAdd, v(6), v(0))),
         ];
         assert_eq!(versioned_and_tested(summed), (1, 0));
-        let handed_over = vec![
-            image(),
-            inst(
-                None,
-                InstKind::Call(
-                    torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                    vec![v(6)],
-                ),
-            ),
-        ];
+        let handed_over = vec![image(), inst(None, call_to(FuncId(0), vec![v(6)]))];
         assert_eq!(versioned_and_tested(handed_over), (0, 1));
     }
 
     #[test]
     fn a_sum_with_a_value_no_fact_bounds_is_not_one_a_bound_informs() {
         let summed = vec![
-            inst(
-                Some(8),
-                InstKind::Call(torajs_core::ssa::CallTarget::post_settle(FuncId(0)), vec![]),
-            ),
+            inst(Some(8), call_to(FuncId(0), vec![])),
             inst(Some(6), InstKind::SiToFp(v(1))),
             inst(Some(7), InstKind::BinOp(BinOp::FAdd, v(8), v(6))),
         ];
@@ -560,13 +540,7 @@ mod tests {
 
     #[test]
     fn a_compared_image_read_elsewhere_stays_and_the_f64_test_gets_its_own() {
-        let shared = vec![inst(
-            None,
-            InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                vec![v(2)],
-            ),
-        )];
+        let shared = vec![inst(None, call_to(FuncId(0), vec![v(2)]))];
         let mut m = counting(FPred::Olt, shared);
         let stats = version_loops(&mut m);
         assert_eq!((stats.loops_versioned, stats.exit_tests), (0, 1));

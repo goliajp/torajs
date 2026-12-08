@@ -123,6 +123,7 @@ pub fn elide_immediate_rc_decs(module: &mut Module) -> RcDecImmediateStats {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::call_to;
     use torajs_core::ssa::{Block, BlockId, FuncId, Function, Inst, Terminator, Type, ValueInfo};
 
     const DEC: FuncId = FuncId(0);
@@ -175,30 +176,21 @@ mod tests {
     fn boxed(r: u32, tag: i64) -> Inst {
         Inst {
             result: Some(ValueId(r)),
-            kind: InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(BOX),
-                vec![Operand::ConstI64(tag), Operand::ConstI64(0)],
-            ),
+            kind: call_to(BOX, vec![Operand::ConstI64(tag), Operand::ConstI64(0)]),
             origin: None,
         }
     }
     fn dec(v: u32) -> Inst {
         Inst {
             result: None,
-            kind: InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(DEC),
-                vec![Operand::Value(ValueId(v))],
-            ),
+            kind: call_to(DEC, vec![Operand::Value(ValueId(v))]),
             origin: None,
         }
     }
     fn other(v: u32) -> Inst {
         Inst {
             result: None,
-            kind: InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(OTHER),
-                vec![Operand::Value(ValueId(v))],
-            ),
+            kind: call_to(OTHER, vec![Operand::Value(ValueId(v))]),
             origin: None,
         }
     }

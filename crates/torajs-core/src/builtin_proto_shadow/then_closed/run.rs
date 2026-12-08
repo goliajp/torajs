@@ -76,4 +76,30 @@ impl ShadowSet {
     pub(crate) fn carry_then_seed(&mut self, prev: &ShadowSet) {
         self.then.seeded_open |= prev.then.seeded_open;
     }
+
+    /// Forget the answers a run took, keeping what the scan found and
+    /// the seeded marks, for a run over the same module
+    /// (`Checker::rerun_pipeline`). Spelled out field by field so a new
+    /// field has to say whether it outlives a run.
+    pub(crate) fn clear_run_answers(&mut self) {
+        let ShadowSet {
+            all: _,
+            families: _,
+            methods: _,
+            symbol_hooks: _,
+            symbol_hook_opaque: _,
+            statics: _,
+            statics_opaque: _,
+            globals: _,
+            exec_written: _,
+            then:
+                ThenClosure {
+                    seeded_open: _,
+                    syntactic,
+                },
+            promise_pinned,
+        } = self;
+        *syntactic = OnceCell::new();
+        *promise_pinned = OnceCell::new();
+    }
 }

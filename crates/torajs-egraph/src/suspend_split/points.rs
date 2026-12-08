@@ -7,7 +7,9 @@
 
 use torajs_core::ssa::capture_box;
 use torajs_core::ssa::suspend::{FRAME_STATE_OFF, TRACE_STATE_WORD};
-use torajs_core::ssa::{BinOp, BlockId, Function, InstKind, Operand, SigId, Terminator, Type};
+use torajs_core::ssa::{
+    BinOp, BlockId, Function, IndirectTag, InstKind, Operand, SigId, Terminator, Type,
+};
 
 use super::cut::fresh_block;
 use super::trace::Word;
@@ -69,7 +71,7 @@ pub(super) fn add_points(trace: &mut Function, words: &[Vec<Word>], visit_sig: S
             trace.append_void(
                 at,
                 InstKind::CallIndirect(
-                    torajs_core::ssa::IndirectTag::post_settle(),
+                    IndirectTag::post_settle(),
                     visit_sig,
                     Operand::Value(visit),
                     args,

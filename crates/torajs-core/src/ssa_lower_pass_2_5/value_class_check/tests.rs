@@ -95,7 +95,7 @@ fn the_shapes_of_a_value_class_today_agree() {
         let c = cell(f, b, 0);
         f.append_void(
             b,
-            InstKind::Call(crate::ssa::CallTarget::post_settle(PUSH), vec![xs, c]),
+            InstKind::call(crate::ssa::CallTarget::post_settle(PUSH), vec![xs, c]),
         );
         let slot = f.append_inst(b, InstKind::Alloca(Type::Obj(StructId(0))), Type::Ptr, None);
         f.append_void(b, InstKind::Store(c, Operand::Value(slot), 0));
@@ -131,7 +131,7 @@ fn passing_a_cell_as_any_is_reported() {
         let c = cell(f, b, 0);
         f.append_void(
             b,
-            InstKind::Call(crate::ssa::CallTarget::post_settle(TAKES_ANY), vec![c]),
+            InstKind::call(crate::ssa::CallTarget::post_settle(TAKES_ANY), vec![c]),
         );
     });
     reports(&m, "passed");
@@ -144,7 +144,7 @@ fn a_runtime_entry_reading_the_slots_is_reported() {
         let xs = array(f, b);
         f.append_void(
             b,
-            InstKind::Call(crate::ssa::CallTarget::post_settle(SORT), vec![xs]),
+            InstKind::call(crate::ssa::CallTarget::post_settle(SORT), vec![xs]),
         );
     });
     reports(&m, "passed");

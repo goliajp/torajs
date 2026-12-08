@@ -4,7 +4,8 @@
 //! -triple=x86_64`, Intel syntax) assembles the same text into,
 //! written out literally.
 
-use torajs_core::ssa::{FuncId, InstKind, Type};
+use crate::test_support::call_to;
+use torajs_core::ssa::{FuncId, Type};
 use torajs_x86::{Gpr as X, Mem, call_rel32, mov_mr, mov32_rr, movzx8_rr};
 
 use super::call_tests::{g, site};
@@ -12,10 +13,7 @@ use super::tests::check;
 use crate::reg::{Gpr, Reg};
 
 fn call_into(ty: Type, home: Reg) -> Vec<u8> {
-    let kind = InstKind::Call(
-        torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-        Vec::new(),
-    );
+    let kind = call_to(FuncId(0), Vec::new());
     site(&[ty], (kind, true), &[(0, home)], &[], &[]).0
 }
 

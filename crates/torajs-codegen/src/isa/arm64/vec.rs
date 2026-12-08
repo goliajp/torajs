@@ -258,6 +258,7 @@ mod tests {
     use crate::isa::Arm64;
     use crate::isa::arm64::enc;
     use crate::linear_scan::allocate_linear_scan;
+    use crate::test_support::call_to;
     use torajs_core::ssa::{BinOp, FuncId, Function, InstKind, Terminator, Type};
 
     const V: Type = Type::Vec(VecShape::I64x2);
@@ -442,10 +443,7 @@ mod tests {
         let (mut func, [_, a, c, ..]) = lanes_func();
         let call = Inst {
             result: None,
-            kind: InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                Vec::new(),
-            ),
+            kind: call_to(FuncId(0), Vec::new()),
             origin: None,
         };
         // between the loads and their use
@@ -518,10 +516,7 @@ mod tests {
         );
         f.blocks[b1.0 as usize].insts.push(Inst {
             result: None,
-            kind: InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                Vec::new(),
-            ),
+            kind: call_to(FuncId(0), Vec::new()),
             origin: None,
         });
         f.set_term(b1, Terminator::Ret(Some(Operand::ConstI64(0))));

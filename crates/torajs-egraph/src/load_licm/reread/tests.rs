@@ -1,4 +1,5 @@
 use super::*;
+use crate::test_support::call_to;
 use torajs_core::ssa::{Block, FuncId, IPred, Inst, Terminator, Type, ValueInfo};
 
 fn reread(m: &mut Module) -> LoadRereadStats {
@@ -37,10 +38,7 @@ fn v(i: u32) -> Operand {
 }
 
 fn call(f: u32, args: Vec<Operand>) -> Inst {
-    mk(
-        None,
-        InstKind::Call(torajs_core::ssa::CallTarget::post_settle(FuncId(f)), args),
-    )
+    mk(None, call_to(FuncId(f), args))
 }
 
 fn block(id: u32, insts: Vec<Inst>, term: Terminator) -> Block {
@@ -122,10 +120,7 @@ fn heap_entry() -> Vec<Block> {
         0,
         vec![mk(
             Some(0),
-            InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(FuncId(ALLOC)),
-                vec![Operand::ConstI64(8)],
-            ),
+            call_to(FuncId(ALLOC), vec![Operand::ConstI64(8)]),
         )],
         Terminator::Br(BlockId(1)),
     )]
@@ -192,10 +187,7 @@ fn two_ways_in_get_a_preheader() {
             0,
             vec![mk(
                 Some(0),
-                InstKind::Call(
-                    torajs_core::ssa::CallTarget::post_settle(FuncId(ALLOC)),
-                    vec![Operand::ConstI64(8)],
-                ),
+                call_to(FuncId(ALLOC), vec![Operand::ConstI64(8)]),
             )],
             Terminator::CondBr {
                 cond: Operand::ConstBool(true),

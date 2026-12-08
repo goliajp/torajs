@@ -42,8 +42,8 @@
 //! time a site is found, so a program without one pays nothing.
 
 use torajs_core::ssa::{
-    BinOp, BlockId, FnName, FuncId, Function, IPred, Inst, InstKind, Module, Operand, Terminator,
-    Type, ValueId, visit_value_operands,
+    BinOp, BlockId, FnName, FuncId, Function, IPred, Inst, InstKind, Kernel, Module, Operand,
+    Terminator, Type, ValueId, visit_value_operands,
 };
 
 use torajs_core::ssa::dominator::DominatorTree;
@@ -99,11 +99,19 @@ pub(super) fn fuse_slot_stores(module: &mut Module) -> u32 {
         .map(|(fi, f)| (fi, sites(f, &ids)))
         .filter(|(_, s)| !s.is_empty())
         .collect();
+    if plans.is_empty() {
+        return 0;
+    }
+    let lit_taken = crate::func_ids::has_non_kernel(module, CONCAT_LIT_OVER);
+    let cat_taken = crate::func_ids::has_non_kernel(module, CONCAT_OVER);
     let mut lit_over = None;
     let mut cat_over = None;
     let mut fused = 0;
     for (fi, sites) in plans {
         for site in sites.into_iter().rev() {
+            if (site.lit && lit_taken) || (!site.lit && cat_taken) {
+                continue;
+            }
             let over = if site.lit {
                 *lit_over.get_or_insert_with(|| declare(module, CONCAT_LIT_OVER, 3))
             } else {
@@ -118,7 +126,7 @@ pub(super) fn fuse_slot_stores(module: &mut Module) -> u32 {
 
 /// Declare `name(base, idx, guard, <operands>) -> str` with `operands`
 /// trailing i64 / str parameters as the concat it stands for takes.
-fn declare(module: &mut Module, name: &'static str, operands: usize) -> FuncId {
+fn declare(module: &mut Module, name: &'static str, operands: usize) -> Kernel {
     let mut f = Function::new(FnName::from_static(name), Type::Str);
     for ty in [Type::Ptr, Type::I64, Type::I64, Type::Str] {
         f.add_unnamed_param(ty);
@@ -131,9 +139,7 @@ fn declare(module: &mut Module, name: &'static str, operands: usize) -> FuncId {
     for &ty in rest {
         f.add_unnamed_param(ty);
     }
-    let id = FuncId(module.funcs.len() as u32);
-    module.funcs.push(f);
-    id
+    Kernel::declare_outside_table(module, f)
 }
 
 /// What a site check reads off its function.
@@ -423,7 +429,7 @@ impl Shape<'_> {
 
 /// Apply one site: the concat moves to the end of its block as the
 /// `_over` call, and the store's read, release and store go.
-fn rewrite(func: &mut Function, site: Site, over: FuncId) {
+fn rewrite(func: &mut Function, site: Site, over: Kernel) {
     let concat = func.blocks[site.x].insts.remove(site.at);
     let InstKind::Call(_, args) = concat.kind else {
         unreachable!("a site starts at a call");
@@ -436,7 +442,7 @@ fn rewrite(func: &mut Function, site: Site, over: FuncId) {
     call_args.extend(args);
     func.blocks[site.x].insts.push(Inst {
         result: concat.result,
-        kind: InstKind::Call(torajs_core::ssa::CallTarget::post_settle(over), call_args),
+        kind: InstKind::call(over, call_args),
         origin: concat.origin,
     });
     let s = &mut func.blocks[site.s].insts;
@@ -448,6 +454,7 @@ fn rewrite(func: &mut Function, site: Site, over: FuncId) {
 mod tests {
     use super::super::test_support::*;
     use super::*;
+    use crate::test_support::call_to;
 
     const BITS: i64 = 0x78;
     const META: i64 = 0x1012;
@@ -463,8 +470,8 @@ mod tests {
     fn concat_lit_of(result: u32, a: u32) -> Inst {
         inst(
             Some(result),
-            InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(STR_CONCAT_LIT),
+            call_to(
+                STR_CONCAT_LIT,
                 vec![v(a), Operand::ConstI64(BITS), Operand::ConstI64(META)],
             ),
         )
@@ -518,6 +525,7 @@ mod tests {
         let mut m = the_shape();
         assert_eq!(fuse_slot_stores(&mut m), 1);
         let over = FuncId(BODY as u32 + 1);
+        assert!(m.kernel(over).is_some());
         assert_eq!(m.funcs[over.0 as usize].name, CONCAT_LIT_OVER);
         assert_eq!(m.funcs[over.0 as usize].params.len(), 6);
         let body = &m.funcs[BODY];
@@ -527,8 +535,8 @@ mod tests {
             body.blocks[0].insts[1],
             inst(
                 Some(1),
-                InstKind::Call(
-                    torajs_core::ssa::CallTarget::post_settle(over),
+                call_to(
+                    over,
                     vec![
                         v(8),
                         v(2),

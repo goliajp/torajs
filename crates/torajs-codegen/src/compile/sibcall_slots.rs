@@ -80,6 +80,7 @@ pub(crate) fn of<I: Isa>(module: &Module) -> Vec<u32> {
 mod tests {
     use super::of;
     use crate::isa::{Arm64, X86_64};
+    use crate::test_support::call_to;
     use torajs_core::ssa::{FuncId, Function, InstKind, Module, Operand, Terminator, Type};
 
     const WIDE: FuncId = FuncId(0);
@@ -105,7 +106,7 @@ mod tests {
     }
 
     fn call(args: Vec<Operand>) -> InstKind {
-        InstKind::Call(torajs_core::ssa::CallTarget::post_settle(WIDE), args)
+        call_to(WIDE, args)
     }
 
     fn addr(_: Vec<Operand>) -> InstKind {

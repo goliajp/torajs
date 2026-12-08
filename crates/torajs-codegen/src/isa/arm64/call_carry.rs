@@ -94,8 +94,9 @@ pub(crate) fn reload(bytes: &mut Vec<u8>, (reg, off): (Reg, u32)) {
 
 #[cfg(test)]
 mod tests {
+    use crate::test_support::call_to;
     use torajs_core::ssa::id_hash::HashMap;
-    use torajs_core::ssa::{FuncId, Function, Inst, InstKind, Operand, Type, ValueId};
+    use torajs_core::ssa::{FuncId, Function, Inst, Operand, Type, ValueId};
 
     use super::super::ModuleFacts;
     use super::super::cold_tail::ColdTail;
@@ -114,7 +115,7 @@ mod tests {
     fn call(args: Vec<Operand>) -> Inst {
         Inst {
             result: None,
-            kind: InstKind::Call(torajs_core::ssa::CallTarget::post_settle(FuncId(0)), args),
+            kind: call_to(FuncId(0), args),
             origin: None,
         }
     }

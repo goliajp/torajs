@@ -1,6 +1,7 @@
 use super::*;
 use crate::interval;
-use torajs_core::ssa::{Block, FPred, Inst, Terminator, Type, ValueInfo};
+use crate::test_support::call_to;
+use torajs_core::ssa::{Block, FPred, FuncId, Inst, Terminator, Type, ValueInfo};
 
 fn v(id: u32) -> Operand {
     Operand::Value(ValueId(id))
@@ -73,13 +74,7 @@ pub(super) fn counting_loop(pred: FPred, body_extra: Vec<Inst>) -> Module {
             block(
                 0,
                 vec![
-                    inst(
-                        0,
-                        InstKind::Call(
-                            torajs_core::ssa::CallTarget::post_settle(torajs_core::ssa::FuncId(0)),
-                            vec![],
-                        ),
-                    ),
+                    inst(0, call_to(FuncId(0), vec![])),
                     inst(1, InstKind::Copy(Type::I64, Operand::ConstI64(0))),
                     inst(2, InstKind::Copy(Type::I64, Operand::ConstI64(0))),
                 ],
@@ -369,16 +364,9 @@ fn a_value_the_loop_divides_by_gets_the_divisor_window() {
         ty: Type::F64,
         name: None,
     });
-    m.funcs[1].blocks[0].insts.insert(
-        1,
-        inst(
-            9,
-            InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(torajs_core::ssa::FuncId(0)),
-                vec![],
-            ),
-        ),
-    );
+    m.funcs[1].blocks[0]
+        .insts
+        .insert(1, inst(9, call_to(FuncId(0), vec![])));
     let stats = version_loops(&mut m);
     assert_eq!(stats.loops_versioned, 1);
     assert_eq!(stats.values_converted, 1);
@@ -460,16 +448,9 @@ fn a_cell_started_from_a_source_runs_on_its_image() {
             name: None,
         });
     }
-    f.blocks[0].insts.insert(
-        1,
-        inst(
-            9,
-            InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(torajs_core::ssa::FuncId(0)),
-                vec![],
-            ),
-        ),
-    );
+    f.blocks[0]
+        .insts
+        .insert(1, inst(9, call_to(FuncId(0), vec![])));
     f.blocks[0]
         .insts
         .insert(2, inst(10, InstKind::Copy(Type::F64, v(9))));

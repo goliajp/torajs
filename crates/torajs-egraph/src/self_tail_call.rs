@@ -49,8 +49,8 @@
 use crate::id_hash::HashMap;
 
 use torajs_core::ssa::{
-    Block, BlockId, FuncId, IPred, Inst, InstKind, Module, Operand, Terminator, Type, ValueId,
-    ValueInfo,
+    Block, BlockId, FuncId, IPred, Inst, InstKind, Kernel, Module, Operand, Terminator, Type,
+    ValueId, ValueInfo,
 };
 
 use crate::slot_forward::rewrite_operands;
@@ -82,8 +82,8 @@ pub fn eliminate_self_tail_calls(module: &mut Module) -> SelfTailCallStats {
     // Legacy probe shape only; the inline `GlobalRef` + `Load` probe
     // needs no fid (match_shape::tail_probe).
     let throw_fid = find_func(module, THROW_CHECK);
-    let inc_fid = find_func(module, ANYV_INC);
-    let dec_fid = find_func(module, ANYV_DEC);
+    let inc_fid = crate::func_ids::find_kernel(module, ANYV_INC);
+    let dec_fid = crate::func_ids::find_kernel(module, ANYV_DEC);
     for fi in 0..module.funcs.len() {
         rewrite_function(module, fi, throw_fid, inc_fid, dec_fid, &mut stats);
     }
@@ -113,14 +113,21 @@ fn rewrite_function(
     module: &mut Module,
     fi: usize,
     throw_fid: Option<FuncId>,
-    inc_fid: Option<FuncId>,
-    dec_fid: Option<FuncId>,
+    inc_fid: Option<Kernel>,
+    dec_fid: Option<Kernel>,
     stats: &mut SelfTailCallStats,
 ) {
     let Some(user_params) = closure_entry_params(module, fi) else {
         return;
     };
-    let sites = match_sites(module, fi, throw_fid, dec_fid, &user_params, stats);
+    let sites = match_sites(
+        module,
+        fi,
+        throw_fid,
+        dec_fid.map(Kernel::fid),
+        &user_params,
+        stats,
+    );
     if sites.is_empty() {
         return;
     }
@@ -277,8 +284,8 @@ fn rewrite_site(
     argc_var: ValueId,
     param_vars: &[ValueId],
     param_tys: &[Type],
-    inc_fid: Option<FuncId>,
-    dec_fid: Option<FuncId>,
+    inc_fid: Option<Kernel>,
+    dec_fid: Option<Kernel>,
 ) {
     let call_blk = BlockId(func.blocks.len() as u32);
     let rebind_blk = BlockId(func.blocks.len() as u32 + 1);
@@ -296,7 +303,7 @@ fn rewrite_site(
     };
     let (mut ok_decs, mut scope_drops) = (Vec::new(), Vec::new());
     for inst in &func.blocks[ok.0 as usize].insts {
-        match released_by(inst, dec_fid) {
+        match released_by(inst, dec_fid.map(Kernel::fid)) {
             Some(d) if user_args.iter().any(|a| operand_eq(a, &d)) => ok_decs.push(d),
             Some(_) => scope_drops.push(inst.clone()),
             None => {}
@@ -373,10 +380,10 @@ fn copy_inst(ty: Type, dst: ValueId, src: Operand) -> Inst {
     }
 }
 
-fn void_call(fid: FuncId, args: Vec<Operand>) -> Inst {
+fn void_call(kernel: Kernel, args: Vec<Operand>) -> Inst {
     Inst {
         result: None,
-        kind: InstKind::Call(torajs_core::ssa::CallTarget::post_settle(fid), args),
+        kind: InstKind::call(kernel, args),
         origin: None,
     }
 }
@@ -384,6 +391,7 @@ fn void_call(fid: FuncId, args: Vec<Operand>) -> Inst {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::{call_through, call_to};
     use torajs_core::ssa::SigId;
 
     fn extern_fn(name: &str) -> torajs_core::ssa::Function {
@@ -410,9 +418,9 @@ mod tests {
     /// cond_br c, throw, ok` / `throw: ret 0` / `ok: ret r`.
     fn self_tail_module() -> Module {
         let mut m = Module::default();
-        m.funcs.push(extern_fn(THROW_CHECK)); // FuncId(0)
-        m.funcs.push(extern_fn(ANYV_INC)); // FuncId(1)
-        m.funcs.push(extern_fn(ANYV_DEC)); // FuncId(2)
+        Kernel::declare_outside_table(&mut m, extern_fn(THROW_CHECK)); // FuncId(0)
+        Kernel::declare_outside_table(&mut m, extern_fn(ANYV_INC)); // FuncId(1)
+        Kernel::declare_outside_table(&mut m, extern_fn(ANYV_DEC)); // FuncId(2)
         m.signatures
             .push((vec![Type::Ptr, Type::I64, Type::Any], Type::Any)); // SigId(0)
         let sig = SigId(0);
@@ -443,20 +451,12 @@ mod tests {
                     },
                     Inst {
                         result: Some(ValueId(5)),
-                        kind: InstKind::CallIndirect(
-                            torajs_core::ssa::IndirectTag::post_settle(),
-                            sig,
-                            v(4),
-                            vec![v(3), Operand::ConstI64(1), v(2)],
-                        ),
+                        kind: call_through(sig, v(4), vec![v(3), Operand::ConstI64(1), v(2)]),
                         origin: None,
                     },
                     Inst {
                         result: Some(ValueId(6)),
-                        kind: InstKind::Call(
-                            torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                            vec![],
-                        ),
+                        kind: call_to(FuncId(0), vec![]),
                         origin: None,
                     },
                     Inst {
@@ -561,10 +561,7 @@ mod tests {
         // shape the rebind protocol knows
         m.funcs[3].blocks[2].insts.push(Inst {
             result: None,
-            kind: InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(FuncId(2)),
-                vec![Operand::Value(ValueId(0))],
-            ),
+            kind: call_to(FuncId(2), vec![Operand::Value(ValueId(0))]),
             origin: None,
         });
         let stats = eliminate_self_tail_calls(&mut m);

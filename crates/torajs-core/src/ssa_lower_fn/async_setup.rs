@@ -244,10 +244,10 @@ pub(crate) fn install(
     module.suspend_runtime = Some(SuspendRuntime {
         trace_links: calls.trace_links.fid(),
         visit_sig: calls.visit_sig,
-        await_promise: calls.await_promise.fid(),
-        await_direct: calls.await_direct.fid(),
-        ret: calls.ret.fid(),
-        throw: calls.throw.fid(),
+        await_promise: calls.await_promise,
+        await_direct: calls.await_direct,
+        ret: calls.ret,
+        throw: calls.throw,
         obj_alloc: intrinsics.obj_alloc.fid(),
         obj_drop_sized: intrinsics.obj_drop_sized.fid(),
     });

@@ -1,3 +1,4 @@
+use crate::test_support::call_to;
 use torajs_core::ssa::id_hash::HashMap;
 use torajs_core::ssa::{FuncId, Operand, ValueId};
 
@@ -17,7 +18,7 @@ fn words(bytes: &[u8]) -> Vec<u32> {
 fn call(fid: FuncId, args: Vec<Operand>) -> Inst {
     Inst {
         result: Some(ValueId(2)),
-        kind: InstKind::Call(torajs_core::ssa::CallTarget::post_settle(fid), args),
+        kind: call_to(fid, args),
         origin: None,
     }
 }

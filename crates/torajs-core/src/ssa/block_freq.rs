@@ -163,7 +163,7 @@ mod tests {
     fn call() -> Inst {
         Inst {
             result: None,
-            kind: InstKind::Call(crate::ssa::CallTarget::post_settle(FuncId(0)), vec![]),
+            kind: InstKind::call(crate::ssa::CallTarget::post_settle(FuncId(0)), vec![]),
             origin: None,
         }
     }
@@ -553,7 +553,7 @@ mod tests {
             0,
             inst(
                 7,
-                InstKind::Call(crate::ssa::CallTarget::post_settle(FuncId(0)), vec![]),
+                InstKind::call(crate::ssa::CallTarget::post_settle(FuncId(0)), vec![]),
             ),
         );
         assert_eq!(pair(insts), vec![1024, 1024, 1024, 1024]);

@@ -118,6 +118,7 @@ mod tests {
     use crate::compile::{ModuleFacts, compile_function_with};
     use crate::isa::Isa;
     use crate::linear_scan::allocate_linear_scan;
+    use crate::test_support::call_to;
     use torajs_core::ssa::{BinOp, FuncId, InstKind, Operand, Terminator, Type};
 
     /// Registers an instruction word of a function's entry writes:
@@ -163,15 +164,7 @@ mod tests {
         let mut f = Function::new("f", Type::I64);
         let entry = f.add_block();
         let [a, b, c] = ["a", "b", "c"].map(|n| f.add_param(Type::I64, n));
-        f.append_inst(
-            entry,
-            InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                Vec::new(),
-            ),
-            Type::I64,
-            None,
-        );
+        f.append_inst(entry, call_to(FuncId(0), Vec::new()), Type::I64, None);
         let add = |f: &mut Function, x, y| {
             let kind = InstKind::BinOp(BinOp::Add, Operand::Value(x), Operand::Value(y));
             f.append_inst(entry, kind, Type::I64, None)

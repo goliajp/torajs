@@ -264,6 +264,7 @@ fn extend_intervals_loop_aware(
 
 #[cfg(test)]
 mod tests {
+    use crate::test_support::call_to;
     mod dead_def;
     mod params;
 
@@ -676,10 +677,7 @@ mod tests {
                 id: BlockId(0),
                 insts: vec![Inst {
                     result: Some(c),
-                    kind: InstKind::Call(
-                        torajs_core::ssa::CallTarget::post_settle(FuncId(7)),
-                        vec![Operand::Value(a), Operand::Value(b)],
-                    ),
+                    kind: call_to(FuncId(7), vec![Operand::Value(a), Operand::Value(b)]),
                     origin: None,
                 }],
                 term: Terminator::Ret(Some(Operand::Value(c))),

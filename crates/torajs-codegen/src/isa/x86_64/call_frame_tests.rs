@@ -3,7 +3,8 @@
 //! that arrive on the stack. Checked against the encoder and against
 //! GNU as (`as --64`, Intel syntax) bytes written out literally.
 
-use torajs_core::ssa::{FuncId, Inst, InstKind, Operand, Type, ValueId};
+use crate::test_support::call_to;
+use torajs_core::ssa::{FuncId, Inst, Operand, Type, ValueId};
 use torajs_x86::{Gpr as X, Mem, add_ri, call_rel32, mov_mi32, mov_rm, mov_rr, mov32_ri, pop_r};
 use torajs_x86::{push_r, ret, sub_ri};
 
@@ -14,7 +15,7 @@ const I: Type = Type::I64;
 fn call(result: Option<u32>, args: Vec<Operand>) -> Inst {
     Inst {
         result: result.map(ValueId),
-        kind: InstKind::Call(torajs_core::ssa::CallTarget::post_settle(FuncId(1)), args),
+        kind: call_to(FuncId(1), args),
         origin: None,
     }
 }

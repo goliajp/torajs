@@ -381,6 +381,7 @@ fn promote_loop(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::call_to;
     use torajs_core::ssa::{BinOp, FuncId, IPred};
 
     fn promote(m: &mut Module) -> LenPromoteStats {
@@ -420,10 +421,7 @@ mod tests {
                 id: BlockId(0),
                 insts: vec![inst(
                     Some(ValueId(0)),
-                    InstKind::Call(
-                        torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                        vec![Operand::ConstI64(8)],
-                    ),
+                    call_to(FuncId(0), vec![Operand::ConstI64(8)]),
                 )],
                 term: Terminator::Br(BlockId(1)),
             },
@@ -519,10 +517,7 @@ mod tests {
     fn a_push_in_the_loop_leaves_it_in_memory() {
         let push = inst(
             Some(ValueId(4)),
-            InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(FuncId(1)),
-                vec![v(0), Operand::ConstI64(1)],
-            ),
+            call_to(FuncId(1), vec![v(0), Operand::ConstI64(1)]),
         );
         let mut m = pop_loop(vec![push], vec![]);
         assert_eq!(promote(&mut m).cells_promoted, 0);
@@ -537,13 +532,7 @@ mod tests {
 
     #[test]
     fn a_guard_call_sees_the_word_and_is_followed_by_a_reread() {
-        let guard = inst(
-            None,
-            InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(FuncId(2)),
-                vec![v(0)],
-            ),
-        );
+        let guard = inst(None, call_to(FuncId(2), vec![v(0)]));
         let mut m = pop_loop(vec![guard], vec![]);
         assert_eq!(promote(&mut m).cells_promoted, 1);
         let b = &m.funcs[4].blocks[2].insts;
@@ -559,13 +548,7 @@ mod tests {
             Some(ValueId(4)),
             InstKind::BitCastF64ToI64(Operand::ConstF64(1.0)),
         );
-        let push = inst(
-            Some(ValueId(5)),
-            InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(FuncId(5)),
-                vec![v(0), v(4)],
-            ),
-        );
+        let push = inst(Some(ValueId(5)), call_to(FuncId(5), vec![v(0), v(4)]));
         let mut m = pop_loop(vec![bits, push], vec![]);
         let vals = &mut m.funcs[4].values;
         vals[4].ty = Type::I64;
@@ -585,13 +568,7 @@ mod tests {
 
     #[test]
     fn an_unrelated_call_after_the_store_sees_the_new_length() {
-        let print = inst(
-            None,
-            InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(FuncId(3)),
-                vec![Operand::ConstF64(1.0)],
-            ),
-        );
+        let print = inst(None, call_to(FuncId(3), vec![Operand::ConstF64(1.0)]));
         let mut m = pop_loop(vec![], vec![print]);
         assert_eq!(promote(&mut m).cells_promoted, 1);
         let b = &m.funcs[4].blocks[2].insts;

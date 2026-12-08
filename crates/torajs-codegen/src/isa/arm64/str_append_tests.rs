@@ -1,3 +1,4 @@
+use crate::test_support::call_to;
 use torajs_core::ssa::id_hash::HashMap;
 
 use torajs_abi::str::LIT_META_LEN_SHIFT;
@@ -26,7 +27,7 @@ fn meta(units: u64, flags: u16) -> i64 {
 fn call(args: Vec<Operand>) -> Inst {
     Inst {
         result: Some(ValueId(1)),
-        kind: InstKind::Call(torajs_core::ssa::CallTarget::post_settle(OP.func), args),
+        kind: call_to(OP.func, args),
         origin: None,
     }
 }
@@ -60,8 +61,8 @@ fn only_constant_literal_appends_open_inline() {
     // another callee
     let other = Inst {
         result: Some(ValueId(1)),
-        kind: InstKind::Call(
-            torajs_core::ssa::CallTarget::post_settle(FuncId(8)),
+        kind: call_to(
+            FuncId(8),
             vec![acc(), Operand::ConstI64(0x2c), Operand::ConstI64(ascii)],
         ),
         origin: None,

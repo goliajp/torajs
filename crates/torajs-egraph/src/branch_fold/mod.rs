@@ -252,7 +252,8 @@ pub(crate) fn sweep_unreachable_blocks(func: &mut Function) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use torajs_core::ssa::{BinOp, Block, IPred, Inst, Type, ValueInfo};
+    use crate::test_support::call_to;
+    use torajs_core::ssa::{BinOp, Block, FuncId, IPred, Inst, Type, ValueInfo};
 
     fn inst(result: u32, kind: InstKind) -> Inst {
         Inst {
@@ -515,15 +516,7 @@ mod tests {
                 block(
                     0,
                     vec![
-                        inst(
-                            0,
-                            InstKind::Call(
-                                torajs_core::ssa::CallTarget::post_settle(
-                                    torajs_core::ssa::FuncId(0),
-                                ),
-                                vec![],
-                            ),
-                        ),
+                        inst(0, call_to(FuncId(0), vec![])),
                         inst(1, InstKind::ICmp(IPred::Sgt, v(0), c(5))),
                     ],
                     Terminator::CondBr {
@@ -562,15 +555,7 @@ mod tests {
                 block(
                     0,
                     vec![
-                        inst(
-                            0,
-                            InstKind::Call(
-                                torajs_core::ssa::CallTarget::post_settle(
-                                    torajs_core::ssa::FuncId(0),
-                                ),
-                                vec![],
-                            ),
-                        ),
+                        inst(0, call_to(FuncId(0), vec![])),
                         inst(1, InstKind::ICmp(IPred::Ne, v(0), v(0))),
                     ],
                     Terminator::CondBr {

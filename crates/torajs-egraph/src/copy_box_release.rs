@@ -22,9 +22,7 @@
 use torajs_core::ssa::capture_box::release_copy_inline;
 use torajs_core::ssa::dominator::DominatorTree;
 use torajs_core::ssa::loop_analysis::LoopAnalysis;
-use torajs_core::ssa::{
-    BlockId, CallTarget, FuncId, Function, InstKind, Module, Operand, Terminator,
-};
+use torajs_core::ssa::{BlockId, FuncId, Function, InstKind, Kernel, Module, Operand, Terminator};
 
 const ENTRY: &str = "__torajs_capture_box_release_copy";
 const FREE: &str = "__torajs_obj_drop_sized";
@@ -42,7 +40,7 @@ pub fn open_loop_releases(module: &mut Module) -> CopyBoxReleaseStats {
     let Some(entry) = crate::func_ids::find(module, ENTRY) else {
         return stats;
     };
-    let Some(free) = crate::func_ids::find(module, FREE) else {
+    let Some(free) = crate::func_ids::find_kernel(module, FREE) else {
         return stats;
     };
     for func in module.funcs.iter_mut() {
@@ -56,7 +54,7 @@ pub fn open_loop_releases(module: &mut Module) -> CopyBoxReleaseStats {
 fn open_in_function(
     func: &mut Function,
     entry: FuncId,
-    free: FuncId,
+    free: Kernel,
     stats: &mut CopyBoxReleaseStats,
 ) {
     let sites: Vec<(BlockId, usize)> = func
@@ -88,7 +86,7 @@ fn open_in_function(
 
 /// `block`: … · the inline release, which ends in its join block |
 /// join: what followed the call, and the block's old terminator.
-fn open(func: &mut Function, block: BlockId, at: usize, free: FuncId) {
+fn open(func: &mut Function, block: BlockId, at: usize, free: Kernel) {
     let b = block.0 as usize;
     let tail = func.blocks[b].insts.split_off(at + 1);
     let call = func.blocks[b].insts.pop().expect("the call is at `at`");
@@ -99,7 +97,7 @@ fn open(func: &mut Function, block: BlockId, at: usize, free: FuncId) {
         unreachable!("the Copy release takes the box's value-word pointer")
     };
     let term = std::mem::replace(&mut func.blocks[b].term, Terminator::Unreachable);
-    let join = release_copy_inline(func, block, *slot, CallTarget::post_settle(free), false);
+    let join = release_copy_inline(func, block, *slot, free.into(), false);
     let j = join.0 as usize;
     func.blocks[j].insts = tail;
     func.blocks[j].term = term;

@@ -3,6 +3,7 @@
 //! Intel syntax) assembles the text in each comment into, written out
 //! literally. A direct call's rel32 field holds -4.
 
+use crate::test_support::call_to;
 use torajs_core::ssa::{BinOp, FuncId, Function, InstKind, Operand, Terminator, Type};
 
 use super::X86_64Win64 as W;
@@ -65,18 +66,11 @@ fn inst(f: &mut Function, kind: InstKind, ty: Type) -> Operand {
 }
 
 fn call(f: &mut Function, g: FuncId, args: Vec<Operand>, ty: Type) -> Operand {
-    inst(
-        f,
-        InstKind::Call(torajs_core::ssa::CallTarget::post_settle(g), args),
-        ty,
-    )
+    inst(f, call_to(g, args), ty)
 }
 
 fn call_v(f: &mut Function) {
-    f.append_void(
-        f.blocks[0].id,
-        InstKind::Call(torajs_core::ssa::CallTarget::post_settle(V), Vec::new()),
-    );
+    f.append_void(f.blocks[0].id, call_to(V, Vec::new()));
 }
 
 fn unhex(s: &str) -> Vec<u8> {

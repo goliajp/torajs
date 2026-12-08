@@ -72,7 +72,7 @@ fn a_narrower_call_answer_and_an_address_taken_parameter_are_paths() {
     body(&mut m, |f, entry| {
         f.append_inst(
             entry,
-            InstKind::Call(crate::ssa::CallTarget::post_settle(make_id), vec![]),
+            InstKind::call(crate::ssa::CallTarget::post_settle(make_id), vec![]),
             Type::Obj(StructId(0)),
             None,
         );
@@ -139,7 +139,7 @@ fn an_unreferenced_boxed_adapter_crosses_nothing() {
     let v = any(&mut adapter, entry);
     adapter.append_void(
         entry,
-        InstKind::Call(crate::ssa::CallTarget::post_settle(take), vec![v]),
+        InstKind::call(crate::ssa::CallTarget::post_settle(take), vec![v]),
     );
     adapter.set_term(entry, Terminator::Ret(None));
     let adapter_id = FuncId(m.funcs.len() as u32);
@@ -170,7 +170,7 @@ fn a_decode_behind_an_adapters_layout_test_is_exact() {
         if let Some(test) = test {
             adapter.append_inst(
                 entry,
-                InstKind::Call(
+                InstKind::call(
                     crate::ssa::CallTarget::post_settle(test),
                     vec![av, Operand::ConstI64(7)],
                 ),
@@ -182,7 +182,7 @@ fn a_decode_behind_an_adapters_layout_test_is_exact() {
         let ptr = adapter.append_inst(entry, InstKind::IntToPtr(Operand::Value(bits)), slot, None);
         adapter.append_void(
             entry,
-            InstKind::Call(
+            InstKind::call(
                 crate::ssa::CallTarget::post_settle(take),
                 vec![Operand::Value(ptr)],
             ),
@@ -253,7 +253,7 @@ fn a_typed_catchs_take_and_a_plain_object_cast_are_exact() {
             );
             let v = f.append_inst(
                 entry,
-                InstKind::Call(crate::ssa::CallTarget::post_settle(callee), vec![]),
+                InstKind::call(crate::ssa::CallTarget::post_settle(callee), vec![]),
                 ret,
                 None,
             );

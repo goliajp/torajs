@@ -138,20 +138,18 @@ pub(crate) fn lower(ctx: &mut LowerCtx<'_>, name: &str, args: &[ExprId]) -> Oper
         return Operand::ConstPtrNull;
     }
     let call = if name == "setImmediate" {
-        InstKind::Call(
+        InstKind::call(
             ctx.fn_table
                 .kernel(IMMEDIATE_SET_SYM)
-                .expect("declared with its kernel")
-                .into(),
+                .expect("declared with its kernel"),
             vec![argv, argc],
         )
     } else {
         let repeat = Operand::ConstI64(i64::from(name == "setInterval"));
-        InstKind::Call(
+        InstKind::call(
             ctx.fn_table
                 .kernel(SET_SYM)
-                .expect("declared with its kernel")
-                .into(),
+                .expect("declared with its kernel"),
             vec![argv, argc, repeat],
         )
     };

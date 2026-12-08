@@ -5,8 +5,8 @@
 
 use torajs_core::ast::PropKey;
 use torajs_core::ssa::{
-    BlockId, ClassLayoutMeta, FieldMetaSpec, FuncId, Function, InstKind, MethodMetaSpec, Module,
-    Operand, StructId, Terminator, Type, ValueId,
+    BlockId, CallTarget, ClassLayoutMeta, FieldMetaSpec, FuncId, Function, InstKind,
+    MethodMetaSpec, Module, Operand, StructId, Terminator, Type, ValueId,
 };
 
 use crate::back::twin_rows::twin_rows_kept;
@@ -70,7 +70,7 @@ impl Fixture {
         };
         self.f.append_inst(
             self.b,
-            InstKind::Call(torajs_core::ssa::CallTarget::post_settle(fid), args),
+            InstKind::Call(CallTarget::post_settle(fid), args),
             ty,
             None,
         )
@@ -152,7 +152,7 @@ fn self_boxing_twin(main_boxes: bool) -> (Module, usize) {
         let b = f.add_block();
         let v = f.append_inst(
             b,
-            InstKind::Call(torajs_core::ssa::CallTarget::post_settle(alloc), vec![]),
+            InstKind::Call(CallTarget::post_settle(alloc), vec![]),
             Type::Obj(P),
             None,
         );

@@ -316,6 +316,7 @@ fn written_headers(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::call_to;
     use torajs_core::ssa::{Block, FuncId, IPred, ValueInfo};
 
     fn hoist(m: &mut Module) -> LoadLicmStats {
@@ -355,13 +356,7 @@ mod tests {
         let mut blocks = vec![
             Block {
                 id: BlockId(0),
-                insts: vec![mk(
-                    Some(0),
-                    InstKind::Call(
-                        torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                        vec![Operand::ConstI64(8)],
-                    ),
-                )],
+                insts: vec![mk(Some(0), call_to(FuncId(0), vec![Operand::ConstI64(8)]))],
                 term: entry_term,
             },
             Block {
@@ -438,10 +433,7 @@ mod tests {
     fn a_push_onto_the_walked_array_keeps_both_loads() {
         let push = mk(
             Some(4),
-            InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(FuncId(1)),
-                vec![v(0), Operand::ConstI64(1)],
-            ),
+            call_to(FuncId(1), vec![v(0), Operand::ConstI64(1)]),
         );
         let mut m = walk(Terminator::Br(BlockId(1)), vec![push]);
         assert_eq!(hoist(&mut m).loads_hoisted, 0);
@@ -530,13 +522,7 @@ mod tests {
 
     #[test]
     fn the_pop_guard_does_not_write_the_header() {
-        let guard = mk(
-            None,
-            InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(FuncId(2)),
-                vec![v(0)],
-            ),
-        );
+        let guard = mk(None, call_to(FuncId(2), vec![v(0)]));
         let mut m = walk(Terminator::Br(BlockId(1)), vec![guard]);
         assert_eq!(hoist(&mut m).loads_hoisted, 2);
     }
@@ -559,10 +545,7 @@ mod tests {
     fn an_any_pair_read_does_not_write_the_header() {
         let tag = mk(
             Some(4),
-            InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(FuncId(4)),
-                vec![v(0), Operand::ConstI64(0)],
-            ),
+            call_to(FuncId(4), vec![v(0), Operand::ConstI64(0)]),
         );
         let mut m = walk_any(vec![tag]);
         assert_eq!(hoist(&mut m).loads_hoisted, 2);
@@ -573,18 +556,10 @@ mod tests {
         let keyed = || {
             mk(
                 Some(4),
-                InstKind::Call(
-                    torajs_core::ssa::CallTarget::post_settle(FuncId(5)),
-                    vec![v(0), Operand::ConstI64(0)],
-                ),
+                call_to(FuncId(5), vec![v(0), Operand::ConstI64(0)]),
             )
         };
-        let user = || {
-            mk(
-                None,
-                InstKind::Call(torajs_core::ssa::CallTarget::post_settle(FuncId(6)), vec![]),
-            )
-        };
+        let user = || mk(None, call_to(FuncId(6), vec![]));
         // the keyed read may write the header itself
         let mut m = walk_any(vec![keyed()]);
         assert_eq!(hoist(&mut m).loads_hoisted, 0);

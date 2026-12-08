@@ -3,6 +3,7 @@
 //! unchanged through the e-graph's elaboration.
 
 use super::*;
+use crate::test_support::call_to;
 
 /// `let b = box(); [split] await null; drop(b)`: the box made in the
 /// block of the suspension, or in an earlier one (`apart`), and released
@@ -10,15 +11,7 @@ use super::*;
 fn box_across(apart: bool, used_after: bool) -> Vec<Vec<trace::Word>> {
     let (mut f, _, _) = body(Type::Void, &[]);
     let entry = f.blocks[0].id;
-    let b = f.append_inst(
-        entry,
-        InstKind::Call(
-            torajs_core::ssa::CallTarget::post_settle(FuncId(60)),
-            vec![],
-        ),
-        Type::Ptr,
-        None,
-    );
+    let b = f.append_inst(entry, call_to(FuncId(60), vec![]), Type::Ptr, None);
     let at = if apart {
         let next = f.add_block();
         f.set_term(entry, Terminator::Br(next));
@@ -35,16 +28,10 @@ fn box_across(apart: bool, used_after: bool) -> Vec<Vec<trace::Word>> {
     );
     f.append_void(at, susp);
     if used_after {
-        f.append_void(
-            at,
-            InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(FuncId(61)),
-                vec![Operand::Value(b)],
-            ),
-        );
+        f.append_void(at, call_to(FuncId(61), vec![Operand::Value(b)]));
     }
     f.set_term(at, Terminator::Ret(None));
-    split_function(&mut f, &sfn(0, 7), &RT).0
+    split_function(&mut f, &sfn(0, 7), &runtime()).0
 }
 
 /// The box pointer crosses in a frame word: from its own slot when the
@@ -80,7 +67,11 @@ fn the_trace_reports_a_box_word_as_the_box() {
     }
     let b = t.add_block();
     t.set_term(b, Terminator::Ret(None));
-    points::add_points(&mut t, &[vec![(64, false), (72, true)]], RT.visit_sig);
+    points::add_points(
+        &mut t,
+        &[vec![(64, false), (72, true)]],
+        runtime().visit_sig,
+    );
     let insts: Vec<&InstKind> = (t.blocks.iter().flat_map(|b| &b.insts))
         .map(|i| &i.kind)
         .collect();
@@ -110,24 +101,8 @@ fn elaboration_keeps_the_box_list() {
     use torajs_core::ssa::loop_analysis::LoopAnalysis;
     let (mut f, _, _) = body(Type::Void, &[]);
     let b = f.blocks[0].id;
-    let x = f.append_inst(
-        b,
-        InstKind::Call(
-            torajs_core::ssa::CallTarget::post_settle(FuncId(60)),
-            vec![],
-        ),
-        Type::Ptr,
-        None,
-    );
-    let y = f.append_inst(
-        b,
-        InstKind::Call(
-            torajs_core::ssa::CallTarget::post_settle(FuncId(62)),
-            vec![],
-        ),
-        Type::Ptr,
-        None,
-    );
+    let x = f.append_inst(b, call_to(FuncId(60), vec![]), Type::Ptr, None);
+    let y = f.append_inst(b, call_to(FuncId(62), vec![]), Type::Ptr, None);
     let alias = f.append_inst(b, InstKind::Identity(Operand::Value(x)), Type::Ptr, None);
     let boxes = vec![Operand::Value(y), Operand::Value(alias)];
     let held = vec![Operand::Value(x)];

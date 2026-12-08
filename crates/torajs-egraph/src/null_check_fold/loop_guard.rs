@@ -329,6 +329,7 @@ fn apply_guard(func: &mut Function, lp: &NaturalLoop, plan: Plan) {
 mod tests {
     use super::super::str_reads::{STR_IS_LATIN1, STR_LEN_OFF};
     use super::*;
+    use crate::test_support::call_to;
     use torajs_core::ssa::{BinOp, Block, FuncId, THROW_ACTIVE_SYM, Type, ValueInfo};
 
     fn v(i: u32) -> Operand {
@@ -399,10 +400,7 @@ mod tests {
                     vec![
                         Inst {
                             result: None,
-                            kind: InstKind::Call(
-                                torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                                vec![v(0)],
-                            ),
+                            kind: call_to(FuncId(0), vec![v(0)]),
                             origin: None,
                         },
                         mk(12, InstKind::GlobalRef(THROW_ACTIVE_SYM.into())),
@@ -499,10 +497,7 @@ mod tests {
     fn a_loop_that_hands_its_string_to_a_call_keeps_its_reads() {
         let call = Inst {
             result: None,
-            kind: InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                vec![v(0)],
-            ),
+            kind: call_to(FuncId(0), vec![v(0)]),
             origin: None,
         };
         let mut f = scanner(vec![call]);
@@ -519,7 +514,7 @@ mod tests {
             0,
             Inst {
                 result: None,
-                kind: InstKind::Call(torajs_core::ssa::CallTarget::post_settle(FuncId(0)), vec![]),
+                kind: call_to(FuncId(0), vec![]),
                 origin: None,
             },
         );

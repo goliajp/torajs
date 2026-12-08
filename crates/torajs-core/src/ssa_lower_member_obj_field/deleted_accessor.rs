@@ -150,11 +150,8 @@ pub(crate) fn box_getter_answer(ctx: &mut LowerCtx<'_>, v: Operand) -> Operand {
 fn call(ctx: &mut LowerCtx<'_>, blk: BlockId, leg: &str, args: Vec<Operand>, ty: Type) -> Operand {
     let v = ctx.f.append_inst(
         blk,
-        InstKind::Call(
-            ctx.fn_table
-                .kernel(leg)
-                .expect("declared with its kernel")
-                .into(),
+        InstKind::call(
+            ctx.fn_table.kernel(leg).expect("declared with its kernel"),
             args,
         ),
         ty,

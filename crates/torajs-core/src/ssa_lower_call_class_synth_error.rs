@@ -145,11 +145,10 @@ pub(crate) fn try_lower_register_native_error(
             .f
             .append_inst(cur_block, InstKind::FnAddr(fid), Type::FnSig(sig), None);
         let call = if slot < 0 {
-            InstKind::Call(
+            InstKind::call(
                 ctx.fn_table
                     .kernel(EVAL_ERROR_REGISTER)
-                    .expect("declared with its kernel")
-                    .into(),
+                    .expect("declared with its kernel"),
                 vec![Operand::Value(fnaddr)],
             )
         } else {

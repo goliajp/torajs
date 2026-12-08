@@ -250,6 +250,7 @@ fn is_null(op: &Operand) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::call_to;
     use torajs_core::ssa::{BinOp, Block, BlockId, Inst, Type, ValueInfo};
 
     fn decl(name: &str) -> Function {
@@ -320,30 +321,15 @@ mod tests {
 
     fn cell(props: Operand, tail: Vec<Inst>) -> Vec<Inst> {
         let mut v = vec![
-            val(
-                0,
-                InstKind::Call(
-                    torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                    vec![Operand::ConstI64(56)],
-                ),
-            ),
+            val(0, call_to(FuncId(0), vec![Operand::ConstI64(56)])),
             void(InstKind::Store(Operand::ConstI32(1), B, 0)),
             void(InstKind::Store(props, B, PROPS_OFF)),
             void(InstKind::Store(Operand::ConstI64(2), B, 48)),
             val(1, InstKind::Load(Type::I64, B, 48)),
             val(2, InstKind::ICmp(IPred::Eq, B, Operand::ConstPtrNull)),
-            void(InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(FuncId(3)),
-                vec![B],
-            )),
-            void(InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(FuncId(2)),
-                vec![B],
-            )),
-            void(InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(FuncId(1)),
-                vec![B, Operand::ConstI64(56)],
-            )),
+            void(call_to(FuncId(3), vec![B])),
+            void(call_to(FuncId(2), vec![B])),
+            void(call_to(FuncId(1), vec![B, Operand::ConstI64(56)])),
         ];
         v.extend(tail);
         v
@@ -365,10 +351,7 @@ mod tests {
     fn a_release_by_the_cell_promotes_too() {
         let mut body = cell(Operand::ConstPtrNull, vec![]);
         body.pop();
-        body.push(void(InstKind::Call(
-            torajs_core::ssa::CallTarget::post_settle(FuncId(6)),
-            vec![B],
-        )));
+        body.push(void(call_to(FuncId(6), vec![B])));
         let mut m = module_with(body);
         let stats = promote_module(&mut m);
         assert_eq!((stats.promoted, stats.calls_removed), (1, 3));
@@ -435,13 +418,7 @@ mod tests {
             Operand::ConstI64(1),
         ];
         let tail = vec![
-            val(
-                3,
-                InstKind::Call(
-                    torajs_core::ssa::CallTarget::post_settle(FuncId(7)),
-                    [vec![B], leg].concat(),
-                ),
-            ),
+            val(3, call_to(FuncId(7), [vec![B], leg].concat())),
             val(
                 4,
                 InstKind::ICmp(IPred::Ne, Operand::Value(ValueId(3)), Operand::ConstI64(0)),
@@ -501,13 +478,7 @@ mod tests {
     /// the field-read leg on the cell is as dead as the write leg; a
     /// cell passed as its name operand still escapes
     fn with_read_leg(name: Operand) -> Module {
-        let tail = vec![val(
-            3,
-            InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(FuncId(7)),
-                vec![B, name],
-            ),
-        )];
+        let tail = vec![val(3, call_to(FuncId(7), vec![B, name]))];
         let mut m = module_with(cell(Operand::ConstPtrNull, tail));
         m.funcs.push(decl(FIELD_LEGS[1]));
         let i64_info = ValueInfo {
@@ -536,10 +507,7 @@ mod tests {
 
     #[test]
     fn pointer_handed_to_other_call_stays_on_heap() {
-        let tail = vec![void(InstKind::Call(
-            torajs_core::ssa::CallTarget::post_settle(FuncId(4)),
-            vec![B],
-        ))];
+        let tail = vec![void(call_to(FuncId(4), vec![B]))];
         let mut m = module_with(cell(Operand::ConstPtrNull, tail));
         let stats = promote_module(&mut m);
         assert_eq!((stats.promoted, stats.rejected), (0, 1));
@@ -565,13 +533,7 @@ mod tests {
         let slot = Operand::Value(ValueId(3));
         let alias = Operand::Value(ValueId(4));
         let body = vec![
-            val(
-                0,
-                InstKind::Call(
-                    torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                    vec![Operand::ConstI64(56)],
-                ),
-            ),
+            val(0, call_to(FuncId(0), vec![Operand::ConstI64(56)])),
             void(InstKind::Store(Operand::ConstI32(1), B, 0)),
             val(3, InstKind::Alloca(Type::Ptr)),
             void(InstKind::Store(Operand::ConstPtrNull, slot, 0)),
@@ -580,10 +542,7 @@ mod tests {
             void(InstKind::Store(Operand::ConstI64(2), alias, 48)),
             val(1, InstKind::Load(Type::I64, alias, 48)),
             val(2, InstKind::ICmp(IPred::Eq, alias, Operand::ConstPtrNull)),
-            void(InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(FuncId(1)),
-                vec![alias, Operand::ConstI64(56)],
-            )),
+            void(call_to(FuncId(1), vec![alias, Operand::ConstI64(56)])),
             void(InstKind::Store(Operand::ConstPtrNull, slot, 0)),
         ];
         let block = Block {
@@ -603,30 +562,15 @@ mod tests {
         let slot = Operand::Value(ValueId(3));
         let alias = Operand::Value(ValueId(4));
         let body = vec![
-            val(
-                0,
-                InstKind::Call(
-                    torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                    vec![Operand::ConstI64(56)],
-                ),
-            ),
-            val(
-                5,
-                InstKind::Call(
-                    torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                    vec![Operand::ConstI64(size_b)],
-                ),
-            ),
+            val(0, call_to(FuncId(0), vec![Operand::ConstI64(56)])),
+            val(5, call_to(FuncId(0), vec![Operand::ConstI64(size_b)])),
             val(3, InstKind::Alloca(Type::Ptr)),
             void(InstKind::Store(Operand::ConstPtrNull, slot, 0)),
             void(InstKind::Store(B, slot, 0)),
             void(InstKind::Store(Operand::Value(ValueId(5)), slot, 0)),
             val(4, InstKind::Load(Type::Ptr, slot, 0)),
             val(1, InstKind::Load(Type::I64, alias, 48)),
-            void(InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(FuncId(1)),
-                vec![alias, Operand::ConstI64(56)],
-            )),
+            void(call_to(FuncId(1), vec![alias, Operand::ConstI64(56)])),
             void(InstKind::Store(Operand::ConstPtrNull, slot, 0)),
         ];
         let block = Block {
@@ -669,13 +613,7 @@ mod tests {
                 id: BlockId(1),
                 insts: vec![
                     val(4, InstKind::Load(Type::Ptr, slot, 0)),
-                    val(
-                        0,
-                        InstKind::Call(
-                            torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                            vec![Operand::ConstI64(56)],
-                        ),
-                    ),
+                    val(0, call_to(FuncId(0), vec![Operand::ConstI64(56)])),
                     void(InstKind::Store(B, slot, 0)),
                 ],
                 term: Terminator::CondBr {

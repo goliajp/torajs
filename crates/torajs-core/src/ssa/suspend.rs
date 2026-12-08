@@ -12,7 +12,7 @@
 //! one heap frame (the layout `torajs-promise` `frame` documents), with
 //! a wrapper that makes the frame and a drop that unwinds it.
 
-use super::{FuncId, InstKind, Operand, Type};
+use super::{FuncId, InstKind, Kernel, Operand, Type};
 
 /// The value-word pointers of the capture boxes a suspension holds,
 /// the last list of `InstKind::Suspend`.
@@ -109,10 +109,10 @@ pub struct SuspendRuntime {
     pub trace_links: FuncId,
     /// The trace visit callback's signature.
     pub visit_sig: super::SigId,
-    pub await_promise: FuncId,
-    pub await_direct: FuncId,
-    pub ret: FuncId,
-    pub throw: FuncId,
+    pub await_promise: Kernel,
+    pub await_direct: Kernel,
+    pub ret: Kernel,
+    pub throw: Kernel,
     pub obj_alloc: FuncId,
     pub obj_drop_sized: FuncId,
 }

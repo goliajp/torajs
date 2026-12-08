@@ -1,9 +1,6 @@
 use super::*;
+use crate::test_support::call_to;
 use torajs_core::ssa::{BinOp, Block, BlockId, FuncId, HEADER_WORD_ARR_ANY, IPred, ValueInfo};
-
-fn call_to(f: FuncId, args: Vec<Operand>) -> InstKind {
-    InstKind::Call(torajs_core::ssa::CallTarget::post_settle(f), args)
-}
 
 const LENGTH_GET_FID: FuncId = FuncId(0);
 const ALLOC_FID: FuncId = FuncId(1);

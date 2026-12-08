@@ -52,12 +52,12 @@ fn a_widened_parameter_holds_what_every_call_site_boxes() {
     let b = boxed(&mut caller, entry, BOX_HEAP, c);
     caller.append_void(
         entry,
-        InstKind::Call(crate::ssa::CallTarget::post_settle(ctor), vec![b]),
+        InstKind::call(crate::ssa::CallTarget::post_settle(ctor), vec![b]),
     );
     let n = boxed(&mut caller, entry, BOX_NULL, Operand::ConstI64(0));
     caller.append_void(
         entry,
-        InstKind::Call(crate::ssa::CallTarget::post_settle(ctor), vec![n]),
+        InstKind::call(crate::ssa::CallTarget::post_settle(ctor), vec![n]),
     );
     caller.set_term(entry, Terminator::Ret(None));
     push(&mut m, caller);
@@ -82,7 +82,7 @@ fn an_unreferenced_adapter_reaches_no_parameter() {
     let num = boxed(&mut adapter, entry, 2, Operand::ConstI64(7));
     adapter.append_void(
         entry,
-        InstKind::Call(crate::ssa::CallTarget::post_settle(ctor), vec![num]),
+        InstKind::call(crate::ssa::CallTarget::post_settle(ctor), vec![num]),
     );
     adapter.set_term(entry, Terminator::Ret(None));
     let a = push(&mut m, adapter);
@@ -92,7 +92,7 @@ fn an_unreferenced_adapter_reaches_no_parameter() {
     let b = boxed(&mut caller, entry, BOX_HEAP, c);
     caller.append_void(
         entry,
-        InstKind::Call(crate::ssa::CallTarget::post_settle(ctor), vec![b]),
+        InstKind::call(crate::ssa::CallTarget::post_settle(ctor), vec![b]),
     );
     caller.set_term(entry, Terminator::Ret(None));
     push(&mut m, caller);
@@ -129,7 +129,7 @@ fn an_address_taken_or_uncalled_function_holds_anything() {
     let n = boxed(&mut caller, entry, BOX_NULL, Operand::ConstI64(0));
     caller.append_void(
         entry,
-        InstKind::Call(crate::ssa::CallTarget::post_settle(g), vec![n]),
+        InstKind::call(crate::ssa::CallTarget::post_settle(g), vec![n]),
     );
     caller.set_term(entry, Terminator::Ret(None));
     push(&mut m, caller);
@@ -150,7 +150,7 @@ fn a_function_a_table_holds_is_address_taken() {
     let n = boxed(&mut caller, entry, BOX_NULL, Operand::ConstI64(0));
     caller.append_void(
         entry,
-        InstKind::Call(crate::ssa::CallTarget::post_settle(fid), vec![n]),
+        InstKind::call(crate::ssa::CallTarget::post_settle(fid), vec![n]),
     );
     caller.set_term(entry, Terminator::Ret(None));
     push(&mut m, caller);
@@ -175,7 +175,7 @@ fn a_slot_behind_a_bare_pointer_is_not_folded() {
     let entry = f.add_block();
     let bx = f.append_inst(
         entry,
-        InstKind::Call(crate::ssa::CallTarget::post_settle(FuncId(0)), vec![]),
+        InstKind::call(crate::ssa::CallTarget::post_settle(FuncId(0)), vec![]),
         Type::Ptr,
         None,
     );
@@ -203,7 +203,7 @@ fn a_box_of_a_non_cell_and_a_foreign_call_are_unknown() {
     let num = boxed(&mut f, entry, 2, Operand::ConstI64(7));
     let call = f.append_inst(
         entry,
-        InstKind::Call(crate::ssa::CallTarget::post_settle(FuncId(0)), vec![]),
+        InstKind::call(crate::ssa::CallTarget::post_settle(FuncId(0)), vec![]),
         Type::Any,
         None,
     );
@@ -230,7 +230,7 @@ fn declarations_add_nothing_to_the_tables() {
     let entry = f.add_block();
     f.append_void(
         entry,
-        InstKind::Call(
+        InstKind::call(
             crate::ssa::CallTarget::post_settle(FuncId(0)),
             vec![Operand::Value(p)],
         ),

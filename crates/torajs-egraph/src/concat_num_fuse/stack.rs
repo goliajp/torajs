@@ -51,7 +51,7 @@
 use crate::id_hash::{HashMap, HashSet};
 
 use torajs_core::ssa::{
-    FuncId, Function, Inst, InstKind, Module, Operand, Type, ValueId, ValueInfo,
+    FuncId, Function, Inst, InstKind, Kernel, Module, Operand, Type, ValueId, ValueInfo,
 };
 
 use crate::str_append::literal::{drop_unread, immediates};
@@ -148,35 +148,44 @@ pub(crate) fn stack_temps(module: &mut Module) -> u32 {
     if plans.is_empty() {
         return 0;
     }
+    let has_mint = |matches_mint: fn(Mint) -> bool| {
+        plans
+            .iter()
+            .any(|(_, plan)| plan.mints.iter().any(|mint| matches_mint(mint.3)))
+    };
+    let needs_view = has_mint(|mint| matches!(mint, Mint::ViewLit { .. }));
+    let needs_part = has_mint(|mint| mint == Mint::PartLit);
+    let non_kernel = |name| crate::func_ids::has_non_kernel(module, name);
+    if non_kernel(I64_TO_STR_INTO)
+        || non_kernel(CONCAT_I64_INTO)
+        || (needs_view && non_kernel(VIEW_LIT_INTO))
+        || (needs_part && non_kernel(PART_LIT_INTO))
+    {
+        return 0;
+    }
     let to_str_into = declare(module, I64_TO_STR_INTO, &[Type::I64, Type::Ptr]);
     let concat_into = declare(module, CONCAT_I64_INTO, &[Type::Str, Type::I64, Type::Ptr]);
-    let view_into = plans
-        .iter()
-        .any(|(_, p)| p.mints.iter().any(|m| matches!(m.3, Mint::ViewLit { .. })))
-        .then(|| {
-            declare(
-                module,
-                VIEW_LIT_INTO,
-                &[Type::Ptr, Type::I64, Type::I64, Type::Ptr],
-            )
-        });
-    let part_into = plans
-        .iter()
-        .any(|(_, p)| p.mints.iter().any(|m| m.3 == Mint::PartLit))
-        .then(|| {
-            declare(
-                module,
-                PART_LIT_INTO,
-                &[
-                    Type::Ptr,
-                    Type::I64,
-                    Type::I64,
-                    Type::I64,
-                    Type::I64,
-                    Type::Ptr,
-                ],
-            )
-        });
+    let view_into = needs_view.then(|| {
+        declare(
+            module,
+            VIEW_LIT_INTO,
+            &[Type::Ptr, Type::I64, Type::I64, Type::Ptr],
+        )
+    });
+    let part_into = needs_part.then(|| {
+        declare(
+            module,
+            PART_LIT_INTO,
+            &[
+                Type::Ptr,
+                Type::I64,
+                Type::I64,
+                Type::I64,
+                Type::I64,
+                Type::Ptr,
+            ],
+        )
+    });
     let mut moved = 0;
     for (i, p) in plans {
         moved += p.mints.len() as u32;
@@ -230,16 +239,15 @@ fn kernels(module: &Module) -> Option<Kernels> {
     })
 }
 
-fn declare(module: &mut Module, name: &str, params: &[Type]) -> FuncId {
-    if let Some(fid) = find(module, name) {
+fn declare(module: &mut Module, name: &str, params: &[Type]) -> Kernel {
+    if let Some(fid) = crate::func_ids::find_kernel(module, name) {
         return fid;
     }
     let mut f = Function::new(name, Type::Str);
     for (i, &t) in params.iter().enumerate() {
         f.add_param(t, &format!("a{i}"));
     }
-    module.funcs.push(f);
-    FuncId(module.funcs.len() as u32 - 1)
+    Kernel::declare_outside_table(module, f)
 }
 
 /// Frame bytes one function may give its number strings: a large
@@ -315,7 +323,7 @@ fn plan(f: &Function, k: &Kernels) -> Plan {
 /// `(block, inst, the slot for a mint or None for a drop)`
 type Edit = (usize, usize, Option<(u64, Mint)>);
 
-fn apply(f: &mut Function, p: Plan, into: impl Fn(Mint) -> FuncId) {
+fn apply(f: &mut Function, p: Plan, into: impl Fn(Mint) -> Kernel) {
     let mut moved_lits: HashSet<ValueId> = HashSet::default();
     // per block, edits from the highest index down so earlier ones
     // keep their positions
@@ -342,7 +350,7 @@ fn apply(f: &mut Function, p: Plan, into: impl Fn(Mint) -> FuncId) {
         let InstKind::Call(fid, args) = &mut call.kind else {
             unreachable!("a planned mint is a call");
         };
-        *fid = torajs_core::ssa::CallTarget::post_settle(into(m));
+        *fid = into(m).into();
         if let Mint::ViewLit { bits, meta } = m {
             if let Operand::Value(l) = args[1] {
                 moved_lits.insert(l);

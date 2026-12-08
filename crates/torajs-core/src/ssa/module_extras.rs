@@ -183,7 +183,7 @@ pub fn demo_fib40() -> Module {
     let fib_id = super::CallTarget::post_settle(FuncId(0)); // first function in this module
     let r1 = fib.append_inst(
         bb_recurse,
-        InstKind::Call(fib_id.clone(), vec![Operand::Value(a)]),
+        InstKind::call(fib_id.clone(), vec![Operand::Value(a)]),
         Type::I64,
         Some("r1"),
     );
@@ -195,7 +195,7 @@ pub fn demo_fib40() -> Module {
     );
     let r2 = fib.append_inst(
         bb_recurse,
-        InstKind::Call(fib_id, vec![Operand::Value(b)]),
+        InstKind::call(fib_id, vec![Operand::Value(b)]),
         Type::I64,
         Some("r2"),
     );

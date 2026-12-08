@@ -2,8 +2,8 @@
 //! one way.
 
 use torajs_core::ssa::{
-    BinOp, BlockId, DOUBLE_ENCODE_OFFSET, FPred, FuncId, Function, InstKind, Module, Operand,
-    TAG_TYPE_NUMBER, Terminator, Type, ValueId,
+    BinOp, BlockId, CallTarget, DOUBLE_ENCODE_OFFSET, FPred, FuncId, Function, InstKind, Module,
+    Operand, TAG_TYPE_NUMBER, Terminator, Type, ValueId,
 };
 
 use crate::cmd_build_dispatch_judge_coerce_hooks::hooks_fixed;
@@ -45,7 +45,7 @@ impl Fixture {
         let fid = self.ext(name);
         self.f.append_inst(
             self.b,
-            InstKind::Call(torajs_core::ssa::CallTarget::post_settle(fid), args),
+            InstKind::Call(CallTarget::post_settle(fid), args),
             ty,
             None,
         )

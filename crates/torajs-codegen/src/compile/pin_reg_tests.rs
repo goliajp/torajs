@@ -3,6 +3,7 @@ use super::{ModuleFacts, compile_function_at};
 use crate::isa::arm64::enc::{add_imm, ldr_x_imm12, mov_x_reg};
 use crate::isa::{Arm64, Isa};
 use crate::reg::{Gpr, Reg};
+use crate::test_support::call_to;
 use torajs_core::ssa::{
     BinOp, FuncId, Function, IPred, InstKind, Module, Operand, PinRegs, PinWord, StructId,
     THROW_ACTIVE_SYM, Terminator, Type,
@@ -19,10 +20,7 @@ fn entry() -> Function {
     let mut f = Function::new("__cm_P__e", Type::I64);
     let p = f.add_param(Type::Obj(StructId(0)), "p");
     let (b0, ok, thrown) = (f.add_block(), f.add_block(), f.add_block());
-    let call = InstKind::Call(
-        torajs_core::ssa::CallTarget::post_settle(BODY),
-        vec![Operand::Value(p)],
-    );
+    let call = call_to(BODY, vec![Operand::Value(p)]);
     let r = f.append_inst(b0, call, Type::I64, None);
     let g = f.append_inst(
         b0,
@@ -68,15 +66,7 @@ fn body() -> Function {
         acc = f.append_inst(b, add, Type::I64, None);
         held.push(acc);
     }
-    f.append_inst(
-        b,
-        InstKind::Call(
-            torajs_core::ssa::CallTarget::post_settle(BODY),
-            vec![Operand::Value(p)],
-        ),
-        Type::I64,
-        None,
-    );
+    f.append_inst(b, call_to(BODY, vec![Operand::Value(p)]), Type::I64, None);
     for h in held {
         let add = InstKind::BinOp(BinOp::Add, Operand::Value(acc), Operand::Value(h));
         acc = f.append_inst(b, add, Type::I64, None);

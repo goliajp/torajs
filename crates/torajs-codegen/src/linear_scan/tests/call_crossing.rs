@@ -1,4 +1,5 @@
 use super::*;
+use crate::test_support::call_to;
 
 /// A parameter kept in its argument register holds it: with the
 /// pool spilling into X1..X8, no value live alongside the param may
@@ -70,7 +71,7 @@ fn crossing_values_past_the_callee_pool_are_saved_around_calls() {
         });
         entry.push(Inst {
             result: Some(ValueId(i)),
-            kind: InstKind::Call(torajs_core::ssa::CallTarget::post_settle(f0), Vec::new()),
+            kind: call_to(f0, Vec::new()),
             origin: None,
         });
     }
@@ -179,10 +180,7 @@ fn value_live_into_a_block_that_opens_with_a_call_crosses_it() {
                 id: BlockId(1),
                 insts: vec![Inst {
                     result: None,
-                    kind: InstKind::Call(
-                        torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                        Vec::new(),
-                    ),
+                    kind: call_to(FuncId(0), Vec::new()),
                     origin: None,
                 }],
                 term: Terminator::Br(BlockId(4)),

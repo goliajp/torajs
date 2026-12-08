@@ -1,3 +1,4 @@
+use crate::test_support::call_to;
 use torajs_core::ssa::{
     BinOp, Block, BlockId, FPred, FuncId, Function, IPred, Inst, InstKind, Module, Operand,
     Terminator, Type, ValueId, ValueInfo, VecInst, VecShape,
@@ -244,10 +245,7 @@ fn with(edit: impl FnOnce(&mut Function)) -> Function {
 
 #[test]
 fn each_way_off_the_shape_keeps_the_loop_scalar() {
-    let call = eff(InstKind::Call(
-        torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-        vec![],
-    ));
+    let call = eff(call_to(FuncId(0), vec![]));
     assert_refused("call", with(|f| f.blocks[2].insts.insert(0, call)));
     assert_refused(
         "branch",

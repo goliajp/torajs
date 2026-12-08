@@ -5,6 +5,7 @@
 use super::*;
 use crate::block_chain::{ChainFacts, ColdEdges};
 use crate::tail_dup::duplicate_small_joins;
+use crate::test_support::call_to;
 
 use torajs_core::ssa::loop_analysis::LoopAnalysis;
 use torajs_core::ssa::{
@@ -95,7 +96,7 @@ fn random_function(rng: &mut Rng) -> Function {
         if rng.below(6) == 0 {
             insts.push(Inst {
                 result: None,
-                kind: InstKind::Call(torajs_core::ssa::CallTarget::post_settle(FuncId(0)), vec![]),
+                kind: call_to(FuncId(0), vec![]),
                 origin: None,
             });
         }

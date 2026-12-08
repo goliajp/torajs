@@ -2,6 +2,7 @@
 //! Intel syntax) bytes written out literally. A direct call's rel32
 //! field holds -4, which as gives `call .+1`.
 
+use crate::test_support::call_to;
 use torajs_core::ssa::{FuncId, Function, Inst, InstKind, Operand, Type, ValueId, ValueInfo};
 use torajs_x86::{
     Cond, Gpr as X, Insn, Mem, Xmm, call_rel32, cmovcc_rr, cmp_ri, cvtsi2sd_xr, cvttsd2si_rx,
@@ -85,10 +86,7 @@ pub(super) fn len(insns: &[Insn]) -> u32 {
 fn swapped_arguments_are_exchanged() {
     // v2 = f0(v1, v0)
     let homes = [(0, g(Gpr::RDI)), (1, g(Gpr::RSI)), (2, g(Gpr::R10))];
-    let kind = InstKind::Call(
-        torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-        vec![v(1), v(0)],
-    );
+    let kind = call_to(FuncId(0), vec![v(1), v(0)]);
     let (got, relocs) = site(&[I, I, I], (kind, true), &homes, &[], &[]);
     let head = [xchg_rr(X::Rdi, X::Rsi)];
     let mut want = head.to_vec();
@@ -109,10 +107,7 @@ fn a_three_register_cycle_takes_two_exchanges() {
     // f0(v1, v2, 3, 4, v0) with v0..v2 in rdi, rsi, r8
     let homes = [(0, g(Gpr::RDI)), (1, g(Gpr::RSI)), (2, g(Gpr::R8))];
     let (c3, c4) = (Operand::ConstI64(3), Operand::ConstI64(4));
-    let kind = InstKind::Call(
-        torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-        vec![v(1), v(2), c3, c4, v(0)],
-    );
+    let kind = call_to(FuncId(0), vec![v(1), v(2), c3, c4, v(0)]);
     let (got, _) = site(&[I, I, I], (kind, false), &homes, &[], &[]);
     let want = [
         mov32_ri(X::Rdx, 3),
@@ -135,10 +130,7 @@ fn a_three_register_cycle_takes_two_exchanges() {
 fn registers_live_across_the_call_are_saved_and_reloaded() {
     let homes = [(0, g(Gpr::R9)), (1, x(Fpr::XMM8)), (2, g(Gpr::R10))];
     let saves = [(g(Gpr::R9), 8), (x(Fpr::XMM8), 16)];
-    let kind = InstKind::Call(
-        torajs_core::ssa::CallTarget::post_settle(FuncId(3)),
-        Vec::new(),
-    );
+    let kind = call_to(FuncId(3), Vec::new());
     let (got, _) = site(&[I, F, I], (kind, true), &homes, &saves, &[]);
     let at = |d| Mem::base_disp(X::Rsp, d);
     let want = [
@@ -164,10 +156,7 @@ fn registers_live_across_the_call_are_saved_and_reloaded() {
 fn a_result_in_a_saved_register_is_not_reloaded_over() {
     let homes = [(0, g(Gpr::R9))];
     let saves = [(g(Gpr::R9), 8)];
-    let kind = InstKind::Call(
-        torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-        Vec::new(),
-    );
+    let kind = call_to(FuncId(0), Vec::new());
     let (got, _) = site(&[I], (kind, true), &homes, &saves, &[]);
     check(
         &got,
@@ -200,10 +189,7 @@ fn trunc_sat(dst: X, src: Xmm) -> Vec<Insn> {
 fn an_argument_converts_to_its_parameter_class() {
     // f0(i64, f64) called as f0(v0: f64 in xmm1, v1: i64 in rdi)
     let homes = [(0, x(Fpr::XMM1)), (1, g(Gpr::RDI))];
-    let kind = InstKind::Call(
-        torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-        vec![v(0), v(1)],
-    );
+    let kind = call_to(FuncId(0), vec![v(0), v(1)]);
     let sigs = [vec![I, F]];
     let (got, _) = site(&[F, I], (kind, false), &homes, &[], &sigs);
     // xmm0 first: rdi is still read
@@ -227,8 +213,8 @@ fn an_argument_converts_to_its_parameter_class() {
 
 #[test]
 fn a_constant_converts_at_compile_time() {
-    let kind = InstKind::Call(
-        torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
+    let kind = call_to(
+        FuncId(0),
         vec![Operand::ConstF64(-2.75), Operand::ConstI64(3)],
     );
     let (got, _) = site(&[], (kind, false), &[], &[], &[vec![I, F]]);
@@ -251,7 +237,7 @@ fn a_constant_converts_at_compile_time() {
 #[test]
 fn arguments_past_the_registers_go_to_the_outgoing_slots() {
     let args = (1..=8).map(Operand::ConstI64).collect();
-    let kind = InstKind::Call(torajs_core::ssa::CallTarget::post_settle(FuncId(0)), args);
+    let kind = call_to(FuncId(0), args);
     let (got, _) = site(&[], (kind, false), &[], &[], &[]);
     let at = |d| Mem::base_disp(X::Rsp, d);
     let want = [
@@ -282,7 +268,7 @@ fn a_double_cycle_parks_in_xmm15() {
     // f0(0.0, v0, v1) with v0 in xmm2, v1 in xmm1
     let homes = [(0, x(Fpr::XMM2)), (1, x(Fpr::XMM1))];
     let args = vec![Operand::ConstF64(0.0), v(0), v(1)];
-    let kind = InstKind::Call(torajs_core::ssa::CallTarget::post_settle(FuncId(0)), args);
+    let kind = call_to(FuncId(0), args);
     let (got, _) = site(&[F, F], (kind, false), &homes, &[], &[]);
     let want = [
         xorpd_xx(Xmm::Xmm0, Xmm::Xmm0),

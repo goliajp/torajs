@@ -1,6 +1,7 @@
+use crate::test_support::call_to;
 use torajs_core::ssa::{
-    Block, BlockId, FuncId, Function, Inst, InstKind, Module, Operand, StringId, StringLiteral,
-    Terminator, Type, ValueId, ValueInfo,
+    Block, BlockId, FuncId, Function, Inst, InstKind, Kernel, Module, Operand, StringId,
+    StringLiteral, Terminator, Type, ValueId, ValueInfo,
 };
 
 use super::stack_temps;
@@ -32,23 +33,11 @@ fn inst(result: Option<u32>, kind: InstKind) -> Inst {
 }
 
 fn call(result: u32, fid: FuncId, args: &[Operand]) -> Inst {
-    inst(
-        Some(result),
-        InstKind::Call(
-            torajs_core::ssa::CallTarget::post_settle(fid),
-            args.to_vec(),
-        ),
-    )
+    inst(Some(result), call_to(fid, args.to_vec()))
 }
 
 fn void(fid: FuncId, args: &[Operand]) -> Inst {
-    inst(
-        None,
-        InstKind::Call(
-            torajs_core::ssa::CallTarget::post_settle(fid),
-            args.to_vec(),
-        ),
-    )
+    inst(None, call_to(fid, args.to_vec()))
 }
 
 fn drop_of(id: u32) -> Inst {
@@ -94,19 +83,18 @@ fn module(blocks: Vec<Vec<Inst>>, last: Terminator) -> Module {
         current_origin: None,
         origin: Default::default(),
     };
-    let mut funcs: Vec<Function> = KERNELS
-        .iter()
-        .map(|&name| Function::new(name, Type::Str))
-        .collect();
-    funcs.push(body);
-    Module {
-        funcs,
+    let mut module = Module {
         strings: vec![
             StringLiteral::encode_from_str("hello world "),
             StringLiteral::encode_from_str(&"x".repeat(300)),
         ],
         ..Module::default()
+    };
+    for name in KERNELS {
+        Kernel::declare_outside_table(&mut module, Function::new(name, Type::Str));
     }
+    module.funcs.push(body);
+    module
 }
 
 fn body(m: &Module) -> &Function {
@@ -141,9 +129,10 @@ fn a_length_read_moves_to_the_frame() {
         callee(&m, &insts[1]).as_deref(),
         Some("__torajs_i64_to_str_into")
     );
-    let InstKind::Call(_, args) = &insts[1].kind else {
+    let InstKind::Call(target, args) = &insts[1].kind else {
         unreachable!()
     };
+    assert!(m.kernel(target.fid()).is_some());
     assert_eq!(args, &vec![v(0), Operand::Value(insts[0].result.unwrap())]);
     assert!(!has_drop(&m));
 }
@@ -293,7 +282,7 @@ fn view_module(insts: Vec<Inst>) -> Module {
         "__torajs_substr_concat_substr_str",
         "__torajs_str_char_code_at",
     ] {
-        m.funcs.push(Function::new(name, Type::Str));
+        Kernel::declare_outside_table(&mut m, Function::new(name, Type::Str));
     }
     m.strings.push(StringLiteral::encode_from_str("|"));
     m

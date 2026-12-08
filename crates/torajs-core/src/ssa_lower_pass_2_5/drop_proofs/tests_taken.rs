@@ -36,7 +36,7 @@ fn buffer_call_kept(sid: u32, stamped: bool, boxed: bool, widened: bool) -> bool
     let size = vec![Operand::ConstI64(32)];
     let c = Operand::Value(f.append_inst(
         b,
-        InstKind::Call(crate::ssa::CallTarget::post_settle(FuncId(0)), size),
+        InstKind::call(crate::ssa::CallTarget::post_settle(FuncId(0)), size),
         ty,
         None,
     ));
@@ -50,7 +50,7 @@ fn buffer_call_kept(sid: u32, stamped: bool, boxed: bool, widened: bool) -> bool
     f.set_term(b, Terminator::Br(leg));
     f.append_void(
         leg,
-        InstKind::Call(crate::ssa::CallTarget::post_settle(FuncId(1)), vec![c]),
+        InstKind::call(crate::ssa::CallTarget::post_settle(FuncId(1)), vec![c]),
     );
     f.set_term(leg, Terminator::Br(after));
     f.set_term(after, Terminator::Ret(None));

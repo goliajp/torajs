@@ -308,6 +308,7 @@ fn apply(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::call_to;
     use torajs_core::ssa::{Block, BlockId, FuncId, StructId};
 
     fn inst(result: Option<u32>, kind: InstKind) -> Inst {
@@ -469,13 +470,7 @@ mod tests {
 
     #[test]
     fn a_merge_handed_to_a_call_stays_in_memory() {
-        let call = inst(
-            None,
-            InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                vec![v(9)],
-            ),
-        );
+        let call = inst(None, call_to(FuncId(0), vec![v(9)]));
         let mut m = merged(vec![call]);
         assert_eq!(replace_merged_cells(&mut m).merges_replaced, 0);
     }

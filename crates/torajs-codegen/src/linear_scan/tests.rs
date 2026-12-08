@@ -1,6 +1,7 @@
 use super::*;
 use crate::isa::Arm64;
 use crate::reg::{Fpr, Gpr};
+use crate::test_support::call_to;
 use torajs_core::ssa::{
     BinOp, Block, BlockId, FuncId, Function, IPred, Inst, InstKind, Operand, Terminator, Type,
     ValueId, ValueInfo,
@@ -92,7 +93,7 @@ fn ls_nine_arg_call_reserves_outgoing_area() {
             id: BlockId(0),
             insts: vec![Inst {
                 result: Some(ValueId(0)),
-                kind: InstKind::Call(torajs_core::ssa::CallTarget::post_settle(FuncId(0)), args),
+                kind: call_to(FuncId(0), args),
                 origin: None,
             }],
             term: Terminator::Ret(Some(Operand::Value(ValueId(0)))),
@@ -214,17 +215,17 @@ fn ls_reuses_register_after_expiry() {
             insts: vec![
                 Inst {
                     result: Some(v0),
-                    kind: InstKind::Call(torajs_core::ssa::CallTarget::post_settle(f0), Vec::new()),
+                    kind: call_to(f0, Vec::new()),
                     origin: None,
                 },
                 Inst {
                     result: Some(v1),
-                    kind: InstKind::Call(torajs_core::ssa::CallTarget::post_settle(f0), Vec::new()),
+                    kind: call_to(f0, Vec::new()),
                     origin: None,
                 },
                 Inst {
                     result: Some(v2),
-                    kind: InstKind::Call(torajs_core::ssa::CallTarget::post_settle(f0), Vec::new()),
+                    kind: call_to(f0, Vec::new()),
                     origin: None,
                 },
             ],

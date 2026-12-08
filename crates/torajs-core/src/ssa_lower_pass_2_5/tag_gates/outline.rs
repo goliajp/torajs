@@ -204,7 +204,7 @@ pub(super) fn call_instead(
     let Terminator::Br(after) = f.blocks[g.heap.0 as usize].term else {
         unreachable!("a test's miss leg rejoins");
     };
-    f.blocks[g.heap.0 as usize].insts[0].kind = InstKind::Call(callee, vec![g.cell]);
+    f.blocks[g.heap.0 as usize].insts[0].kind = InstKind::call(callee, vec![g.cell]);
     let test = &mut f.blocks[g.blk.0 as usize];
     test.insts.clear();
     test.term = Terminator::Br(g.heap);

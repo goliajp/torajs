@@ -105,6 +105,7 @@ fn repeats_a_symbol(func: &Function) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::{call_through, call_to};
     use torajs_core::ssa::{BinOp, Block, BlockId, FuncId, Inst, SigId, Type, ValueInfo};
 
     fn val(r: u32, kind: InstKind) -> Inst {
@@ -189,13 +190,8 @@ mod tests {
     #[test]
     fn every_call_site_ends_the_run() {
         let calls = [
-            InstKind::Call(torajs_core::ssa::CallTarget::post_settle(FuncId(0)), vec![]),
-            InstKind::CallIndirect(
-                torajs_core::ssa::IndirectTag::post_settle(),
-                SigId(0),
-                v(9),
-                vec![],
-            ),
+            call_to(FuncId(0), vec![]),
+            call_through(SigId(0), v(9), vec![]),
             InstKind::BinOp(BinOp::FRem, v(9), v(9)),
             InstKind::CtpopRangeSum(v(9), v(9), v(9)),
             InstKind::RcDecAny(v(9)),
@@ -221,10 +217,7 @@ mod tests {
         let mut f = one_block(
             vec![
                 val(0, sym("n")),
-                void(InstKind::Call(
-                    torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-                    vec![],
-                )),
+                void(call_to(FuncId(0), vec![])),
                 val(2, sym("n")),
                 val(3, sym("n")),
                 val(4, load(3)),

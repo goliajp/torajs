@@ -143,7 +143,10 @@ mod tests {
     use super::*;
     use torajs_codegen::frame::FrameLayout;
     use torajs_codegen::reloc::Reloc;
-    use torajs_core::ssa::{BlockId, Function, InstKind, Operand, Terminator, Type, ValueId};
+    use torajs_core::ssa::{
+        BlockId, CallTarget as SsaCallTarget, FuncId, Function, InstKind, Operand, Terminator,
+        Type, ValueId,
+    };
 
     const REGISTER_SYM: &str = PROLOGUE_SYMS[0];
 
@@ -180,7 +183,7 @@ mod tests {
         main.append_void(
             bb,
             InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(register),
+                SsaCallTarget::post_settle(register),
                 vec![
                     Operand::ConstI64(1),
                     Operand::Value(cell),
@@ -201,7 +204,7 @@ mod tests {
             main.append_void(
                 bb,
                 InstKind::Call(
-                    torajs_core::ssa::CallTarget::post_settle(torajs_core::ssa::FuncId(1)),
+                    SsaCallTarget::post_settle(FuncId(1)),
                     vec![Operand::Value(cell)],
                 ),
             );
@@ -244,7 +247,7 @@ mod tests {
         let m = module_with(|_, _| {});
         let mut main = f("_main_user", &["___torajs_print_i64"]);
         main.relocs[0].kind = RelocKind::CallSite {
-            target: CallTarget::Func(torajs_core::ssa::FuncId(1)),
+            target: CallTarget::Func(FuncId(1)),
         };
         let funcs = vec![main, f(CLASS_PROLOGUE_FN, &[REGISTER_SYM])];
         let sites = class_register_sites("_", &funcs, &m);
@@ -254,7 +257,7 @@ mod tests {
         // A user-fn call to anything else is not.
         let mut other = f("_main_user", &["___torajs_print_i64"]);
         other.relocs[0].kind = RelocKind::CallSite {
-            target: CallTarget::Func(torajs_core::ssa::FuncId(1)),
+            target: CallTarget::Func(FuncId(1)),
         };
         assert!(class_register_sites("_", &[other, f("helper", &[])], &m).is_empty());
     }
@@ -272,7 +275,7 @@ mod tests {
             main.append_inst(
                 bb,
                 InstKind::Call(
-                    torajs_core::ssa::CallTarget::post_settle(torajs_core::ssa::FuncId(2)),
+                    SsaCallTarget::post_settle(FuncId(2)),
                     vec![Operand::Value(boxed)],
                 ),
                 Type::I64,
@@ -318,7 +321,7 @@ mod tests {
             main.append_void(
                 bb,
                 InstKind::Call(
-                    torajs_core::ssa::CallTarget::post_settle(torajs_core::ssa::FuncId(1)),
+                    SsaCallTarget::post_settle(FuncId(1)),
                     vec![Operand::Value(back)],
                 ),
             );

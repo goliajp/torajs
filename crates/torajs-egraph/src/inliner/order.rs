@@ -58,6 +58,7 @@ pub(super) fn bottom_up(module: &Module) -> Vec<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::call_to;
     use torajs_core::ssa::{Block, BlockId, FuncId, Function, Inst, Terminator, Type};
 
     fn calling(name: &str, callees: &[u32]) -> Function {
@@ -65,10 +66,7 @@ mod tests {
             .iter()
             .map(|c| Inst {
                 result: None,
-                kind: InstKind::Call(
-                    torajs_core::ssa::CallTarget::post_settle(FuncId(*c)),
-                    vec![],
-                ),
+                kind: call_to(FuncId(*c), vec![]),
                 origin: None,
             })
             .collect();

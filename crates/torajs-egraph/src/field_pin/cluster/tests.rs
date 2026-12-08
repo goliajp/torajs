@@ -1,4 +1,5 @@
 use super::*;
+use crate::test_support::call_to;
 use torajs_core::ssa::{
     ArrId, Block, BlockId, Inst, PinScalar, StructId, TargetFacts, Terminator, ValueInfo,
 };
@@ -29,13 +30,7 @@ fn member(name: &str, calls: &[(u32, bool)]) -> Function {
     ];
     for &(t, other) in calls {
         let recv = if other { v(4) } else { v(0) };
-        insts.push(inst(
-            None,
-            InstKind::Call(
-                torajs_core::ssa::CallTarget::post_settle(FuncId(t)),
-                vec![recv],
-            ),
-        ));
+        insts.push(inst(None, call_to(FuncId(t), vec![recv])));
     }
     let ty = |t| ValueInfo { ty: t, name: None };
     Function {
@@ -64,13 +59,7 @@ fn module(calls: &[(u32, bool)]) -> Module {
     let mut main = Function::new("main", Type::Void);
     let p = main.add_param(Type::Obj(StructId(0)), "p");
     let b = main.add_block();
-    main.append_void(
-        b,
-        InstKind::Call(
-            torajs_core::ssa::CallTarget::post_settle(FuncId(0)),
-            vec![Operand::Value(p)],
-        ),
-    );
+    main.append_void(b, call_to(FuncId(0), vec![Operand::Value(p)]));
     main.set_term(b, Terminator::Ret(None));
     Module {
         funcs: vec![member("__cm_P__a", calls), member("__cm_P__b", &[]), main],
@@ -118,10 +107,7 @@ fn an_entry_loads_for_the_body_its_callers_reach_and_members_read_the_registers(
     assert_eq!(m.pin_regs.entries, vec![(FuncId(0), body, OFF)]);
     assert_eq!(m.pin_regs.inner, vec![body, FuncId(1)]);
     let entry = kinds(&m.funcs[0]);
-    assert_eq!(
-        entry[0],
-        &InstKind::Call(torajs_core::ssa::CallTarget::post_settle(body), vec![v(0)])
-    );
+    assert_eq!(entry[0], &call_to(body, vec![v(0)]));
     assert!(
         m.funcs[0]
             .blocks
@@ -140,10 +126,7 @@ fn an_entry_loads_for_the_body_its_callers_reach_and_members_read_the_registers(
             matches!(f.blocks[0].term, Terminator::Ret(Some(Operand::Value(r))) if r != ValueId(2))
         );
     }
-    assert!(kinds(&m.funcs[3]).contains(&&InstKind::Call(
-        torajs_core::ssa::CallTarget::post_settle(FuncId(1)),
-        vec![v(0)]
-    )));
+    assert!(kinds(&m.funcs[3]).contains(&&call_to(FuncId(1), vec![v(0)])));
 }
 
 #[test]
@@ -154,10 +137,7 @@ fn a_call_with_another_receiver_goes_through_an_entry() {
     let bodies: Vec<FuncId> = m.pin_regs.entries.iter().map(|e| e.1).collect();
     assert_eq!(bodies, vec![FuncId(3), FuncId(4)]);
     // a's body calls b by its entry, which loads the other cell's words
-    assert!(kinds(&m.funcs[3]).contains(&&InstKind::Call(
-        torajs_core::ssa::CallTarget::post_settle(FuncId(1)),
-        vec![v(4)]
-    )));
+    assert!(kinds(&m.funcs[3]).contains(&&call_to(FuncId(1), vec![v(4)])));
 }
 
 #[test]
@@ -203,22 +183,14 @@ fn merged_receiver() -> Module {
     });
     let copy = || inst(Some(5), InstKind::Copy(Type::Obj(StructId(0)), v(0)));
     a.blocks[0].insts.extend([copy(), copy()]);
-    a.blocks[0].insts.push(inst(
-        None,
-        InstKind::Call(
-            torajs_core::ssa::CallTarget::post_settle(FuncId(1)),
-            vec![v(5)],
-        ),
-    ));
+    a.blocks[0]
+        .insts
+        .push(inst(None, call_to(FuncId(1), vec![v(5)])));
     let main = &mut m.funcs[2];
     let p = Operand::Value(main.params[0]);
-    main.blocks[0].insts.push(inst(
-        None,
-        InstKind::Call(
-            torajs_core::ssa::CallTarget::post_settle(FuncId(1)),
-            vec![p],
-        ),
-    ));
+    main.blocks[0]
+        .insts
+        .push(inst(None, call_to(FuncId(1), vec![p])));
     m
 }
 
@@ -228,10 +200,7 @@ fn a_call_with_the_receiver_merged_in_a_local_goes_to_the_body() {
     let st = pin_clusters(&mut m);
     assert_eq!((st.clusters, st.entries), (1, 2));
     // a's body calls b's body, not the entry that would reload the scalar
-    assert!(kinds(&m.funcs[3]).contains(&&InstKind::Call(
-        torajs_core::ssa::CallTarget::post_settle(FuncId(4)),
-        vec![v(5)]
-    )));
+    assert!(kinds(&m.funcs[3]).contains(&&call_to(FuncId(4), vec![v(5)])));
     assert!(m.pin_regs.scalars.contains(&(FuncId(3), 1)));
 }
 
@@ -242,9 +211,6 @@ fn a_member_calling_a_member_through_its_entry_keeps_no_scalar() {
     m.funcs[0].blocks[0].insts[6].kind = InstKind::Copy(Type::Obj(StructId(0)), v(4));
     let st = pin_clusters(&mut m);
     assert_eq!((st.clusters, st.entries), (1, 2));
-    assert!(kinds(&m.funcs[3]).contains(&&InstKind::Call(
-        torajs_core::ssa::CallTarget::post_settle(FuncId(1)),
-        vec![v(5)]
-    )));
+    assert!(kinds(&m.funcs[3]).contains(&&call_to(FuncId(1), vec![v(5)])));
     assert!(m.pin_regs.scalars.is_empty());
 }

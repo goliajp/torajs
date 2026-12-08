@@ -101,7 +101,7 @@ fn module() -> Module {
         let cell = Operand::Value(f.append_inst(cur, InstKind::AllocaBytes(40), ty, None));
         let (gate, dec, after) = (f.add_block(), f.add_block(), f.add_block());
         f.set_term(cur, Terminator::Br(gate));
-        let mark = InstKind::Call(crate::ssa::CallTarget::post_settle(MARK_FN), vec![cell]);
+        let mark = InstKind::call(crate::ssa::CallTarget::post_settle(MARK_FN), vec![cell]);
         let own = Operand::Value(f.append_inst(gate, mark, Type::Bool, None));
         f.set_term(
             gate,
@@ -116,7 +116,7 @@ fn module() -> Module {
         let args = vec![arr, Operand::ConstI64(40), Operand::ConstI64(sid as i64)];
         f.append_void(
             after,
-            InstKind::Call(crate::ssa::CallTarget::post_settle(LEAF_FN), args),
+            InstKind::call(crate::ssa::CallTarget::post_settle(LEAF_FN), args),
         );
         cur = after;
     }

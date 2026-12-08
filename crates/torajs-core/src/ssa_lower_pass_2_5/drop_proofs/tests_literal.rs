@@ -50,7 +50,7 @@ fn lit(f: &mut Function, b: BlockId, next: Operand) -> Operand {
     let size = vec![Operand::ConstI64(40)];
     let c = Operand::Value(f.append_inst(
         b,
-        InstKind::Call(crate::ssa::CallTarget::post_settle(ALLOC), size),
+        InstKind::call(crate::ssa::CallTarget::post_settle(ALLOC), size),
         own(),
         None,
     ));
@@ -154,7 +154,7 @@ fn a_private_cell_goes_only_into_a_slot_whose_address_stays_home() {
             if escapes {
                 f.append_inst(
                     b,
-                    InstKind::Call(crate::ssa::CallTarget::post_settle(READS), vec![s]),
+                    InstKind::call(crate::ssa::CallTarget::post_settle(READS), vec![s]),
                     Type::Ptr,
                     None,
                 );
@@ -196,7 +196,7 @@ fn leaf_case(sid: u32, stamped: bool, boxed: bool) -> (Operand, BlockId, BlockId
     let size = vec![Operand::ConstI64(40)];
     let c = Operand::Value(f.append_inst(
         b,
-        InstKind::Call(crate::ssa::CallTarget::post_settle(ALLOC), size),
+        InstKind::call(crate::ssa::CallTarget::post_settle(ALLOC), size),
         ty,
         None,
     ));
@@ -226,7 +226,7 @@ fn leaf_case(sid: u32, stamped: bool, boxed: bool) -> (Operand, BlockId, BlockId
     );
     f.append_void(
         leg,
-        InstKind::Call(crate::ssa::CallTarget::post_settle(FuncId(1)), vec![c]),
+        InstKind::call(crate::ssa::CallTarget::post_settle(FuncId(1)), vec![c]),
     );
     f.set_term(leg, Terminator::Br(test));
     let word = f.append_inst(test, InstKind::Load(Type::I32, c, 4), Type::I32, None);
@@ -255,7 +255,7 @@ fn leaf_case(sid: u32, stamped: bool, boxed: bool) -> (Operand, BlockId, BlockId
     f.set_term(defer, Terminator::Br(after));
     f.append_void(
         free,
-        InstKind::Call(crate::ssa::CallTarget::post_settle(FuncId(2)), vec![c]),
+        InstKind::call(crate::ssa::CallTarget::post_settle(FuncId(2)), vec![c]),
     );
     f.set_term(free, Terminator::Br(after));
     f.set_term(after, Terminator::Ret(None));

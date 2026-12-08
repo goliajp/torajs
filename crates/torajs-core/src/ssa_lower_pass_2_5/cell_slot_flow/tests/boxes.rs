@@ -74,13 +74,13 @@ fn boxing_side(alloc: &str, envs: &EnvLayouts) -> Vec<bool> {
         let v = any(f, entry);
         let bx = f.append_inst(
             entry,
-            InstKind::Call(crate::ssa::CallTarget::post_settle(alloc), vec![v]),
+            InstKind::call(crate::ssa::CallTarget::post_settle(alloc), vec![v]),
             Type::Ptr,
             None,
         );
         let env = f.append_inst(
             entry,
-            InstKind::Call(
+            InstKind::call(
                 crate::ssa::CallTarget::post_settle(FuncId(0)),
                 vec![Operand::ConstI64(56)],
             ),
