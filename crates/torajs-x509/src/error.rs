@@ -106,7 +106,9 @@ pub enum Error {
     RootNotCa,
     /// A certificate in the path has an extended key usage extension
     /// without the purpose validated for: `id-kp-serverAuth` for a server
-    /// certificate, `id-kp-clientAuth` for a client certificate.
+    /// certificate, `id-kp-clientAuth` for a client certificate, and for a
+    /// document-signing certificate one of the purposes listed by
+    /// [`Verifier::verify_document_signing_cert`](crate::Verifier::verify_document_signing_cert).
     RequiredEkuNotFound,
     /// More intermediate certificates follow a CA certificate in the path
     /// than its `pathLenConstraint` allows (RFC 5280 §4.2.1.9).

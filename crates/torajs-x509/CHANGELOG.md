@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-08
+
+### Added
+
+- `Verifier::verify_document_signing_cert`: path validation for a
+  document-signing certificate at the signing time the caller gives. The
+  end entity and each intermediate, when they have an extended key usage
+  extension, must list `anyExtendedKeyUsage`, `id-kp-emailProtection`,
+  `id-kp-documentSigning`, Adobe Authentic Documents Trust or Microsoft
+  Document Signing; everything else is checked as by `verify_chain`, and
+  no name is matched. Key usage is not checked.
+- `oid`: `KP_EMAIL_PROTECTION`, `KP_DOCUMENT_SIGNING`,
+  `ADOBE_AUTHENTIC_DOCUMENTS_TRUST`, `MS_KP_DOCUMENT_SIGNING`.
+
 ## [0.1.0] - 2026-11-28
 
 ### Added

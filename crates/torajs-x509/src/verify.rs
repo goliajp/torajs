@@ -1,5 +1,5 @@
 //! Certification path building and validation for TLS server and client
-//! certificates (RFC 5280 §6, RFC 9525).
+//! certificates and document-signing certificates (RFC 5280 §6, RFC 9525).
 
 mod path;
 mod search;
@@ -8,8 +8,8 @@ use crate::{Budget, Cert, Error, ServerName, TrustAnchor, UnixTime};
 pub use path::{Intermediates, VerifiedPath};
 use search::{Purpose, check_eku, check_time};
 
-/// Builds and validates certification paths from a server or client
-/// certificate to one of a set of trust anchors.
+/// Builds and validates certification paths from a server, client or
+/// document-signing certificate to one of a set of trust anchors.
 ///
 /// ```
 /// use torajs_x509::{Cert, Error, ServerName, TrustAnchor, UnixTime, Verifier};
@@ -183,6 +183,74 @@ impl<'t> Verifier<'t> {
         now: UnixTime,
     ) -> Result<VerifiedPath<'a, 't>, Error> {
         self.verify_for(Purpose::ClientAuth, leaf, intermediates, now)
+    }
+
+    /// Checks that `leaf` chains to a trust anchor for document signing at
+    /// `signing_time`, and returns the path found. No name is matched.
+    ///
+    /// Paths are built and checked as by [`verify_chain`](Self::verify_chain),
+    /// except for extended key usage: the end-entity certificate and each
+    /// intermediate, if they have an extended key usage extension, must list
+    /// one of `anyExtendedKeyUsage`, `id-kp-emailProtection`,
+    /// `id-kp-documentSigning` (RFC 9336), Adobe Authentic Documents Trust
+    /// or Microsoft Document Signing (in [`oid`](crate::oid):
+    /// `ANY_EXTENDED_KEY_USAGE`, `KP_EMAIL_PROTECTION`,
+    /// `KP_DOCUMENT_SIGNING`, `ADOBE_AUTHENTIC_DOCUMENTS_TRUST`,
+    /// `MS_KP_DOCUMENT_SIGNING`). A certificate without the extension
+    /// is not restricted. `anyExtendedKeyUsage` counts here only: for
+    /// [`verify_chain`](Self::verify_chain),
+    /// [`verify_server_cert`](Self::verify_server_cert) and
+    /// [`verify_client_cert`](Self::verify_client_cert) it does not.
+    ///
+    /// `signing_time` is the moment every certificate of the path must be
+    /// valid at, end entity and intermediates alike (the anchor's validity
+    /// is not read). A certificate that has expired since it signed passes
+    /// when given the time it signed at. The crate reads no clock: whether
+    /// `signing_time` can be trusted, for instance because it comes from a
+    /// verified time stamp, is for the caller to decide.
+    ///
+    /// This function does not check key usage. Whether the end-entity
+    /// certificate must allow `digitalSignature` or `nonRepudiation`
+    /// depends on the signature format, and is for the caller to check:
+    /// read it from [`VerifiedPath::end_entity`] with [`Cert::key_usage`]
+    /// and [`KeyUsage`](crate::ext::KeyUsage).
+    ///
+    /// Name constraints are applied as by [`verify_chain`](Self::verify_chain),
+    /// which compares only `dNSName` and `iPAddress` names (see
+    /// [`NameConstraints::check`](crate::NameConstraints::check)). A path
+    /// through a CA certificate or anchor with `directoryName` constraints
+    /// fails with [`Error::NameConstraintViolation`] when a certificate
+    /// below it has a non-empty subject, and one with `rfc822Name`
+    /// constraints fails when a certificate below it has an `rfc822Name`
+    /// subject alternative name, even where the constraint would allow the
+    /// name. Certificates signed with SHA-1 or MD5 are refused with
+    /// [`Error::UnsupportedSignatureAlgorithm`].
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`verify_chain`](Self::verify_chain), with
+    /// [`Error::RequiredEkuNotFound`] for a certificate whose extended key
+    /// usage lists none of the purposes above.
+    ///
+    /// ```
+    /// use torajs_x509::{Cert, Error, TrustAnchor, UnixTime, Verifier};
+    ///
+    /// fn check(roots: &[TrustAnchor<'_>], signer: &[u8], signed_at: UnixTime) -> Result<(), Error> {
+    ///     let signer = Cert::parse(signer)?;
+    ///     Verifier::new(roots).verify_document_signing_cert(&signer, &[], signed_at)?;
+    ///     Ok(())
+    /// }
+    ///
+    /// let signed_at = UnixTime::from_secs(1_700_000_000);
+    /// assert_eq!(check(&[], &[0x30, 0x00], signed_at), Err(Error::BadDer));
+    /// ```
+    pub fn verify_document_signing_cert<'a>(
+        &self,
+        leaf: &Cert<'a>,
+        intermediates: &[&'a [u8]],
+        signing_time: UnixTime,
+    ) -> Result<VerifiedPath<'a, 't>, Error> {
+        self.verify_for(Purpose::DocumentSigning, leaf, intermediates, signing_time)
     }
 
     fn verify_for<'a>(
