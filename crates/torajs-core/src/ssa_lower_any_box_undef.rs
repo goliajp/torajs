@@ -115,10 +115,12 @@ impl<'a> LowerCtx<'a> {
     /// null pointer both literals lower to, a placeholder of a call that
     /// produces no value, or the sentinel a pointer or string slot
     /// spells `undefined` as (an optional parameter's padded
-    /// `Expr::UndefSlot` default). Every array store into an any slot
-    /// (push, unshift, splice, toSpliced, fill, with, an index, an
-    /// array literal, concat) asks this before it encodes the operand,
-    /// so an element stored as `undefined` reads back as `undefined`.
+    /// `Expr::UndefSlot` default). Every store into an any slot (an
+    /// array's push, unshift, splice, toSpliced, fill, with, index,
+    /// literal and concat; a Map or Set key or value; an object
+    /// literal's field; a member assignment) and into an optional
+    /// number field asks this before it encodes the operand, so a value
+    /// stored as `undefined` reads back as `undefined`.
     pub(crate) fn stores_undef(&self, eid: crate::ast::ExprId, val_ty: Type) -> bool {
         self.expr_is_undef(eid)
             && (matches!(val_ty, Type::Ptr | Type::I64 | Type::Void)
@@ -137,7 +139,7 @@ impl<'a> LowerCtx<'a> {
         val: Operand,
     ) -> Option<(Operand, Operand)> {
         let ty = self.operand_ty(&val);
-        if self.expr_is_undef(eid) && matches!(ty, Type::Ptr | Type::I64 | Type::Void) {
+        if self.stores_undef(eid, ty) {
             return Some((Operand::ConstI64(5), Operand::ConstI64(0)));
         }
         if !crate::ssa_lower_nullable_guard::holds_undef_cell(self, eid, ty) {

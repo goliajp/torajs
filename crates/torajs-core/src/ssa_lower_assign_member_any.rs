@@ -58,13 +58,17 @@ pub(crate) fn lower_dynobj_assign_value(
     let transfers = ctx.expr_transfers_ownership(value);
     let v_ty = ctx.operand_ty(&v_raw);
     let v_keep = v_raw;
-    // `o.u = undefined` — the rhs reaches here as ConstPtrNull, which
-    // is also what null lowers to; only the checker's type separates
-    // them. The stored tag already does (5 vs 0); the expression's
+    // `o.u = undefined` — the rhs reaches here as the null pointer (or
+    // a call's placeholder), which is also what null lowers to; only
+    // the expression separates them. The stored tag already does (5 vs 0); the expression's
     // VALUE needs the same split, or `b = (o.u = undefined)` answers
     // null.
     let mut undef_rhs = false;
     let (tag_op, val_op): (Operand, Operand) = match v_ty {
+        _ if ctx.stores_undef(value, v_ty) => {
+            undef_rhs = true;
+            (Operand::ConstI64(5), Operand::ConstI64(0))
+        }
         Type::I64 | Type::I32 => (Operand::ConstI64(2), v_raw),
         Type::F64 => {
             let cur_block = ctx.cur_block;
@@ -159,23 +163,10 @@ pub(crate) fn lower_dynobj_assign_value(
         Type::FnSig(_) => {
             crate::ssa_lower_call_fn_cell::fn_value_slot_pair(ctx, value, v_raw, true)
         }
-        // 2026-07-16 — an `undefined` literal RHS (`obj.k = undefined`)
-        // reaches here as ConstPtrNull; the checker still tagged
-        // `expr_types[&value]` as `Type::Undefined`. Pre-fix both
-        // undefined and null collapsed to tag 0 (null), so
-        // `obj.length = undefined` read back as `null` (test262
-        // `Array/prototype/join/S15.4.4.5_A2_T1.js` #4). Mirror
-        // `lower_to_tag_value_raw`'s expr-aware undef gate.
+        // `null`: an `undefined` rhs lowers to the same null pointer, and
+        // the first arm took it by its expression
         Type::Ptr if matches!(v_raw, Operand::ConstPtrNull) => {
-            if matches!(
-                ctx.expr_types.get(&value),
-                Some(crate::check::Type::Undefined)
-            ) {
-                undef_rhs = true;
-                (Operand::ConstI64(5), Operand::ConstI64(0))
-            } else {
-                (Operand::ConstI64(0), Operand::ConstI64(0))
-            }
+            (Operand::ConstI64(0), Operand::ConstI64(0))
         }
         _ => panic!("ssa-lower: dynobj assign unsupported value type {v_ty:?}"),
     };

@@ -138,14 +138,10 @@ impl<'a> LowerCtx<'a> {
         &mut self,
         eid: ExprId,
     ) -> (Operand, Operand, Operand, Type) {
-        let is_undef = matches!(
-            self.expr_types.get(&eid),
-            Some(crate::check::Type::Undefined)
-        );
         let val = self.lower_expr(eid);
         let val_ty = self.operand_ty(&val);
-        if is_undef && matches!(val_ty, Type::Ptr) {
-            return (Operand::ConstI64(5), Operand::ConstI64(0), val, Type::Ptr);
+        if self.stores_undef(eid, val_ty) {
+            return (Operand::ConstI64(5), Operand::ConstI64(0), val, val_ty);
         }
         // RFC 20260708-typed-arr-oob-read chunk 3 — a possibly-
         // sentinel F64 (number[] index read / alias) crossing into
