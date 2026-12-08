@@ -1,0 +1,53 @@
+[req]
+distinguished_name = dn
+[dn]
+
+[root]
+basicConstraints = critical,CA:TRUE,pathlen:1
+keyUsage = critical,keyCertSign,cRLSign
+
+[inter_none]
+basicConstraints = critical,CA:TRUE,pathlen:0
+keyUsage = critical,keyCertSign,cRLSign
+
+[inter_ts]
+basicConstraints = critical,CA:TRUE,pathlen:0
+keyUsage = critical,keyCertSign,cRLSign
+extendedKeyUsage = timeStamping
+
+[inter_any]
+basicConstraints = critical,CA:TRUE,pathlen:0
+keyUsage = critical,keyCertSign,cRLSign
+extendedKeyUsage = anyExtendedKeyUsage
+
+[inter_server]
+basicConstraints = critical,CA:TRUE,pathlen:0
+keyUsage = critical,keyCertSign,cRLSign
+extendedKeyUsage = serverAuth
+
+[leaf_ok]
+keyUsage = critical,digitalSignature
+extendedKeyUsage = critical,timeStamping
+
+[leaf_noncrit]
+keyUsage = critical,digitalSignature
+extendedKeyUsage = timeStamping
+
+[leaf_extra]
+keyUsage = critical,digitalSignature
+extendedKeyUsage = critical,timeStamping,serverAuth
+
+[leaf_extra_noncrit]
+keyUsage = critical,digitalSignature
+extendedKeyUsage = timeStamping,serverAuth
+
+[leaf_none]
+keyUsage = critical,digitalSignature
+
+[leaf_any]
+keyUsage = critical,digitalSignature
+extendedKeyUsage = critical,anyExtendedKeyUsage
+
+[leaf_server]
+keyUsage = critical,digitalSignature
+extendedKeyUsage = critical,serverAuth

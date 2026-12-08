@@ -11,6 +11,7 @@ pub(super) enum Purpose {
     ServerAuth,
     ClientAuth,
     DocumentSigning,
+    TimeStamping,
 }
 
 // any one of these in an extended key usage extension allows document
@@ -29,6 +30,7 @@ impl Purpose {
             Purpose::ServerAuth => eku.contains(oid::KP_SERVER_AUTH),
             Purpose::ClientAuth => eku.contains(oid::KP_CLIENT_AUTH),
             Purpose::DocumentSigning => eku.purposes().any(|p| DOCUMENT_SIGNING.contains(&p)),
+            Purpose::TimeStamping => eku.contains(oid::KP_TIME_STAMPING),
         }
     }
 }
@@ -229,6 +231,28 @@ pub(super) fn check_eku(cert: &Cert<'_>, purpose: Purpose) -> Result<(), Error> 
             Err(Error::RequiredEkuNotFound)
         }
         _ => Ok(()),
+    }
+}
+
+// the end entity of a time-stamping path must carry a critical extended key
+// usage extension listing id-kp-timeStamping alone (RFC 3161 §2.3); other
+// end entities are held to the rule for intermediates
+pub(super) fn check_leaf_eku(cert: &Cert<'_>, purpose: Purpose) -> Result<(), Error> {
+    let Purpose::TimeStamping = purpose else {
+        return check_eku(cert, purpose);
+    };
+    let Some(der) = cert.extended_key_usage() else {
+        return Err(Error::RequiredEkuNotFound);
+    };
+    let eku = ExtendedKeyUsage::from_der(der)?;
+    if !purpose.allows(&eku) {
+        Err(Error::RequiredEkuNotFound)
+    } else if eku.purposes().count() != 1 {
+        Err(Error::UnexpectedEkuPurpose)
+    } else if !cert.extended_key_usage_critical() {
+        Err(Error::EkuNotCritical)
+    } else {
+        Ok(())
     }
 }
 

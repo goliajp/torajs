@@ -34,8 +34,9 @@ The crate contains:
   the names of a certificate.
 - `TrustAnchor`, `Verifier` and `Budget`: certification path building and
   validation from a server certificate (`id-kp-serverAuth`), a client
-  certificate (`id-kp-clientAuth`) or a document-signing certificate to a
-  set of trust anchors, with
+  certificate (`id-kp-clientAuth`), a document-signing certificate or a
+  time-stamping certificate (`id-kp-timeStamping`) to a set of trust
+  anchors, with
   limits on the work one validation may do; a valid path comes back as a
   `VerifiedPath`.
 - `pkcs8`: a server's private key from its unencrypted PKCS #8 DER
@@ -222,7 +223,9 @@ without the name with `verify_chain`, and a client certificate with
 `verify_client_cert(&leaf, &intermediates, now)`, which matches no name.
 A document-signing certificate is checked with
 `verify_document_signing_cert(&leaf, &intermediates, signing_time)`,
-which matches no name either. All four return the `VerifiedPath` found: the end entity, the
+which matches no name either, and the certificate of a time-stamping
+authority with `verify_time_stamping_cert(&leaf, &intermediates, at)`.
+All five return the `VerifiedPath` found: the end entity, the
 intermediates from its issuer upwards, and the trust anchor.
 
 `intermediates` are the DER certificates the peer sent, in any order;
@@ -262,6 +265,17 @@ allow `digitalSignature` or `nonRepudiation` depends on the signature
 format, and the caller reads it from `VerifiedPath::end_entity`. Name
 constraints are applied as for the other purposes, so a path through a
 CA that constrains `directoryName` or `rfc822Name` names fails closed.
+
+`verify_time_stamping_cert` checks the path at the time the caller gives
+(usually the `genTime` of the time-stamp token), with no name. The end
+entity must have an extended key usage extension that is marked critical
+and lists `id-kp-timeStamping` alone, as RFC 3161 §2.3 requires: without
+the extension or without that purpose it gives `RequiredEkuNotFound`,
+with another purpose besides it `UnexpectedEkuPurpose`, and when not
+critical `EkuNotCritical`. Intermediates are held to the rule of the
+other purposes: one with extended key usage must list
+`id-kp-timeStamping`, critical or not. `anyExtendedKeyUsage` does not
+count, and key usage is not read.
 
 A CA certificate, or one whose key usage has `keyCertSign`, is accepted
 as the end entity, as BoringSSL (and so bun) and Go accept it;
@@ -497,7 +511,11 @@ document signing: each purpose that allows it and several that do not
 (`serverAuth`, `clientAuth`, `codeSigning`, `timeStamping`), the signing
 time at and past each validity boundary, a leaf that has long expired
 checked at the time it signed, and the server and client entry points
-refusing the same certificates.
+refusing the same certificates. A fourth (`tests/data/certs/timestamping/gen.sh`)
+covers time stamping: a compliant time-stamping certificate, one whose
+extension is not critical, one with a second purpose, without the
+extension, with `anyExtendedKeyUsage` or `serverAuth` only, intermediates
+with and without `timeStamping`, and the validity boundaries.
 
 It also runs over the x509-limbo corpus
 (https://github.com/C2SP/x509-limbo, Apache-2.0). The 183 server cases

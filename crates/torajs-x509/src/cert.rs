@@ -44,6 +44,7 @@ pub struct Cert<'a> {
     basic_constraints: Option<&'a [u8]>,
     name_constraints: Option<&'a [u8]>,
     extended_key_usage: Option<&'a [u8]>,
+    extended_key_usage_critical: bool,
 }
 
 impl<'a> Cert<'a> {
@@ -134,6 +135,7 @@ impl<'a> Cert<'a> {
                 basic_constraints: None,
                 name_constraints: None,
                 extended_key_usage: None,
+                extended_key_usage_critical: false,
             };
             r.read_optional_explicit(3, |r| {
                 r.read_sequence(|r| cert.read_extensions(r, ignore_critical))
@@ -161,7 +163,10 @@ impl<'a> Cert<'a> {
                 oid::SUBJECT_ALT_NAME => &mut self.subject_alt_name,
                 oid::BASIC_CONSTRAINTS => &mut self.basic_constraints,
                 oid::NAME_CONSTRAINTS => &mut self.name_constraints,
-                oid::EXTENDED_KEY_USAGE => &mut self.extended_key_usage,
+                oid::EXTENDED_KEY_USAGE => {
+                    self.extended_key_usage_critical = critical;
+                    &mut self.extended_key_usage
+                }
                 oid::AUTHORITY_KEY_IDENTIFIER if critical && !ignore_critical => {
                     return Err(Error::CriticalAuthorityKeyIdentifier);
                 }
@@ -275,6 +280,11 @@ impl<'a> Cert<'a> {
     #[must_use]
     pub const fn extended_key_usage(&self) -> Option<&'a [u8]> {
         self.extended_key_usage
+    }
+
+    // whether the extended key usage extension, if any, is marked critical
+    pub(crate) const fn extended_key_usage_critical(&self) -> bool {
+        self.extended_key_usage_critical
     }
 }
 

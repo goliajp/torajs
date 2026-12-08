@@ -18,8 +18,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `id-kp-documentSigning`, Adobe Authentic Documents Trust or Microsoft
   Document Signing; everything else is checked as by `verify_chain`, and
   no name is matched. Key usage is not checked.
+- `Verifier::verify_time_stamping_cert`: path validation for the
+  certificate of a time-stamping authority at the time the caller gives.
+  The end entity must have a critical extended key usage extension that
+  lists `id-kp-timeStamping` and nothing else (RFC 3161 §2.3); each
+  intermediate with extended key usage must list `id-kp-timeStamping`;
+  everything else is checked as by `verify_chain`, and no name is
+  matched. Key usage is not checked.
+- `Error::UnexpectedEkuPurpose` and `Error::EkuNotCritical`, for a
+  time-stamping certificate whose extended key usage lists another
+  purpose besides `id-kp-timeStamping`, or is not marked critical.
 - `oid`: `KP_EMAIL_PROTECTION`, `KP_DOCUMENT_SIGNING`,
-  `ADOBE_AUTHENTIC_DOCUMENTS_TRUST`, `MS_KP_DOCUMENT_SIGNING`.
+  `ADOBE_AUTHENTIC_DOCUMENTS_TRUST`, `MS_KP_DOCUMENT_SIGNING`,
+  `KP_TIME_STAMPING`.
 
 ## [0.1.0] - 2026-11-28
 
