@@ -57,8 +57,14 @@ pub(in crate::num_width) fn written_args<'x>(
 /// The positions of [`written_args`] among `args`, for a caller that
 /// knows its arguments by position.
 pub(crate) fn written_positions(ast: &Ast, name: &str, args: &[ExprId]) -> Range<usize> {
+    written_positions_in(&ast.exprs, name, args)
+}
+
+/// [`written_positions`] for a pass that holds only the expression
+/// arena.
+pub(crate) fn written_positions_in(exprs: &[Expr], name: &str, args: &[ExprId]) -> Range<usize> {
     let n = args.len();
-    let spread = || (args.iter()).any(|a| matches!(ast.get_expr(*a), Expr::Spread { .. }));
+    let spread = || (args.iter()).any(|a| matches!(exprs[a.0 as usize], Expr::Spread { .. }));
     match stores(name) {
         None => 0..0,
         Some(s) if s.spreads => 0..0,
