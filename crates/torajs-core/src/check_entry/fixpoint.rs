@@ -155,7 +155,7 @@ fn fixpoint_with(
         }
         let next = fresh(widen_ret_declared, hidden, reads, shadow);
         c = carried(c, next, found);
-        c.run_full_pipeline(ast);
+        c.rerun_pipeline(ast);
     }
 }
 

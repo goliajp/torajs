@@ -80,11 +80,6 @@ impl Checker {
     }
 
     pub(crate) fn run_full_pipeline(&mut self, ast: &Ast) {
-        // RC-4 F1c — defineProperty receivers must type as `any` so
-        // the dynobj write-back can rebind them (see
-        // `crate::dynobj_degrade`). Collected before the passes so
-        // the LetDecl arm sees the set.
-        self.dynobj_degraded = crate::dynobj_degrade::collect_dynobj_degraded_inits(ast);
         // RFC 20260806 — what this module might patch onto a builtin
         // prototype, so a member read of such a method answers Any and
         // the call takes the dispatcher lane instead of a kernel.
@@ -92,6 +87,25 @@ impl Checker {
         self.proto_shadow = crate::builtin_proto_shadow::collect_shadowed_builtin_methods(ast);
         self.proto_shadow.carry_exec_written(&seed);
         self.proto_shadow.carry_then_seed(&seed);
+        self.run_passes(ast);
+    }
+
+    /// [`Self::run_full_pipeline`] without the prototype shadow scan:
+    /// `self.proto_shadow` must be what the run before, over this same
+    /// `ast`, scanned and was seeded with. A scan of the same module
+    /// finds the same set, and the seeded marks only grow, so the set
+    /// is kept as is and only its per-run answers are cleared.
+    pub(crate) fn rerun_pipeline(&mut self, ast: &Ast) {
+        self.proto_shadow.clear_run_answers();
+        self.run_passes(ast);
+    }
+
+    fn run_passes(&mut self, ast: &Ast) {
+        // RC-4 F1c — defineProperty receivers must type as `any` so
+        // the dynobj write-back can rebind them (see
+        // `crate::dynobj_degrade`). Collected before the passes so
+        // the LetDecl arm sees the set.
+        self.dynobj_degraded = crate::dynobj_degrade::collect_dynobj_degraded_inits(ast);
         self.declared_privates = crate::check_private_name::declared_private_names(ast);
         crate::iface_witness::install(ast);
         crate::check_assignable::class_crossing::install(ast);
