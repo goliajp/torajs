@@ -5,7 +5,7 @@
 //! usage and whether that extension is critical, valid in 2026.
 
 use torajs_x509::ext::ExtendedKeyUsage;
-use torajs_x509::{Cert, Error, TrustAnchor, UnixTime, Verifier, oid};
+use torajs_x509::{Budget, Cert, Error, TrustAnchor, UnixTime, Verifier, oid};
 
 const ROOT: &[u8] = include_bytes!("data/certs/timestamping/root.der");
 const INTER_NONE: &[u8] = include_bytes!("data/certs/timestamping/inter_none.der");
@@ -126,6 +126,47 @@ fn intermediates_for_time_stamping() {
         path.intermediates().map(|c| c.der()).collect::<Vec<_>>(),
         [INTER_NONE]
     );
+}
+
+// a non-critical extension is reported only when nothing else is wrong
+#[test]
+fn eku_not_critical_comes_after_every_other_check() {
+    // no issuer, and a signature that does not verify
+    assert_eq!(stamp(LEAF_NONCRIT, &[]), Err(Error::UnknownIssuer));
+    let mut forged = LEAF_NONCRIT.to_vec();
+    *forged.last_mut().unwrap() ^= 1;
+    assert_eq!(
+        stamp(&forged, &[INTER_NONE]),
+        Err(Error::InvalidSignatureForPublicKey)
+    );
+    assert_eq!(
+        stamp_at(LEAF_NONCRIT, &[INTER_NONE], at(b"20270101000001Z")),
+        Err(Error::CertExpired)
+    );
+    assert_eq!(
+        stamp(LEAF_EXTRA_NONCRIT, &[INTER_NONE]),
+        Err(Error::UnexpectedEkuPurpose)
+    );
+    for inter in [INTER_SERVER, INTER_ANY] {
+        assert_eq!(
+            stamp(LEAF_NONCRIT, &[inter]),
+            Err(Error::RequiredEkuNotFound)
+        );
+    }
+    let anchors = [TrustAnchor::from_cert_der(ROOT).unwrap()];
+    let no_signatures = Verifier::new(&anchors).with_budget(Budget::new(0, 100, 100));
+    let leaf = Cert::parse(LEAF_NONCRIT).unwrap();
+    assert_eq!(
+        no_signatures
+            .verify_time_stamping_cert(&leaf, &[INTER_NONE], gen_time())
+            .map(|_| ()),
+        Err(Error::MaximumSignatureChecksExceeded)
+    );
+    // only the critical flag differs between these two leaves
+    for inters in [&[INTER_NONE][..], &[INTER_TS]] {
+        assert_eq!(stamp(LEAF_NONCRIT, inters), Err(Error::EkuNotCritical));
+        assert_eq!(stamp(LEAF_OK, inters), Ok(()));
+    }
 }
 
 #[test]

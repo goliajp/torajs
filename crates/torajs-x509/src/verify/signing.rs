@@ -106,6 +106,15 @@ impl<'t> Verifier<'t> {
     /// - [`Error::EkuNotCritical`] when the extension lists
     ///   `id-kp-timeStamping` alone but is not marked critical.
     ///
+    /// [`Error::EkuNotCritical`] is returned only after every other check
+    /// has passed: a path was built and its signatures verified, every
+    /// certificate of it is valid at `at`, the name constraints and the
+    /// budget were met, and the end-entity certificate lists
+    /// `id-kp-timeStamping` and no other key purpose. So a certificate that
+    /// fails with it would verify if its extended key usage extension were
+    /// marked critical and nothing else changed; a path that is wrong in
+    /// any other way fails with that other error.
+    ///
     /// ```
     /// use torajs_x509::{Cert, Error, TrustAnchor, UnixTime, Verifier};
     ///
@@ -124,6 +133,10 @@ impl<'t> Verifier<'t> {
         intermediates: &[&'a [u8]],
         at: UnixTime,
     ) -> Result<VerifiedPath<'a, 't>, Error> {
-        self.verify_for(Purpose::TimeStamping, leaf, intermediates, at)
+        let path = self.verify_for(Purpose::TimeStamping, leaf, intermediates, at)?;
+        if !leaf.extended_key_usage_critical() {
+            return Err(Error::EkuNotCritical);
+        }
+        Ok(path)
     }
 }

@@ -234,9 +234,10 @@ pub(super) fn check_eku(cert: &Cert<'_>, purpose: Purpose) -> Result<(), Error> 
     }
 }
 
-// the end entity of a time-stamping path must carry a critical extended key
-// usage extension listing id-kp-timeStamping alone (RFC 3161 §2.3); other
-// end entities are held to the rule for intermediates
+// the end entity of a time-stamping path must carry an extended key usage
+// extension listing id-kp-timeStamping alone (RFC 3161 §2.3); that it is
+// critical is checked once a path is found. Other end entities are held to
+// the rule for intermediates
 pub(super) fn check_leaf_eku(cert: &Cert<'_>, purpose: Purpose) -> Result<(), Error> {
     let Purpose::TimeStamping = purpose else {
         return check_eku(cert, purpose);
@@ -249,8 +250,6 @@ pub(super) fn check_leaf_eku(cert: &Cert<'_>, purpose: Purpose) -> Result<(), Er
         Err(Error::RequiredEkuNotFound)
     } else if eku.purposes().count() != 1 {
         Err(Error::UnexpectedEkuPurpose)
-    } else if !cert.extended_key_usage_critical() {
-        Err(Error::EkuNotCritical)
     } else {
         Ok(())
     }

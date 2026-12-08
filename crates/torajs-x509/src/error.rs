@@ -119,6 +119,13 @@ pub enum Error {
     UnexpectedEkuPurpose,
     /// The extended key usage extension of a time-stamping certificate is
     /// not marked critical, as RFC 3161 §2.3 requires.
+    ///
+    /// [`Verifier::verify_time_stamping_cert`](crate::Verifier::verify_time_stamping_cert)
+    /// returns it only once every other check has passed: path building
+    /// and signatures, the validity of each certificate, name constraints,
+    /// the budget, and an end-entity extended key usage of
+    /// `id-kp-timeStamping` alone. Marking the extension critical, with
+    /// nothing else changed, would make the verification succeed.
     EkuNotCritical,
     /// More intermediate certificates follow a CA certificate in the path
     /// than its `pathLenConstraint` allows (RFC 5280 §4.2.1.9).

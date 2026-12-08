@@ -28,6 +28,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Error::UnexpectedEkuPurpose` and `Error::EkuNotCritical`, for a
   time-stamping certificate whose extended key usage lists another
   purpose besides `id-kp-timeStamping`, or is not marked critical.
+  `EkuNotCritical` is returned only once every other check has passed,
+  so marking the extension critical, with nothing else changed, would
+  make the verification succeed.
 - `oid`: `KP_EMAIL_PROTECTION`, `KP_DOCUMENT_SIGNING`,
   `ADOBE_AUTHENTIC_DOCUMENTS_TRUST`, `MS_KP_DOCUMENT_SIGNING`,
   `KP_TIME_STAMPING`.
