@@ -25,6 +25,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use super::boxed_fns::ValueReads;
 use super::loose::same_face;
 use crate::ast::{Ast, Expr, ExprId, Param, Stmt};
 use crate::check::{Checker, Type};
@@ -32,8 +33,19 @@ use crate::check::{Checker, Type};
 /// The declarations, in arena order of their first loose read, read as
 /// a value at a position that may call the function object through
 /// another face than the declaration's own.
-pub(super) fn loose_decls(c: &Checker, ast: &Ast) -> Vec<String> {
-    if c.face_slots.fn_reads.is_empty() {
+pub(super) fn loose_decls<'a>(
+    c: &Checker,
+    ast: &'a Ast,
+    value_reads: &mut ValueReads<'a>,
+) -> Vec<String> {
+    // a callee read never makes its declaration loose
+    let mut values: HashSet<ExprId> = c.face_slots.fn_reads.keys().copied().collect();
+    for e in &ast.exprs {
+        if let Expr::Call { callee, .. } = e {
+            values.remove(callee);
+        }
+    }
+    if values.is_empty() {
         return Vec::new();
     }
     let decls: HashMap<&str, &[Param]> = (ast.stmts.iter())
@@ -43,24 +55,19 @@ pub(super) fn loose_decls(c: &Checker, ast: &Ast) -> Vec<String> {
         })
         .collect();
     let mut reads: Vec<(ExprId, String)> = (c.face_slots.fn_reads.iter())
+        .filter(|(e, _)| values.contains(e))
         .filter_map(|(e, n)| resolve(c, ast, &decls, n).map(|d| (*e, d)))
         .collect();
     if reads.is_empty() {
         return Vec::new();
     }
     reads.sort_unstable_by_key(|(e, _)| e.0);
-    let callees: HashSet<ExprId> = (ast.exprs.iter())
-        .filter_map(|e| match e {
-            Expr::Call { callee, .. } => Some(*callee),
-            _ => None,
-        })
-        .collect();
     let mut typed = typed_only_args(c, ast);
-    typed.extend(called_only_slots(c, ast, &callees, &decls, &reads));
+    let value_names = value_reads.names(ast);
+    typed.extend(called_only_slots(c, ast, value_names, &decls, &reads));
     let mut out: Vec<String> = Vec::new();
     for (eid, decl) in reads {
-        let loose = !callees.contains(&eid) && !typed.contains(&eid);
-        if loose && !out.contains(&decl) {
+        if !typed.contains(&eid) && !out.contains(&decl) {
             out.push(decl);
         }
     }
@@ -119,23 +126,21 @@ fn typed_only_args(c: &Checker, ast: &Ast) -> HashSet<ExprId> {
 /// types and never read but as a callee. A call whose argument list
 /// keeps a dynamic `...spread` hands its arguments through `any`, and
 /// a callee name that may resolve to another binding has unknown
-/// parameters.
+/// parameters. `value_names` are the identifiers read other than as a
+/// callee.
 fn called_only_slots(
     c: &Checker,
     ast: &Ast,
-    callees: &HashSet<ExprId>,
+    value_names: &HashSet<&str>,
     decls: &HashMap<&str, &[Param]>,
     reads: &[(ExprId, String)],
 ) -> HashSet<ExprId> {
     let held: HashMap<ExprId, &str> = reads.iter().map(|(e, d)| (*e, d.as_str())).collect();
-    let read_as_value: HashSet<&str> = (ast.exprs.iter().enumerate())
-        .filter_map(|(i, e)| match e {
-            Expr::Ident(n) if !callees.contains(&ExprId(i as u32)) => Some(n.as_str()),
-            _ => None,
-        })
-        .chain(c.boxed_callees.by_name.keys().map(String::as_str))
-        .chain(c.boxed_callees.bound.iter().map(String::as_str))
-        .collect();
+    let read_as_value = |n: &str| {
+        value_names.contains(n)
+            || c.boxed_callees.by_name.contains_key(n)
+            || c.boxed_callees.bound.contains(n)
+    };
     let mut out = HashSet::new();
     crate::ast::walk_stmts(&ast.stmts, &mut |s| {
         if let Stmt::LetDecl {
@@ -145,7 +150,7 @@ fn called_only_slots(
             ..
         } = s
             && let Some(decl) = held.get(init)
-            && !read_as_value.contains(name.as_str())
+            && !read_as_value(name)
             && type_ann.as_deref().is_none_or(|a| same_face(c, a, decl))
         {
             out.insert(*init);
@@ -162,7 +167,7 @@ fn param_slots(
     ast: &Ast,
     decls: &HashMap<&str, &[Param]>,
     held: &HashMap<ExprId, &str>,
-    read_as_value: &HashSet<&str>,
+    read_as_value: &impl Fn(&str) -> bool,
     out: &mut HashSet<ExprId>,
 ) {
     for e in &ast.exprs {
@@ -186,7 +191,7 @@ fn param_slots(
         for (a, p) in args.iter().zip(params.iter()) {
             if let Some(decl) = held.get(a)
                 && !p.is_rest
-                && !read_as_value.contains(p.name.as_str())
+                && !read_as_value(&p.name)
                 && p.type_ann
                     .as_deref()
                     .is_some_and(|ann| same_face(c, ann, decl))
