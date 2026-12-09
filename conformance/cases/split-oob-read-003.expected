@@ -1,0 +1,7 @@
+undefined undefined c
+true undefined d
+TypeError
+c undefined true undefined d
+TypeError
+e undefined true undefined d
+TypeError
