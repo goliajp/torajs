@@ -188,6 +188,16 @@ fn link_merged<'c>(
     t.tick("emit_binary");
     if crate::link_map::wanted() {
         crate::link_map::print(&bytes, &layout, &resolved, &merged);
+        crate::link_defs::print(
+            cfg,
+            crate::link_defs::functions(cfg, &layout.fn_vaddrs)
+                .chain(crate::link_defs::data(&layout.user_data_globals_layout))
+                .chain(crate::link_defs::strings(&layout.user_strings_layout))
+                .chain(crate::link_defs::vtables(&layout.user_vtables_layout))
+                .chain(crate::link_defs::pointers::<MachO>(
+                    &layout.data_const_layout.tables,
+                )),
+        );
     }
     let addrs = names.iter().map(|n| effective_sym_table.vaddr(n)).collect();
     if release == Release::AtExit {

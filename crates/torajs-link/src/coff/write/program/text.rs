@@ -24,7 +24,7 @@ const PAD: u8 = 0xcc;
 pub(super) struct Text {
     /// Each function's offset, `None` for one without a body.
     pub(super) fn_offs: Vec<Option<u32>>,
-    vtables: UserVtablesLayout,
+    pub(super) vtables: UserVtablesLayout,
 }
 
 /// Where each function and relative table of `cfg` lands.

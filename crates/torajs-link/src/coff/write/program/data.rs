@@ -6,6 +6,7 @@ use torajs_pe::IMAGE_REL_AMD64_ADDR64;
 use super::{RDATA_AT, Reloc, Sec, TEXT_AT, To, runtime_reads};
 use crate::format::ObjectFormat;
 use crate::link_config::LinkConfig;
+use crate::link_defs::{self, PlacedDef};
 use crate::program_tables::{ProgramTables, lay_pointer_tables, program_table_bytes};
 use crate::resolve::SymTable;
 use crate::user_data_globals_layout::compute_user_data_globals_layout;
@@ -21,13 +22,18 @@ pub(super) struct Data {
     pub(super) bss: Option<(u32, u32)>,
     /// The tables' names and offsets in `.rdata`.
     tables: SymTable,
+    pub(super) definitions: Vec<(Sec, PlacedDef<'static>)>,
     /// The data globals' names and offsets in `.bss`.
     globals: Vec<(String, u32)>,
 }
 
 /// `.rdata` and `.bss` of `cfg`, the functions at `fn_vaddrs` in the
 /// layouts' terms.
-pub(super) fn lay<F: ObjectFormat>(cfg: &LinkConfig<F>, fn_vaddrs: &[u64]) -> Data {
+pub(super) fn lay<F: ObjectFormat>(
+    cfg: &LinkConfig<F>,
+    fn_vaddrs: &[u64],
+    collect_defs: bool,
+) -> Data {
     let t = lay_tables(cfg);
     let slots = t.pointer_slots(fn_vaddrs, 0);
     let targets = slots
@@ -49,10 +55,17 @@ pub(super) fn lay<F: ObjectFormat>(cfg: &LinkConfig<F>, fn_vaddrs: &[u64]) -> Da
             })
         })
         .collect();
-    let tables = (t.syms.into_iter())
-        .map(|(n, v)| (n, v - RDATA_AT))
-        .collect();
     let g = compute_user_data_globals_layout(&cfg.data_globals, 0);
+    let mut definitions = Vec::new();
+    if collect_defs {
+        definitions.extend(
+            link_defs::strings(&t.strings)
+                .chain(link_defs::pointers::<F>(&t.pointers))
+                .map(|def| (Sec::Rdata, def.into_owned())),
+        );
+        definitions.extend(link_defs::data(&g).map(|def| (Sec::Bss, def.into_owned())));
+    }
+    let tables = t.syms.into_iter().map(|(n, v)| (n, v - RDATA_AT)).collect();
     let bss = (!cfg.data_globals.is_empty()).then(|| (g.total_vmsize, 1 << g.align_log2));
     let globals = (g.entries.into_iter())
         .map(|e| (e.sym, e.section_offset))
@@ -62,6 +75,7 @@ pub(super) fn lay<F: ObjectFormat>(cfg: &LinkConfig<F>, fn_vaddrs: &[u64]) -> Da
         relocs,
         bss,
         tables,
+        definitions,
         globals,
     }
 }
