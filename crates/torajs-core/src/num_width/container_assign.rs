@@ -71,8 +71,8 @@ impl<'a> Analysis<'a> {
 
     /// The `any` side of the argument `a` that the array method `name`
     /// writes into the receiver `obj` (container `recv`): a store into a
-    /// typed scalar array escapes it (`any_elem_escape`), and a value
-    /// appended to an annotated array is cast into its element type,
+    /// typed scalar array escapes it (`any_elem_escape`), and an `any` value
+    /// stored into an annotated array is cast into its element type,
     /// maybe rebuilt (`any_object_seed`).
     pub(super) fn any_arg_write(
         &mut self,
@@ -82,12 +82,11 @@ impl<'a> Analysis<'a> {
         a: ExprId,
         scope: &Scope,
     ) {
-        if super::container_methods::writes_array_elems(name) {
-            self.any_elem_escape(obj, recv, a);
+        if !super::container_methods::writes_array_elems(name) {
+            return;
         }
-        if matches!(name, "push" | "unshift")
-            && self.expr_types.get(&a) == Some(&crate::check::Type::Any)
-        {
+        self.any_elem_escape(obj, recv, a);
+        if self.expr_types.get(&a) == Some(&crate::check::Type::Any) {
             let ek = self.keys.elem(recv);
             for ann in self.pushed_elem_anns(obj, scope) {
                 self.any_object_seed(a, ek, &ann);

@@ -1,11 +1,12 @@
-//! `xs.push(v)` / `xs.unshift(v)` with `v: any`, on a binding without
-//! an annotation whose initializer is an array of an object layout, or
-//! with `v` a primitive of another type than the elements
+//! A method that stores values into its receiver's elements (`push`,
+//! `unshift`, `splice`'s items, `fill`'s value) handed `v: any`, on a
+//! binding without an annotation whose initializer is an array of an
+//! object layout, or `v` a primitive of another type than the elements
 //! (`super::scalar`).
 //!
 //! The element type is the compiler's inference from the initializer,
-//! and `v` may hold a value of any kind, which §23.1.3.23 appends as it
-//! is. An inferred slot never rejects a value at run time (only an
+//! and `v` may hold a value of any kind, which the method stores as it
+//! is (§23.1.3). An inferred slot never rejects a value at run time (only an
 //! annotation the program wrote does), so the binding is `any` from its declaration:
 //! its elements are read through the dynamic lane, each as what it is.
 //! An annotated binding keeps its element type; the lowering casts the
@@ -24,6 +25,7 @@
 use super::Walker;
 use crate::ast::{Expr, ExprId};
 use crate::check::Type;
+use crate::num_width::container_methods::{stores, written_positions};
 
 impl Walker<'_> {
     pub(super) fn scan_push(&mut self, callee: ExprId, args: &[ExprId]) {
@@ -31,7 +33,7 @@ impl Walker<'_> {
         let Expr::Member { obj, name } = self.ast.get_expr(callee) else {
             return;
         };
-        if !matches!(name.as_str(), "push" | "unshift") {
+        if !stores(name).is_some_and(|s| s.array_elems && s.in_place) {
             return;
         }
         let Some(init) = self.inferred_init(*obj) else {
@@ -43,7 +45,8 @@ impl Walker<'_> {
         // a generator's iterator meeting its twin's is a value of
         // another kind too (`super::twin`)
         let object_elem = matches!(**el, Type::Struct(_) | Type::ClassRef(_));
-        if (args.iter()).any(|a| {
+        let written = &args[written_positions(self.ast, name, args)];
+        if written.iter().any(|a| {
             object_elem
                 && (types.get(a) == Some(&Type::Any)
                     || super::twin::twin_meet(types, self.ast, el, *a))

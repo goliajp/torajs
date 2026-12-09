@@ -10,13 +10,27 @@ use crate::{Budget, Cert, Error, NameConstraints, TrustAnchor, UnixTime, oid, ve
 pub(super) enum Purpose {
     ServerAuth,
     ClientAuth,
+    DocumentSigning,
+    TimeStamping,
 }
 
+// any one of these in an extended key usage extension allows document
+// signing
+const DOCUMENT_SIGNING: &[&[u8]] = &[
+    oid::ANY_EXTENDED_KEY_USAGE,
+    oid::KP_EMAIL_PROTECTION,
+    oid::KP_DOCUMENT_SIGNING,
+    oid::ADOBE_AUTHENTIC_DOCUMENTS_TRUST,
+    oid::MS_KP_DOCUMENT_SIGNING,
+];
+
 impl Purpose {
-    fn oid(self) -> &'static [u8] {
+    fn allows(self, eku: &ExtendedKeyUsage<'_>) -> bool {
         match self {
-            Purpose::ServerAuth => oid::KP_SERVER_AUTH,
-            Purpose::ClientAuth => oid::KP_CLIENT_AUTH,
+            Purpose::ServerAuth => eku.contains(oid::KP_SERVER_AUTH),
+            Purpose::ClientAuth => eku.contains(oid::KP_CLIENT_AUTH),
+            Purpose::DocumentSigning => eku.purposes().any(|p| DOCUMENT_SIGNING.contains(&p)),
+            Purpose::TimeStamping => eku.contains(oid::KP_TIME_STAMPING),
         }
     }
 }
@@ -209,14 +223,35 @@ pub(super) fn check_time(cert: &Cert<'_>, now: UnixTime) -> Result<(), Error> {
     }
 }
 
-// anyExtendedKeyUsage does not stand in for the purpose, as in
-// rustls/webpki and BoringSSL
+// anyExtendedKeyUsage stands in for document signing only; for server and
+// client authentication it does not, as in rustls/webpki and BoringSSL
 pub(super) fn check_eku(cert: &Cert<'_>, purpose: Purpose) -> Result<(), Error> {
     match cert.extended_key_usage() {
-        Some(eku) if !ExtendedKeyUsage::from_der(eku)?.contains(purpose.oid()) => {
+        Some(eku) if !purpose.allows(&ExtendedKeyUsage::from_der(eku)?) => {
             Err(Error::RequiredEkuNotFound)
         }
         _ => Ok(()),
+    }
+}
+
+// the end entity of a time-stamping path must carry an extended key usage
+// extension listing id-kp-timeStamping alone (RFC 3161 §2.3); that it is
+// critical is checked once a path is found. Other end entities are held to
+// the rule for intermediates
+pub(super) fn check_leaf_eku(cert: &Cert<'_>, purpose: Purpose) -> Result<(), Error> {
+    let Purpose::TimeStamping = purpose else {
+        return check_eku(cert, purpose);
+    };
+    let Some(der) = cert.extended_key_usage() else {
+        return Err(Error::RequiredEkuNotFound);
+    };
+    let eku = ExtendedKeyUsage::from_der(der)?;
+    if !purpose.allows(&eku) {
+        Err(Error::RequiredEkuNotFound)
+    } else if eku.purposes().count() != 1 {
+        Err(Error::UnexpectedEkuPurpose)
+    } else {
+        Ok(())
     }
 }
 

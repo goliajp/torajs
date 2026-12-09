@@ -172,8 +172,10 @@ fn stored_names<'a>(ast: &'a Ast, e: ExprId, out: &mut HashSet<&'a str>) {
 fn own_stored_names<'a>(ast: &'a Ast, e: ExprId, out: &mut HashSet<&'a str>) {
     let stored: &[ExprId] = match ast.get_expr(e) {
         Expr::Call { callee, args } => match ast.get_expr(*callee) {
+            // every argument, not only the stored positions: a Map's
+            // key is kept as it is too
             Expr::Member { name, .. }
-                if matches!(name.as_str(), "push" | "unshift" | "set" | "add") =>
+                if crate::num_width::container_methods::stores(name).is_some() =>
             {
                 args
             }

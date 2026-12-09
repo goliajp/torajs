@@ -45,7 +45,7 @@ pub(super) fn fit_to_field(
     // is the sentinel (a `null` or an any-lane value never reaches
     // here: `number_slot_cannot_spell`)
     if field_ty == Type::F64
-        && matches!(v, Operand::ConstPtrNull)
+        && ctx.stores_undef(value, v_ty)
         && crate::ssa_lower_object_lit::optional_number::optional_number_slot(
             ctx,
             Some(obj),
@@ -80,7 +80,9 @@ pub(super) fn fit_to_field(
         (Type::Any, Type::I64 | Type::I32 | Type::F64 | Type::Bool) => {
             (ctx.box_to_any_from_expr(value, v), false)
         }
-        (Type::Any, Type::Ptr) if matches!(v, Operand::ConstPtrNull) => {
+        (Type::Any, Type::Ptr)
+            if matches!(v, Operand::ConstPtrNull) || ctx.stores_undef(value, v_ty) =>
+        {
             (ctx.box_to_any_from_expr(value, v), false)
         }
         // …and a heap source whose slot may be holding the generic

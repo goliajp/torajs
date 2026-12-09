@@ -106,8 +106,27 @@ pub enum Error {
     RootNotCa,
     /// A certificate in the path has an extended key usage extension
     /// without the purpose validated for: `id-kp-serverAuth` for a server
-    /// certificate, `id-kp-clientAuth` for a client certificate.
+    /// certificate, `id-kp-clientAuth` for a client certificate,
+    /// `id-kp-timeStamping` for a time-stamping certificate, and for a
+    /// document-signing certificate one of the purposes listed by
+    /// [`Verifier::verify_document_signing_cert`](crate::Verifier::verify_document_signing_cert).
+    /// For a time-stamping certificate, an end entity without the extension
+    /// gives this error too.
     RequiredEkuNotFound,
+    /// The extended key usage of a time-stamping certificate lists more
+    /// than the one key purpose, `id-kp-timeStamping`, that RFC 3161 §2.3
+    /// allows.
+    UnexpectedEkuPurpose,
+    /// The extended key usage extension of a time-stamping certificate is
+    /// not marked critical, as RFC 3161 §2.3 requires.
+    ///
+    /// [`Verifier::verify_time_stamping_cert`](crate::Verifier::verify_time_stamping_cert)
+    /// returns it only once every other check has passed: path building
+    /// and signatures, the validity of each certificate, name constraints,
+    /// the budget, and an end-entity extended key usage of
+    /// `id-kp-timeStamping` alone. Marking the extension critical, with
+    /// nothing else changed, would make the verification succeed.
+    EkuNotCritical,
     /// More intermediate certificates follow a CA certificate in the path
     /// than its `pathLenConstraint` allows (RFC 5280 §4.2.1.9).
     PathLenConstraintViolated,
@@ -177,6 +196,8 @@ impl fmt::Display for Error {
             Error::RootMissingBasicConstraints => "trusted root has no basic constraints extension",
             Error::RootNotCa => "trusted root is not a CA certificate",
             Error::RequiredEkuNotFound => "extended key usage does not allow the required purpose",
+            Error::UnexpectedEkuPurpose => "extended key usage lists an unexpected purpose",
+            Error::EkuNotCritical => "extended key usage extension is not critical",
             Error::PathLenConstraintViolated => "path length constraint violated",
             Error::MaximumPathDepthExceeded => "maximum path depth exceeded",
             Error::MaximumSignatureChecksExceeded => "too many signature checks",

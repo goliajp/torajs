@@ -451,20 +451,10 @@ impl<'a> LowerCtx<'a> {
             }
             Type::Ptr => {
                 // The `undefined` literal lowers to ConstPtrNull like
-                // `null`. Recover it from the AST shape OR the checker's
-                // Undefined typing: expr_types only holds walked
-                // expressions (a bare `undefined` in an un-walked
-                // position), and the AST probe alone misses derived
-                // shapes like a void-call element.
+                // `null`.
                 // A Ptr value (a `null | undefined` slot) may hold the
                 // undefined cell; only the null literal is known null.
-                let is_undef = matches!(
-                    eid.map(|e| self.ast.get_expr(e)),
-                    Some(Expr::Ident(n)) if n == "undefined"
-                ) || matches!(
-                    eid.and_then(|e| self.expr_types.get(&e)),
-                    Some(crate::check::Type::Undefined)
-                );
+                let is_undef = eid.is_some_and(|e| self.stores_undef(e, Type::Ptr));
                 match val {
                     _ if is_undef => (Operand::ConstI64(5), Operand::ConstI64(0)),
                     Operand::ConstPtrNull => (Operand::ConstI64(0), Operand::ConstI64(0)),

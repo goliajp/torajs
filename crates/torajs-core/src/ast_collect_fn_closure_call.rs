@@ -7,6 +7,7 @@
 use crate::ast::type_ann::{fnsig, kw, marker};
 use crate::ast::{Expr, ExprId, is_fn_like_ann};
 use crate::ast_collect_fn_closure::FnToClosureCollector;
+use crate::num_width::container_methods::{kept_positions, stores};
 use std::collections::HashSet;
 
 mod any_recv;
@@ -286,15 +287,14 @@ impl<'a> FnToClosureCollector<'a> {
         {
             self.try_mark(args[1]);
         }
-        // Chunk 733 — `fns.push(top_fn)` / `fns.unshift(top_fn)`
-        // where `fns` was declared with a fn-typed array ann:
-        // the element slot is Closure-repr.
+        // `fns.push(top_fn)` / `fns.concat(top_fn)` on a fn-typed
+        // array ann: an element of it or its product is Closure-repr.
         if let Expr::Member { obj, name: mname } = self.ast.get_expr(*callee)
-            && matches!(mname.as_str(), "push" | "unshift")
+            && stores(mname).is_some_and(|s| s.array_elems)
             && let Expr::Ident(oname) = self.ast.get_expr(*obj)
             && self.fn_arr_bindings.contains(oname)
         {
-            for &arg in args {
+            for &arg in &args[kept_positions(self.ast, mname, args)] {
                 self.try_mark(arg);
             }
         }

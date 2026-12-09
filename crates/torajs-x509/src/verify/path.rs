@@ -7,8 +7,11 @@ use crate::{Cert, TrustAnchor};
 /// certificate, the intermediates above it, and the trust anchor that
 /// signed the topmost certificate.
 ///
-/// Returned by [`Verifier::verify_chain`](crate::Verifier::verify_chain)
-/// and [`Verifier::verify_server_cert`](crate::Verifier::verify_server_cert),
+/// Returned by [`Verifier::verify_chain`](crate::Verifier::verify_chain),
+/// [`Verifier::verify_server_cert`](crate::Verifier::verify_server_cert),
+/// [`Verifier::verify_client_cert`](crate::Verifier::verify_client_cert),
+/// [`Verifier::verify_document_signing_cert`](crate::Verifier::verify_document_signing_cert) and
+/// [`Verifier::verify_time_stamping_cert`](crate::Verifier::verify_time_stamping_cert),
 /// so that a caller that reports the chain (the issuer chain of a TLS
 /// peer, for one) does not build it again.
 ///

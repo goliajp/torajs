@@ -10,13 +10,14 @@
 //! A check that refuses the program may refuse a store a widening
 //! makes legal: an array literal of another kind stored into an
 //! unannotated binding ([`super::extend`]), `null` / `undefined`
-//! pushed into an unannotated `T[]` binding (tsc reads a JS file
-//! without strict null checks, where both belong to every type; into
-//! an annotated one it is TS2345), or a `T[]` binding handed to a
-//! `(T | null)[]` parameter, which an array admits by its element type
-//! (§7.2 has no conversion either way). Each widens the binding's
-//! declaration to `__nullish(T)[]` ([`refused`]), along with every
-//! binding that holds the same array, before or after it.
+//! stored into an unannotated `T[]` binding by a method that writes
+//! its elements (tsc reads a JS file without strict null checks, where
+//! both belong to every type; into an annotated one it is TS2345), or
+//! a `T[]` binding handed to a `(T | null)[]` parameter, which an
+//! array admits by its element type (§7.2 has no conversion either
+//! way). Each widens the binding's declaration to `__nullish(T)[]`
+//! ([`refused`]), along with every binding that holds the same array,
+//! before or after it.
 
 use std::collections::{HashMap, HashSet};
 
@@ -24,6 +25,7 @@ use super::scope;
 use crate::ast::type_ann::{array, kw};
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 use crate::check::{Nullish, Type};
+use crate::num_width::container_methods::{stores, written_positions};
 
 /// The declarations by initializer: the written annotation of each.
 pub(super) fn decls(ast: &Ast) -> HashMap<ExprId, Option<&str>> {
@@ -139,9 +141,10 @@ pub(super) fn follow(ast: &Ast, asks: &mut HashMap<ExprId, String>) -> bool {
 /// Which store of a refused check asks for a widening.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Store {
-    /// `null` / `undefined` pushed or unshifted: only into arrays no
-    /// annotation types.
-    Push,
+    /// `null` / `undefined` stored into the receiver's own elements
+    /// (`push` / `unshift`, `splice`'s items, `fill`'s value): only
+    /// into arrays no annotation types.
+    Elem,
     /// A `T[]` argument of a `(T | null)[]` parameter.
     Param,
 }
@@ -155,7 +158,9 @@ fn wants(ast: &Ast, types: &HashMap<ExprId, Type>) -> Vec<(ExprId, Type, Store)>
             continue;
         };
         match ast.get_expr(*callee) {
-            Expr::Member { obj, name } if name == "push" || name == "unshift" => {
+            Expr::Member { obj, name }
+                if stores(name).is_some_and(|s| s.array_elems && s.in_place) =>
+            {
                 let Some(Type::Array(el)) = types.get(obj) else {
                     continue;
                 };
@@ -164,8 +169,9 @@ fn wants(ast: &Ast, types: &HashMap<ExprId, Type>) -> Vec<(ExprId, Type, Store)>
                     Some(Type::Nullable(t, n)) if **t == **el => Some(*n),
                     _ => None,
                 };
-                if let Some(n) = args.iter().filter_map(nullish).reduce(Nullish::join) {
-                    out.push((*obj, Type::Nullable(el.clone(), n), Store::Push));
+                let written = &args[written_positions(ast, name, args)];
+                if let Some(n) = written.iter().filter_map(nullish).reduce(Nullish::join) {
+                    out.push((*obj, Type::Nullable(el.clone(), n), Store::Elem));
                 }
             }
             _ => {

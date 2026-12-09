@@ -1,5 +1,6 @@
-//! The `any[]` ELEMENT-STORE use shape — `xs.push(g)` / `xs.unshift(g)`
-//! on a binding annotated exactly `any[]`.
+//! The `any[]` ELEMENT-STORE use shape — `xs.push(g)`, `xs.splice(i,
+//! 0, g)`, `xs.fill(g)`, `xs.with(i, g)` and the like on a binding
+//! annotated exactly `any[]`.
 //!
 //! Sibling of [`super::fnexpr_this_arraylit`] and
 //! [`super::fnexpr_this_objlit`]: those two answer for a value written
@@ -13,13 +14,7 @@
 use super::fnexpr_this_names::peel_as;
 use super::{Expr, ExprId, Stmt};
 use crate::ast::type_ann::{array::array_elem_spelled, kw};
-
-/// The element-store methods whose EVERY argument is an element
-/// value. `splice` is deliberately absent: its first two arguments
-/// are a start index and a delete count, so admitting its args
-/// wholesale would admit two positions this proof says nothing
-/// about.
-const ELEM_STORE_METHODS: &[&str] = &["push", "unshift"];
+use crate::num_width::container_methods::{writes_array_elems, written_positions_in};
 
 /// Binding names annotated exactly `any[]` (or the `Array<any>`
 /// spelling of the same type) at EVERY declaration in the program.
@@ -64,13 +59,18 @@ fn any_elem_arr_names(stmts: &[Stmt]) -> std::collections::HashSet<String> {
     ok
 }
 
-/// 590-03 — a bare-Ident argument of an element-store call on an
-/// `any[]` binding: `const xs: any[] = []; xs.push(g)`.
+/// 590-03 — a bare-Ident argument an element-store call on an `any[]`
+/// binding stores as an element: `const xs: any[] = []; xs.push(g)`.
+/// Only the stored positions count: `splice`'s start and delete
+/// count, `fill`'s start and end and `with`'s index are not elements,
+/// and this proof says nothing about them.
 ///
 /// Escaping proof family, and the shortest link count in it. An
 /// `any[]` binding is an `Arr<Any>`, so the slot the value lands in
-/// is an Any element by the receiver's own declared type — there is
-/// no inference to trust and no repr to case-split, which is what
+/// is an Any element by the receiver's own declared type (so is a
+/// slot of the product of `with` / `toSpliced`, whose elements take
+/// the receiver's type) — there is no inference to trust and no repr
+/// to case-split, which is what
 /// [`super::fnexpr_this_arraylit`]'s widening had to argue for an
 /// INFERRED array. Reading such an element back yields an AnyValue
 /// whichever way it is spelled (`xs[0]()`, a detached read, a
@@ -110,7 +110,7 @@ pub(super) fn any_elem_push_arg_idents(
         let Expr::Member { obj, name } = &exprs[callee.0 as usize] else {
             continue;
         };
-        if !ELEM_STORE_METHODS.contains(&name.as_str()) {
+        if !writes_array_elems(name) {
             continue;
         }
         let obj = peel_as(exprs, *obj);
@@ -121,7 +121,7 @@ pub(super) fn any_elem_push_arg_idents(
         if !admits {
             continue;
         }
-        for a in args {
+        for a in &args[written_positions_in(exprs, name, args)] {
             super::fnexpr_this_names::slot_value_idents(exprs, *a, &mut out);
         }
     }

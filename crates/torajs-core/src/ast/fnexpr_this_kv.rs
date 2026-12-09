@@ -27,9 +27,7 @@
 use super::fnexpr_this_names::{peel_as, slot_value_idents};
 use super::{Expr, ExprId, Stmt};
 use crate::ast::type_ann::{array::generic_args, kw};
-
-/// `(method name, index of the VALUE argument)`.
-const VALUE_STORES: &[(&str, usize)] = &[("set", 1), ("add", 0)];
+use crate::num_width::container_methods::stores;
 
 /// Split a flattened generic argument list at TOP-LEVEL separators.
 ///
@@ -161,12 +159,15 @@ pub(super) fn any_valued_store_idents(
         let Expr::Member { obj, name } = &exprs[callee.0 as usize] else {
             continue;
         };
-        let Some((_, at)) = VALUE_STORES.iter().find(|(m, _)| *m == name.as_str()) else {
+        // A Map's `set` or a Set's `add`, the rows that store into no
+        // array, and exactly the documented arity: the VALUE argument is
+        // the last one, so a `set` with one argument or three is not the
+        // call this proof read.
+        let Some(row) = stores(name).filter(|s| !s.array_elems) else {
             continue;
         };
-        // Exactly the documented arity: a `set` with one argument or
-        // three is not the call this proof read.
-        if args.len() != at + 1 {
+        let at = row.positions(args.len());
+        if at.len() != 1 || at.end != args.len() {
             continue;
         }
         let obj = peel_as(exprs, *obj);
@@ -176,7 +177,7 @@ pub(super) fn any_valued_store_idents(
         if !names.contains(recv.as_str()) {
             continue;
         }
-        slot_value_idents(exprs, args[*at], &mut out);
+        slot_value_idents(exprs, args[at.start], &mut out);
     }
     out
 }

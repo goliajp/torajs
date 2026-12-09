@@ -1,0 +1,88 @@
+[req]
+distinguished_name = dn
+[dn]
+
+[root]
+basicConstraints = critical,CA:TRUE,pathlen:1
+keyUsage = critical,keyCertSign,cRLSign
+
+[inter_none]
+basicConstraints = critical,CA:TRUE,pathlen:0
+keyUsage = critical,keyCertSign,cRLSign
+
+[inter_any]
+basicConstraints = critical,CA:TRUE,pathlen:0
+keyUsage = critical,keyCertSign,cRLSign
+extendedKeyUsage = anyExtendedKeyUsage
+
+[inter_email]
+basicConstraints = critical,CA:TRUE,pathlen:0
+keyUsage = critical,keyCertSign,cRLSign
+extendedKeyUsage = emailProtection
+
+[inter_docsign]
+basicConstraints = critical,CA:TRUE,pathlen:0
+keyUsage = critical,keyCertSign,cRLSign
+extendedKeyUsage = 1.3.6.1.5.5.7.3.36
+
+[inter_adobe]
+basicConstraints = critical,CA:TRUE,pathlen:0
+keyUsage = critical,keyCertSign,cRLSign
+extendedKeyUsage = 1.2.840.113583.1.1.5
+
+[inter_ms]
+basicConstraints = critical,CA:TRUE,pathlen:0
+keyUsage = critical,keyCertSign,cRLSign
+extendedKeyUsage = 1.3.6.1.4.1.311.10.3.12
+
+[inter_server]
+basicConstraints = critical,CA:TRUE,pathlen:0
+keyUsage = critical,keyCertSign,cRLSign
+extendedKeyUsage = serverAuth
+
+[leaf_none]
+keyUsage = critical,digitalSignature,nonRepudiation
+
+[leaf_any]
+keyUsage = critical,digitalSignature,nonRepudiation
+extendedKeyUsage = anyExtendedKeyUsage
+
+[leaf_email]
+keyUsage = critical,digitalSignature,nonRepudiation
+extendedKeyUsage = emailProtection
+
+[leaf_docsign]
+keyUsage = critical,digitalSignature,nonRepudiation
+extendedKeyUsage = 1.3.6.1.5.5.7.3.36
+
+[leaf_adobe]
+keyUsage = critical,digitalSignature,nonRepudiation
+extendedKeyUsage = 1.2.840.113583.1.1.5
+
+[leaf_ms]
+keyUsage = critical,digitalSignature,nonRepudiation
+extendedKeyUsage = 1.3.6.1.4.1.311.10.3.12
+
+[leaf_server]
+keyUsage = critical,digitalSignature
+extendedKeyUsage = serverAuth
+
+[leaf_client]
+keyUsage = critical,digitalSignature
+extendedKeyUsage = clientAuth
+
+[leaf_code]
+keyUsage = critical,digitalSignature
+extendedKeyUsage = codeSigning
+
+[leaf_timestamp]
+keyUsage = critical,digitalSignature,nonRepudiation
+extendedKeyUsage = critical,timeStamping
+
+[leaf_server_email]
+keyUsage = critical,digitalSignature,nonRepudiation
+extendedKeyUsage = serverAuth,emailProtection
+
+[leaf_expired]
+keyUsage = critical,digitalSignature,nonRepudiation
+extendedKeyUsage = emailProtection

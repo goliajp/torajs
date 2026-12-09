@@ -40,6 +40,15 @@ fn a_nullish_push_into_an_unannotated_array_widens_every_holder() {
 }
 
 #[test]
+fn a_nullish_item_of_splice_or_fill_widens_like_a_push() {
+    accepted("const a = [1, 2];\na.splice(1, 0, undefined);\nconsole.log(a.length);\n");
+    accepted("const a = [1, 2];\na.fill(undefined, 1);\nconsole.log(String(a[1]));\n");
+    accepted("const a = [\"x\"];\na.splice(0, 1, \"y\", null);\nconsole.log(a.length);\n");
+    refused("const b: number[] = [1, 2];\nb.splice(1, 0, undefined);\nconsole.log(b.length);\n");
+    refused("const b: number[] = [1, 2];\nb.fill(null, 1);\nconsole.log(b.length);\n");
+}
+
+#[test]
 fn an_annotated_array_still_widens_for_a_nullable_element_parameter() {
     accepted(
         "function sum(p: (number | null)[]): number { return p.length; }\n\

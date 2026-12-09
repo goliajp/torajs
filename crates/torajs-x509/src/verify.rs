@@ -1,15 +1,18 @@
 //! Certification path building and validation for TLS server and client
-//! certificates (RFC 5280 §6, RFC 9525).
+//! certificates, document-signing certificates and time-stamping
+//! certificates (RFC 5280 §6, RFC 9525, RFC 3161).
 
 mod path;
 mod search;
+mod signing;
 
 use crate::{Budget, Cert, Error, ServerName, TrustAnchor, UnixTime};
 pub use path::{Intermediates, VerifiedPath};
-use search::{Purpose, check_eku, check_time};
+use search::{Purpose, check_leaf_eku, check_time};
 
-/// Builds and validates certification paths from a server or client
-/// certificate to one of a set of trust anchors.
+/// Builds and validates certification paths from a server, client,
+/// document-signing or time-stamping certificate to one of a set of trust
+/// anchors.
 ///
 /// ```
 /// use torajs_x509::{Cert, Error, ServerName, TrustAnchor, UnixTime, Verifier};
@@ -193,7 +196,7 @@ impl<'t> Verifier<'t> {
         now: UnixTime,
     ) -> Result<VerifiedPath<'a, 't>, Error> {
         check_time(leaf, now)?;
-        check_eku(leaf, purpose)?;
+        check_leaf_eku(leaf, purpose)?;
         search::build(
             self.anchors,
             self.max_depth,

@@ -42,15 +42,8 @@ impl<'a> LowerCtx<'a> {
         // `box_to_any` already has the right arm for a genuinely
         // `Type::Void` operand; this is the same answer for the case
         // where only the expression knows.
-        let is_undef = self.expr_is_undef(eid);
         let val_ty = self.operand_ty(&val);
-        // a pointer slot spells `undefined` as its sentinel cell (an
-        // optional parameter's padded `Expr::UndefSlot` default), which
-        // is the same value: it boxes as undefined, not as a heap cell
-        if is_undef
-            && (matches!(val_ty, Type::Ptr | Type::I64 | Type::Void)
-                || crate::ssa_lower_index_undef::has_undef_spelling(val_ty))
-        {
+        if self.stores_undef(eid, val_ty) {
             // ANY_UNDEF=5, payload 0.
             let v = self.f.append_inst(
                 self.cur_block,
@@ -145,14 +138,10 @@ impl<'a> LowerCtx<'a> {
         &mut self,
         eid: ExprId,
     ) -> (Operand, Operand, Operand, Type) {
-        let is_undef = matches!(
-            self.expr_types.get(&eid),
-            Some(crate::check::Type::Undefined)
-        );
         let val = self.lower_expr(eid);
         let val_ty = self.operand_ty(&val);
-        if is_undef && matches!(val_ty, Type::Ptr) {
-            return (Operand::ConstI64(5), Operand::ConstI64(0), val, Type::Ptr);
+        if self.stores_undef(eid, val_ty) {
+            return (Operand::ConstI64(5), Operand::ConstI64(0), val, val_ty);
         }
         // RFC 20260708-typed-arr-oob-read chunk 3 — a possibly-
         // sentinel F64 (number[] index read / alias) crossing into

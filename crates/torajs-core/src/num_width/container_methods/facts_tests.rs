@@ -1,4 +1,4 @@
-use super::{writes_array_elems, written_args};
+use super::{kept_positions, stores, writes_array_elems, written_args, written_positions};
 use crate::ast::{Ast, ExprId};
 use crate::num_width::{SlotKey, analyze};
 use crate::{lexer, parser};
@@ -202,4 +202,99 @@ fn an_array_written_an_escaped_element_by_any_method_escapes() {
         assert!(escapes(n), "{n}");
     }
     assert!(!escapes("b0") && !escapes("b1"));
+}
+
+#[test]
+fn only_with_and_to_spliced_store_into_a_product() {
+    for name in ["push", "unshift", "fill", "splice", "set", "add"] {
+        assert!(stores(name).is_some_and(|s| s.in_place), "{name}");
+    }
+    for name in ["toSpliced", "with", "concat"] {
+        assert!(stores(name).is_some_and(|s| !s.in_place), "{name}");
+    }
+    for name in ["copyWithin", "map", "at"] {
+        assert!(stores(name).is_none(), "{name}");
+    }
+}
+
+/// `concat` keeps every argument, but none of them is known to land as
+/// one element: the readers of the written positions see no row.
+#[test]
+fn concat_keeps_every_argument_and_writes_none_as_it_is() {
+    let (ast, args) = args4();
+    assert!(stores("concat").is_some_and(|s| s.spreads && s.array_elems));
+    assert!(!writes_array_elems("concat"));
+    assert_eq!(written_positions(&ast, "concat", &args), 0..0);
+    assert_eq!(kept_positions(&ast, "concat", &args), 0..4);
+    let src = "f(1, ...xs, 3);";
+    let tokens = lexer::tokenize(src).expect("lex");
+    let spread = parser::parse(src, &tokens).expect("parse");
+    let sargs: Vec<ExprId> = (0..spread.exprs.len() as u32)
+        .map(ExprId)
+        .filter(|e| {
+            matches!(
+                spread.get_expr(*e),
+                crate::ast::Expr::Number(_) | crate::ast::Expr::Spread { .. }
+            )
+        })
+        .collect();
+    assert_eq!(written_positions(&spread, "concat", &sargs), 0..0);
+    assert_eq!(kept_positions(&spread, "concat", &sargs), 0..3);
+    for name in [
+        "push",
+        "unshift",
+        "fill",
+        "splice",
+        "toSpliced",
+        "with",
+        "set",
+        "add",
+    ] {
+        assert!(stores(name).is_some_and(|s| !s.spreads), "{name}");
+        assert_eq!(
+            kept_positions(&ast, name, &args),
+            written_positions(&ast, name, &args),
+            "{name}"
+        );
+    }
+}
+
+/// A fn-typed parameter stored by any row of the table is stored into
+/// the heap, so its callers hand it a closure cell.
+#[test]
+fn a_parameter_stored_by_any_row_seeds_the_store_sink() {
+    let calls = [
+        "xs.splice(0, 0, f)",
+        "xs.fill(f, 1)",
+        "xs.push(f)",
+        "xs.unshift(f)",
+        "xs.with(0, f)",
+        "xs.toSpliced(0, 0, f)",
+        "xs.concat(f)",
+    ];
+    for call in calls {
+        let src = format!(
+            "type F = (n: number) => number;\nfunction put(xs: F[], f: F) {{\n  {call};\n}}\nfunction dbl(n: number) {{\n  return n * 2;\n}}\nconst xs: F[] = [(n) => n + 1];\nput(xs, dbl);\nconsole.log(xs.length, xs.map((g) => g(5)).join(\",\"));\n"
+        );
+        let tokens = lexer::tokenize(&src).expect("lex");
+        let ast = parser::parse(&src, &tokens).expect("parse");
+        let params = HashMap::from([("put".to_string(), vec![(1, "f".to_string())])]);
+        let seeds = crate::ast_closure_param_tag_axes::store_sink_param_seeds(&ast, &params);
+        assert!(seeds.contains(&("put".to_string(), 1)), "{call}");
+    }
+}
+
+/// A row's own positions, spreads aside, for the readers that take the
+/// value of a Map's `set`, a Set's `add` or `with` by its index.
+#[test]
+fn a_row_answers_its_value_position() {
+    let at = |m: &str, n: usize| stores(m).map(|s| s.positions(n));
+    assert_eq!(at("set", 2), Some(1..2));
+    assert_eq!(at("set", 1), Some(1..1));
+    assert_eq!(at("set", 3), Some(1..2));
+    assert_eq!(at("add", 1), Some(0..1));
+    assert_eq!(at("with", 2), Some(1..2));
+    assert_eq!(at("with", 1), Some(1..1));
+    assert!(stores("set").is_some_and(|s| !s.array_elems));
+    assert!(stores("add").is_some_and(|s| !s.array_elems));
 }

@@ -23,6 +23,7 @@ use crate::ast::type_ann::kw;
 use crate::ast::{Ast, Expr, ExprId, Param, PropKey, Stmt};
 use crate::check::{GenericAliasMap, Type};
 use crate::check_type_ann::{resolve_type_ann_decl, resolve_type_ann_field};
+use crate::num_width::container_methods::{writes_array_elems, written_positions};
 
 /// `(aliases, generic aliases)`: what an annotation resolves against.
 type Resolve<'a> = (&'a HashMap<String, Type>, &'a GenericAliasMap);
@@ -34,8 +35,7 @@ struct Census<'a> {
     optional_number: &'a HashSet<PropKey>,
     /// The class names already walked (a class may contain itself).
     seen: HashSet<String>,
-    /// The annotations already walked: a cast into one reaches the same
-    /// layouts each time.
+    /// The annotations already walked (a cast into one reaches the same layouts).
     anns: HashSet<&'a str>,
     out: HashSet<String>,
     /// Some reached layout has an optional member of any type: a cast
@@ -244,9 +244,8 @@ impl<'a> Census<'a> {
         }
     }
 
-    /// One expression: an `any` value stored into a typed slot, a
-    /// `reduce` whose result is typed, a call spreading an `any` array
-    /// over typed parameters.
+    /// One expression: an `any` value stored into a typed slot, a typed
+    /// `reduce` result, a call spreading an `any` array over typed params.
     fn expr(&mut self, eid: ExprId, e: &Expr) {
         match e {
             Expr::Assign { target, value } if self.any(*value) => {
@@ -256,13 +255,14 @@ impl<'a> Census<'a> {
             }
             Expr::Call { callee, args } | Expr::OptCall { callee, args } => {
                 if let Expr::Member { obj, name } = self.ast.get_expr(*callee) {
+                    let stored = &args[written_positions(self.ast, name, args)];
                     match name.as_str() {
                         "reduce" | "reduceRight" => {
                             if let Some(t) = self.expr_types.get(&eid).cloned() {
                                 self.ty(&t);
                             }
                         }
-                        "push" | "unshift" if args.iter().any(|a| self.any(*a)) => {
+                        n if writes_array_elems(n) && stored.iter().any(|a| self.any(*a)) => {
                             if let Some(Type::Array(t)) = self.expr_types.get(obj) {
                                 self.ty(&t.clone());
                             }

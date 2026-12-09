@@ -14,7 +14,9 @@ mod facts;
 
 use facts::answers_undef_sentinel;
 pub(super) use facts::{in_number_domain, written_args};
-pub(crate) use facts::{writes_array_elems, written_positions};
+pub(crate) use facts::{
+    kept_positions, stores, writes_array_elems, written_positions, written_positions_in,
+};
 
 /// Member methods with dedicated wiring in this file — the F5
 /// struct-field-fn arg edges must not double-wire them.

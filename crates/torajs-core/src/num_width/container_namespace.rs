@@ -136,8 +136,9 @@ impl<'a> Analysis<'a> {
     /// with the elements of `xs`), so an `any` item it stores into `a`
     /// writes `a` as `a.<m>(...items)` does, and an item of another
     /// kind than `a`'s elements (`"x"` into a `number[]`) is a store no
-    /// typed lane holds either. With `as_push` the method runs as `push`
-    /// does: storing every item.
+    /// typed lane holds either. `with` / `toSpliced` store into a product
+    /// whose class is `a`'s, so they count as stores into `a`. With
+    /// `as_push` the method runs as `push` does: storing every item.
     fn array_proto_call(
         &mut self,
         call: &str,
@@ -152,10 +153,7 @@ impl<'a> Analysis<'a> {
         };
         let m = match name.as_str() {
             _ if as_push => "push",
-            "push" => "push",
-            "unshift" => "unshift",
-            "fill" => "fill",
-            "splice" => "splice",
+            m if super::container_methods::writes_array_elems(m) => m,
             _ => return,
         };
         if !self.array_proto(*proto, scope) {
@@ -342,7 +340,7 @@ pub(super) type BorrowedNames = std::collections::HashMap<String, (Vec<ExprId>, 
 fn borrowed_names(ast: &crate::ast::Ast) -> BorrowedNames {
     let stores = |v: &ExprId| {
         matches!(ast.get_expr(*v), Expr::Member { name, .. }
-            if matches!(name.as_str(), "push" | "unshift" | "fill" | "splice"))
+            if super::container_methods::writes_array_elems(name))
     };
     let mut out = BorrowedNames::default();
     each_binding(ast, |n, v| {

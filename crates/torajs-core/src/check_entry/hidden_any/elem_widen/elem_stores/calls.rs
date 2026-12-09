@@ -171,22 +171,15 @@ pub(super) fn store_call<'a>(
     stores(name).then_some(Store { recv: *obj, how })
 }
 
+/// Whether the method `m` stores arguments into the array it runs on
+/// (not into a product, as `with` does).
 fn stores(m: &str) -> bool {
-    matches!(m, "push" | "unshift" | "splice" | "fill")
+    crate::num_width::container_methods::stores(m).is_some_and(|s| s.array_elems && s.in_place)
 }
 
-/// The arguments the array method `m` stores into its array. A spread
-/// among them hides which position each value lands in, so every
-/// argument counts then.
+/// The arguments the array method `m` stores into its array.
 fn listed<'a>(ast: &Ast, m: &str, args: &'a [ExprId]) -> Items<'a> {
-    let spread = || (args.iter()).any(|a| matches!(ast.get_expr(*a), Expr::Spread { .. }));
-    Items::Args(match m {
-        "push" | "unshift" => args,
-        "splice" | "fill" if spread() => args,
-        "splice" => args.get(2..).unwrap_or(&[]),
-        "fill" => args.get(..1).unwrap_or(&[]),
-        _ => &[],
-    })
+    Items::Args(&args[crate::num_width::container_methods::written_positions(ast, m, args)])
 }
 
 /// What `apply` hands the method `m` from its argument list `list`

@@ -81,13 +81,7 @@ pub(crate) fn number_slot_cannot_spell(
     }
     match ctx.operand_ty(&v) {
         Type::Any => true,
-        Type::Ptr => {
-            matches!(v, Operand::ConstPtrNull)
-                && !matches!(
-                    ctx.expr_types.get(&value),
-                    Some(crate::check::Type::Undefined)
-                )
-        }
+        Type::Ptr => matches!(v, Operand::ConstPtrNull) && !ctx.stores_undef(value, Type::Ptr),
         _ => false,
     }
 }
