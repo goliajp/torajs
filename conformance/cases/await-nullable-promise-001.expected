@@ -1,0 +1,30 @@
+a1
+b1
+sync
+a2
+b2
+t1
+field-u undefined false true undefined
+method-u undefined false true undefined
+field-n object true false null
+opt-field undefined false true undefined
+both-undef undefined false true undefined
+both-null object true false null
+iface-opt undefined false true undefined
+ret-u undefined false true undefined
+ret-n object true false null
+call-u undefined false true undefined
+lit-u undefined false true undefined
+tern-n object true false null
+coalesce object true false null
+opt-param undefined false true undefined
+null-param object true false null
+generic undefined false true undefined
+try undefined false true undefined
+finally
+field-u real number false false 1
+field-n real number false false 2
+both real number false false 3
+iface-opt real string false false s
+null-param object false false [object Object]
+end
