@@ -8,7 +8,7 @@ use crate::ssa_lower_emit_drop_value::class_drop_fill::DropHooks;
 
 use super::{InlineSite, Verdict};
 
-pub(super) fn on() -> bool {
+pub(in crate::ssa_lower_pass_2_5) fn on() -> bool {
     std::env::var_os("TORAJS_DROP_PROOF_STATS").is_some()
 }
 

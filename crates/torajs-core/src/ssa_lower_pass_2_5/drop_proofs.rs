@@ -45,7 +45,7 @@ mod asleep;
 mod exposed;
 mod inline;
 mod prefix;
-mod stats;
+pub(super) mod stats;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

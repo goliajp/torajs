@@ -55,7 +55,9 @@ fn cell_bytes(n_fields: usize) -> usize {
 /// open sids over the functions that run: those scans are shared with
 /// the ones over every function the frees read. A linked unit's bodies
 /// stand aside meanwhile (`unit_code`). Last, the drops that kept their
-/// tag test go out of line (`tag_gates::outline`, built from `built`).
+/// tag test go out of line (`tag_gates::outline`, built from `built`),
+/// and the classes' release fns test an open sid's cells behind the
+/// type tag (`tag_gates::harden_class_drops`).
 /// `marks` counts the stand-in tag tests lowering left, every one of
 /// which is settled here.
 pub(crate) fn settle(
@@ -72,6 +74,10 @@ pub(crate) fn settle(
     if out.is_empty() {
         let outlined = super::tag_gates::outline::run(module, &late, built);
         late.emptied.extend(outlined);
+        let hardened = super::tag_gates::harden_class_drops(module, built.0, &late);
+        if super::drop_proofs::stats::on() {
+            super::tag_gates::print_class_drops(module, &hardened);
+        }
     }
     super::unit_code::restore(module, hidden);
     super::tag_gates::settle_unit(module, &built.0.tags, &late, marks);
