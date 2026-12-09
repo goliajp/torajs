@@ -27,6 +27,28 @@ pub(crate) fn peel_passthrough(ast: &crate::ast::Ast, mut eid: ExprId) -> ExprId
     eid
 }
 
+/// Whether a cast between `eid` and the node [`peel_passthrough`]
+/// reaches converted its operand instead of passing it through: an
+/// `any` asserted `boolean` / `number` answers a scalar, and one
+/// asserted `string` / `bigint` mints a value the cast owns. Such an
+/// answer is the caller's outright and aliases nothing the inner read
+/// touched, so the peeled node must not decide its ownership.
+pub(crate) fn cast_answers_fresh(ctx: &LowerCtx, mut eid: ExprId, v: &Operand) -> bool {
+    let scalar = !ctx.operand_ty(v).is_refcounted();
+    loop {
+        match ctx.ast.get_expr(eid) {
+            Expr::As { expr, .. } => {
+                if scalar || ctx.owned_member_reads.contains(&eid) {
+                    return true;
+                }
+                eid = *expr;
+            }
+            Expr::Sequence { right, .. } => eid = *right,
+            _ => return false,
+        }
+    }
+}
+
 /// `Some(answer)` when `src_eid` (the `As`-peeled return expression)
 /// is one of the borrow shapes; the answer already carries its stake
 /// and the caller skips the consume walk. `None` for everything else.
