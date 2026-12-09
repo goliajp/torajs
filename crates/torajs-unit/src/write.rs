@@ -6,7 +6,8 @@
 use alloc::vec::Vec;
 
 use crate::codes::*;
-use crate::model::{ExportTarget, Function, ProgramName, RelocTarget, Unit};
+use crate::model::{ExportTarget, Function, Unit};
+use crate::model_reloc::{ProgramName, RelocTarget};
 use crate::view::{SECTION_COUNT, Section};
 use crate::{HEADER_LEN, MAGIC, NONE, VERSION};
 

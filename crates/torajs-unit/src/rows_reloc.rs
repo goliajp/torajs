@@ -3,7 +3,7 @@
 //! their target the same way.
 
 use crate::codes::*;
-use crate::model::{ProgramName, RelocKind};
+use crate::model_reloc::{ProgramName, RelocKind};
 use crate::row::{Bad, Reader, Row, Sealed};
 use crate::rows::row;
 use crate::view::Section;

@@ -92,6 +92,7 @@ mod check;
 mod codes;
 mod error;
 mod model;
+mod model_reloc;
 mod row;
 mod rows;
 mod rows_reloc;
@@ -102,9 +103,9 @@ mod write;
 pub use error::UnitError;
 pub use model::{
     AnonLayout, Class, DataGlobal, DataReloc, Export, ExportTarget, Field, FnName, Format, Frame,
-    Function, Isa, LitString, Loop, Method, MethodFlags, MethodKind, ProgramName, Reloc, RelocKind,
-    RelocTarget, ScanFact, Signature, Unit,
+    Function, Isa, LitString, Loop, Method, MethodFlags, MethodKind, ScanFact, Signature, Unit,
 };
+pub use model_reloc::{ProgramName, Reloc, RelocKind, RelocTarget};
 pub use row::{Row, Rows};
 pub use rows::{
     AnonLayoutRow, ClassRow, DataRow, DepRow, ExportRow, FieldRow, FnNameRow, FunctionRow,

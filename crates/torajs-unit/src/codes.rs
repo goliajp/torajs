@@ -1,7 +1,8 @@
 //! The `u32` code each enum is stored as. Every `from_code` refuses a
 //! code no variant has.
 
-use crate::model::{Format, Isa, MethodFlags, MethodKind, RelocKind};
+use crate::model::{Format, Isa, MethodFlags, MethodKind};
+use crate::model_reloc::RelocKind;
 
 macro_rules! codes {
     ($ty:ty { $($variant:ident = $code:literal),* $(,)? }) => {
