@@ -95,6 +95,22 @@ pub(crate) fn is_any_as_string(ctx: &LowerCtx<'_>, eid: ExprId) -> bool {
             && matches!(ctx.expr_types.get(expr), Some(crate::check::Type::Any)))
 }
 
+/// The field a literal-keyed read on a struct or class instance names
+/// (`o[0]` reads the field `"0"`, as the index-read lowering does).
+pub(crate) fn literal_field_read(
+    ctx: &LowerCtx<'_>,
+    obj: ExprId,
+    index: ExprId,
+) -> Option<crate::ast::PropKey> {
+    if !matches!(
+        ctx.expr_types.get(&obj),
+        Some(crate::check::Type::Struct(_) | crate::check::Type::ClassRef(_))
+    ) {
+        return None;
+    }
+    crate::ast::literal_prop_key(ctx.ast, index)
+}
+
 /// RFC 20260707-undefined-sentinel-repr chunk 1 — true when a
 /// Str-typed expression may legally hold NULL (missed exec/match
 /// capture slot per the 591 NULL-means-undefined convention):
@@ -148,8 +164,11 @@ pub(crate) fn is_nullable_str_shape(ctx: &LowerCtx<'_>, eid: ExprId) -> bool {
         // runtime branch, the eq fast path declines to the identity-
         // aware compare, `.length` guards. Over-broad for in-range
         // reads — one well-predicted runtime call, never wrong.
-        Expr::Index { obj, .. } => {
-            is_nullable_arr_source(ctx, *obj)
+        Expr::Index { obj, index } => {
+            // a literal key on a struct reads the field it names
+            literal_field_read(ctx, *obj, *index)
+                .is_some_and(|k| ctx.nullable_str_fields.contains(&k))
+                || is_nullable_arr_source(ctx, *obj)
                 || matches!(
                     ctx.expr_types.get(obj),
                     Some(crate::check::Type::Array(elem)) if **elem == crate::check::Type::String
