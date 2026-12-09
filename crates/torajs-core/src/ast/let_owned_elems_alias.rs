@@ -182,7 +182,7 @@ pub(super) fn settle(
         }
     }
     for e in &ast.exprs {
-        if let Some((t, value)) = super::let_owned_elems_nest::edge_slot(ast, names, e) {
+        for (t, value) in super::let_owned_elems_nest::edge_slot(ast, names, e) {
             for leaf in alias_edge(ast, names, t, value).unwrap_or_default() {
                 classes.union(t, leaf);
             }
