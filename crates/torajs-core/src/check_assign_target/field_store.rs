@@ -30,6 +30,15 @@ pub(super) fn store_field(
     // whole job — the lifted field is already `any`, and the lowerer's
     // field-store walk boxes the stepped Array<Any> into it.
     let _ = pick_ary_destr_lane(checker, ast, None, value, &value_ty);
+    // a read of a held value keeps its declared type for the TypeScript
+    // rules (`held_any::face`): the field refuses it as it refuses a value
+    // typed so (TS2322)
+    if value_ty == Type::Any
+        && let Some(f) = crate::check_stmt_let_decl::held_any::face::face(checker, ast, value)
+        && !field_admits(checker, &field_ty, &f)
+    {
+        return Err(guessed_field::refusal(false, field, &field_ty, &f));
+    }
     let admitted = crate::check_assignable::class_crossing::literal_scope(
         ast,
         crate::check_assignable::lit_pin::LitSite::AssignField,

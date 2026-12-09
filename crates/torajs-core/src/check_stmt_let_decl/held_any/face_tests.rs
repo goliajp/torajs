@@ -162,3 +162,46 @@ fn a_builtin_receiver_checks_as_without_a_held_value() {
         }
     }
 }
+
+const HELD_STRINGS: &str = "const t0: any = [\"a\", 1];\nconst c: string[] = t0;\n";
+
+#[test]
+fn a_held_array_is_stored_and_read_at_its_declared_type() {
+    for (body, needle) in [
+        ("const [p] = c;\nconst n: number = p;\n", "init has String"),
+        (
+            "const outer: number[][] = [];\nouter.push(c);\n",
+            "expected Array(Number), got Array(String)",
+        ),
+        (
+            "const outer: number[][] = [];\nouter.unshift([1], c);\n",
+            "got Array(String)",
+        ),
+        (
+            "const outer: number[][] = [];\nouter.splice(0, 0, c);\n",
+            "got Array(String)",
+        ),
+        (
+            "const outer: number[][] = [[1]];\nouter.fill(c);\n",
+            "got Array(String)",
+        ),
+        (
+            "type B = { xs: number[] };\nconst b: B = { xs: [] };\nb.xs = c;\n",
+            "field is Array(Number), value is Array(String)",
+        ),
+        (
+            "console.log(c[0].toFixed());\n",
+            "no member `.toFixed` on type String",
+        ),
+    ] {
+        refused(&format!("{HELD_STRINGS}{body}"), needle);
+    }
+    for body in [
+        "const [p, ...r] = c;\nconst s: string = p;\nconsole.log(r.length);\n",
+        "const outer: string[][] = [];\nouter.push(c);\nouter.push(c, c);\nouter.fill(c);\n",
+        "type B = { xs: readonly string[] };\nconst b: B = { xs: [] };\nb.xs = c;\n",
+        "console.log(c[0].toUpperCase(), c[1].length);\n",
+    ] {
+        accepted(&format!("{HELD_STRINGS}{body}"));
+    }
+}

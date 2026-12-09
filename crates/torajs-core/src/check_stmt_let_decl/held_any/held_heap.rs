@@ -34,3 +34,23 @@ fn holds_heap(c: &Checker, name: &str) -> bool {
         None => c.held_any.globals.contains(name) && c.globals.get(name).is_some_and(heap),
     }
 }
+
+/// Whether `e` names an array binding that holds an `any` value: an
+/// element read through it is typed `any`, and keeps the declared element
+/// type for the TypeScript rules (`super::face`).
+pub(super) fn held_array(c: &Checker, ast: &Ast, e: ExprId) -> bool {
+    let Expr::Ident(name) = ast.get_expr(e) else {
+        return false;
+    };
+    if !c.held_any.objects {
+        return false;
+    }
+    let array = |t: &Type| match t {
+        Type::Nullable(t, _) => matches!(**t, Type::Array(_)),
+        t => matches!(t, Type::Array(_)),
+    };
+    match c.scopes.iter().rev().find_map(|s| s.get(name)) {
+        Some(info) => info.held_any && array(&info.ty),
+        None => c.held_any.globals.contains(name) && c.globals.get(name).is_some_and(array),
+    }
+}
