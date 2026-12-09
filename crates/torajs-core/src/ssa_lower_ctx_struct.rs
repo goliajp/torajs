@@ -343,6 +343,10 @@ pub(crate) struct LowerCtx<'a> {
     /// declaration entirely (in named fns — they only ever read/write
     /// the slot via the ident-read / Assign-Ident fallbacks).
     pub(crate) is_main_fn: bool,
+    /// interim-shape-check: while a builtin array higher-order call
+    /// lowers, its callback's element positions and the cell type the
+    /// receiver's elements already have (they need no test there).
+    pub(crate) interim_hof_elem: Option<(&'static [usize], Type)>,
     /// Whether the body being lowered is sloppy code (§11.2.2).
     pub(crate) body_sloppy: bool,
     /// True while lowering the body of an async function that

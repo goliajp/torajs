@@ -137,6 +137,10 @@ impl LowerCtx<'_> {
         }
         self.f.set_term(self.cur_block, Terminator::Br(merge));
         self.cur_block = false_blk;
+        debug_assert!(
+            !(slot_ty == Type::Str && self.operand_ty(&a_for_slot) == Type::Any),
+            "an any lhs widens the join slot, so it never settles into Str"
+        );
         let (a_for_slot, _) = self.coerce_arm_to_slot(left, a_for_slot, slot_ty);
         // a is the falsy value — return it directly (matches JS:
         // `0 && expr` returns 0, not false; `"" && expr` returns "").
@@ -252,6 +256,10 @@ impl LowerCtx<'_> {
         // returns 5; `"x" || ""` returns "x"). Its store waits for
         // the rhs so it lands in a slot of the settled width.
         self.cur_block = true_blk;
+        debug_assert!(
+            !(slot_ty == Type::Str && self.operand_ty(&a_for_slot) == Type::Any),
+            "an any lhs widens the join slot, so it never settles into Str"
+        );
         let (a_for_slot, _) = self.coerce_arm_to_slot(left, a_for_slot, slot_ty);
         if join_owned && !a_owned {
             self.emit_owned_result_inc_in(self.cur_block, a_for_slot, slot_ty);

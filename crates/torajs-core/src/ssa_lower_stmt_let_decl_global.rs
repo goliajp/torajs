@@ -179,6 +179,8 @@ fn asserted_any_into_heap(ctx: &mut LowerCtx, init: ExprId, slot_ty: Type, v: Op
     {
         return v;
     }
+    // interim-shape-check: drop once no global of a heap type is initialized from an `any` value
+    crate::ssa_lower_assign_slot_fit::interim_check_cast(ctx, slot_ty, v);
     crate::ssa_lower_assign_slot_fit::any_into_pointer_slot(ctx, slot_ty, v)
 }
 

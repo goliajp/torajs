@@ -119,10 +119,14 @@ pub(super) fn fit_to_field(
             crate::boundary_census::note_ty("C5", ctx.f.name.as_str(), Some(value), field_ty);
             (ctx.coerce_to_str(v, Type::Any), true)
         }
-        _ if crate::ssa_lower_assign_slot_fit::any_into_heap_slot(field_ty, v_ty) => (
-            crate::ssa_lower_assign_slot_fit::any_into_pointer_slot(ctx, field_ty, v),
-            false,
-        ),
+        _ if crate::ssa_lower_assign_slot_fit::any_into_heap_slot(field_ty, v_ty) => {
+            // interim-shape-check: drop once no field of a heap type is written an `any` value
+            crate::ssa_lower_assign_slot_fit::interim_check_store(ctx, field_ty, v);
+            (
+                crate::ssa_lower_assign_slot_fit::any_into_pointer_slot(ctx, field_ty, v),
+                false,
+            )
+        }
         _ if crate::ssa_lower_assign_slot_fit::arr_views_into_owned_slot(ctx, field_ty, v_ty) => {
             if ctx.expr_transfers_ownership(value) {
                 let m = crate::ssa_lower_assign_slot_fit::materialize_fresh_views(ctx, field_ty, v);

@@ -1,0 +1,22 @@
+null null object true false true
+length true
+<null> null!
+1 1 true
+null {"k":null} [null]
+object:null:true:false
+passed length true
+undefined undefined undefined false true true
+length true
+<undefined> undefined!
+1 1 true
+undefined {} [null]
+undefined:undefined:false:true
+passed length true
+string zz string false false false
+2
+<zz> zz!
+1 1 true
+"zz" {"k":"zz"} ["zz"]
+string:zz:false:false
+2
+true true zz

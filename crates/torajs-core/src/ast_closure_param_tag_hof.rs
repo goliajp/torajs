@@ -26,7 +26,7 @@ use std::collections::{HashMap, HashSet};
 
 /// Element-position USER-param indices of a builtin HOF's callback
 /// (before any lifted `__env` offset).
-fn hof_elem_positions(name: &str) -> Option<&'static [usize]> {
+pub(crate) fn hof_elem_positions(name: &str) -> Option<&'static [usize]> {
     match name {
         "map" | "forEach" | "filter" | "find" | "findLast" | "findIndex" | "findLastIndex"
         | "some" | "every" | "flatMap" => Some(&[0]),

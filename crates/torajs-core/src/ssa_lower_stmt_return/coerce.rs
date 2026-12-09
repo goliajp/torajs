@@ -101,6 +101,13 @@ pub(super) fn coerce_to_ret(
         return Operand::Value(v);
     }
     if crate::ssa_lower_assign_slot_fit::any_into_heap_slot(ctx.f.ret, actual) {
+        // interim-shape-check: drop once no function of a heap return type returns an `any` value;
+        // the returned value is owned here, so the throw path releases it
+        let ret = ctx.f.ret;
+        let slot = crate::ssa_lower_checked_cast::CastSlot::Return;
+        if crate::ssa_lower_assign_slot_fit::interim_shape_check(ctx, ret, op, slot, false) {
+            ctx.emit_throw_check_owned(None, op, Type::Any);
+        }
         return crate::ssa_lower_assign_slot_fit::any_into_pointer_slot(ctx, ctx.f.ret, op);
     }
     if actual == Type::Any && ctx.f.ret == Type::Bool {

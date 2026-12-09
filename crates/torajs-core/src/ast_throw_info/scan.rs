@@ -61,6 +61,9 @@ pub(crate) struct Scan<'a> {
     pub(crate) nonint_read: bool,
     /// A keyed store that can give an array such a property.
     pub(crate) code_write: bool,
+    /// interim-shape-check: an `any` value meets a slot the lowering
+    /// tests for its cell tag (`obj_cast::cell`).
+    pub(crate) cell_site: bool,
     /// A value in the program may carry a `Symbol.hasInstance` handler.
     pub(crate) has_instance_hook: bool,
     pub(crate) fn_names: &'a super::FnNames,
@@ -115,6 +118,7 @@ impl<'a> Scan<'a> {
             fn_name: name.to_string(),
             nonint_read: false,
             code_write: false,
+            cell_site: false,
             has_instance_hook,
             fn_names,
             cross,
@@ -178,36 +182,6 @@ impl<'a> Scan<'a> {
             // an unproven read (`nullish::form`) may hold either form
             *self.safe.entry(name).or_default() |= excluded;
         }
-    }
-
-    /// A binding takes the forms its init can answer, or the ones a
-    /// written `T | null` / `T | undefined` says outright — the same
-    /// split `record_binding_flags` makes.
-    fn declare(&mut self, name: &str, type_ann: Option<&str>, init: ExprId) {
-        let mut f = self.form(init);
-        if type_ann.is_some_and(crate::ast::type_ann::nullish::is_nullish_marker) {
-            f |= ANY;
-        }
-        if type_ann == Some(kw::STRING)
-            && matches!(self.expr_types.get(&init), Some(crate::check::Type::Any))
-        {
-            f |= ANY;
-        }
-        // an `any` initializer of an object-typed or array binding is cast
-        let any_init = matches!(self.expr_types.get(&init), Some(crate::check::Type::Any));
-        if type_ann.is_some_and(|a| super::obj_cast::cast_binding_ann(self.ast, a)) {
-            self.obj_slots.insert(name.to_string());
-            self.direct |= any_init;
-        }
-        if let Some(a) = type_ann {
-            self.direct |= super::obj_cast::lit_casts_member(self.ast, self.expr_types, a, init);
-        }
-        if f != 0 {
-            self.nullish.insert(name.to_string(), f);
-        } else {
-            self.nullish.remove(name);
-        }
-        self.safe.remove(name);
     }
 
     fn stmt(&mut self, s: &Stmt) {

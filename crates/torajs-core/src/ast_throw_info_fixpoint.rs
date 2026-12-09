@@ -17,6 +17,8 @@ pub(crate) struct FnThrow {
     pub(crate) called: Vec<String>,
     pub(crate) nonint_read: bool,
     pub(crate) code_write: bool,
+    /// interim-shape-check: an `any` value meets a tested cell slot.
+    pub(crate) cell_site: bool,
 }
 
 /// What the may-throw fixed point found, kept for the catch-type
@@ -37,6 +39,9 @@ pub(crate) struct ThrowFacts {
     pub(crate) assigned: HashSet<String>,
     /// A value in the program may carry a `Symbol.hasInstance` handler.
     pub(crate) has_instance_hook: bool,
+    /// interim-shape-check: the FnDecls, and whether the top level,
+    /// that hand an `any` value to a slot tested for its cell tag.
+    pub(crate) interim: (HashSet<String>, bool),
 }
 
 /// One FnDecl's throw shape in [`ThrowFacts`].
@@ -84,7 +89,8 @@ pub(crate) fn compute_may_throw_fns(
     };
     let assigned = (&assigned_set, live, has_instance_hook, &fn_names, cross);
     let mut nonint_readers: HashSet<String> = HashSet::new();
-    let mut props_run_code = props_run_code_outside_fns(ast, expr_types, widths, assigned);
+    let (mut props_run_code, top_cell) = scan_top_level(ast, expr_types, widths, assigned);
+    let mut interim: HashSet<String> = HashSet::new();
     for stmt in &ast.stmts {
         if let Stmt::FnDecl {
             name,
@@ -105,6 +111,15 @@ pub(crate) fn compute_may_throw_fns(
             direct |= crate::ast_throw_info::returns_any_into_obj(
                 ast, name, ret, *span, body, expr_types,
             );
+            // interim-shape-check: a function that tests a cell slot raises
+            if info.cell_site
+                || crate::ast_throw_info::obj_cast::returns_any_into_cell(
+                    ast, ret, body, expr_types,
+                )
+            {
+                direct = true;
+                interim.insert(name.clone());
+            }
             // RFC 20260922 S0 — a checked cast can raise at any typed
             // boundary, which this scan does not model; the measurement
             // gate keeps every caller's check instead.
@@ -168,6 +183,7 @@ pub(crate) fn compute_may_throw_fns(
         aliases,
         assigned: assigned_set,
         has_instance_hook,
+        interim: (interim, top_cell),
     }
 }
 
@@ -208,24 +224,25 @@ fn close_over_calls(may_throw: &mut HashSet<String>, decls: &[DeclThrow]) {
     }
 }
 
-/// A non-integral keyed read raises only where some named property on
-/// an array can run code: a prototype / accessor spelling
-/// (`Ast::array_prop_reads_may_raise`) or a keyed store that can leave
-/// a code-bearing value in one (`Scan::code_write`). This answers for
-/// everything but the FnDecls, whose own scans add their stores: the
-/// top-level statements are no FnDecl of their own.
-fn props_run_code_outside_fns(
+/// The top-level statements, which are no FnDecl of their own: whether
+/// a non-integral keyed read can run code, and whether the top level
+/// hands an `any` value to a slot tested for its cell tag. A keyed read
+/// runs code only where some named property on an array can: a
+/// prototype / accessor spelling (`Ast::array_prop_reads_may_raise`)
+/// or a keyed store that can leave a code-bearing value in one
+/// (`Scan::code_write`); the FnDecls' own scans add their stores.
+fn scan_top_level(
     ast: &Ast,
     expr_types: &HashMap<ExprId, crate::check::Type>,
     widths: &crate::num_width::WidthTable,
     assigned: crate::ast_throw_info::ProgramNames<'_>,
-) -> bool {
-    if ast.array_prop_reads_may_raise {
-        return true;
-    }
+) -> (bool, bool) {
     let mut top = crate::ast_throw_info::Scan::new(ast, "", &[], expr_types, widths, assigned);
     top.stmts(&ast.stmts);
-    top.code_write
+    (
+        ast.array_prop_reads_may_raise || top.code_write,
+        top.cell_site,
+    )
 }
 
 /// Names some assignment or `++` / `--` anywhere in the program

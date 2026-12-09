@@ -21,6 +21,8 @@ pub(crate) fn coerce_for_global(
     } else if super::fn_pointer_into_closure_slot(slot_ty, v_ty) {
         crate::ssa_lower_call_fn_cell::fn_value_cell(ctx, slot_ty, value, v)
     } else if super::any_into_heap_slot(slot_ty, v_ty) {
+        // interim-shape-check: drop once no global of a heap type is assigned an `any` value
+        super::interim_check_assign(ctx, slot_ty, v);
         super::any_into_pointer_slot(ctx, slot_ty, v)
     } else if slot_ty == Type::F64 && v_ty == Type::I64 {
         ctx.coerce_to_f64(v)

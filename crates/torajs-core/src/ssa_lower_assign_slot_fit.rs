@@ -13,6 +13,7 @@ use crate::ssa_lower_checked_cast::Admits;
 mod any_arr;
 mod closure_slot;
 mod global;
+mod interim_shape_check;
 mod views;
 
 use any_arr::coerce_any_into_arr_slot;
@@ -20,6 +21,10 @@ pub(crate) use any_arr::{arr_any_slot_takes_any, arr_slot_takes_any, share_any_i
 use closure_slot::{any_into_closure_slot, closure_arr_alias, fn_pointer_into_closure_slot};
 pub(crate) use closure_slot::{any_into_heap_slot, any_into_pointer_slot, nullish_admitted};
 pub(super) use global::coerce_for_global;
+pub(crate) use interim_shape_check::{
+    interim_check_assign, interim_check_cast, interim_check_pass, interim_check_store,
+    interim_elem_fits, interim_gate, interim_hof_elem, interim_shape_check,
+};
 use views::coerce_arr_views_to_owned;
 pub(crate) use views::{copy_views_out, materialize_fresh_views, settle_escaping_views};
 
@@ -250,6 +255,8 @@ pub(super) fn coerce_for_local(
     } else if any_into_closure_slot(snap_ty, v_ty) && nullish_admitted(ctx, value)
         || any_into_heap_slot(snap_ty, v_ty)
     {
+        // interim-shape-check: drop once no binding of a heap type is assigned an `any` value
+        interim_check_assign(ctx, snap_ty, v);
         any_into_pointer_slot(ctx, snap_ty, v)
     } else if snap_ty == Type::F64 && v_ty == Type::I64 {
         ctx.coerce_to_f64(v)

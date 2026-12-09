@@ -78,6 +78,10 @@ pub(crate) fn lower(
     let mut then_end = ctx.cur_block;
     let (rhs_op, rhs_minted) = ctx.settle_join_arm(&mut then_end, rhs, rhs_op, slot_ty);
     let mut else_end = else_blk;
+    debug_assert!(
+        !(slot_ty == Type::Str && ctx.operand_ty(&lhs_op) == Type::Any),
+        "an any lhs widens the join slot, so it never settles into Str"
+    );
     let (lhs_v, lhs_minted) = ctx.settle_join_arm(&mut else_end, lhs, lhs_op, slot_ty);
     let res_slot = ctx.alloca_in_entry(slot_ty, Some("__nullish"));
     ctx.f.append_void(

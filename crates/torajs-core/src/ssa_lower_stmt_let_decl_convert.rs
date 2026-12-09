@@ -143,6 +143,8 @@ pub(crate) fn maybe_any_to_typed_scalar(
         // `Date`, ...): `undefined` and `null` take the slot's own
         // spelling rather than their box's bits (`m || undefined`)
         t if crate::ssa_lower_assign_slot_fit::any_into_heap_slot(t, Type::Any) => {
+            // interim-shape-check: drop once no binding of a heap type is initialized from an `any` value
+            crate::ssa_lower_assign_slot_fit::interim_check_assign(ctx, ty, init_val);
             let v = crate::ssa_lower_assign_slot_fit::any_into_pointer_slot(ctx, ty, init_val);
             return (v, false);
         }
