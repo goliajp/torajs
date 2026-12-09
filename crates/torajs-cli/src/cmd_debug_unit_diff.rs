@@ -276,6 +276,10 @@ impl UnitSide {
             let s = view.row::<StringRow>(i as usize);
             string_text(k, s.bytes, s.is_latin1)
         };
+        let prefix = match view.format() {
+            torajs_unit_build::torajs_unit::Format::MachO => "_",
+            _ => "",
+        };
         let target = match r.target {
             RelocTargetRef::Func(i) => func(i),
             RelocTargetRef::BoxedEntry(i) => format!("boxed {}", func(i)),
@@ -285,7 +289,11 @@ impl UnitSide {
                 let d = view.row::<DataRow>(i as usize);
                 Self::bare(&self.key, d.name).to_string()
             }
-            RelocTargetRef::Name(n) => Self::bare(&self.key, n).to_string(),
+            RelocTargetRef::Runtime(name) => [prefix, name].concat(),
+            RelocTargetRef::Program(name) => {
+                let symbol = torajs_unit_build::emit_names::program_symbol(prefix, name);
+                Self::bare(&self.key, &symbol).to_string()
+            }
         };
         let kind = match r.kind {
             UnitKind::CallSite => "call",

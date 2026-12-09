@@ -80,6 +80,8 @@
 //!   an empty string for one it writes none for. The layout is the
 //!   same, but a reader of the earlier meaning would count other
 //!   parameters, so a version 5 unit does not parse.
+//! - 7: external relocation targets carry a logical runtime name or
+//!   a program name with its source. Version 6 units do not parse.
 
 #![no_std]
 #![forbid(unsafe_code)]
@@ -100,8 +102,8 @@ mod write;
 pub use error::UnitError;
 pub use model::{
     AnonLayout, Class, DataGlobal, DataReloc, Export, ExportTarget, Field, FnName, Format, Frame,
-    Function, Isa, LitString, Loop, Method, MethodFlags, MethodKind, Reloc, RelocKind, RelocTarget,
-    ScanFact, Signature, Unit,
+    Function, Isa, LitString, Loop, Method, MethodFlags, MethodKind, ProgramName, Reloc, RelocKind,
+    RelocTarget, ScanFact, Signature, Unit,
 };
 pub use row::{Row, Rows};
 pub use rows::{
@@ -112,7 +114,7 @@ pub use rows_reloc::{DataRelocRow, RelocRow, RelocTargetRef};
 pub use view::{Section, UnitView, header_source_hash};
 
 const MAGIC: &[u8; 8] = b"TRUNIT\0\0";
-const VERSION: u32 = 6;
+const VERSION: u32 = 7;
 /// The `u32` fields between the magic and the source hash.
 const HEADER_WORDS: usize = 15;
 const HEADER_LEN: usize = 8 + 4 * HEADER_WORDS + 32;

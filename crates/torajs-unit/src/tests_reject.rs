@@ -17,12 +17,28 @@ fn bad_magic() {
 
 #[test]
 fn bad_version() {
-    for v in [5u32, 7] {
+    for v in [5u32, 6, 8] {
         let mut bytes = sample().write();
         bytes[8..12].copy_from_slice(&v.to_le_bytes());
         assert_eq!(
             UnitView::parse(&bytes).unwrap_err(),
             UnitError::BadVersion(v)
+        );
+    }
+}
+
+#[test]
+fn external_target_tags_are_checked() {
+    for kind in [5u32, 11] {
+        let mut bytes = sample().write();
+        let at = row_word(&bytes, Section::Relocs, 3, 2);
+        bytes[at..at + 4].copy_from_slice(&kind.to_le_bytes());
+        assert_eq!(
+            UnitView::parse(&bytes).unwrap_err(),
+            UnitError::BadCode {
+                section: Section::Relocs,
+                row: 3
+            }
         );
     }
 }

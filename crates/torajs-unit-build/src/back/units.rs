@@ -163,12 +163,23 @@ pub(super) fn place<F: torajs_link::format::ObjectFormat>(
     }
     let mut placed = Placed::default();
     let mut strings = Strings::of(module);
+    let report_refs = std::env::var_os("TORAJS_UNIT_STUB_DIAG").is_some();
+    let (mut runtime_refs, mut program_refs) = (0, 0);
     kinds.resize_with(funcs.len(), || Slot::Unit);
     for (u, slot) in slots.iter().enumerate() {
         let Some(slot) = *slot else { continue };
         let row = view.row::<FunctionRow>(u);
         let relocs = (view.rows_in::<RelocRow>(row.relocs))
-            .map(|r| reloc(&view, &slots, &mut strings, r))
+            .inspect(|r| {
+                if report_refs {
+                    match r.target {
+                        RelocTargetRef::Runtime(_) => runtime_refs += 1,
+                        RelocTargetRef::Program(_) => program_refs += 1,
+                        _ => {}
+                    }
+                }
+            })
+            .map(|r| reloc::<F>(&view, &slots, &mut strings, r))
             .collect();
         let f = &mut funcs[slot];
         kinds[slot] = Slot::Unit;
@@ -215,6 +226,9 @@ pub(super) fn place<F: torajs_link::format::ObjectFormat>(
     }
     placed.strings = strings.added;
     placed.facts = facts(&view, &slots);
+    if report_refs {
+        eprintln!("unit-targets runtime={runtime_refs} program={program_refs}");
+    }
     placed
 }
 
@@ -306,12 +320,20 @@ fn slots(
 }
 
 /// The relocation `r` of the unit's code in the program's terms.
-fn reloc(view: &UnitView, slots: &[Option<usize>], strings: &mut Strings, r: RelocRow) -> Reloc {
+fn reloc<F: torajs_link::format::ObjectFormat>(
+    view: &UnitView,
+    slots: &[Option<usize>],
+    strings: &mut Strings,
+    r: RelocRow,
+) -> Reloc {
     let slot = |j: u32| slots[j as usize].expect("a reached function has a slot");
     let kind = if r.kind == fmt::RelocKind::CallSite {
         let target = match r.target {
             RelocTargetRef::Func(j) => CallTarget::Func(torajs_core::ssa::FuncId(slot(j) as u32)),
-            RelocTargetRef::Name(n) => CallTarget::Extern(n.to_string()),
+            RelocTargetRef::Runtime(name) => CallTarget::Extern(F::c_symbol(name)),
+            RelocTargetRef::Program(name) => {
+                CallTarget::Extern(crate::emit_names::program_symbol(F::SYMBOL_PREFIX, name))
+            }
             other => stop(&format!("a call to {other:?}")),
         };
         RelocKind::CallSite { target }
@@ -322,7 +344,10 @@ fn reloc(view: &UnitView, slots: &[Option<usize>], strings: &mut Strings, r: Rel
             RelocTargetRef::StaticStr(s) => format!("__torajs_str_lit_{}", strings.unit(view, s)),
             RelocTargetRef::DynStr(s) => format!("__torajs_str_dyn_{}", strings.unit(view, s)),
             RelocTargetRef::Data(d) => view.row::<DataRow>(d as usize).name.to_string(),
-            RelocTargetRef::Name(n) => n.to_string(),
+            RelocTargetRef::Runtime(name) => F::c_symbol(name),
+            RelocTargetRef::Program(name) => {
+                crate::emit_names::program_symbol(F::SYMBOL_PREFIX, name)
+            }
         };
         match r.kind {
             fmt::RelocKind::Page21 => RelocKind::Page21 { target_sym: sym },

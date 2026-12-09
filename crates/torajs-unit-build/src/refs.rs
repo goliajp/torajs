@@ -11,8 +11,6 @@ use torajs_codegen::reloc::{AsmCallTarget as CallTarget, AsmRelocKind as RelocKi
 use torajs_core::ssa::{FuncId, GlobalTarget, Module};
 use torajs_rtimage::image::{Image, parse_overlay};
 
-mod v6;
-
 /// The kinds of reference, in the order [`Census::counts`] keeps them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RefClass {
@@ -113,7 +111,7 @@ pub fn census(
 fn target_name(module: &Module, kind: &RelocKind) -> String {
     let target = match kind {
         RelocKind::CallSite { target } => match target {
-            CallTarget::Func(id) => return v6::target_name(module, module.func_name(*id).into()),
+            CallTarget::Func(id) => return module.func_name(*id).to_string(),
             CallTarget::Extern(target) => target,
         },
         RelocKind::Page21 { target_sym }
@@ -127,7 +125,9 @@ fn target_name(module: &Module, kind: &RelocKind) -> String {
         | CodeRef::Global(GlobalTarget::FnAddr(id) | GlobalTarget::BoxedEntry(id)) => {
             module.func_name(*id).to_string()
         }
-        _ => v6::target_name(module, target.legacy_name()),
+        _ => runtime_name(target)
+            .expect("overlay relocation names a runtime symbol")
+            .to_string(),
     }
 }
 
@@ -175,7 +175,12 @@ impl<'a> Names<'a> {
                 }
                 self.declared(*f)
             }
-            CallTarget::Extern(target) => self.v6_declared(&target.legacy_name()),
+            CallTarget::Extern(target) => {
+                let Some(name) = runtime_name(target) else {
+                    return Err(target.legacy_name().into_owned());
+                };
+                self.runtime(name, true)
+            }
         }
     }
 
@@ -185,7 +190,10 @@ impl<'a> Names<'a> {
         if self.module.fn_origin(id).is_vd_decl() {
             return Ok(RefClass::VdDecl);
         }
-        self.v6_declared(self.module.func_name(id))
+        if self.module.unit_code.contains(&id) {
+            return Ok(RefClass::LinkedUnit);
+        }
+        self.runtime(self.module.func_name(id), true)
     }
 
     fn address(&self, target: &CodeRef) -> Result<RefClass, String> {
@@ -200,8 +208,59 @@ impl<'a> Names<'a> {
                 }
             }
             CodeRef::Str(_) | CodeRef::StaticStr(_) => Ok(RefClass::Str),
-            _ => self.v6_address(&target.legacy_name()),
+            CodeRef::Global(GlobalTarget::Data(name)) => {
+                if self
+                    .module
+                    .data_globals
+                    .iter()
+                    .any(|global| global.name == *name)
+                {
+                    Ok(RefClass::DataGlobal)
+                } else {
+                    Err(name.clone())
+                }
+            }
+            CodeRef::Global(GlobalTarget::FnCell { .. }) => {
+                let name = target.legacy_name();
+                let defined = self
+                    .module
+                    .data_globals
+                    .iter()
+                    .any(|global| global.name == name);
+                Ok(if defined {
+                    RefClass::DataGlobal
+                } else {
+                    RefClass::FnCell
+                })
+            }
+            CodeRef::Global(GlobalTarget::Vtable(_)) => Ok(RefClass::Vtable),
+            CodeRef::Global(GlobalTarget::ThenTwins) => Ok(RefClass::ThenTwins),
+            CodeRef::Global(GlobalTarget::FrameDesc(_)) => Ok(RefClass::FrameDesc),
+            CodeRef::Global(GlobalTarget::BakedRegex(_) | GlobalTarget::RegexImage(_)) => {
+                Ok(RefClass::BakedRegex)
+            }
+            CodeRef::Global(GlobalTarget::Runtime(_)) | CodeRef::Helper(_) => self.runtime(
+                runtime_name(target).expect("matched runtime reference"),
+                false,
+            ),
         }
+    }
+
+    fn runtime(&self, name: &str, call: bool) -> Result<RefClass, String> {
+        if call && SYNTHESIZED.contains(&name) {
+            return Ok(RefClass::Synthesized);
+        }
+        if self.in_runtime(name) {
+            return Ok(if call {
+                RefClass::RuntimeCall
+            } else {
+                RefClass::RuntimeStatic
+            });
+        }
+        if self.in_overlay(name) {
+            return Ok(RefClass::Overlay);
+        }
+        Err(name.to_string())
     }
 
     /// Whether the runtime defines `name`, under the spelling of either
@@ -214,6 +273,19 @@ impl<'a> Names<'a> {
     fn in_overlay(&self, name: &str) -> bool {
         self.overlays.iter().any(|ix| defines(ix, name))
     }
+}
+
+/// The undecorated name of a runtime reference created by SSA or codegen.
+pub(crate) fn runtime_name(target: &CodeRef) -> Option<&'static str> {
+    let name = match target {
+        CodeRef::Global(GlobalTarget::Runtime(slot)) => slot.macho_name(),
+        CodeRef::Helper(helper) => helper.macho_name(),
+        _ => return None,
+    };
+    Some(
+        name.strip_prefix('_')
+            .expect("runtime reference uses Mach-O spelling"),
+    )
 }
 
 /// Whether `image` defines `name`, under the spelling of either symbol

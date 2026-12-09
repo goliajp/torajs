@@ -59,72 +59,27 @@ pub(super) fn lower_body_relocs<F: ObjectFormat>(
     }
 }
 
-/// Respell, for `F`, every reference to a runtime definition the SSA or
-/// the code generator names by a constant of its own: those come in
-/// Mach-O's spelling in the v6 unit. Nothing to do for Mach-O.
-pub(crate) fn respell_runtime_literals<F: ObjectFormat>(
-    compiled: &mut [torajs_codegen::CompiledFunction],
-) {
-    if F::SYMBOL_PREFIX == MachO::SYMBOL_PREFIX {
-        return;
-    }
-    for r in compiled.iter_mut().flat_map(|cf| cf.relocs.iter_mut()) {
-        let name = match &mut r.kind {
-            RelocKind::CallSite {
-                target: CallTarget::Extern(name),
-            } => name,
-            RelocKind::Page21 { target_sym }
-            | RelocKind::PageOff12 { target_sym }
-            | RelocKind::Pc32 { target_sym }
-            | RelocKind::AbsPtr64 { target_sym } => target_sym,
-            RelocKind::CallSite {
-                target: CallTarget::Func(_),
-            } => continue,
-        };
-        if is_legacy_runtime_literal(name) {
-            *name = [F::SYMBOL_PREFIX, &name[MachO::SYMBOL_PREFIX.len()..]].concat();
-        }
-    }
-}
-
 /// Rewrite `CallSite{Func(fid)}` relocs that target an extern declaration
 /// into `CallSite{Extern("_<name>")}` so the link layer resolves them
 /// through the archive symbol table (`___torajs_*` Apple form) instead
-/// of a stale fn_vaddrs slot. Page21 / PageOff12 / Pc32 / AbsPtr64 with
-/// `target_sym = "__torajs_fn_<fid>"` pointing at an extern get the same
-/// treatment — FnAddr of an extern becomes an external sym ref. A call
-/// to a bound `__vd_` declaration is first pointed at its body
-/// ([`bind_vd_calls`]).
+/// of a stale fn_vaddrs slot. A call to a bound virtual declaration is
+/// first pointed at its body ([`bind_vd_calls`]).
 pub(super) fn rewrite_extern_relocs<F: ObjectFormat>(
     compiled: &mut [torajs_codegen::CompiledFunction],
     slots: &[Slot<'_>],
     vd_binds: &[(FuncId, FuncId)],
 ) {
     bind_vd_calls(compiled, vd_binds);
-    for (cf, slot) in compiled.iter_mut().zip(slots) {
+    for cf in compiled {
         for r in cf.relocs.iter_mut() {
-            match &mut r.kind {
-                RelocKind::CallSite {
-                    target: CallTarget::Func(fid),
-                } => {
-                    if let Slot::External { c_name } = &slots[fid.0 as usize] {
-                        r.kind = RelocKind::CallSite {
-                            target: CallTarget::Extern([F::SYMBOL_PREFIX, c_name].concat()),
-                        };
-                    }
-                }
-                RelocKind::Page21 { target_sym }
-                | RelocKind::PageOff12 { target_sym }
-                | RelocKind::Pc32 { target_sym }
-                | RelocKind::AbsPtr64 { target_sym } => {
-                    if !matches!(slot, Slot::Body(_))
-                        && let Some(fid) = bl_tmp_alias_text_rewrite(target_sym)
-                        && let Some(Slot::External { c_name }) = slots.get(fid)
-                    {
-                        *target_sym = [F::SYMBOL_PREFIX, c_name].concat();
-                    }
-                }
-                _ => {}
+            if let RelocKind::CallSite {
+                target: CallTarget::Func(fid),
+            } = &mut r.kind
+                && let Slot::External { c_name } = &slots[fid.0 as usize]
+            {
+                r.kind = RelocKind::CallSite {
+                    target: CallTarget::Extern([F::SYMBOL_PREFIX, c_name].concat()),
+                };
             }
         }
     }

@@ -9,7 +9,7 @@ use torajs_core::ssa::{FuncId, Module};
 use torajs_link::format::ObjectFormat;
 use torajs_link::link_config::UserLoops;
 
-use super::extern_relocs::{lower_body_relocs, respell_runtime_literals, rewrite_extern_relocs};
+use super::extern_relocs::{lower_body_relocs, rewrite_extern_relocs};
 use super::glue::Glue;
 use super::synthesize::{
     USER_MAIN_SYM, synthesize_main_argv_wrapper, synthesize_obj_alloc, synthesize_obj_drop_sized,
@@ -91,7 +91,6 @@ pub fn compile_module_funcs<F: ObjectFormat, I: Complete + Glue>(
     for fid in &ssa_module.kept_fns {
         funcs[fid.0 as usize].exported = true;
     }
-    respell_runtime_literals::<F>(&mut funcs);
     lower_body_relocs::<F>(&mut funcs, &mut slots);
     rewrite_extern_relocs::<F>(&mut funcs, &slots, &ssa_module.vd_binds);
     funcs.push(synthesize_obj_drop_sized::<F, I>());

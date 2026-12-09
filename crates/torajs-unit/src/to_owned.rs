@@ -145,7 +145,8 @@ fn target(t: RelocTargetRef<'_>) -> RelocTarget {
         RelocTargetRef::StaticStr(i) => RelocTarget::StaticStr(i),
         RelocTargetRef::DynStr(i) => RelocTarget::DynStr(i),
         RelocTargetRef::Data(i) => RelocTarget::Data(i),
-        RelocTargetRef::Name(n) => RelocTarget::Name(n.to_owned()),
+        RelocTargetRef::Runtime(n) => RelocTarget::Runtime(n.to_owned()),
+        RelocTargetRef::Program(name) => RelocTarget::Program(name.map(ToOwned::to_owned)),
     }
 }
 

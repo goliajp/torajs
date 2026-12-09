@@ -51,7 +51,7 @@ fn functions() -> Vec<Function> {
                 reloc(
                     12,
                     RelocKind::CallSite,
-                    RelocTarget::Name(s("__torajs_rc_dec")),
+                    RelocTarget::Runtime(s("__torajs_rc_dec")),
                 ),
                 reloc(16, RelocKind::Page21, RelocTarget::Data(0)),
                 reloc(24, RelocKind::AbsPtr64, RelocTarget::BoxedEntry(0)),
@@ -64,7 +64,11 @@ fn functions() -> Vec<Function> {
             vec![],
             vec![
                 reloc(0, RelocKind::Pc32, RelocTarget::DynStr(0)),
-                reloc(8, RelocKind::Page21, RelocTarget::Name(s("__vtable_Foo"))),
+                reloc(
+                    8,
+                    RelocKind::Page21,
+                    RelocTarget::Program(ProgramName::Vtable(s("Foo"))),
+                ),
             ],
         ),
         f(
@@ -226,7 +230,7 @@ pub(crate) fn sample() -> Unit {
                 data: 1,
                 offset: 8,
                 kind: RelocKind::AbsPtr64,
-                target: RelocTarget::Name(s("__vtable_EventEmitter")),
+                target: RelocTarget::Program(ProgramName::Vtable(s("EventEmitter"))),
             },
         ],
         strings: vec![
@@ -307,7 +311,10 @@ fn view_reads_rows_in_place() {
     let d: DataRow = view.row(0);
     assert_eq!(d.ty, Some(0));
     let dr: DataRelocRow = view.row(1);
-    assert_eq!(dr.target, RelocTargetRef::Name("__vtable_EventEmitter"));
+    assert_eq!(
+        dr.target,
+        RelocTargetRef::Program(ProgramName::Vtable("EventEmitter"))
+    );
     let c: ClassRow = view.row(0);
     assert_eq!(c.drop, Some(1));
     assert_eq!(view.source_hash()[3], 21);
@@ -315,7 +322,7 @@ fn view_reads_rows_in_place() {
     assert_eq!(f.frame.zeroed, Some(21));
     assert_eq!(f.loops.len(), 2);
     let r: Vec<RelocRow> = view.rows_in(f.relocs).collect();
-    assert_eq!(r[3].target, RelocTargetRef::Name("__torajs_rc_dec"));
+    assert_eq!(r[3].target, RelocTargetRef::Runtime("__torajs_rc_dec"));
     let c: ClassRow = view.row(1);
     let fields: Vec<&str> = view.rows_in(c.fields).map(|f| f.name).collect();
     assert_eq!(fields, ["extra"]);
