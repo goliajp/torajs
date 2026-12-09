@@ -1,0 +1,6 @@
+map 2
+set 2
+date 2000
+regexp s0+
+nullable null
+same class s0!

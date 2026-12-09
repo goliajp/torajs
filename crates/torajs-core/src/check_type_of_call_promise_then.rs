@@ -42,7 +42,7 @@ use crate::ast::{Ast, Expr, ExprId};
 use crate::check::{Checker, Type};
 use array::try_then_array;
 use legs::two_leg_result;
-pub(crate) use legs::{twin_lane, typed_lane};
+pub(crate) use legs::{settles_fn, twin_lane, typed_lane};
 pub(crate) use route::{is_reject_mint, try_match};
 use two_arg::try_then_two_arg;
 
@@ -82,9 +82,9 @@ pub(crate) fn promise_of(ret: &Type) -> Type {
 /// from T (per ES2015). Routed here BEFORE the
 /// method-table because the table's static signature
 /// fixes T == U. We probe cb's actual signature: if
-/// its param matches T and its return is a primitive
-/// the runtime helper can pack through i64 (Number /
-/// String / Boolean), the result is Promise<U>.
+/// its param matches T, the result is Promise<U> for
+/// whatever U it returns, a function excepted
+/// ([`settles_fn`]).
 ///
 /// `.finally` is intentionally not handled here —
 /// its cb is `() => void` per spec and the table arm
@@ -176,39 +176,18 @@ fn try_then_heterogeneous(
                 && params.len() == 1
                 && (params[0] == inner_ty
                     || crate::check::handler_param_admits(&params[0], &inner_ty))
-                && matches!(
-                    **ret,
-                    Type::Number
-                        | Type::String
-                        | Type::Boolean
-                        | Type::Void
-                        | Type::Undefined
-                        | Type::Any
-                        // A handler returning a promise is the adopted
-                        // shape (§27.2.1.3.2) — `promise_of` collapses
-                        // it, so this lane answers Promise<U> for a
-                        // `(T) => Promise<U>` handler. It moves as a
-                        // cell through the kernel's REPR_HEAP return,
-                        // the same slot the other admits use — and so
-                        // does any other heap value the handler
-                        // returns; the any-parameter lane above has
-                        // always carried them.
-                        | Type::Promise(_)
-                        | Type::Array(_)
-                        | Type::Struct(_)
-                        | Type::ClassRef(_)
-                )
-                && **ret != inner_ty
+                // §27.2.5.4 makes the return the next cell's value,
+                // whatever it is: a heap value moves as a cell through
+                // the kernel's REPR_HEAP return, the slot a returned
+                // promise (adopted, §27.2.1.3.2) takes too. Void is TS
+                // callback-return variance — the kernel's REPR_VOID ret
+                // stamp zeroes the result leg. A primitive `(T) => T`
+                // falls through to the method-table arm below, which
+                // has always typed that shape.
+                && !settles_fn(ret)
+                && (**ret != inner_ty
+                    || !matches!(inner_ty, Type::Number | Type::String | Type::Boolean))
             {
-                /* Heterogeneous T → U accepted; result is
-                 * Promise<U>. Same-T case falls through to
-                 * the method-table arm below (which still
-                 * handles the common `(T) => T` shape).
-                 * Void is TS callback-return variance —
-                 * `(v: T) => void` is the plain side-effect
-                 * handler (bun runs it); the kernel's
-                 * REPR_VOID ret stamp zeroes the result leg
-                 * (knife 1), same as the any-param lane. */
                 return Some(Ok(promise_of(ret)));
             }
             // A handler that declares NO parameter. §27.2.5.4 hands

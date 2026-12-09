@@ -29,6 +29,21 @@ pub(super) fn two_leg_result([ok, err]: [Type; 2]) -> Type {
     }
 }
 
+/// Does a handler returning `ret` settle the derived promise with a
+/// function (possibly nullable or in a union)? The typed chain has no
+/// cell form for a function value yet: its return slot reads one back
+/// as a number. The arms that refuse such a handler keep refusing it;
+/// every other return settles as itself (§27.2.5.4 puts no bound on
+/// it).
+pub(crate) fn settles_fn(ret: &Type) -> bool {
+    match ret {
+        Type::Function(..) => true,
+        Type::Nullable(t, _) => settles_fn(t),
+        Type::Union(ts) => ts.iter().any(settles_fn),
+        _ => false,
+    }
+}
+
 /// Does a handler parameter of type `p` run on a typed lane — one a
 /// settled value can fail to fit, so that the handler's any twin runs
 /// in its place? `any`, a union and a nullable take every value on the

@@ -73,10 +73,13 @@ pub(crate) fn try_then_nullable(
     }
     // The nullable inner passes THROUGH a value-less cb: `.then(v =>
     // console.log(v))` keeps the chain's own T rather than collapsing
-    // it, matching the other lanes' Void handling.
+    // it, matching the other lanes' Void handling. A returned promise
+    // is adopted (§27.2.1.3.2), as on every lane.
     let result_inner = match &**ret {
         Type::Void | Type::Undefined | Type::Never => Type::Undefined,
         other => other.clone(),
     };
-    Some(Ok(Type::Promise(Box::new(result_inner))))
+    Some(Ok(crate::check_type_of_call_promise_then::promise_of(
+        &result_inner,
+    )))
 }
