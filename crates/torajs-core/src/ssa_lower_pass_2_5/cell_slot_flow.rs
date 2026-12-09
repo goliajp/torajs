@@ -81,7 +81,7 @@ struct Scan<'a> {
     box_alloc: [Option<usize>; 3],
     fits: (&'a [bool], &'a [bool]),
     allocas: HashMap<ValueId, Type>,
-    global_refs: HashMap<ValueId, &'a str>,
+    global_refs: HashMap<ValueId, std::borrow::Cow<'a, str>>,
     /// Each array cell's data pointer, by the array it was read from.
     data_of: HashMap<ValueId, ArrId>,
     fn_addrs: HashMap<ValueId, FuncId>,
@@ -110,7 +110,7 @@ impl Scan<'_> {
                     self.allocas.insert(v, *ty);
                 }
                 (InstKind::GlobalRef(name), Some(v)) => {
-                    self.global_refs.insert(v, name);
+                    self.global_refs.insert(v, name.legacy_name());
                 }
                 (InstKind::FnAddr(fid), Some(v)) => {
                     self.fn_addrs.insert(v, *fid);

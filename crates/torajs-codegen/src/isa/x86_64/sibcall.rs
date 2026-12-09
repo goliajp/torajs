@@ -19,7 +19,7 @@ use crate::compile::throw_reg::Role;
 use crate::frame::FrameLayout;
 use crate::isa::Isa;
 use crate::regalloc::Assignment;
-use crate::reloc::Reloc;
+use crate::reloc::AsmReloc as Reloc;
 
 /// Where a fn pointer waits for the `jmp`: no value's home, and
 /// neither the argument setup (call_args.rs) nor the epilogue writes

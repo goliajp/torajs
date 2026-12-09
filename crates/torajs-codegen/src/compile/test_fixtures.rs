@@ -35,6 +35,7 @@ pub(crate) fn build_binop_const(name: &str, op: BinOp, lhs: i64, rhs: i64) -> Fu
         }],
         current_origin: None,
         throw_ledger: None,
+        local: false,
         origin: Default::default(),
     }
 }
@@ -67,6 +68,7 @@ pub(crate) fn build_fp_binop_const(name: &str, op: BinOp, lhs: f64, rhs: f64) ->
         }],
         current_origin: None,
         throw_ledger: None,
+        local: false,
         origin: Default::default(),
     }
 }
@@ -94,6 +96,7 @@ pub(crate) fn build_icmp_const(name: &str, pred: IPred, lhs: i64, rhs: i64) -> F
         }],
         current_origin: None,
         throw_ledger: None,
+        local: false,
         origin: Default::default(),
     }
 }
@@ -148,6 +151,7 @@ pub(crate) fn build_alloca_store_load_42() -> Function {
         }],
         current_origin: None,
         throw_ledger: None,
+        local: false,
         origin: Default::default(),
     }
 }
@@ -205,6 +209,7 @@ pub(crate) fn build_alloca_store_dyn_load_dyn_42() -> Function {
         }],
         current_origin: None,
         throw_ledger: None,
+        local: false,
         origin: Default::default(),
     }
 }
@@ -231,6 +236,7 @@ pub(crate) fn build_fcmp_const(name: &str, pred: FPred, lhs: f64, rhs: f64) -> F
         }],
         current_origin: None,
         throw_ledger: None,
+        local: false,
         origin: Default::default(),
     }
 }

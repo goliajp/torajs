@@ -41,6 +41,7 @@ fn dead_redefinition_stays_inside_the_interval() {
         ],
         current_origin: None,
         throw_ledger: None,
+        local: false,
         origin: Default::default(),
     };
     let ivs = compute_intervals(&func);
@@ -118,6 +119,7 @@ fn dead_redefinition_in_a_latch_overlaps_the_loop_value() {
         ],
         current_origin: None,
         throw_ledger: None,
+        local: false,
         origin: Default::default(),
     };
     let ivs = compute_intervals(&func);

@@ -12,6 +12,7 @@
 
 use crate::ast::ExprId;
 use crate::iface_witness::{get_face, lit_thunk, set_face};
+use crate::ssa::GlobalTarget;
 use crate::ssa::{InstKind, Operand, StructId, Type};
 use crate::ssa_lower::LowerCtx;
 use crate::ssa_lower_call_vtable_dispatch::cell_guard;
@@ -133,12 +134,15 @@ pub(crate) fn lit_row_name(sid: StructId) -> String {
 pub(crate) fn store_lit_vtable(ctx: &mut LowerCtx<'_>, obj: crate::ssa::ValueId, sid: StructId) {
     let layout = &ctx.struct_layouts[sid.0 as usize];
     let row = (!ctx.ast.iface_slots.is_empty() && !lit_row_ifaces(ctx.ast, layout).is_empty())
-        .then(|| format!("__vtable_{}", lit_row_name(sid)));
+        .then(|| lit_row_name(sid));
     let vt = match row {
         Some(g) => {
-            let g = ctx
-                .f
-                .append_inst(ctx.cur_block, InstKind::GlobalRef(g), Type::Ptr, None);
+            let g = ctx.f.append_inst(
+                ctx.cur_block,
+                InstKind::GlobalRef(GlobalTarget::Vtable(g)),
+                Type::Ptr,
+                None,
+            );
             Operand::Value(g)
         }
         None => Operand::ConstPtrNull,

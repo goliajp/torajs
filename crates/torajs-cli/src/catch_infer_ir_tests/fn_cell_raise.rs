@@ -21,7 +21,7 @@ fn checked_after(m: &Module, caller: &str, callee: &str) -> Option<bool> {
                 continue;
             }
             let read = matches!(b.insts.get(at + 1).map(|n| &n.kind),
-                Some(InstKind::GlobalRef(s)) if s == THROW_ACTIVE_SYM);
+                Some(InstKind::GlobalRef(s)) if s.legacy_name() == THROW_ACTIVE_SYM);
             seen = Some(seen.unwrap_or(true) && read);
         }
     }

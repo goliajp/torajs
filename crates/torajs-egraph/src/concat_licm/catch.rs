@@ -68,7 +68,7 @@ fn is_flag_load(kind: &InstKind, defs: &HashMap<ValueId, &InstKind>) -> bool {
     let InstKind::Load(_, Operand::Value(addr), 0) = kind else {
         return false;
     };
-    matches!(defs.get(addr), Some(InstKind::GlobalRef(s)) if s == THROW_ACTIVE_SYM)
+    matches!(defs.get(addr), Some(InstKind::GlobalRef(s)) if s.legacy_name() == THROW_ACTIVE_SYM)
 }
 
 /// For a probe `icmp ne|eq flag, 0` the arm taken when a throw is

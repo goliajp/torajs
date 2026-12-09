@@ -27,7 +27,7 @@ pub(super) fn tested_view(facts: &Facts<'_>, kind: &InstKind) -> Option<ValueId>
 
 fn is_cell_ref(facts: &Facts<'_>, g: ValueId) -> bool {
     facts.single.get(&g).is_some_and(|&(b, i)| {
-        matches!(&facts.func.blocks[b].insts[i].kind, InstKind::GlobalRef(s) if s == UNDEF_CELL)
+        matches!(&facts.func.blocks[b].insts[i].kind, InstKind::GlobalRef(s) if s.legacy_name() == UNDEF_CELL)
     })
 }
 

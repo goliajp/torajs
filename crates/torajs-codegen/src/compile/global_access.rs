@@ -25,6 +25,8 @@
 //! known to be 8-aligned: the module's own data globals of 8-byte
 //! slots, and the runtime's 64-bit atomic flags.
 
+use crate::reloc::CodeRef;
+
 use torajs_core::ssa::id_hash::{HashMap, HashSet};
 
 use torajs_core::ssa::{
@@ -37,14 +39,14 @@ use torajs_core::ssa::{
 #[derive(Default)]
 pub(crate) struct GlobalAccesses {
     absorbed: HashSet<(u32, u32)>,
-    paged: HashMap<(u32, u32), String>,
+    paged: HashMap<(u32, u32), CodeRef>,
     accesses: HashMap<(u32, u32), Access>,
 }
 
 /// A folded access: its symbol, and the address whose register holds
 /// the page already, if one does.
 pub(crate) struct Access {
-    pub(crate) sym: String,
+    pub(crate) sym: CodeRef,
     pub(crate) page: Option<ValueId>,
 }
 
@@ -53,8 +55,8 @@ impl GlobalAccesses {
         self.absorbed.contains(&(b, i))
     }
 
-    pub(crate) fn paged_sym(&self, b: u32, i: u32) -> Option<&str> {
-        self.paged.get(&(b, i)).map(String::as_str)
+    pub(crate) fn paged_sym(&self, b: u32, i: u32) -> Option<&CodeRef> {
+        self.paged.get(&(b, i))
     }
 
     pub(crate) fn access(&self, b: u32, i: u32) -> Option<&Access> {
@@ -106,7 +108,8 @@ pub(super) fn plan(
     // a value defined more than once may hold something other than the
     // address at an access, so only a single definition folds
     let mut defs = vec![0u32; func.values.len()];
-    let mut refs: HashMap<ValueId, ((u32, u32), &str)> = HashMap::default();
+    let mut refs: HashMap<ValueId, ((u32, u32), &torajs_core::ssa::GlobalTarget)> =
+        HashMap::default();
     for block in &func.blocks {
         for (ii, inst) in block.insts.iter().enumerate() {
             if let Some(r) = inst.result {
@@ -117,10 +120,10 @@ pub(super) fn plan(
                 defs[i] += 1;
             }
             if let (InstKind::GlobalRef(sym), Some(r)) = (&inst.kind, inst.result)
-                && aligned8.contains(sym)
+                && aligned8.contains(sym.legacy_name().as_ref())
                 && uses.contains_key(&r)
             {
-                refs.insert(r, ((block.id.0, ii as u32), sym.as_str()));
+                refs.insert(r, ((block.id.0, ii as u32), sym));
             }
         }
     }
@@ -144,19 +147,19 @@ pub(super) fn plan(
         }
     }
     for (p, sites) in through {
-        let (at, sym) = refs[&p];
+        let (at, sym) = &refs[&p];
         if uses.get(&p) != Some(&(sites.len() as u32)) {
             continue;
         }
         let page = if sites.len() == 1 {
-            out.absorbed.insert(at);
+            out.absorbed.insert(*at);
             None
         } else {
-            out.paged.insert(at, sym.to_string());
+            out.paged.insert(*at, CodeRef::Global((*sym).clone()));
             Some(p)
         };
         for site in sites {
-            let sym = sym.to_string();
+            let sym = CodeRef::Global((*sym).clone());
             out.accesses.insert(site, Access { sym, page });
         }
     }
@@ -210,7 +213,12 @@ mod tests {
     fn load_of(sym: &str, ty: Type, reads: usize) -> Function {
         let mut f = Function::new("t", ty);
         let b = f.add_block();
-        let g = f.append_inst(b, InstKind::GlobalRef(sym.into()), Type::Ptr, None);
+        let g = f.append_inst(
+            b,
+            InstKind::GlobalRef(torajs_core::ssa::GlobalTarget::Data(sym.into())),
+            Type::Ptr,
+            None,
+        );
         let mut last = Operand::ConstI64(0);
         for _ in 0..reads {
             let v = f.append_inst(b, InstKind::Load(ty, Operand::Value(g), 0), ty, None);
@@ -250,7 +258,12 @@ mod tests {
     fn a_read_and_a_write_back_share_one_page() {
         let mut f = Function::new("t", Type::I64);
         let b = f.add_block();
-        let g = f.append_inst(b, InstKind::GlobalRef("g64".into()), Type::Ptr, None);
+        let g = f.append_inst(
+            b,
+            InstKind::GlobalRef(torajs_core::ssa::GlobalTarget::Data("g64".into())),
+            Type::Ptr,
+            None,
+        );
         let v = f.append_inst(
             b,
             InstKind::Load(Type::I64, Operand::Value(g), 0),
@@ -298,7 +311,12 @@ mod tests {
         let mut f = Function::new("t", Type::I64);
         let p = f.add_param(Type::I64, "p");
         let b = f.add_block();
-        let g = f.append_inst(b, InstKind::GlobalRef("g64".into()), Type::Ptr, None);
+        let g = f.append_inst(
+            b,
+            InstKind::GlobalRef(torajs_core::ssa::GlobalTarget::Data("g64".into())),
+            Type::Ptr,
+            None,
+        );
         f.append_void(b, InstKind::Store(Operand::Value(p), Operand::Value(g), 0));
         f.set_term(b, Terminator::Ret(Some(Operand::ConstI64(0))));
         let lo12 = compile(&f);
@@ -314,7 +332,12 @@ mod tests {
             None => val,
         };
         let b = f.add_block();
-        let g = f.append_inst(b, InstKind::GlobalRef("g64".into()), Type::Ptr, None);
+        let g = f.append_inst(
+            b,
+            InstKind::GlobalRef(torajs_core::ssa::GlobalTarget::Data("g64".into())),
+            Type::Ptr,
+            None,
+        );
         f.append_void(b, InstKind::Store(val, Operand::Value(g), 0));
         f.set_term(b, Terminator::Ret(Some(Operand::ConstI64(0))));
         f
@@ -361,7 +384,12 @@ mod tests {
         let mut f = Function::new("t", Type::I64);
         let entry = f.add_block();
         let body = f.add_block();
-        let g = f.append_inst(entry, InstKind::GlobalRef("g64".into()), Type::Ptr, None);
+        let g = f.append_inst(
+            entry,
+            InstKind::GlobalRef(torajs_core::ssa::GlobalTarget::Data("g64".into())),
+            Type::Ptr,
+            None,
+        );
         f.set_term(entry, Terminator::Br(body));
         let v = f.append_inst(
             body,
@@ -409,7 +437,10 @@ mod tests {
         let (g, a, b, s) = (v[0], v[1], v[2], v[3]);
         f.blocks[0].insts = vec![
             def(a, InstKind::Load(Type::I64, Operand::Value(g), 0)),
-            def(g, InstKind::GlobalRef("g64".into())),
+            def(
+                g,
+                InstKind::GlobalRef(torajs_core::ssa::GlobalTarget::Data("g64".into())),
+            ),
             def(b, InstKind::Load(Type::I64, Operand::Value(g), 0)),
             def(
                 s,
@@ -426,7 +457,10 @@ mod tests {
         let (mut f, v) = with_values(Type::I64, 2);
         let (g, a) = (v[0], v[1]);
         f.blocks[0].insts = vec![
-            def(g, InstKind::GlobalRef("g64".into())),
+            def(
+                g,
+                InstKind::GlobalRef(torajs_core::ssa::GlobalTarget::Data("g64".into())),
+            ),
             def(g, InstKind::Identity(Operand::ConstI64(0))),
             def(a, InstKind::Load(Type::I64, Operand::Value(g), 0)),
         ];

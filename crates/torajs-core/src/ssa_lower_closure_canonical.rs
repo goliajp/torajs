@@ -6,6 +6,7 @@
 //! fn-expr evaluations — each a NEW object per spec) stays in the
 //! parent.
 
+use crate::ssa::GlobalTarget;
 use crate::ssa::{IPred, InstKind, Operand, Terminator, Type};
 use crate::ssa_lower::LowerCtx;
 use crate::ssa_lower_closure::{alloc_env, init_env_header};
@@ -53,10 +54,12 @@ pub(crate) fn canonical_cell(
     fid: crate::ssa::FuncId,
     closure_ty: Type,
 ) -> Operand {
-    let slot_name = format!("__fncell_{fn_name}");
     let gref = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::GlobalRef(slot_name),
+        InstKind::GlobalRef(GlobalTarget::FnCell {
+            of: fn_name.to_string(),
+            naked: false,
+        }),
         Type::Ptr,
         None,
     );

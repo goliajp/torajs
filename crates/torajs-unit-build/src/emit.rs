@@ -10,7 +10,7 @@
 
 use std::collections::HashMap;
 
-use torajs_codegen::reloc::{CallTarget, RelocKind};
+use torajs_codegen::reloc::{AsmCallTarget as CallTarget, AsmReloc, AsmRelocKind as RelocKind};
 use torajs_core::ssa::{ClassLayoutMeta, FuncId, Module, Type};
 use torajs_unit as fmt;
 
@@ -168,20 +168,26 @@ impl<'a> Ids<'a> {
         self.by_name.get(name).copied()
     }
 
-    fn reloc(&self, names: &Names, r: &torajs_codegen::reloc::Reloc) -> Result<fmt::Reloc, String> {
+    fn reloc(&self, names: &Names, r: &AsmReloc) -> Result<fmt::Reloc, String> {
         let class = names.class_of(&r.kind)?;
         let (kind, target) = match &r.kind {
             RelocKind::CallSite { target } => (fmt::RelocKind::CallSite, self.call(class, target)?),
-            RelocKind::Page21 { target_sym } => {
-                (fmt::RelocKind::Page21, self.addr(class, target_sym)?)
-            }
-            RelocKind::PageOff12 { target_sym } => {
-                (fmt::RelocKind::PageOff12, self.addr(class, target_sym)?)
-            }
-            RelocKind::Pc32 { target_sym } => (fmt::RelocKind::Pc32, self.addr(class, target_sym)?),
-            RelocKind::AbsPtr64 { target_sym } => {
-                (fmt::RelocKind::AbsPtr64, self.addr(class, target_sym)?)
-            }
+            RelocKind::Page21 { target_sym } => (
+                fmt::RelocKind::Page21,
+                self.addr(class, &target_sym.legacy_name())?,
+            ),
+            RelocKind::PageOff12 { target_sym } => (
+                fmt::RelocKind::PageOff12,
+                self.addr(class, &target_sym.legacy_name())?,
+            ),
+            RelocKind::Pc32 { target_sym } => (
+                fmt::RelocKind::Pc32,
+                self.addr(class, &target_sym.legacy_name())?,
+            ),
+            RelocKind::AbsPtr64 { target_sym } => (
+                fmt::RelocKind::AbsPtr64,
+                self.addr(class, &target_sym.legacy_name())?,
+            ),
         };
         Ok(fmt::Reloc {
             offset: r.byte_offset,
@@ -196,7 +202,9 @@ impl<'a> Ids<'a> {
                 fmt::RelocTarget::Func(self.func(*f)?)
             }
             CallTarget::Func(f) => fmt::RelocTarget::Name(self.declared(*f)),
-            CallTarget::Extern(name) => fmt::RelocTarget::Name(self.respelled(name)),
+            CallTarget::Extern(target) => {
+                fmt::RelocTarget::Name(self.respelled(&target.legacy_name()))
+            }
         })
     }
 

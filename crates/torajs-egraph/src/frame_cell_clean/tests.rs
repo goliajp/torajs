@@ -1,5 +1,6 @@
 use super::*;
 use torajs_core::ssa::{Block, BlockId, Inst, Type, ValueInfo};
+use torajs_core::ssa::{GlobalTarget, RuntimeStatic};
 
 fn val(r: u32, kind: InstKind) -> Inst {
     Inst {
@@ -43,6 +44,7 @@ fn func(blocks: Vec<Block>, nvals: usize) -> Function {
             .collect(),
         current_origin: None,
         throw_ledger: None,
+        local: false,
         origin: Default::default(),
     }
 }
@@ -66,7 +68,10 @@ fn release_entry(cmp_on: Operand) -> Function {
                     void(InstKind::Store(v(1), v(5), 0)),
                     val(6, InstKind::Load(Type::Ptr, v(5), 0)),
                     val(2, InstKind::ICmp(IPred::Eq, cmp_on, Operand::ConstPtrNull)),
-                    val(3, InstKind::GlobalRef("___TORAJS_UNDEF_CELL".into())),
+                    val(
+                        3,
+                        InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::UndefCell)),
+                    ),
                     val(4, InstKind::ICmp(IPred::Eq, cmp_on, v(3))),
                     val(7, InstKind::BinOp(BinOp::Or, v(2), v(4))),
                 ],
@@ -144,7 +149,10 @@ fn empty_arm_that_joins_the_other_arm_folds() {
                 0,
                 vec![
                     val(0, InstKind::AllocaBytes(48)),
-                    val(1, InstKind::GlobalRef("___torajs_weakref_active".into())),
+                    val(
+                        1,
+                        InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::WeakrefActive)),
+                    ),
                     val(2, InstKind::Load(Type::I64, v(1), 0)),
                     val(3, InstKind::ICmp(IPred::Ne, v(2), Operand::ConstI64(0))),
                 ],

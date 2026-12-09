@@ -266,7 +266,7 @@ fn born_own(module: &Module, shared: &undef::Shared, sid: u32, tags: &[u32]) -> 
             };
             let fine = match &inst.kind {
                 InstKind::Call(fid, _) if Some(fid.0 as usize) == alloc => stamped(v),
-                InstKind::GlobalRef(name) => name == UNDEF_CELL_SYM,
+                InstKind::GlobalRef(name) => name.legacy_name() == UNDEF_CELL_SYM,
                 InstKind::IntToPtr(_) => false,
                 _ => true,
             };

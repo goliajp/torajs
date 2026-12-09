@@ -30,10 +30,9 @@ use super::regs::{gpr, xmm};
 use crate::isa::Isa;
 // spelled as Mach-O spells it, like every literal the generated code
 // names; a link for another format respells it
-pub(super) use crate::isa::arm64::binop::FMOD_SYM;
 use crate::reg::Reg;
 use crate::regalloc::Assignment;
-use crate::reloc::{CallTarget, Reloc, RelocKind};
+use crate::reloc::{AsmCallTarget as CallTarget, AsmReloc as Reloc, AsmRelocKind as RelocKind};
 
 /// Where an indirect call's target waits while the arguments are put
 /// in place, which never write it.
@@ -95,7 +94,13 @@ pub(super) fn emit<C: Isa>(
             let args = [*a, *b];
             let fp = Some(&[Type::F64, Type::F64][..]);
             call_args::pass::<C>(code, (&args, C::SHADOW_BYTES), alloc, fp);
-            call_to(code, relocs, CallTarget::Extern(FMOD_SYM.into()));
+            call_to(
+                code,
+                relocs,
+                CallTarget::Extern(crate::reloc::CodeRef::Helper(
+                    crate::reloc::CodegenHelper::Fmod,
+                )),
+            );
         }
         _ => unreachable!("matched above"),
     }

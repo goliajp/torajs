@@ -57,6 +57,7 @@ fn ls_spills_when_gpr_pool_exhausted() {
         }],
         current_origin: None,
         throw_ledger: None,
+        local: false,
         origin: Default::default(),
     };
     let alloc = allocate_linear_scan::<Arm64>(&func);
@@ -156,6 +157,7 @@ fn ls_spills_self_when_new_arrival_has_furthest_end() {
         }],
         current_origin: None,
         throw_ledger: None,
+        local: false,
         origin: Default::default(),
     };
     let alloc = allocate_linear_scan::<Arm64>(&func);
@@ -234,6 +236,7 @@ fn ls_spills_when_fpr_pool_exhausted() {
         }],
         current_origin: None,
         throw_ledger: None,
+        local: false,
         origin: Default::default(),
     };
     let alloc = allocate_linear_scan::<Arm64>(&func);

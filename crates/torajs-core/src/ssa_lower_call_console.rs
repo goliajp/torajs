@@ -23,6 +23,7 @@
 //! args) so the caller falls through to subsequent arms.
 
 use crate::ast::ExprId;
+use crate::ssa::{GlobalTarget, RuntimeStatic};
 use crate::ssa::{InstKind, Operand, Terminator, Type};
 use crate::ssa_lower::LowerCtx;
 
@@ -230,7 +231,7 @@ pub(crate) fn lower_print_f64_or_undef(
     ctx.cur_block = undef_blk;
     let sentinel = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::GlobalRef(crate::ssa_lower_intrinsics_str_b::STR_UNDEF_CELL_SYM.to_string()),
+        InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::StrUndefCell)),
         Type::Str,
         None,
     );

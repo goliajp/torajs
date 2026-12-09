@@ -34,14 +34,6 @@ use crate::ssa::Kernel;
 use crate::ssa::{Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
-/// Mach-O symbol of the immortal Substr-shaped `undefined` sentinel
-/// cell (`#[unsafe(no_mangle)] pub static __TORAJS_SUBSTR_UNDEF_CELL`
-/// in torajs-str `undef_sentinel.rs`) — the Substr mirror of
-/// `STR_UNDEF_CELL_SYM`, see that const's doc for the GlobalRef
-/// resolution path. Identity-compare emit sites (strict-eq / typeof
-/// on a Substr slot) materialize the address with zero calls.
-pub(crate) use crate::ssa::consts::SUBSTR_UNDEF_CELL_SYM;
-
 pub(crate) struct SubstrIds {
     pub object_is_f64: Kernel,
     /// §7.2.11 SameValue over two boxed values — the any-lane twin of

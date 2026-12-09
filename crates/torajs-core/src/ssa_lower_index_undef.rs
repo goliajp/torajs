@@ -4,9 +4,8 @@
 //! reached its 500-line limit.
 
 use crate::ssa::{BlockId, IPred, InstKind, Operand, Terminator, Type, ValueId};
+use crate::ssa::{GlobalTarget, RuntimeStatic};
 use crate::ssa_lower::LowerCtx;
-use crate::ssa_lower_binop_null_undef::UNDEF_CELL_SYM;
-use crate::ssa_lower_intrinsics_str_b::STR_UNDEF_CELL_SYM;
 use crate::ssa_lower_undef_f64_source::F64_UNDEF_SENTINEL_BITS;
 
 pub(crate) mod recv;
@@ -25,7 +24,7 @@ pub(crate) fn oob_undef_value(
         Type::Str => {
             let sentinel = ctx.f.append_inst(
                 oob_blk,
-                InstKind::GlobalRef(STR_UNDEF_CELL_SYM.to_string()),
+                InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::StrUndefCell)),
                 Type::Str,
                 None,
             );
@@ -50,7 +49,7 @@ pub(crate) fn oob_undef_value(
         t if t.spells_undef_with_generic_cell() || matches!(t, Type::Inline(_)) => {
             let sentinel = ctx.f.append_inst(
                 oob_blk,
-                InstKind::GlobalRef(UNDEF_CELL_SYM.to_string()),
+                InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::UndefCell)),
                 elem_ty,
                 None,
             );

@@ -140,6 +140,7 @@ fn char_sum_loop(extra: Vec<Inst>, ret: Operand) -> Module {
         values,
         current_origin: None,
         throw_ledger: None,
+        local: false,
         origin: Default::default(),
     };
     Module {
@@ -280,6 +281,7 @@ fn nested_char_loops(outer_on_width: bool) -> Module {
         values,
         current_origin: None,
         throw_ledger: None,
+        local: false,
         origin: Default::default(),
     };
     Module {

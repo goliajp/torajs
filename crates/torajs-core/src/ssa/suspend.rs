@@ -88,9 +88,6 @@ pub struct SuspendFn {
     /// Parameter words the trace reports (those the frame holds a
     /// reference on, but a substring view, which no cycle crosses).
     pub traced_params: Vec<u32>,
-    /// The symbol of the frame's descriptor: three rows, the resume,
-    /// drop and trace functions, each relative to the descriptor.
-    pub desc_sym: String,
     /// The constant the frame's byte size stands in as until the split
     /// knows it (in the wrapper's allocation and the drop's free).
     pub size_placeholder: i64,

@@ -21,6 +21,7 @@
 //! itself.
 
 use crate::ssa::{self, BlockId, IPred, InstKind, Operand, Terminator, Type};
+use crate::ssa::{GlobalTarget, RuntimeStatic};
 use crate::ssa_lower_emit_drop_value::class_drop::{Cx, branch};
 
 /// Stack slots before a push falls back to a call.
@@ -65,7 +66,7 @@ pub(crate) fn alloc(
     f.append_void(prelude, InstKind::Store(p, next, 0));
     let ptr = f.append_inst(
         prelude,
-        InstKind::GlobalRef(ssa::WEAKREF_ACTIVE_SYM.to_string()),
+        InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::WeakrefActive)),
         Type::Ptr,
         None,
     );

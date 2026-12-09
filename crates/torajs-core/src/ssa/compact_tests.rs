@@ -1,4 +1,5 @@
 use super::*;
+use crate::ssa::GlobalTarget;
 use crate::ssa::{
     ClassLayoutMeta, FnNameEntry, Function, MethodMetaSpec, PinFact, SigId, StringId, StructId,
     SuspendFn, SuspendRuntime, Terminator, Type, VtableGlobal,
@@ -95,10 +96,10 @@ fn addresses_and_aliases_are_renumbered() {
             vec![
                 InstKind::FnAddr(FuncId(1)),
                 InstKind::BoxedEntryAddr(FuncId(3)),
-                InstKind::GlobalRef("__torajs_boxed_4".into()),
-                InstKind::GlobalRef("named".into()),
+                InstKind::GlobalRef(GlobalTarget::Data("__torajs_boxed_4".into())),
+                InstKind::GlobalRef(GlobalTarget::Data("named".into())),
                 // not the link's spelling of index 1: not an alias
-                InstKind::GlobalRef("__torajs_fn_01".into()),
+                InstKind::GlobalRef(GlobalTarget::Data("__torajs_fn_01".into())),
             ],
         ),
     ]);
@@ -110,9 +111,9 @@ fn addresses_and_aliases_are_renumbered() {
         [
             InstKind::FnAddr(FuncId(0)),
             InstKind::BoxedEntryAddr(FuncId(1)),
-            InstKind::GlobalRef("__torajs_boxed_2".into()),
-            InstKind::GlobalRef("named".into()),
-            InstKind::GlobalRef("__torajs_fn_01".into()),
+            InstKind::GlobalRef(GlobalTarget::Data("__torajs_boxed_2".into())),
+            InstKind::GlobalRef(GlobalTarget::Data("named".into())),
+            InstKind::GlobalRef(GlobalTarget::Data("__torajs_fn_01".into())),
         ]
     );
 }
@@ -169,6 +170,7 @@ fn every_side_table_keeps_its_function_and_follows_it() {
         src_len: 0,
     });
     m.vtable_globals.push(VtableGlobal {
+        kind: crate::ssa::TableKind::Dispatch,
         class_name: "C".into(),
         fn_ids: vec![None, Some(id("slot"))],
     });
@@ -178,7 +180,6 @@ fn every_side_table_keeps_its_function_and_follows_it() {
         drop: id("drop"),
         trace: id("trace"),
         traced_params: Vec::new(),
-        desc_sym: "d".into(),
         size_placeholder: 0,
         nparams: 0,
         ret_repr: 0,

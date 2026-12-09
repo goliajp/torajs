@@ -14,7 +14,7 @@ use super::X86_64;
 use super::tests::check;
 use crate::reg::{Fpr, Gpr, Reg};
 use crate::regalloc::Assignment;
-use crate::reloc::{CallTarget, Reloc, RelocKind};
+use crate::reloc::{AsmCallTarget as CallTarget, AsmReloc as Reloc, AsmRelocKind as RelocKind};
 
 pub(super) const I: Type = Type::I64;
 pub(super) const F: Type = Type::F64;

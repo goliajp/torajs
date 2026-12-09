@@ -105,6 +105,7 @@ pub(crate) fn push_then_twins(
         .chain([None]);
     let fn_ids = [Some(run)].into_iter().chain(fn_ids).collect();
     module.vtable_globals.push(VtableGlobal {
+        kind: crate::ssa::TableKind::ThenTwins,
         class_name: THEN_TWINS_TABLE.to_string(),
         fn_ids,
     });

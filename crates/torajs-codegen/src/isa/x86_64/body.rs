@@ -26,7 +26,7 @@ use crate::frame::FrameLayout;
 use crate::isa::Isa;
 use crate::reg::Reg;
 use crate::regalloc::Assignment;
-use crate::reloc::Reloc;
+use crate::reloc::AsmReloc as Reloc;
 
 /// A branch whose displacement is filled in once every block is placed.
 struct Branch {

@@ -34,9 +34,9 @@ impl WriteBack {
                 refs: HashMap::default(),
             };
         }
-        let mut all_refs: HashMap<ValueId, &String> = (insts())
+        let mut all_refs: HashMap<ValueId, String> = (insts())
             .filter_map(|i| match (&i.kind, i.result) {
-                (InstKind::GlobalRef(sym), Some(r)) => Some((r, sym)),
+                (InstKind::GlobalRef(sym), Some(r)) => Some((r, sym.legacy_name().into_owned())),
                 _ => None,
             })
             .collect();
@@ -54,7 +54,7 @@ impl WriteBack {
                     Some((r, Slot::Field(*off)))
                 }
                 (InstKind::Load(_, Operand::Value(b), 0), Some(r)) => {
-                    all_refs.get(b).map(|s| (r, Slot::Global((*s).clone())))
+                    all_refs.get(b).map(|s| (r, Slot::Global(s.clone())))
                 }
                 _ => None,
             })
@@ -82,7 +82,7 @@ impl WriteBack {
             })
             .collect();
         let refs = (all_refs.into_iter())
-            .filter(|(_, s)| globals.contains(*s))
+            .filter(|(_, s)| globals.contains(s))
             .map(|(r, s)| (r, s.clone()))
             .collect();
         WriteBack {
@@ -99,7 +99,7 @@ impl WriteBack {
     pub(super) fn contains(&self, kind: &InstKind) -> bool {
         match kind {
             InstKind::Pinned(PinWord::Scalar(_)) => true,
-            InstKind::GlobalRef(sym) => self.globals.contains(sym),
+            InstKind::GlobalRef(sym) => self.globals.contains(sym.legacy_name().as_ref()),
             InstKind::Store(Operand::Value(v), Operand::Value(b), off) => match self.reads.get(v) {
                 Some(Slot::Field(o)) => Some(*b) == self.this && o == off,
                 Some(Slot::Global(sym)) => *off == 0 && self.refs.get(b) == Some(sym),
@@ -115,8 +115,8 @@ mod tests {
     use super::super::ProbedCalls;
     use crate::test_support::call_to;
     use torajs_core::ssa::{
-        BlockId, FuncId, Function, IPred, InstKind, Operand, PinWord, StructId, THROW_ACTIVE_SYM,
-        Terminator, Type, ValueId,
+        BlockId, FuncId, Function, IPred, InstKind, Operand, PinWord, StructId, Terminator, Type,
+        ValueId,
     };
 
     fn v(x: ValueId) -> Operand {
@@ -130,14 +130,26 @@ mod tests {
         let mut f = Function::new("__cm_P__e", Type::I64);
         let p = f.add_param(Type::Obj(StructId(0)), "p");
         let (b0, ok, thrown) = (f.add_block(), f.add_block(), f.add_block());
-        let g = f.append_inst(b0, InstKind::GlobalRef("nodes".into()), Type::Ptr, None);
+        let g = f.append_inst(
+            b0,
+            InstKind::GlobalRef(torajs_core::ssa::GlobalTarget::Data("nodes".into())),
+            Type::Ptr,
+            None,
+        );
         let l = f.append_inst(b0, InstKind::Load(Type::I64, v(g), 0), Type::I64, None);
         f.append_void(b0, InstKind::PinSet(PinWord::Scalar(0), v(l)));
         let r = f.append_inst(b0, call_to(FuncId(1), vec![v(p)]), Type::I64, None);
         let q = f.append_inst(b0, InstKind::Pinned(PinWord::Scalar(0)), Type::I64, None);
-        let h = f.append_inst(b0, InstKind::GlobalRef(back.into()), Type::Ptr, None);
+        let h = f.append_inst(
+            b0,
+            InstKind::GlobalRef(torajs_core::ssa::GlobalTarget::Data(back.into())),
+            Type::Ptr,
+            None,
+        );
         f.append_void(b0, InstKind::Store(v(q), v(h), 0));
-        let flag = InstKind::GlobalRef(THROW_ACTIVE_SYM.into());
+        let flag = InstKind::GlobalRef(torajs_core::ssa::GlobalTarget::Runtime(
+            torajs_core::ssa::RuntimeStatic::ThrowActive,
+        ));
         let flag = f.append_inst(b0, flag, Type::Ptr, None);
         let w = f.append_inst(b0, InstKind::Load(Type::I64, v(flag), 0), Type::I64, None);
         let c = InstKind::ICmp(IPred::Ne, v(w), Operand::ConstI64(0));

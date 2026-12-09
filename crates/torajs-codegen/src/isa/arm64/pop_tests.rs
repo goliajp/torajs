@@ -11,10 +11,10 @@ use crate::test_support::call_to;
 use torajs_core::ssa::{FuncId, Function, Operand, Terminator, Type};
 
 use super::super::Arm64;
-use crate::CompiledFunction;
+use crate::AsmFunction as CompiledFunction;
 use crate::compile::{ModuleFacts, compile_with_role};
 use crate::frame::FrameLayout;
-use crate::reloc::{CallTarget, RelocKind};
+use crate::reloc::{AsmCallTarget as CallTarget, AsmRelocKind as RelocKind};
 
 const I: Type = Type::I64;
 const BODY: FuncId = FuncId(0);

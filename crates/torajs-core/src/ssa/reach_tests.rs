@@ -1,4 +1,5 @@
 use super::*;
+use crate::ssa::GlobalTarget;
 use crate::ssa::{ClassLayoutMeta, Function, MethodMetaSpec, Terminator, Type, VtableGlobal};
 
 /// A function with one block whose instructions are `insts`.
@@ -45,8 +46,8 @@ fn address_names_and_aliases_are_edges() {
             vec![
                 InstKind::FnAddr(FuncId(1)),
                 InstKind::BoxedEntryAddr(FuncId(2)),
-                InstKind::GlobalRef("named".into()),
-                InstKind::GlobalRef("__torajs_fn_4".into()),
+                InstKind::GlobalRef(GlobalTarget::Data("named".into())),
+                InstKind::GlobalRef(GlobalTarget::Data("__torajs_fn_4".into())),
                 call(5),
             ],
         ),
@@ -66,7 +67,10 @@ fn address_names_and_aliases_are_edges() {
 #[test]
 fn table_roots_survive_and_a_dropped_twin_goes() {
     let mut m = module(vec![
-        body("main", vec![InstKind::GlobalRef("__vtable_C".into())]),
+        body(
+            "main",
+            vec![InstKind::GlobalRef(GlobalTarget::Data("__vtable_C".into()))],
+        ),
         body("slot", Vec::new()),
         body("adapter", Vec::new()),
         body("twin", Vec::new()),
@@ -74,6 +78,7 @@ fn table_roots_survive_and_a_dropped_twin_goes() {
         body("___torajs_codegen_literal", Vec::new()),
     ]);
     m.vtable_globals.push(VtableGlobal {
+        kind: crate::ssa::TableKind::Dispatch,
         class_name: "C".into(),
         fn_ids: vec![Some(FuncId(1)), None],
     });
@@ -104,19 +109,27 @@ fn table_roots_survive_and_a_dropped_twin_goes() {
 #[test]
 fn an_unnamed_vtable_roots_nothing_and_goes() {
     let mut m = module(vec![
-        body("main", vec![InstKind::GlobalRef("__vtable_Made".into())]),
+        body(
+            "main",
+            vec![InstKind::GlobalRef(GlobalTarget::Data(
+                "__vtable_Made".into(),
+            ))],
+        ),
         body("made_slot", Vec::new()),
         body("never_made_slot", Vec::new()),
         body("then_run", Vec::new()),
     ]);
     let table = |name: &str, slot: u32| VtableGlobal {
+        kind: crate::ssa::TableKind::Dispatch,
         class_name: name.into(),
         fn_ids: vec![None, Some(FuncId(slot))],
     };
     m.vtable_globals.push(table("Made", 1));
     m.vtable_globals.push(table("NeverMade", 2));
-    m.vtable_globals
-        .push(table(crate::ssa::THEN_TWINS_TABLE, 3));
+    m.vtable_globals.push(VtableGlobal {
+        kind: crate::ssa::TableKind::ThenTwins,
+        ..table(crate::ssa::THEN_TWINS_TABLE, 3)
+    });
     let removed = prune_unreachable(&mut m, &[], &[]);
     assert_eq!(removed, vec![FuncId(2)]);
     let left: Vec<&str> = (m.vtable_globals.iter())
@@ -128,12 +141,19 @@ fn an_unnamed_vtable_roots_nothing_and_goes() {
 #[test]
 fn a_vtable_named_from_a_slot_body_is_reached_too() {
     let mut m = module(vec![
-        body("main", vec![InstKind::GlobalRef("__vtable_A".into())]),
-        body("a_slot", vec![InstKind::GlobalRef("__vtable_B".into())]),
+        body(
+            "main",
+            vec![InstKind::GlobalRef(GlobalTarget::Data("__vtable_A".into()))],
+        ),
+        body(
+            "a_slot",
+            vec![InstKind::GlobalRef(GlobalTarget::Data("__vtable_B".into()))],
+        ),
         body("b_slot", Vec::new()),
     ]);
     for (class, slot) in [("A", 1), ("B", 2)] {
         m.vtable_globals.push(VtableGlobal {
+            kind: crate::ssa::TableKind::Dispatch,
             class_name: class.into(),
             fn_ids: vec![Some(FuncId(slot))],
         });

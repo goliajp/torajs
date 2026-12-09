@@ -387,6 +387,7 @@ mod tests {
             ],
             current_origin: None,
             throw_ledger: None,
+            local: false,
             origin: Default::default(),
         }
     }
@@ -531,6 +532,7 @@ mod tests {
             ],
             current_origin: None,
             throw_ledger: None,
+            local: false,
             origin: Default::default(),
         };
         let mut stats = BranchFoldStats::default();
@@ -571,6 +573,7 @@ mod tests {
             ],
             current_origin: None,
             throw_ledger: None,
+            local: false,
             origin: Default::default(),
         };
         let mut stats = BranchFoldStats::default();

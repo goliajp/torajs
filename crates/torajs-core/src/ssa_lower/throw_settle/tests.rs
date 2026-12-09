@@ -4,8 +4,8 @@ use std::panic::Location;
 use super::{Inputs, settle};
 use crate::ssa::throw_ledger::{CheckKind, SettleScope};
 use crate::ssa::{
-    BlockId, CallTarget, FnTable, FuncId, Function, IPred, InstKind, Module, Operand,
-    THROW_ACTIVE_SYM, Terminator, Type,
+    BlockId, CallTarget, FnTable, FuncId, Function, GlobalTarget, IPred, InstKind, Module, Operand,
+    RuntimeStatic, Terminator, Type,
 };
 use crate::ssa_lower::throw_calls::Predicted;
 
@@ -26,7 +26,7 @@ fn pending(f: &mut Function, b: BlockId, callee: FuncId) -> BlockId {
     let (before, insts) = (f.blocks.len(), f.blocks[b.0 as usize].insts.len());
     let p = f.append_inst(
         b,
-        InstKind::GlobalRef(THROW_ACTIVE_SYM.into()),
+        InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::ThrowActive)),
         Type::Ptr,
         None,
     );
@@ -116,7 +116,7 @@ fn a_check_after_a_body_that_cannot_raise_leaves_and_its_throw_side_goes() {
 fn probe(f: &mut Function, b: BlockId) -> Operand {
     let p = f.append_inst(
         b,
-        InstKind::GlobalRef(THROW_ACTIVE_SYM.into()),
+        InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::ThrowActive)),
         Type::Ptr,
         None,
     );
@@ -131,7 +131,12 @@ fn probe(f: &mut Function, b: BlockId) -> Operand {
 }
 
 fn mark(f: &mut Function, b: BlockId, name: &str) {
-    f.append_inst(b, InstKind::GlobalRef(name.into()), Type::Ptr, None);
+    f.append_inst(
+        b,
+        InstKind::GlobalRef(GlobalTarget::Data(name.into())),
+        Type::Ptr,
+        None,
+    );
 }
 
 /// `quiet()` in bb0, a slot hoisted into the entry later, an `if`
@@ -222,7 +227,7 @@ fn record(f: &mut Function, start: (BlockId, usize, usize)) {
 /// the values left out.
 fn shape(f: &Function) -> Vec<(Vec<String>, String)> {
     let text = |k: &InstKind| match k {
-        InstKind::GlobalRef(s) => s.clone(),
+        InstKind::GlobalRef(s) => s.legacy_name().into_owned(),
         k => format!("{k:?}"),
     };
     let mut out: Vec<(Vec<String>, String)> = (f.blocks.iter())

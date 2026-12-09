@@ -8,6 +8,8 @@
 //! kept across one would need a callee-saved register or a spill,
 //! which costs more than the `ADRP` it saves.
 
+use std::borrow::Cow;
+
 use crate::id_hash::HashMap;
 
 use torajs_core::ssa::{
@@ -50,13 +52,14 @@ fn share_in(func: &mut Function) -> u32 {
             if multi.contains(&r) {
                 return true;
             }
-            match first.get(sym) {
+            let name = sym.legacy_name();
+            match first.get(name.as_ref()) {
                 Some(&f) => {
                     to.insert(r, f);
                     false
                 }
                 None => {
-                    first.insert(sym.clone(), r);
+                    first.insert(name.into_owned(), r);
                     true
                 }
             }
@@ -85,17 +88,18 @@ fn share_in(func: &mut Function) -> u32 {
 /// Whether some run takes one symbol's address twice: the only shape
 /// [`share_in`] rewrites, found without its def index.
 fn repeats_a_symbol(func: &Function) -> bool {
-    let mut run: Vec<&str> = Vec::new();
+    let mut run: Vec<Cow<'_, str>> = Vec::new();
     for block in &func.blocks {
         run.clear();
         for inst in &block.insts {
             if lowers_to_call(&inst.kind) {
                 run.clear();
             } else if let (InstKind::GlobalRef(sym), Some(_)) = (&inst.kind, inst.result) {
-                if run.contains(&sym.as_str()) {
+                let name = sym.legacy_name();
+                if run.contains(&name) {
                     return true;
                 }
-                run.push(sym);
+                run.push(name);
             }
         }
     }
@@ -129,7 +133,7 @@ mod tests {
     }
 
     fn sym(s: &str) -> InstKind {
-        InstKind::GlobalRef(s.into())
+        InstKind::GlobalRef(torajs_core::ssa::GlobalTarget::Data(s.into()))
     }
 
     fn load(p: u32) -> InstKind {
@@ -156,6 +160,7 @@ mod tests {
                 .collect(),
             current_origin: None,
             throw_ledger: None,
+            local: false,
             origin: Default::default(),
         }
     }

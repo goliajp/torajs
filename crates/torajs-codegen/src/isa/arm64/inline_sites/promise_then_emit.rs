@@ -11,7 +11,6 @@ use torajs_abi::promise::{
 use torajs_abi::tlab::FREE_LINK_OFF;
 use torajs_core::ssa::{Inst, InstKind};
 
-use super::super::cell::TLAB_SYM;
 use super::super::rc_dec::{Fix, patch, place, store};
 use super::super::refs::emit_adrp_add_pair;
 use super::super::{
@@ -24,7 +23,7 @@ use crate::isa::arm64::enc::{
 };
 use crate::reg::{Gpr, Reg};
 use crate::regalloc::Assignment;
-use crate::reloc::Reloc;
+use crate::reloc::AsmReloc as Reloc;
 
 const _: () = assert!(offset_of!(HeapHeader, refcount) == 0);
 const _: () = assert!(offset_of!(HeapHeader, type_tag) == 4);
@@ -109,7 +108,12 @@ pub(crate) fn try_emit(
     slow.push(place(bytes, Fix::Cbz(cb)));
     write_u32(bytes, ldrb_w_imm12(t0, src, STATE_OFF));
     slow.push(place(bytes, Fix::Cbnz(t0)));
-    emit_adrp_add_pair(bytes, relocs, tlab, TLAB_SYM.to_string());
+    emit_adrp_add_pair(
+        bytes,
+        relocs,
+        tlab,
+        crate::reloc::CodeRef::Helper(crate::reloc::CodegenHelper::Tlab),
+    );
     write_u32(bytes, ldp_x_off(cell, t0, tlab, op.row_off));
     slow.push(place(bytes, Fix::Cbz(cell)));
     write_u32(bytes, ldr_x_imm12(t1, cell, FREE_LINK_OFF as u32));

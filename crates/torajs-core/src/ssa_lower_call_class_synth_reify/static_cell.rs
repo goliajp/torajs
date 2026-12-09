@@ -3,6 +3,7 @@
 //! and the class object's own property.
 
 use crate::ast::{Ast, Expr, ExprId};
+use crate::ssa::GlobalTarget;
 use crate::ssa::{InstKind, Module, Operand, Type};
 use crate::ssa_lower::LowerCtx;
 
@@ -62,9 +63,12 @@ fn try_bind(ctx: &mut LowerCtx<'_>, tag: u32, name_op: Operand, slot: ExprId) ->
         return false;
     };
     let slot = slot.clone();
-    let ptr = ctx
-        .f
-        .append_inst(ctx.cur_block, InstKind::GlobalRef(slot), Type::Ptr, None);
+    let ptr = ctx.f.append_inst(
+        ctx.cur_block,
+        InstKind::GlobalRef(GlobalTarget::Data(slot)),
+        Type::Ptr,
+        None,
+    );
     let bind = ctx
         .fn_table
         .kernel(STATIC_FIELD_BIND)

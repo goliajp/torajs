@@ -47,7 +47,6 @@ use torajs_core::ssa::Function;
 
 use crate::frame::FrameLayout;
 use crate::isa::Isa;
-use crate::isa::arm64::{binop, rc_dec};
 use crate::regalloc::Assignment;
 use crate::reloc::Reloc;
 
@@ -63,24 +62,13 @@ pub use inline_sites::{InlineSites, LOOKED_UP_BY_NAME};
 pub(crate) use loop_ranges::EmittedBody;
 pub use str_append::StrAppendLit;
 
-/// Every runtime definition the generated code names by itself, not
-/// through an SSA declaration. Spelled the way Mach-O spells a C name,
-/// as the SSA spells its own (`torajs_core::ssa::RUNTIME_SYMBOLS`); the
-/// link configuration of another format respells exactly these.
-pub const RUNTIME_SYMBOLS: [&str; 4] = [
-    cell::TLAB_SYM,
-    rc_dec::DROP_SYM,
-    binop::FMOD_SYM,
-    crate::isa::x86_64::CHKSTK_SYM,
-];
-
 /// Output of `compile_function` — raw aarch64 bytes + per-function
 /// reloc table, ready to hand off to torajs-obj (#7).
 #[derive(Debug, Clone)]
-pub struct CompiledFunction {
+pub struct CompiledFunction<T = String> {
     pub name: String,
     pub bytes: Vec<u8>,
-    pub relocs: Vec<Reloc>,
+    pub relocs: Vec<Reloc<T>>,
     pub frame: FrameLayout,
     /// The link keeps this function whatever the program references,
     /// and a runtime reference to its name lands on it: a definition
@@ -89,6 +77,24 @@ pub struct CompiledFunction {
     /// it calls linked. Every other function belongs to the program
     /// alone and lives only while the program reaches it.
     pub exported: bool,
+}
+
+pub type AsmFunction = CompiledFunction<crate::reloc::CodeRef>;
+
+impl<T> CompiledFunction<T> {
+    pub fn map_symbols<U>(self, mut map: impl FnMut(T) -> U) -> CompiledFunction<U> {
+        CompiledFunction {
+            name: self.name,
+            bytes: self.bytes,
+            relocs: self
+                .relocs
+                .into_iter()
+                .map(|reloc| reloc.map_symbol(&mut map))
+                .collect(),
+            frame: self.frame,
+            exported: self.exported,
+        }
+    }
 }
 
 /// Compile one SSA Function to aarch64 bytes — convenience wrapper
@@ -101,9 +107,7 @@ pub struct CompiledFunction {
 /// flowing into i64 params (substr / parseInt-with-fractional-radix
 /// etc.); without that table, mismatched-type Calls silently send
 /// the raw f64 bits into the int reg lane.
-pub(crate) fn compile_function<I: Isa<Unsupported = Infallible>>(
-    func: &Function,
-) -> CompiledFunction {
+pub(crate) fn compile_function<I: Isa<Unsupported = Infallible>>(func: &Function) -> AsmFunction {
     compile_function_in::<I>(func, &ModuleFacts::default())
 }
 
@@ -112,7 +116,7 @@ pub(crate) fn compile_function<I: Isa<Unsupported = Infallible>>(
 pub(crate) fn compile_function_in<I: Isa<Unsupported = Infallible>>(
     func: &Function,
     facts: &ModuleFacts,
-) -> CompiledFunction {
+) -> AsmFunction {
     compile_function_with::<I>(
         func,
         crate::linear_scan::allocate_linear_scan_with::<I>(func, facts.inline),
@@ -126,7 +130,7 @@ pub(crate) fn compile_function_with<I: Isa<Unsupported = Infallible>>(
     func: &Function,
     alloc: Assignment,
     facts: &ModuleFacts,
-) -> CompiledFunction {
+) -> AsmFunction {
     let Ok((compiled, _)) =
         in_module::compile_with_role::<I>(func, alloc, facts, Default::default());
     compiled
@@ -194,6 +198,7 @@ mod tests {
             }],
             current_origin: None,
             throw_ledger: None,
+            local: false,
             origin: Default::default(),
         };
         let compiled = compile_function::<Arm64>(&func);
@@ -236,6 +241,7 @@ mod tests {
             ],
             current_origin: None,
             throw_ledger: None,
+            local: false,
             origin: Default::default(),
         };
         let compiled = compile_function::<Arm64>(&func);
@@ -312,6 +318,7 @@ mod tests {
             ],
             current_origin: None,
             throw_ledger: None,
+            local: false,
             origin: Default::default(),
         };
         let compiled = compile_function::<Arm64>(&func);
@@ -414,6 +421,7 @@ mod tests {
             }],
             current_origin: None,
             throw_ledger: None,
+            local: false,
             origin: Default::default(),
         };
         let alloc = allocate_linear_scan::<Arm64>(&func);

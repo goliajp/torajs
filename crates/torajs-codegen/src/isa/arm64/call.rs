@@ -25,7 +25,7 @@ use crate::isa::arm64::enc::{bl_imm26, blr_reg, mov_d_reg, mov_x_reg};
 use crate::isa::{Arm64, Isa};
 use crate::reg::{Fpr, Gpr, Reg};
 use crate::regalloc::Assignment;
-use crate::reloc::{CallTarget, Reloc, RelocKind};
+use crate::reloc::{AsmCallTarget as CallTarget, AsmReloc as Reloc, AsmRelocKind as RelocKind};
 
 /// Emit a direct call: arg setup + `BL #0` + post-call ret-register
 /// move (if the allocator placed the result somewhere other than x0).
@@ -205,6 +205,7 @@ mod tests {
             }],
             current_origin: None,
             throw_ledger: None,
+            local: false,
             origin: Default::default(),
         };
         let compiled = compile_function::<Arm64>(&func);
@@ -283,7 +284,9 @@ mod tests {
                 insts: vec![
                     Inst {
                         result: Some(v0),
-                        kind: InstKind::GlobalRef("foo_ptr".to_string()),
+                        kind: InstKind::GlobalRef(torajs_core::ssa::GlobalTarget::Data(
+                            "foo_ptr".to_string(),
+                        )),
                         origin: None,
                     },
                     Inst {
@@ -296,6 +299,7 @@ mod tests {
             }],
             current_origin: None,
             throw_ledger: None,
+            local: false,
             origin: Default::default(),
         };
         let compiled = compile_function::<Arm64>(&func);
@@ -320,11 +324,11 @@ mod tests {
         // itself doesn't reloc.
         assert_eq!(compiled.relocs.len(), 2);
         match &compiled.relocs[0].kind {
-            RelocKind::Page21 { target_sym } => assert_eq!(target_sym, "foo_ptr"),
+            RelocKind::Page21 { target_sym } => assert_eq!(target_sym.legacy_name(), "foo_ptr"),
             other => panic!("expected Page21, got {other:?}"),
         }
         match &compiled.relocs[1].kind {
-            RelocKind::PageOff12 { target_sym } => assert_eq!(target_sym, "foo_ptr"),
+            RelocKind::PageOff12 { target_sym } => assert_eq!(target_sym.legacy_name(), "foo_ptr"),
             other => panic!("expected PageOff12, got {other:?}"),
         }
 

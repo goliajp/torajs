@@ -4,8 +4,8 @@
 
 use crate::ast::ExprId;
 use crate::ssa::{BlockId, IPred, InstKind, Operand, Terminator, Type, ValueId};
+use crate::ssa::{GlobalTarget, RuntimeStatic};
 use crate::ssa_lower::LowerCtx;
-use crate::ssa_lower_intrinsics_str_b::STR_UNDEF_CELL_SYM;
 use crate::ssa_lower_nullable_guard::{holds_cell_unproven_only, holds_undef_cell};
 
 /// Serialize the argument of `JSON.stringify` (no replacer, not the
@@ -109,7 +109,7 @@ fn split_nullish(
     let ty = ctx.operand_ty(&val_op);
     let cell = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::GlobalRef(crate::ssa_lower_binop_null_undef::UNDEF_CELL_SYM.to_string()),
+        InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::UndefCell)),
         ty,
         None,
     );
@@ -137,7 +137,7 @@ fn split_nullish(
     ctx.cur_block = cell_blk;
     let undef = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::GlobalRef(STR_UNDEF_CELL_SYM.to_string()),
+        InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::StrUndefCell)),
         Type::Str,
         None,
     );

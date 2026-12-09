@@ -82,6 +82,7 @@ mod tests {
             values: vec![],
             current_origin: None,
             throw_ledger: None,
+            local: false,
             origin: Default::default(),
         }
     }

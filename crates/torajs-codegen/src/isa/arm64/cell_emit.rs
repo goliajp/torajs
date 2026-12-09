@@ -7,7 +7,7 @@ use torajs_abi::tlab::{
 };
 use torajs_core::ssa::{FuncId, Inst, InstKind, Operand};
 
-use super::cell::{CellOps, TLAB_SYM};
+use super::cell::CellOps;
 use super::rc_dec::{Fix, patch, place, store};
 use super::refs::emit_adrp_add_pair;
 use super::{
@@ -19,7 +19,7 @@ use crate::isa::arm64::enc::{
 };
 use crate::reg::{Gpr, Reg};
 use crate::regalloc::Assignment;
-use crate::reloc::{CallTarget, Reloc, RelocKind};
+use crate::reloc::{AsmCallTarget as CallTarget, AsmReloc as Reloc, AsmRelocKind as RelocKind};
 
 // a row never holds more than SPILL_AT blocks, so its length has
 // this bit set exactly when it is full
@@ -74,7 +74,12 @@ pub(super) fn try_emit(
         [Operand::ConstI64(n)] => {
             let result = inst.result.expect("obj_alloc must have a result");
             let (dst, spill_off) = alloc.def_gpr(result, OP_SCRATCH_RESULT_GPR);
-            emit_adrp_add_pair(bytes, relocs, tlab, TLAB_SYM.to_string());
+            emit_adrp_add_pair(
+                bytes,
+                relocs,
+                tlab,
+                crate::reloc::CodeRef::Helper(crate::reloc::CodegenHelper::Tlab),
+            );
             write_u32(bytes, ldp_x_off(dst, len, tlab, row_off));
             let to_slow = place(bytes, Fix::Cbz(dst));
             write_u32(bytes, ldr_x_imm12(link, dst, FREE_LINK_OFF as u32));
@@ -99,7 +104,12 @@ pub(super) fn try_emit(
             let ptr = materialize_operand_gpr(bytes, p, OP_SCRATCH_RESULT_GPR, alloc);
             let head = len;
             let len = link;
-            emit_adrp_add_pair(bytes, relocs, tlab, TLAB_SYM.to_string());
+            emit_adrp_add_pair(
+                bytes,
+                relocs,
+                tlab,
+                crate::reloc::CodeRef::Helper(crate::reloc::CodegenHelper::Tlab),
+            );
             write_u32(bytes, ldp_x_off(head, len, tlab, row_off));
             let to_slow = place(bytes, Fix::Tbnz(len, FULL_BIT));
             write_u32(bytes, str_x_imm12(head, ptr, FREE_LINK_OFF as u32));

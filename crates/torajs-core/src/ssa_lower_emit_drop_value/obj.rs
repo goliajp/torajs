@@ -5,6 +5,7 @@
 //! and the shared `nullish_skip_cond`.
 
 use crate::ssa::{BinOp as SsaBinOp, BlockId, IPred, InstKind, Operand, Terminator, Type, ValueId};
+use crate::ssa::{GlobalTarget, RuntimeStatic};
 use crate::ssa_lower::{LowerCtx, OBJ_HEADER_SIZE, OBJ_PROPS_OFF};
 
 use super::nullish_skip_cond;
@@ -163,7 +164,7 @@ pub(crate) fn emit_weak_notice_at(
 ) -> BlockId {
     let active_ptr = f.append_inst(
         blk,
-        InstKind::GlobalRef(crate::ssa::WEAKREF_ACTIVE_SYM.to_string()),
+        InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::WeakrefActive)),
         Type::Ptr,
         None,
     );

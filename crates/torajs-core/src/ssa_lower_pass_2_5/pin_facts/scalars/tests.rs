@@ -3,6 +3,7 @@
 
 use super::census;
 use crate::ast::PropKey;
+use crate::ssa::GlobalTarget;
 use crate::ssa::{
     ArrId, BlockId, DataGlobal, FuncId, Function, Inst, InstKind, Module, Operand, PinScalar,
     StructId, Terminator, Type,
@@ -43,6 +44,7 @@ fn module(funcs: Vec<Function>) -> Module {
         ]],
         arr_layouts: vec![Type::I64].into(),
         data_globals: vec![DataGlobal {
+            kind: crate::ssa::DataGlobalKind::Binding,
             name: "nodes".into(),
             ty: Type::I64,
         }],
@@ -76,7 +78,12 @@ fn bump(f: &mut Function, b: BlockId, cell: &Operand, off: u64, ty: Type) {
 
 /// `nodes += 1`.
 fn count(f: &mut Function, b: BlockId) {
-    let g = f.append_inst(b, InstKind::GlobalRef("nodes".into()), Type::Ptr, None);
+    let g = f.append_inst(
+        b,
+        InstKind::GlobalRef(GlobalTarget::Data("nodes".into())),
+        Type::Ptr,
+        None,
+    );
     bump(f, b, &Operand::Value(g), 0, Type::I64);
 }
 
@@ -183,7 +190,12 @@ fn a_helper_reading_the_global_keeps_it_in_memory() {
         );
     });
     fs.push(func("seen", &[], |f, b, _| {
-        let g = f.append_inst(b, InstKind::GlobalRef("nodes".into()), Type::Ptr, None);
+        let g = f.append_inst(
+            b,
+            InstKind::GlobalRef(GlobalTarget::Data("nodes".into())),
+            Type::Ptr,
+            None,
+        );
         f.append_inst(
             b,
             InstKind::Load(Type::I64, Operand::Value(g), 0),
@@ -200,7 +212,12 @@ fn the_globals_address_passed_anywhere_keeps_it_in_memory() {
     // the escape alone is enough
     let mut fs = members(|_, _, _| {});
     fs.push(func("main", &[], |f, b, _| {
-        let g = f.append_inst(b, InstKind::GlobalRef("nodes".into()), Type::Ptr, None);
+        let g = f.append_inst(
+            b,
+            InstKind::GlobalRef(GlobalTarget::Data("nodes".into())),
+            Type::Ptr,
+            None,
+        );
         f.append_void(
             b,
             InstKind::call(
@@ -217,7 +234,12 @@ fn the_globals_address_passed_anywhere_keeps_it_in_memory() {
 fn a_global_address_value_with_another_def_keeps_it_in_memory() {
     let mut fs = members(|_, _, _| {});
     fs.push(func("main", &[], |f, b, _| {
-        let g = f.append_inst(b, InstKind::GlobalRef("nodes".into()), Type::Ptr, None);
+        let g = f.append_inst(
+            b,
+            InstKind::GlobalRef(GlobalTarget::Data("nodes".into())),
+            Type::Ptr,
+            None,
+        );
         f.blocks[b.0 as usize].insts.push(Inst {
             result: Some(g),
             kind: InstKind::Identity(Operand::ConstPtrNull),

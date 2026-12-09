@@ -6,11 +6,11 @@ use super::*;
 use crate::block_chain::{ChainFacts, ColdEdges};
 use crate::tail_dup::duplicate_small_joins;
 use crate::test_support::call_to;
+use torajs_core::ssa::{GlobalTarget, RuntimeStatic};
 
 use torajs_core::ssa::loop_analysis::LoopAnalysis;
 use torajs_core::ssa::{
-    BinOp, Block, FuncId, IPred, Inst, InstKind, Operand, THROW_ACTIVE_SYM, Terminator, Type,
-    ValueId, ValueInfo,
+    BinOp, Block, FuncId, IPred, Inst, InstKind, Operand, Terminator, Type, ValueId, ValueInfo,
 };
 
 struct Rng(u64);
@@ -48,7 +48,10 @@ fn guard(k: u32, probe: bool) -> Vec<Inst> {
     let r = VALUES + 3 * k;
     if probe {
         vec![
-            inst(r, InstKind::GlobalRef(THROW_ACTIVE_SYM.to_string())),
+            inst(
+                r,
+                InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::ThrowActive)),
+            ),
             inst(r + 1, InstKind::Load(Type::I64, v(r), 0)),
             inst(
                 r + 2,
@@ -143,6 +146,7 @@ fn random_function(rng: &mut Rng) -> Function {
         blocks,
         current_origin: None,
         throw_ledger: None,
+        local: false,
         origin: Default::default(),
     };
     // one graph in four keeps its unreachable blocks
@@ -310,6 +314,7 @@ fn a_copy_that_writes_a_value_read_outside_drops_the_cold_edges() {
         blocks,
         current_origin: None,
         throw_ledger: None,
+        local: false,
         origin: Default::default(),
     };
     let dom = DominatorTree::compute(&f);

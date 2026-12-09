@@ -57,6 +57,7 @@ fn alu_body(name: &str, n_ops: u32) -> Function {
         values,
         current_origin: None,
         throw_ledger: None,
+        local: false,
         origin: Default::default(),
     }
 }
@@ -70,6 +71,7 @@ fn declaration(name: &str) -> Function {
         values: vec![],
         current_origin: None,
         throw_ledger: None,
+        local: false,
         origin: Default::default(),
     }
 }
@@ -87,6 +89,7 @@ fn caller(name: &str, insts: Vec<Inst>) -> Function {
         values: vec![],
         current_origin: None,
         throw_ledger: None,
+        local: false,
         origin: Default::default(),
     }
 }
@@ -418,6 +421,7 @@ fn multi_block_void_callee_takes_phase_2_splice_fallback() {
         values: vec![],
         current_origin: None,
         throw_ledger: None,
+        local: false,
         origin: Default::default(),
     };
     let main = caller("main", vec![void_inst(call_to(FuncId(1), vec![]))]);

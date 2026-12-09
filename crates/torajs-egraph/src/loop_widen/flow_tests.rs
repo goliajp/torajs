@@ -38,6 +38,7 @@ fn func(blocks: Vec<(Vec<Inst>, Terminator)>) -> Function {
             .collect(),
         current_origin: None,
         throw_ledger: None,
+        local: false,
         origin: Default::default(),
     }
 }

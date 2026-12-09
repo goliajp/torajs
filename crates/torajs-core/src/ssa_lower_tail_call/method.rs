@@ -24,15 +24,13 @@
 //! A function without an owned copy keeps the ordinary call: the shim
 //! would hold a frame per round just as `__torajs_any_method_call` does.
 
+use crate::ssa::{GlobalTarget, RuntimeStatic};
 use torajs_rc::any_method_id;
 
 use super::entry::own_addrs;
 use super::{emit_bare_probe, lower_slots, store_slots};
 use crate::ast::ExprId;
-use crate::ssa::{
-    IPred, InstKind, Operand, TAIL_ARGV_SYM, TAIL_METHOD_SHIM_SYM, TAIL_METHOD_SYM, Terminator,
-    Type, ValueId,
-};
+use crate::ssa::{IPred, InstKind, Operand, Terminator, Type, ValueId};
 use crate::ssa_lower::LowerCtx;
 
 /// The receiver half of the method call: its expression, its value,
@@ -91,7 +89,7 @@ pub(crate) fn emit(
     };
     let callee = call_global(
         ctx,
-        TAIL_METHOD_SYM,
+        RuntimeStatic::TailMethod,
         (
             vec![Type::Any, Type::I64, Type::Ptr, Type::I64, Type::Ptr],
             Type::Any,
@@ -99,14 +97,14 @@ pub(crate) fn emit(
         // the mid rides here for the link's dispatch judgment
         vec![recv, mid, name_str, argc, body],
     );
-    let shim = global(ctx, TAIL_METHOD_SHIM_SYM);
+    let shim = global(ctx, RuntimeStatic::TailMethodShim);
     // the resolver answers the receiver itself unless it found a
     // closure of this function
     let entry = pick_entry(ctx, (callee, recv), shim, own);
     ctx.unpark_owned_temp(recv_tok);
     ctx.release_owned_temp(obj, &recv);
     ctx.emit_drops_for_owned_locals();
-    let argv = global(ctx, TAIL_ARGV_SYM);
+    let argv = global(ctx, RuntimeStatic::TailArgv);
     store_slots(ctx, &slots, argv);
     let sig = crate::ssa_lower::intern_fn_sig(
         ctx.fn_sigs,
@@ -160,10 +158,10 @@ fn pick_entry(
     Operand::Value(ctx.f.append_inst(join, load, Type::Ptr, None))
 }
 
-fn global(ctx: &mut LowerCtx<'_>, sym: &str) -> ValueId {
+fn global(ctx: &mut LowerCtx<'_>, sym: RuntimeStatic) -> ValueId {
     ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::GlobalRef(sym.into()),
+        InstKind::GlobalRef(GlobalTarget::Runtime(sym)),
         Type::Ptr,
         None,
     )
@@ -173,7 +171,7 @@ fn global(ctx: &mut LowerCtx<'_>, sym: &str) -> ValueId {
 /// resolver is called: a module without such a site declares nothing.
 fn call_global(
     ctx: &mut LowerCtx<'_>,
-    sym: &str,
+    sym: RuntimeStatic,
     (params, ret): (Vec<Type>, Type),
     args: Vec<Operand>,
 ) -> ValueId {

@@ -93,7 +93,7 @@ fn probes(module: &Module) -> usize {
         .flat_map(|f| f.blocks.iter())
         .flat_map(|b| &b.insts);
     let is_probe =
-        |k: &InstKind| matches!(k, InstKind::GlobalRef(s) if s.as_str() == THROW_ACTIVE_SYM);
+        |k: &InstKind| matches!(k, InstKind::GlobalRef(s) if s.legacy_name() == THROW_ACTIVE_SYM);
     insts.filter(|i| is_probe(&i.kind)).count()
 }
 

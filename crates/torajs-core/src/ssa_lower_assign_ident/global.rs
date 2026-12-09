@@ -7,6 +7,7 @@
 use super::borrow::apply_borrow_rc_inc;
 use super::lower_assign_rhs;
 use crate::ast::{Expr, ExprId};
+use crate::ssa::GlobalTarget;
 use crate::ssa::{InstKind, Operand, Type, ValueId};
 use crate::ssa_lower::LowerCtx;
 use crate::ssa_lower_assign_slot_fit::{
@@ -160,7 +161,7 @@ pub(super) fn global_ref(ctx: &mut LowerCtx<'_>, name: &str) -> ValueId {
     let cur_block = ctx.cur_block;
     ctx.f.append_inst(
         cur_block,
-        InstKind::GlobalRef(name.to_string()),
+        InstKind::GlobalRef(GlobalTarget::Data(name.to_string())),
         Type::Ptr,
         None,
     )

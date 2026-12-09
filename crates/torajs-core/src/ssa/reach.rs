@@ -61,7 +61,7 @@ fn successors(module: &Module, names: &Names, i: usize, seen: &[bool], out: &mut
                         out.push(g);
                     }
                 }
-                InstKind::GlobalRef(name) => names.resolve(name, out),
+                InstKind::GlobalRef(target) => names.resolve_global(target, out),
                 _ => {}
             }
         }

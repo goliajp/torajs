@@ -9,12 +9,12 @@ use torajs_core::ssa::{FuncId, Module};
 use torajs_link::format::ObjectFormat;
 use torajs_link::link_config::UserLoops;
 
-use super::extern_relocs::{respell_runtime_literals, rewrite_extern_relocs};
+use super::extern_relocs::{lower_body_relocs, respell_runtime_literals, rewrite_extern_relocs};
 use super::glue::Glue;
 use super::synthesize::{
     USER_MAIN_SYM, synthesize_main_argv_wrapper, synthesize_obj_alloc, synthesize_obj_drop_sized,
 };
-use super::units::Placed;
+use super::units::{Placed, Slot};
 
 /// Compile each SSA function to `I`'s machine code + per-fn reloc table.
 ///
@@ -42,12 +42,20 @@ pub fn compile_module_funcs<F: ObjectFormat, I: Complete + Glue>(
     // Indexed by FuncId, like the `funcs` vec below.
     let facts = I::module_facts(ssa_module);
     let mut looped: Vec<(usize, Vec<(u32, u32)>)> = Vec::new();
+    let mut slots = Vec::with_capacity(ssa_module.funcs.len());
     let mut funcs: Vec<_> = ssa_module
         .funcs
         .iter()
         .enumerate()
         .map(|(i, f)| {
+            debug_assert!(
+                f.local == torajs_core::ssa::is_local_label(f.name.as_str())
+                    || (f.local && f.name == "___torajs_promise_obj_return_root")
+            );
             if f.is_declaration() {
+                slots.push(Slot::External {
+                    c_name: f.name.as_str(),
+                });
                 // Reserve a fn_vaddrs slot with empty bytes so call-site
                 // reloc rewrites below preserve FuncId indexing.
                 CompiledFunction {
@@ -58,7 +66,8 @@ pub fn compile_module_funcs<F: ObjectFormat, I: Complete + Glue>(
                     exported: false,
                 }
             } else {
-                let (cf, loops) = match I::compile_module_function(f, FuncId(i as u32), &facts) {
+                let (mut cf, loops) = match I::compile_module_function(f, FuncId(i as u32), &facts)
+                {
                     Ok(compiled) => compiled,
                     // the exit-3 contract of the front half (`crate::front`);
                     // a target that emits every function has no such arm
@@ -70,22 +79,25 @@ pub fn compile_module_funcs<F: ObjectFormat, I: Complete + Glue>(
                 if !loops.is_empty() {
                     looped.push((i, loops));
                 }
-                cf
+                slots.push(Slot::Body(std::mem::take(&mut cf.relocs)));
+                cf.map_symbols(|_| {
+                    unreachable!("body relocations are lowered after unit placement")
+                })
             }
         })
         .collect::<Vec<_>>();
-    let placed = super::units::place::<F>(ssa_module, isa, &mut funcs, &mut looped);
+    let placed = super::units::place::<F>(ssa_module, isa, &mut funcs, &mut slots, &mut looped);
+    super::units::report_placement(ssa_module, &slots);
     for fid in &ssa_module.kept_fns {
         funcs[fid.0 as usize].exported = true;
     }
     respell_runtime_literals::<F>(&mut funcs);
-    rewrite_extern_relocs::<F>(&mut funcs, ssa_module);
+    lower_body_relocs::<F>(&mut funcs, &mut slots);
+    rewrite_extern_relocs::<F>(&mut funcs, &slots, &ssa_module.vd_binds);
     funcs.push(synthesize_obj_drop_sized::<F, I>());
     funcs.push(synthesize_obj_alloc::<F, I>());
-    for cf in funcs.iter_mut() {
-        if cf.name == "main" {
-            cf.name = USER_MAIN_SYM.to_string();
-        }
+    if let Some(entry) = ssa_module.program_entry {
+        funcs[entry.0 as usize].name = USER_MAIN_SYM.to_string();
     }
     funcs.push(synthesize_main_argv_wrapper::<F, I>());
     let loops = (looped.into_iter())

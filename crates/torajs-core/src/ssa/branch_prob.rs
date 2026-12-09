@@ -268,7 +268,7 @@ fn is_throw_probe(cond: &InstKind, defs: &Defs) -> bool {
     let Some(InstKind::Load(_, addr, 0)) = value_def(flag, defs) else {
         return false;
     };
-    matches!(value_def(addr, defs), Some(InstKind::GlobalRef(s)) if s == THROW_ACTIVE_SYM)
+    matches!(value_def(addr, defs), Some(InstKind::GlobalRef(s)) if s.legacy_name() == THROW_ACTIVE_SYM)
 }
 
 /// Bytes of the refcount-and-flags word at the head of every heap cell.
@@ -348,7 +348,7 @@ fn minted_arm(cond: &InstKind, defs: &Defs, t: BlockId, e: BlockId) -> Option<Bl
     let Some(InstKind::Load(_, slots, _)) = value_def(slot, defs) else {
         return None;
     };
-    let probe = matches!(value_def(slots, defs), Some(InstKind::GlobalRef(s)) if s == BUILTIN_PROTO_SLOTS_SYM);
+    let probe = matches!(value_def(slots, defs), Some(InstKind::GlobalRef(s)) if s.legacy_name() == BUILTIN_PROTO_SLOTS_SYM);
     probe.then(|| if *pred == IPred::Ne { t } else { e })
 }
 
@@ -387,6 +387,7 @@ mod tests {
             values: vec![],
             current_origin: None,
             throw_ledger: None,
+            local: false,
             origin: Default::default(),
         }
     }
@@ -496,7 +497,10 @@ mod tests {
     fn the_minted_arm_of_a_prototype_slot_probe_is_cold() {
         let probe = |sym: &str, pred| {
             vec![
-                inst(0, InstKind::GlobalRef(sym.to_string())),
+                inst(
+                    0,
+                    InstKind::GlobalRef(crate::ssa::GlobalTarget::Data(sym.to_string())),
+                ),
                 inst(1, InstKind::Load(Type::Ptr, v(0), 8)),
                 inst(2, InstKind::PtrToInt(v(1))),
                 inst(3, InstKind::ICmp(pred, v(2), Operand::ConstI64(0))),
@@ -534,7 +538,12 @@ mod tests {
         )];
         let raise = vec![
             call(),
-            inst(2, InstKind::GlobalRef(THROW_ACTIVE_SYM.to_string())),
+            inst(
+                2,
+                InstKind::GlobalRef(crate::ssa::GlobalTarget::Runtime(
+                    crate::ssa::RuntimeStatic::ThrowActive,
+                )),
+            ),
             inst(3, InstKind::Load(Type::I64, v(2), 0)),
             inst(4, InstKind::ICmp(IPred::Ne, v(3), Operand::ConstI64(0))),
         ];
@@ -567,7 +576,10 @@ mod tests {
 
     fn undef_cell(sym: &str) -> Vec<Inst> {
         vec![
-            inst(5, InstKind::GlobalRef(sym.to_string())),
+            inst(
+                5,
+                InstKind::GlobalRef(crate::ssa::GlobalTarget::Data(sym.to_string())),
+            ),
             inst(4, InstKind::Copy(Type::Ptr, v(5))),
         ]
     }

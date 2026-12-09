@@ -278,6 +278,7 @@ mod tests {
             }],
             current_origin: None,
             throw_ledger: None,
+            local: false,
             origin: Default::default(),
         }
     }

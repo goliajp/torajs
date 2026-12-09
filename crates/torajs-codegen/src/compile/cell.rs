@@ -5,11 +5,6 @@
 use torajs_abi::tlab::bucket_for;
 use torajs_core::ssa::{FuncId, InstKind, Module, Operand};
 
-/// `torajs_mmalloc::core::__torajs_core_tlab` by its Mach-O name: per
-/// size class, a `{head, len}` stack of free blocks linked through
-/// the blocks, which every sized allocation pops first and every
-/// sized free pushes first.
-pub(crate) const TLAB_SYM: &str = "___torajs_core_tlab";
 pub(crate) const ALLOC_NAME: &str = "__torajs_obj_alloc";
 pub(crate) const FREE_NAME: &str = "__torajs_obj_drop_sized";
 

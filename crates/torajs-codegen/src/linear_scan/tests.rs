@@ -36,6 +36,7 @@ fn ls_one_plus_two_returns_x0() {
         }],
         current_origin: None,
         throw_ledger: None,
+        local: false,
         origin: Default::default(),
     };
     let alloc = allocate_linear_scan::<Arm64>(&func);
@@ -66,6 +67,7 @@ fn ls_ninth_param_gets_stack_entry_load() {
         }],
         current_origin: None,
         throw_ledger: None,
+        local: false,
         origin: Default::default(),
     };
     let alloc = allocate_linear_scan::<Arm64>(&func);
@@ -102,6 +104,7 @@ fn ls_nine_arg_call_reserves_outgoing_area() {
         }],
         current_origin: None,
         throw_ledger: None,
+        local: false,
         origin: Default::default(),
     };
     let alloc = allocate_linear_scan::<Arm64>(&func);
@@ -129,6 +132,7 @@ fn ls_single_param_in_x0() {
         }],
         current_origin: None,
         throw_ledger: None,
+        local: false,
         origin: Default::default(),
     };
     let alloc = allocate_linear_scan::<Arm64>(&func);
@@ -167,6 +171,7 @@ fn ls_mixed_params_separate_lanes() {
         }],
         current_origin: None,
         throw_ledger: None,
+        local: false,
         origin: Default::default(),
     };
     let alloc = allocate_linear_scan::<Arm64>(&func);
@@ -238,6 +243,7 @@ fn ls_reuses_register_after_expiry() {
         }],
         current_origin: None,
         throw_ledger: None,
+        local: false,
         origin: Default::default(),
     };
     let alloc = allocate_linear_scan::<Arm64>(&func);

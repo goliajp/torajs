@@ -17,7 +17,7 @@ use super::{
 };
 use crate::reg::Reg;
 use crate::regalloc::Assignment;
-use crate::reloc::Reloc;
+use crate::reloc::AsmReloc as Reloc;
 
 pub(super) fn emit_plain(
     bytes: &mut Vec<u8>,

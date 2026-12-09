@@ -3,8 +3,8 @@
 //! of the table), a `__torajs_fn_<i>` / `__torajs_boxed_<i>` alias, and
 //! a declaration's Mach-O spelling.
 
-use super::Module;
 use super::id_hash::HashMap;
+use super::{GlobalTarget, Module};
 
 const FN_ADDR_ALIAS_PREFIXES: [&str; 2] = ["__torajs_fn_", "__torajs_boxed_"];
 
@@ -14,8 +14,8 @@ pub(super) struct Names<'m> {
     /// The bodies whose name is another one behind Mach-O's leading
     /// underscore, keyed by that other name.
     underscored: HashMap<&'m str, Vec<usize>>,
-    /// The slots of each vtable a `GlobalRef` may name, by symbol.
-    tables: HashMap<String, Vec<usize>>,
+    /// The slots of each dispatch table, by class.
+    tables: HashMap<&'m str, Vec<usize>>,
     n: usize,
 }
 
@@ -34,14 +34,28 @@ impl<'m> Names<'m> {
         Names {
             bodies,
             underscored,
-            tables: super::reach_tables::by_symbol(module),
+            tables: super::reach_tables::by_class(module),
             n: module.funcs.len(),
         }
     }
 
     pub(super) fn resolve(&self, name: &str, out: &mut Vec<usize>) {
+        self.resolve_name(name, super::reach_tables::legacy_class(name), out);
+    }
+
+    pub(super) fn resolve_global(&self, target: &GlobalTarget, out: &mut Vec<usize>) {
+        self.resolve_name(
+            &target.legacy_name(),
+            super::reach_tables::class_of(target),
+            out,
+        );
+    }
+
+    fn resolve_name(&self, name: &str, class: Option<&str>, out: &mut Vec<usize>) {
         out.extend(self.bodies.get(name).into_iter().flatten());
-        out.extend(self.tables.get(name).into_iter().flatten());
+        if let Some(class) = class {
+            out.extend(self.tables.get(class).into_iter().flatten());
+        }
         let alias = FN_ADDR_ALIAS_PREFIXES
             .iter()
             .find_map(|p| name.strip_prefix(p))

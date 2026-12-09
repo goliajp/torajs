@@ -14,6 +14,7 @@ fn decl(name: &str) -> Function {
         values: vec![],
         current_origin: None,
         throw_ledger: None,
+        local: false,
         origin: Default::default(),
     }
 }
@@ -77,6 +78,7 @@ fn module_with(blocks: Vec<Block>) -> Module {
         values,
         current_origin: None,
         throw_ledger: None,
+        local: false,
         origin: Default::default(),
     };
     Module {

@@ -221,15 +221,15 @@ fn emit_baked_compile(
     pat_v: ssa::ValueId,
 ) -> ssa::ValueId {
     let cur_block = ctx.cur_block;
-    let mut global = |sym: String| {
+    let mut global = |sym: ssa::GlobalTarget| {
         Operand::Value(
             ctx.f
                 .append_inst(cur_block, InstKind::GlobalRef(sym), Type::Ptr, None),
         )
     };
-    let image = global(ssa::BakedRegexEntry::image_sym(idx));
+    let image = global(ssa::GlobalTarget::RegexImage(idx));
     let meta = if has_dfa {
-        global(format!("___torajs_baked_regex_{idx}"))
+        global(ssa::GlobalTarget::BakedRegex(idx))
     } else {
         Operand::ConstPtrNull
     };

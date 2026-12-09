@@ -86,6 +86,7 @@ mod tests {
             }],
             current_origin: None,
             throw_ledger: None,
+            local: false,
             origin: Default::default(),
         };
         let slots: HashSet<ValueId> = [s].into_iter().collect();

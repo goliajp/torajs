@@ -13,11 +13,9 @@
 //! were, and the parent re-exports them so no call site moves.
 
 use crate::ast::{Expr, ExprId};
+use crate::ssa::{GlobalTarget, RuntimeStatic};
 use crate::ssa::{IPred, InstKind, Operand, Terminator, Type};
 use crate::ssa_lower::LowerCtx;
-use crate::ssa_lower_binop_null_undef::UNDEF_CELL_SYM;
-use crate::ssa_lower_intrinsics_str_b::STR_UNDEF_CELL_SYM;
-use crate::ssa_lower_intrinsics_substr::SUBSTR_UNDEF_CELL_SYM;
 use crate::ssa_lower_nullable_guard::{
     is_nullable_arr_source, is_nullable_str_source, is_undefable_heap_source,
     is_undefable_substr_source,
@@ -33,7 +31,7 @@ pub(crate) fn emit_nullable_arr_guard(ctx: &mut LowerCtx<'_>, obj: ExprId, arr_v
         return;
     }
     let raiser = ctx.intrinsics.arr_null_check;
-    emit_proven_nullish_guard(ctx, obj, arr_val, raiser, &[UNDEF_CELL_SYM]);
+    emit_proven_nullish_guard(ctx, obj, arr_val, raiser, &[RuntimeStatic::UndefCell]);
 }
 
 /// Emit the heap nullish guard when `obj` is an undefable-heap
@@ -47,7 +45,7 @@ pub(crate) fn emit_undefable_heap_guard(ctx: &mut LowerCtx<'_>, obj: ExprId, obj
         return;
     }
     let raiser = ctx.intrinsics.heap_nullish_check;
-    emit_proven_nullish_guard(ctx, obj, obj_val, raiser, &[UNDEF_CELL_SYM]);
+    emit_proven_nullish_guard(ctx, obj, obj_val, raiser, &[RuntimeStatic::UndefCell]);
 }
 
 /// The guard, minus what is already proven: nothing for a value its
@@ -60,7 +58,7 @@ fn emit_proven_nullish_guard(
     obj: ExprId,
     v: &Operand,
     raiser: crate::ssa::Kernel,
-    sentinels: &[&str],
+    sentinels: &[RuntimeStatic],
 ) {
     if ctx.proofs.nonnull_exprs.contains(&obj) {
         return;
@@ -110,12 +108,12 @@ pub(crate) fn emit_inline_nullish_guard(
     ctx: &mut LowerCtx<'_>,
     v: &Operand,
     raiser: crate::ssa::Kernel,
-    sentinels: &[&str],
+    sentinels: &[RuntimeStatic],
 ) {
     let cold = ctx.f.add_block();
     let live = ctx.f.add_block();
     let mut cond = ctx.cmp(IPred::Eq, *v, Operand::ConstPtrNull);
-    for sym in sentinels {
+    for &sym in sentinels {
         let next = ctx.f.add_block();
         let cb = ctx.cur_block;
         ctx.f.set_term(
@@ -127,9 +125,12 @@ pub(crate) fn emit_inline_nullish_guard(
             },
         );
         ctx.cur_block = next;
-        let cell = ctx
-            .f
-            .append_inst(next, InstKind::GlobalRef(sym.to_string()), Type::Ptr, None);
+        let cell = ctx.f.append_inst(
+            next,
+            InstKind::GlobalRef(GlobalTarget::Runtime(sym)),
+            Type::Ptr,
+            None,
+        );
         cond = ctx.cmp(IPred::Eq, *v, Operand::Value(cell));
     }
     let cb = ctx.cur_block;
@@ -202,15 +203,16 @@ pub(crate) fn emit_entry_guards(
         let (Some(&arg), Some(v)) = (args.get(i), argv.get(i)) else {
             continue;
         };
-        let (raiser, sentinels): (crate::ssa::Kernel, &[&str]) = match ctx.operand_ty(v) {
+        let (raiser, sentinels): (crate::ssa::Kernel, &[RuntimeStatic]) = match ctx.operand_ty(v) {
             Type::Str => (
                 ctx.intrinsics.str_null_check,
-                &[STR_UNDEF_CELL_SYM, SUBSTR_UNDEF_CELL_SYM],
+                &[RuntimeStatic::StrUndefCell, RuntimeStatic::SubstrUndefCell],
             ),
-            Type::Arr(_) => (ctx.intrinsics.arr_null_check, &[UNDEF_CELL_SYM]),
-            t if t.spells_undef_with_generic_cell() => {
-                (ctx.intrinsics.heap_nullish_check, &[UNDEF_CELL_SYM])
-            }
+            Type::Arr(_) => (ctx.intrinsics.arr_null_check, &[RuntimeStatic::UndefCell]),
+            t if t.spells_undef_with_generic_cell() => (
+                ctx.intrinsics.heap_nullish_check,
+                &[RuntimeStatic::UndefCell],
+            ),
             _ => continue,
         };
         emit_proven_nullish_guard(ctx, arg, v, raiser, sentinels);
@@ -235,6 +237,6 @@ pub(crate) fn emit_nullable_str_guard(ctx: &mut LowerCtx<'_>, obj: ExprId, str_v
         obj,
         str_val,
         raiser,
-        &[STR_UNDEF_CELL_SYM, SUBSTR_UNDEF_CELL_SYM],
+        &[RuntimeStatic::StrUndefCell, RuntimeStatic::SubstrUndefCell],
     );
 }

@@ -300,6 +300,7 @@ mod tests {
             }],
             current_origin: None,
             throw_ledger: None,
+            local: false,
             origin: Default::default(),
         };
         let ivs = compute_intervals(&func);
@@ -328,6 +329,7 @@ mod tests {
             }],
             current_origin: None,
             throw_ledger: None,
+            local: false,
             origin: Default::default(),
         };
         let ivs = compute_intervals(&func);
@@ -398,6 +400,7 @@ mod tests {
             ],
             current_origin: None,
             throw_ledger: None,
+            local: false,
             origin: Default::default(),
         };
         let ivs = compute_intervals(&func);
@@ -457,6 +460,7 @@ mod tests {
             ],
             current_origin: None,
             throw_ledger: None,
+            local: false,
             origin: Default::default(),
         };
         // linear indices: bb0 term = 0; bb1 add = 1, ret = 2; bb2 add = 3, br = 4.
@@ -495,6 +499,7 @@ mod tests {
             }],
             current_origin: None,
             throw_ledger: None,
+            local: false,
             origin: Default::default(),
         };
         let ivs = compute_intervals(&func);
@@ -544,6 +549,7 @@ mod tests {
             }],
             current_origin: None,
             throw_ledger: None,
+            local: false,
             origin: Default::default(),
         };
         let ivs = compute_intervals(&func);
@@ -587,6 +593,7 @@ mod tests {
             ],
             current_origin: None,
             throw_ledger: None,
+            local: false,
             origin: Default::default(),
         };
         let ivs = compute_intervals(&func);
@@ -629,6 +636,7 @@ mod tests {
             ],
             current_origin: None,
             throw_ledger: None,
+            local: false,
             origin: Default::default(),
         };
         let ivs = compute_intervals(&func);
@@ -692,6 +700,7 @@ mod tests {
             }],
             current_origin: None,
             throw_ledger: None,
+            local: false,
             origin: Default::default(),
         };
         let ivs = compute_intervals(&func);
@@ -782,6 +791,7 @@ mod tests {
             ],
             current_origin: None,
             throw_ledger: None,
+            local: false,
             origin: Default::default(),
         };
 

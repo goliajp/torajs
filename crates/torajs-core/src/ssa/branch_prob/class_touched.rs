@@ -20,5 +20,5 @@ pub(super) fn is_class_touched_probe(cond: &InstKind, defs: &Defs) -> bool {
     let Some(InstKind::Load(_, table, _)) = value_def(word, defs) else {
         return false;
     };
-    matches!(value_def(table, defs), Some(InstKind::GlobalRef(s)) if s == CLASS_TOUCHED_SYM)
+    matches!(value_def(table, defs), Some(InstKind::GlobalRef(s)) if s.legacy_name() == CLASS_TOUCHED_SYM)
 }

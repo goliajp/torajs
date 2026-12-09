@@ -1,5 +1,6 @@
 use super::*;
 use torajs_core::ssa::{BinOp, Inst, StructId, ValueInfo};
+use torajs_core::ssa::{GlobalTarget, RuntimeStatic};
 
 fn v(i: u32) -> Operand {
     Operand::Value(ValueId(i))
@@ -33,7 +34,10 @@ fn cond_br(c: u32, t: u32, e: u32) -> Terminator {
     }
 }
 fn cell(r: u32) -> Inst {
-    mk(r, InstKind::GlobalRef(UNDEF_CELL.into()))
+    mk(
+        r,
+        InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::UndefCell)),
+    )
 }
 
 const VIEW: Type = Type::Inline(StructId(0));
@@ -108,6 +112,7 @@ fn view_read(elem_ty: Type, j_extra: Vec<Inst>, b6_extra: Vec<Inst>) -> Module {
             ],
             current_origin: None,
             throw_ledger: None,
+            local: false,
             origin: Default::default(),
         }],
         ..Default::default()

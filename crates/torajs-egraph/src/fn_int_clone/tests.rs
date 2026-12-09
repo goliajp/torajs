@@ -29,6 +29,7 @@ fn func(name: &str, params: u32, tys: &[Type], ret: Type, blocks: Vec<Block>) ->
             .collect(),
         current_origin: None,
         throw_ledger: None,
+        local: false,
         origin: Default::default(),
     }
 }

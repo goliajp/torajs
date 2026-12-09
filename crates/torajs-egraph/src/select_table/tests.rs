@@ -45,6 +45,7 @@ fn chain_fn(tests: &[(i64, i64)], default: i64) -> Function {
         }],
         current_origin: None,
         throw_ledger: None,
+        local: false,
         origin: Default::default(),
     }
 }

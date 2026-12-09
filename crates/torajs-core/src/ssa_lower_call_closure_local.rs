@@ -27,6 +27,7 @@
 //! ahead of the fn_indirect dispatch.
 
 use crate::ast::{Expr, ExprId};
+use crate::ssa::GlobalTarget;
 use crate::ssa::{InstKind, Operand, Type};
 use crate::ssa_lower::{CLOSURE_FN_ADDR_OFF, LowerCtx, intern_fn_sig};
 
@@ -291,7 +292,7 @@ pub(crate) fn resolve_closure_binding(
     };
     let g = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::GlobalRef(callee_name.to_string()),
+        InstKind::GlobalRef(GlobalTarget::Data(callee_name.to_string())),
         Type::Ptr,
         None,
     );

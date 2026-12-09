@@ -72,6 +72,7 @@ pub(super) fn func(params: &[Type], ret: Type, terms: Vec<Terminator>) -> Functi
             .collect(),
         current_origin: None,
         throw_ledger: None,
+        local: false,
         origin: Default::default(),
     }
 }

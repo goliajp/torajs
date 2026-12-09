@@ -16,7 +16,9 @@ use std::collections::HashMap;
 use std::process::ExitCode;
 
 use torajs_codegen::isa::{self, Arm64, Complete};
-use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
+use torajs_codegen::reloc::{
+    AsmCallTarget as CallTarget, AsmReloc as Reloc, AsmRelocKind as RelocKind, CodeRef,
+};
 use torajs_core::modules::symbol::ModuleKey;
 use torajs_core::ssa::{FuncId, Module};
 use torajs_target::{Isa, Target};
@@ -194,7 +196,6 @@ fn skipped(name: &str, init: &str) -> bool {
 /// `r` with its target named; a declaration's boxed entry by its name, unless `boxed`
 /// (both sides of `--stub` box the same functions, one defined and one declared).
 fn program_reloc(m: &Module, r: &Reloc, boxed: bool) -> Norm {
-    let indexed = |s: &str, p: &str| s.strip_prefix(p).and_then(|n| n.parse::<usize>().ok());
     // a runtime declaration as a link (and a unit) names it; a unit's function as itself
     let link = Target::host().map_or("", torajs_unit_build::emit_names::symbol_prefix);
     let name = |n: usize| {
@@ -206,26 +207,27 @@ fn program_reloc(m: &Module, r: &Reloc, boxed: bool) -> Norm {
         let s = &m.strings[n];
         string_text(k, &s.bytes, s.is_latin1)
     };
-    let sym = |s: &str| {
-        if let Some(n) = indexed(s, "__torajs_fn_") {
-            name(n)
-        } else if let Some(n) = indexed(s, "__torajs_boxed_") {
-            match m.funcs[n].is_declaration() && !boxed {
-                true => name(n),
-                false => format!("boxed {}", name(n)),
+    let sym = |target: &CodeRef| {
+        use torajs_core::ssa::GlobalTarget;
+        match target {
+            CodeRef::FnAddr(id) | CodeRef::Global(GlobalTarget::FnAddr(id)) => name(id.0 as usize),
+            CodeRef::BoxedEntry(id) | CodeRef::Global(GlobalTarget::BoxedEntry(id)) => {
+                let n = id.0 as usize;
+                if m.funcs[n].is_declaration() && !boxed {
+                    name(n)
+                } else {
+                    format!("boxed {}", name(n))
+                }
             }
-        } else if let Some(n) = indexed(s, "__torajs_str_lit_") {
-            lit(n, "str")
-        } else if let Some(n) = indexed(s, "__torajs_str_dyn_") {
-            lit(n, "dstr")
-        } else {
-            s.to_string()
+            CodeRef::StaticStr(id) => lit(id.0 as usize, "str"),
+            CodeRef::Str(id) => lit(id.0 as usize, "dstr"),
+            _ => target.legacy_name().into_owned(),
         }
     };
     let (kind, target) = match &r.kind {
         RelocKind::CallSite { target } => match target {
             CallTarget::Func(f) => ("call", name(f.0 as usize)),
-            CallTarget::Extern(n) => ("call", n.clone()),
+            CallTarget::Extern(n) => ("call", n.legacy_name().into_owned()),
         },
         RelocKind::Page21 { target_sym } => ("page21", sym(target_sym)),
         RelocKind::PageOff12 { target_sym } => ("pageoff12", sym(target_sym)),

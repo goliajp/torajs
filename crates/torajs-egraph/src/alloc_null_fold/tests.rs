@@ -11,6 +11,7 @@ fn decl(name: &str) -> Function {
         values: vec![],
         current_origin: None,
         throw_ledger: None,
+        local: false,
         origin: Default::default(),
     }
 }
@@ -76,6 +77,7 @@ fn module(alloc: &str, extra: Vec<Inst>) -> Module {
                 ],
                 current_origin: None,
                 throw_ledger: None,
+                local: false,
                 origin: Default::default(),
             },
         ],
@@ -199,6 +201,7 @@ fn any_read(alloc: &str) -> Module {
         .collect(),
         current_origin: None,
         throw_ledger: None,
+        local: false,
         origin: Default::default(),
     };
     Module {

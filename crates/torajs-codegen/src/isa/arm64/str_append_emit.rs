@@ -25,7 +25,7 @@ use crate::isa::arm64::enc::{
 };
 use crate::reg::{Gpr, Reg};
 use crate::regalloc::Assignment;
-use crate::reloc::{CallTarget, Reloc, RelocKind};
+use crate::reloc::{AsmCallTarget as CallTarget, AsmReloc as Reloc, AsmRelocKind as RelocKind};
 
 // the header is read as one little-endian word: count, tag, flags; the
 // tag is not compared, the kernel's contract already makes it a Str

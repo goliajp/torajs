@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use torajs_codegen::reloc::{CallTarget, RelocKind};
+use torajs_codegen::reloc::{AsmCallTarget as CallTarget, AsmRelocKind as RelocKind};
 use torajs_core::ast::unit_marks::ERROR_UNIT;
 use torajs_core::ast::unit_marks::stub::init_name;
 use torajs_core::ast::unit_marks::tags::UnitTags;
@@ -81,12 +81,12 @@ pub(super) fn print_reloc_groups(unit: &Unit) {
         let target = match &r.kind {
             RelocKind::CallSite { target } => match target {
                 CallTarget::Func(f) => m.func_name(*f).to_string(),
-                CallTarget::Extern(n) => n.to_string(),
+                CallTarget::Extern(n) => n.legacy_name().into_owned(),
             },
             RelocKind::Page21 { target_sym }
             | RelocKind::PageOff12 { target_sym }
             | RelocKind::Pc32 { target_sym }
-            | RelocKind::AbsPtr64 { target_sym } => target_sym.to_string(),
+            | RelocKind::AbsPtr64 { target_sym } => target_sym.legacy_name().into_owned(),
         };
         for watched in WATCHED {
             if target == *watched {

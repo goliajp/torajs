@@ -8,7 +8,7 @@ use super::enc::ldr_x_lit;
 use super::rc_dec::Fix;
 use super::{materialize_const_i64, write_u32};
 use crate::reg::Gpr;
-use crate::reloc::Reloc;
+use crate::reloc::AsmReloc as Reloc;
 
 /// A conditional branch, a CBZ and a literal load reach ±1 MiB.
 const NEAR: i64 = 1 << 20;

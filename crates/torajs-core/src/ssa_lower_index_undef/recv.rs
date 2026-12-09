@@ -21,8 +21,8 @@
 //! so the bounds compare is its only exit.
 
 use crate::ssa::{BlockId, IPred, InstKind, Operand, Terminator, Type, ValueId};
+use crate::ssa::{GlobalTarget, RuntimeStatic};
 use crate::ssa_lower::{ARR_LEN_OFF, LowerCtx};
-use crate::ssa_lower_binop_null_undef::UNDEF_CELL_SYM;
 
 pub(crate) fn lower_typed_index_receiver(
     ctx: &mut LowerCtx<'_>,
@@ -80,7 +80,7 @@ pub(crate) fn lower_typed_index_receiver(
     ctx.cur_block = raise_blk;
     let undef = ctx.f.append_inst(
         raise_blk,
-        InstKind::GlobalRef(UNDEF_CELL_SYM.to_string()),
+        InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::UndefCell)),
         Type::Ptr,
         None,
     );
@@ -118,7 +118,7 @@ fn load_and_test(
     ctx.cur_block = cell_test;
     let cell = ctx.f.append_inst(
         cell_test,
-        InstKind::GlobalRef(UNDEF_CELL_SYM.to_string()),
+        InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::UndefCell)),
         Type::Ptr,
         None,
     );

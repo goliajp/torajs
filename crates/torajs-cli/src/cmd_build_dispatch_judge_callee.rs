@@ -115,7 +115,7 @@ pub(crate) fn tail_method_slots(f: &Function) -> Vec<Option<&Operand>> {
     }
     let insts = || f.blocks.iter().flat_map(|b| &b.insts);
     let resolvers: Vec<_> = insts()
-        .filter(|i| matches!(&i.kind, InstKind::GlobalRef(s) if s == TAIL_METHOD_SYM))
+        .filter(|i| matches!(&i.kind, InstKind::GlobalRef(s) if s.legacy_name() == TAIL_METHOD_SYM))
         .filter_map(|i| i.result)
         .collect();
     insts()

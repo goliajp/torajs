@@ -1,7 +1,7 @@
 //! The baked regex literals' link-layer rows: their DFA tables and
 //! their compiled images.
 
-use torajs_core::ssa::Module;
+use torajs_core::ssa::{GlobalTarget, Module};
 use torajs_link::link_config::{UserStringEntry, UserStringKind};
 
 /// The DFA tables of the baked regex literals that have one, in the
@@ -38,7 +38,7 @@ pub fn build_regex_images(ssa_module: &Module) -> impl Iterator<Item = UserStrin
         .baked_regex_entries
         .iter()
         .map(|e| UserStringEntry {
-            sym: torajs_core::ssa::BakedRegexEntry::image_sym(e.index),
+            sym: GlobalTarget::RegexImage(e.index).legacy_name().into_owned(),
             bytes: e.image.clone(),
             is_latin1: true,
             length: e.image.len() as u32,

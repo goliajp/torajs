@@ -451,6 +451,7 @@ mod tests {
                 .collect(),
             current_origin: None,
             throw_ledger: None,
+            local: false,
             origin: Default::default(),
         }
     }
@@ -591,6 +592,7 @@ mod tests {
                 .collect(),
             current_origin: None,
             throw_ledger: None,
+            local: false,
             origin: Default::default(),
         }
     }

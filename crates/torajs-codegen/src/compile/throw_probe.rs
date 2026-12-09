@@ -20,7 +20,7 @@ pub(super) fn is_throw_probe(g: &Inst, l: &Inst, test: &Inst, c: ValueId) -> boo
     let (Some(gv), Some(lv)) = (g.result, l.result) else {
         return false;
     };
-    matches!(&g.kind, InstKind::GlobalRef(name) if name == THROW_ACTIVE_SYM)
+    matches!(&g.kind, InstKind::GlobalRef(name) if name.legacy_name() == THROW_ACTIVE_SYM)
         && matches!(&l.kind, InstKind::Load(Type::I64, Operand::Value(p), 0) if *p == gv)
         && matches!(
             &test.kind,
@@ -71,7 +71,7 @@ pub(crate) fn probes(
         let gref = n.checked_sub(3).map(|k| &block.insts[k]);
         let own_ref = gref.is_some_and(|g| {
             g.result == Some(p)
-                && matches!(&g.kind, InstKind::GlobalRef(s) if s == THROW_ACTIVE_SYM)
+                && matches!(&g.kind, InstKind::GlobalRef(s) if s.legacy_name() == THROW_ACTIVE_SYM)
         });
         if !own_ref && !flags.contains(&p) {
             continue;
@@ -134,7 +134,7 @@ impl<'a> Chain<'a> {
             match &i.kind {
                 InstKind::Call(g, _) => return plan.signals((*g).fid()),
                 InstKind::Copy(..) => {}
-                InstKind::GlobalRef(s) if s == THROW_ACTIVE_SYM => {}
+                InstKind::GlobalRef(s) if s.legacy_name() == THROW_ACTIVE_SYM => {}
                 kind if self.write_back.contains(kind) => {}
                 _ => return false,
             }
@@ -165,7 +165,9 @@ pub(super) fn targets(term: &Terminator) -> Vec<BlockId> {
 pub(super) fn flag_refs(func: &Function) -> HashSet<ValueId> {
     (func.blocks.iter())
         .flat_map(|b| b.insts.iter())
-        .filter(|i| matches!(&i.kind, InstKind::GlobalRef(s) if s == THROW_ACTIVE_SYM))
+        .filter(
+            |i| matches!(&i.kind, InstKind::GlobalRef(s) if s.legacy_name() == THROW_ACTIVE_SYM),
+        )
         .filter_map(|i| i.result)
         .collect()
 }
@@ -214,7 +216,7 @@ impl<'a> ProbedCalls<'a> {
         let rest = &b.insts[from..];
         let quiet = rest.iter().all(|i| match &i.kind {
             InstKind::Copy(..) => true,
-            InstKind::GlobalRef(s) if s == THROW_ACTIVE_SYM => true,
+            InstKind::GlobalRef(s) if s.legacy_name() == THROW_ACTIVE_SYM => true,
             InstKind::Load(Type::I64, Operand::Value(p), 0) => self.flags.contains(p),
             InstKind::ICmp(IPred::Ne, _, Operand::ConstI64(0)) => true,
             kind => self.write_back.contains(kind),

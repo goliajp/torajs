@@ -443,6 +443,7 @@ mod tests {
             }],
             current_origin: None,
             throw_ledger: None,
+            local: false,
             origin: Default::default(),
         };
         let compiled = compile_function::<Arm64>(&func);
@@ -568,6 +569,7 @@ mod tests {
                 }],
                 current_origin: None,
                 throw_ledger: None,
+                local: false,
                 origin: Default::default(),
             };
             let compiled = compile_function::<Arm64>(&func);

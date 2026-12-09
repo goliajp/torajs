@@ -34,8 +34,8 @@ use crate::ast::ExprId;
 use crate::ssa::{
     BinOp as SsaBinOp, BlockId, FuncId, IPred, InstKind, Operand, Terminator, Type, ValueId,
 };
+use crate::ssa::{GlobalTarget, RuntimeStatic};
 use crate::ssa_lower::LowerCtx;
-use crate::ssa_lower_intrinsics_substr::SUBSTR_UNDEF_CELL_SYM;
 
 /// `REPLACE_ITER_SIZE` of `torajs-regex/src/regex/replace_iter.rs`.
 const REPLACE_ITER_SIZE: u64 = 96;
@@ -197,7 +197,7 @@ fn select_view(ctx: &mut LowerCtx<'_>, slot: ValueId, gs: Operand, view: ValueId
     );
     let undef = ctx.f.append_inst(
         miss_blk,
-        InstKind::GlobalRef(SUBSTR_UNDEF_CELL_SYM.to_string()),
+        InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::SubstrUndefCell)),
         Type::Substr,
         None,
     );

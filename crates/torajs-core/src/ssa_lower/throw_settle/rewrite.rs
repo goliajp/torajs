@@ -74,7 +74,7 @@ fn probe_at(f: &Function, c: &ThrowCheck, uses: &[u32]) -> Option<usize> {
     let (Some(gv), Some(lv)) = (g.result, l.result) else {
         return None;
     };
-    let flag = matches!(&g.kind, InstKind::GlobalRef(s) if s.as_str() == THROW_ACTIVE_SYM);
+    let flag = matches!(&g.kind, InstKind::GlobalRef(s) if s.legacy_name() == THROW_ACTIVE_SYM);
     let load = matches!(&l.kind,
         InstKind::Load(Type::I64, Operand::Value(p), 0) if *p == gv);
     let cmp = matches!(&i.kind,

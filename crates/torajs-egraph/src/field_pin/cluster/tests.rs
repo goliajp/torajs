@@ -51,6 +51,7 @@ fn member(name: &str, calls: &[(u32, bool)]) -> Function {
         ],
         current_origin: None,
         throw_ledger: None,
+        local: false,
         origin: Default::default(),
     }
 }

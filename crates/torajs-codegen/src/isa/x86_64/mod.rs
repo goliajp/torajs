@@ -47,7 +47,6 @@ mod entry_tests;
 #[cfg(test)]
 mod fp_tests;
 mod frame;
-pub(crate) use frame::CHKSTK_SYM;
 #[cfg(test)]
 mod frame_tests;
 mod inst;
@@ -116,9 +115,7 @@ pub enum Unsupported {
 impl X86_64 {
     /// `func` compiled on its own, outside any module, or the first
     /// thing in it the emitters do not cover.
-    pub(crate) fn compile_function(
-        func: &Function,
-    ) -> Result<crate::CompiledFunction, Unsupported> {
+    pub(crate) fn compile_function(func: &Function) -> Result<crate::AsmFunction, Unsupported> {
         compile_alone::<Self>(func)
     }
 }
@@ -127,7 +124,7 @@ impl X86_64 {
 #[cfg(test)]
 pub(crate) fn compile_alone<C: Isa<Unsupported = Unsupported>>(
     func: &Function,
-) -> Result<crate::CompiledFunction, Unsupported> {
+) -> Result<crate::AsmFunction, Unsupported> {
     let alloc = crate::linear_scan::allocate_linear_scan_with::<C>(func, Default::default());
     let facts = ModuleFacts::default();
     crate::compile::compile_with_role::<C>(func, alloc, &facts, Default::default()).map(|(c, _)| c)

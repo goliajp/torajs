@@ -1,6 +1,7 @@
 //! The entry a tail call enters, resolved at run time.
 
-use crate::ssa::{InstKind, Operand, TAIL_ENTRY_OWN_SYM, TAIL_ENTRY_SYM, Type};
+use crate::ssa::{GlobalTarget, RuntimeStatic};
+use crate::ssa::{InstKind, Operand, Type};
 use crate::ssa_lower::LowerCtx;
 
 /// The entry the call enters: the resolver's answer for `recv`, the
@@ -15,12 +16,12 @@ pub(super) fn resolve_entry(
     let copy = if owned { own_addrs(ctx) } else { None };
     let (sym, mut params, mut args) = match copy {
         Some((body, entry)) => (
-            TAIL_ENTRY_OWN_SYM,
+            RuntimeStatic::TailEntryOwn,
             vec![Type::Ptr, Type::Ptr],
             vec![body, entry],
         ),
         None => (
-            TAIL_ENTRY_SYM,
+            RuntimeStatic::TailEntry,
             vec![Type::I64],
             vec![Operand::ConstI64(owned as i64)],
         ),
@@ -29,7 +30,7 @@ pub(super) fn resolve_entry(
     args.splice(0..0, [recv, Operand::ConstI64(argc)]);
     let resolver = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::GlobalRef(sym.into()),
+        InstKind::GlobalRef(GlobalTarget::Runtime(sym)),
         Type::Ptr,
         None,
     );

@@ -18,7 +18,7 @@ use crate::isa::arm64::enc::{
 };
 use crate::reg::Reg;
 use crate::regalloc::Assignment;
-use crate::reloc::Reloc;
+use crate::reloc::AsmReloc as Reloc;
 
 const LEN_OFF: u32 = ARR_LEN_OFF as u32;
 const CAP_OFF: u32 = ARR_CAP_OFF as u32;

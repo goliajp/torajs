@@ -1,6 +1,7 @@
 //! The escape walk over hand-built functions: one RegExp value per
 //! case, and the walk says whether it can leave the typed lanes.
 
+use torajs_core::ssa::GlobalTarget;
 use torajs_core::ssa::{
     BinOp, BlockId, CallTarget, DataGlobal, FuncId, Function, IPred, InstKind, Module, Operand,
     Terminator, Type, ValueId,
@@ -199,6 +200,7 @@ fn a_return_keeps_it_only_under_its_own_type() {
 fn a_fn_holding_only_a_tracked_global_slot_is_still_walked() {
     let mut m = Module::default();
     m.data_globals.push(DataGlobal {
+        kind: torajs_core::ssa::DataGlobalKind::Binding,
         name: "G".into(),
         ty: Type::RegExp,
     });
@@ -212,7 +214,12 @@ fn a_fn_holding_only_a_tracked_global_slot_is_still_walked() {
         Type::RegExp,
         None,
     );
-    let g = a.append_inst(b, InstKind::GlobalRef("G".into()), Type::Ptr, None);
+    let g = a.append_inst(
+        b,
+        InstKind::GlobalRef(GlobalTarget::Data("G".into())),
+        Type::Ptr,
+        None,
+    );
     a.append_inst(
         b,
         InstKind::Store(Operand::Value(re), Operand::Value(g), 0),
@@ -223,7 +230,12 @@ fn a_fn_holding_only_a_tracked_global_slot_is_still_walked() {
     m.add_function(a);
     let mut h = Function::new("handoff", Type::Void);
     let b = h.add_block();
-    let g = h.append_inst(b, InstKind::GlobalRef("G".into()), Type::Ptr, None);
+    let g = h.append_inst(
+        b,
+        InstKind::GlobalRef(GlobalTarget::Data("G".into())),
+        Type::Ptr,
+        None,
+    );
     h.append_inst(
         b,
         InstKind::Call(

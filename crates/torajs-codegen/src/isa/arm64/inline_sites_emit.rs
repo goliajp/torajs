@@ -13,7 +13,7 @@ use super::inline_sites::{promise_then_emit, str_append_substr_emit, str_assign_
 /// that path in `tail`.
 pub(super) fn try_emit_saved(
     bytes: &mut Vec<u8>,
-    relocs: &mut Vec<crate::reloc::Reloc>,
+    relocs: &mut Vec<crate::reloc::AsmReloc>,
     func: &torajs_core::ssa::Function,
     (inst, saves): (&torajs_core::ssa::Inst, &[(crate::reg::Reg, u32)]),
     alloc: &crate::regalloc::Assignment,

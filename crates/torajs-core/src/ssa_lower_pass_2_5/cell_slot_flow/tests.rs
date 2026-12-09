@@ -1,4 +1,5 @@
 use super::*;
+use crate::ssa::GlobalTarget;
 
 mod boxes;
 use crate::ssa::{BlockId, DataGlobal, FuncId};
@@ -182,6 +183,7 @@ fn a_foreign_layout_in_a_field_a_global_and_an_element_opens_each() {
     m.struct_layouts
         .push(vec![(PropKey::from("child"), Type::Obj(StructId(2)))]);
     m.data_globals.push(DataGlobal {
+        kind: crate::ssa::DataGlobalKind::Binding,
         name: "g".into(),
         ty: Type::Obj(StructId(1)),
     });
@@ -190,7 +192,12 @@ fn a_foreign_layout_in_a_field_a_global_and_an_element_opens_each() {
         let holder = cell(f, entry, 3);
         let foreign = cell(f, entry, 1);
         f.append_void(entry, InstKind::Store(foreign, holder, OBJ_HEADER_SIZE));
-        let g = f.append_inst(entry, InstKind::GlobalRef("g".into()), Type::Ptr, None);
+        let g = f.append_inst(
+            entry,
+            InstKind::GlobalRef(GlobalTarget::Data("g".into())),
+            Type::Ptr,
+            None,
+        );
         let v = any(f, entry);
         f.append_void(entry, InstKind::Store(v, Operand::Value(g), 0));
         let (_, data) = arr_data(f, entry, arr);

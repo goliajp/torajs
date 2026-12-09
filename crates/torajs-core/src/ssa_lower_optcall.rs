@@ -33,6 +33,7 @@
 //!   bare function pointer is called through its signature instead.
 
 use crate::ast::ExprId;
+use crate::ssa::GlobalTarget;
 use crate::ssa::{InstKind, Operand, Terminator, Type};
 use crate::ssa_lower::LowerCtx;
 use crate::ssa_lower_any_method_call::pack_any_argv;
@@ -196,9 +197,12 @@ fn lower_member_opt(ctx: &mut LowerCtx<'_>, obj: ExprId, name: &str, args: &[Exp
             Operand::Value(info.slot)
         } else if ctx.globals.contains_key(n) {
             let gname = n.clone();
-            let gref =
-                ctx.f
-                    .append_inst(ctx.cur_block, InstKind::GlobalRef(gname), Type::Ptr, None);
+            let gref = ctx.f.append_inst(
+                ctx.cur_block,
+                InstKind::GlobalRef(GlobalTarget::Data(gname)),
+                Type::Ptr,
+                None,
+            );
             Operand::Value(gref)
         } else {
             Operand::ConstPtrNull

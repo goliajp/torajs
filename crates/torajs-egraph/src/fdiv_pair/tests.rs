@@ -88,6 +88,7 @@ fn two_quotients(inner: bool) -> Function {
             .collect(),
         current_origin: None,
         throw_ledger: None,
+        local: false,
         origin: Default::default(),
     }
 }
@@ -208,6 +209,7 @@ fn many_quotients(n: u32, grouped: bool) -> Function {
             .collect(),
         current_origin: None,
         throw_ledger: None,
+        local: false,
         origin: Default::default(),
     }
 }

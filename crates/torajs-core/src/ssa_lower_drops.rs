@@ -12,6 +12,7 @@ mod box_release;
 
 pub(crate) use box_release::{agree_copy_boxes, emit_env_box_release};
 
+use crate::ssa::GlobalTarget;
 use crate::ssa::{InstKind, Operand, Type, ValueId};
 use crate::ssa_lower::{LocalInfo, LowerCtx};
 
@@ -142,9 +143,12 @@ impl LowerCtx<'_> {
         for (name, ty) in entries {
             let class_cell =
                 ty == Type::Any && crate::ssa_lower_closure::class_sentinel_name(self, &name);
-            let ptr =
-                self.f
-                    .append_inst(self.cur_block, InstKind::GlobalRef(name), Type::Ptr, None);
+            let ptr = self.f.append_inst(
+                self.cur_block,
+                InstKind::GlobalRef(GlobalTarget::Data(name)),
+                Type::Ptr,
+                None,
+            );
             let v = self.f.append_inst(
                 self.cur_block,
                 InstKind::Load(ty, Operand::Value(ptr), 0),

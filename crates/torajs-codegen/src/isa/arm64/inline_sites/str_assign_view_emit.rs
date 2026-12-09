@@ -26,7 +26,7 @@ use crate::isa::arm64::{
 };
 use crate::reg::{Gpr, Reg};
 use crate::regalloc::Assignment;
-use crate::reloc::{CallTarget, Reloc, RelocKind};
+use crate::reloc::{AsmCallTarget as CallTarget, AsmReloc as Reloc, AsmRelocKind as RelocKind};
 
 // the header is read as one little-endian word: count, tag, flags
 const _: () = assert!(offset_of!(HeapHeader, refcount) == 0);

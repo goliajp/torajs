@@ -17,6 +17,7 @@ pub(crate) mod consts;
 pub mod dominator;
 mod fn_sigs;
 mod function_methods;
+mod global_target;
 pub mod id_hash;
 mod ids;
 pub mod liveness_blocks;
@@ -49,17 +50,17 @@ pub use call_target::{
 };
 pub use consts::{
     ANY_SLOT_TAG_HEAP, DEFAULT_NAN_BITS, HEADER_FLAGS_COLLECTOR, HEADER_WORD_ARR_ANY,
-    HEADER_WORD_ARR_ANY_HOLEY, RUNTIME_SYMBOLS, TAIL_ARGV_SYM, TAIL_COPY_PREFIX,
-    TAIL_ENTRY_OWN_SYM, TAIL_ENTRY_SYM, TAIL_METHOD_SHIM_SYM, TAIL_METHOD_SYM, THROW_ACTIVE_SYM,
-    WEAKREF_ACTIVE_SYM, fold_f64_result,
+    HEADER_WORD_ARR_ANY_HOLEY, TAIL_ARGV_SYM, TAIL_COPY_PREFIX, TAIL_ENTRY_OWN_SYM, TAIL_ENTRY_SYM,
+    TAIL_METHOD_SHIM_SYM, TAIL_METHOD_SYM, THROW_ACTIVE_SYM, WEAKREF_ACTIVE_SYM, fold_f64_result,
 };
 pub use fn_sigs::FnSigs;
+pub use global_target::{GlobalTarget, RuntimeStatic};
 pub use ids::{ArrId, BlockId, FnName, FnTable, FuncId, SigId, StringId, StructId, ValueId};
 pub use module_class_layouts::{ClassLayoutMeta, FieldMetaSpec, MethodMetaSpec, field_type_tag_of};
 pub use module_extras::{LOCAL_LABEL_PREFIX, THEN_TWINS_TABLE, demo_fib40, is_local_label};
 pub use module_methods::{
-    BakedDfa, BakedRegexEntry, DataGlobal, FnNameEntry, Module, PinFact, PinRegs, PinScalar,
-    PinWord, StringLiteral, TargetFacts, VtableGlobal,
+    BakedDfa, BakedRegexEntry, DataGlobal, DataGlobalKind, FnNameEntry, Module, PinFact, PinRegs,
+    PinScalar, PinWord, StringLiteral, TableKind, TargetFacts, VtableGlobal,
 };
 pub use op_impls::{BinOp, FPred, IPred, Operand};
 pub use shape_text::{ShapeTables, shape_text, type_text};
@@ -209,7 +210,7 @@ pub enum InstKind {
     /// always Ptr; the slot's value type is stored in `Module::data_globals`
     /// so the backend can pick the right load/store width. Pair with
     /// `Load(ty, ptr, 0)` / `Store(value, ptr, 0)` for read / write.
-    GlobalRef(String),
+    GlobalRef(GlobalTarget),
     /// `%v = fn_addr <fid>` — take the address of a known function.
     /// Result type is `Type::FnSig(sig_id)` matching the function's
     /// signature. M2 Phase B Stage 3.
@@ -427,6 +428,8 @@ pub struct Function {
     /// `#[serde(skip)]`-equivalent: not part of any persistent SSA
     /// dump, just a transient build-time slot.
     pub current_origin: Option<crate::ast::ExprId>,
+    /// A compiler-made function that has no public symbol row.
+    pub local: bool,
     /// What kind of function this is; the user's unless its maker
     /// said otherwise.
     pub origin: FnOrigin,

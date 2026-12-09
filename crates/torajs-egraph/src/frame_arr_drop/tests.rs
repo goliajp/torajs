@@ -23,6 +23,7 @@ fn decl(name: &str) -> Function {
         values: vec![],
         current_origin: None,
         throw_ledger: None,
+        local: false,
         origin: Default::default(),
     }
 }
@@ -73,6 +74,7 @@ fn module(size: u64, ty: Type, released: Operand) -> Module {
                 values: vec![info(ty), info(Type::Bool), info(Type::I64)],
                 current_origin: None,
                 throw_ledger: None,
+                local: false,
                 origin: Default::default(),
             },
         ],

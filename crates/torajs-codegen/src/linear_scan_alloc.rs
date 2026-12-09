@@ -282,6 +282,7 @@ mod tests {
             ],
             current_origin: None,
             throw_ledger: None,
+            local: false,
             origin: Default::default(),
         };
         let a = allocate_linear_scan::<Arm64>(&func);

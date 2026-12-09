@@ -433,6 +433,7 @@ mod tests {
             values,
             current_origin: None,
             throw_ledger: None,
+            local: false,
             origin: Default::default(),
         };
         let callee = Function {
@@ -443,6 +444,7 @@ mod tests {
             values: vec![],
             current_origin: None,
             throw_ledger: None,
+            local: false,
             origin: Default::default(),
         };
         Module {

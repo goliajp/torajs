@@ -19,6 +19,7 @@
 //! and the generic method dispatch arms below.
 
 use crate::ast::{Expr, ExprId};
+use crate::ssa::GlobalTarget;
 use crate::ssa::{InstKind, Operand, Type};
 use crate::ssa_lower::{ARR_LEN_OFF, LowerCtx, OBJ_HEADER_SIZE, inline_push, push_recv_hold};
 use crate::ssa_lower_arr_grow_kernel::emit_grow_kernel_checked;
@@ -150,7 +151,7 @@ fn try_lower_ident_global(
     let elem_ty = ctx.arr_layouts[arr_id.0 as usize];
     let slot_ptr = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::GlobalRef(recv_name.clone()),
+        InstKind::GlobalRef(GlobalTarget::Data(recv_name.clone())),
         Type::Ptr,
         None,
     );

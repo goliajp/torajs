@@ -12,7 +12,7 @@ use torajs_core::ssa::{FuncId, Function, Module, Type};
 
 use super::pin_reg::{PinPlan, PinRole};
 use super::throw_reg::{Role, ThrowRegPlan};
-use super::{CompiledFunction, InlineSites, global_access, sibcall};
+use super::{AsmFunction as CompiledFunction, InlineSites, global_access, sibcall};
 use crate::frame::FrameLayout;
 use crate::isa::Isa;
 use crate::regalloc::Assignment;

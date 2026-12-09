@@ -24,12 +24,14 @@
 //! the program makes of it, and the unit's class layouts at the tags
 //! the program gave them. A mismatch stops the build.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use torajs_codegen::CompiledFunction;
 use torajs_codegen::frame::FrameLayout;
-use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
-use torajs_core::ssa::{Module, StringLiteral};
+use torajs_codegen::reloc::{
+    AsmCallTarget, AsmReloc, AsmRelocKind, CallTarget, CodeRef, Reloc, RelocKind,
+};
+use torajs_core::ssa::{FuncId, GlobalTarget, Module, StringLiteral};
 use torajs_link::link_config::{UserDataGlobalEntry, UserFnNameEntry, UserStringEntry};
 use torajs_unit as fmt;
 use torajs_unit::{
@@ -45,6 +47,71 @@ mod strings;
 mod tests;
 
 use strings::Strings;
+
+/// Who defines a function slot in the program being linked.
+pub(super) enum Slot<'m> {
+    Body(Vec<AsmReloc>),
+    Unit,
+    External { c_name: &'m str },
+}
+
+pub(super) fn report_placement(module: &Module, kinds: &[Slot<'_>]) {
+    if module.linked_unit.is_none() || std::env::var_os("TORAJS_UNIT_STUB_DIAG").is_none() {
+        return;
+    }
+    let from_unit = |id: FuncId| matches!(kinds.get(id.0 as usize), Some(Slot::Unit));
+    let (declared, appended) = kinds.split_at(module.funcs.len());
+    let count = |slots: &[Slot<'_>]| {
+        slots
+            .iter()
+            .filter(|slot| matches!(slot, Slot::Unit))
+            .count()
+    };
+    let mut calls = 0;
+    let mut addrs = 0;
+    let mut boxed = 0;
+    for reloc in kinds
+        .iter()
+        .filter_map(|slot| match slot {
+            Slot::Body(relocs) => Some(relocs.as_slice()),
+            _ => None,
+        })
+        .flatten()
+    {
+        let address = match &reloc.kind {
+            AsmRelocKind::CallSite {
+                target: AsmCallTarget::Func(id),
+            } => {
+                let callee = module
+                    .vd_binds
+                    .iter()
+                    .find_map(|(decl, body)| (*id == *decl).then_some(*body))
+                    .unwrap_or(*id);
+                calls += usize::from(from_unit(callee));
+                continue;
+            }
+            AsmRelocKind::CallSite { .. } => continue,
+            AsmRelocKind::Page21 { target_sym }
+            | AsmRelocKind::PageOff12 { target_sym }
+            | AsmRelocKind::Pc32 { target_sym }
+            | AsmRelocKind::AbsPtr64 { target_sym } => target_sym,
+        };
+        match address {
+            CodeRef::FnAddr(id) | CodeRef::Global(GlobalTarget::FnAddr(id)) => {
+                addrs += usize::from(from_unit(*id));
+            }
+            CodeRef::BoxedEntry(id) | CodeRef::Global(GlobalTarget::BoxedEntry(id)) => {
+                boxed += usize::from(from_unit(*id));
+            }
+            _ => {}
+        }
+    }
+    eprintln!(
+        "unit-slots unit_declared={} unit_appended={} calls_to_unit={calls} addresses_of_unit={addrs} boxed_entries_of_unit={boxed}",
+        count(declared),
+        count(appended),
+    );
+}
 
 /// What placing a unit adds to the program's tables besides functions.
 #[derive(Default)]
@@ -68,22 +135,35 @@ pub struct PlacedFacts {
 /// `FuncId`, the program's functions compiled), adding each placed
 /// function's loops to `looped`. The build stops on a unit that does
 /// not check out against the program.
-pub(crate) fn place<F: torajs_link::format::ObjectFormat>(
+pub(super) fn place<F: torajs_link::format::ObjectFormat>(
     module: &Module,
     isa: torajs_target::Isa,
     funcs: &mut Vec<CompiledFunction>,
+    kinds: &mut Vec<Slot<'_>>,
     looped: &mut Vec<(usize, Vec<(u32, u32)>)>,
 ) -> Placed {
     let Some(bytes) = &module.linked_unit else {
         return Placed::default();
     };
     let view = linked_view(bytes);
+    let runtime_names: HashSet<_> = module
+        .funcs
+        .iter()
+        .filter(|f| f.origin.is_kernel() && f.is_declaration())
+        .map(|f| f.name.as_str())
+        .collect();
+    assert!(
+        view.rows::<FunctionRow>()
+            .all(|row| !runtime_names.contains(row.symbol)),
+        "a linked unit defines a runtime declaration"
+    );
     let slots = slots(&view, module, funcs);
     if let Err(e) = check::unit::<F>(&view, module, isa, &slots) {
         stop(&e);
     }
     let mut placed = Placed::default();
     let mut strings = Strings::of(module);
+    kinds.resize_with(funcs.len(), || Slot::Unit);
     for (u, slot) in slots.iter().enumerate() {
         let Some(slot) = *slot else { continue };
         let row = view.row::<FunctionRow>(u);
@@ -91,6 +171,7 @@ pub(crate) fn place<F: torajs_link::format::ObjectFormat>(
             .map(|r| reloc(&view, &slots, &mut strings, r))
             .collect();
         let f = &mut funcs[slot];
+        kinds[slot] = Slot::Unit;
         f.bytes = row.code.to_vec();
         f.relocs = relocs;
         f.frame = frame(&row.frame);
@@ -149,7 +230,7 @@ pub fn unit_cells_private(module: &Module) -> bool {
     let Some(fact) = view.rows::<ScanFactRow>().find(|f| f.name == CELLS_ESCAPE) else {
         stop("it records no class cell judgment");
     };
-    let placed = reached(&view, &declared(module, None));
+    let placed = reached(&view, &declared(module));
     (fact.data.as_chunks::<4>().0.iter())
         .map(|&w| u32::from_le_bytes(w) as usize)
         .all(|u| !placed.get(u).copied().unwrap_or(true))
@@ -166,12 +247,13 @@ fn stop(why: &str) -> ! {
     std::process::exit(1);
 }
 
-/// The program's declarations, by name, that a unit may fill: those
-/// whose slot `funcs` leaves empty, when given.
-fn declared<'m>(module: &'m Module, funcs: Option<&[CompiledFunction]>) -> HashMap<&'m str, usize> {
-    let empty = |i: usize| funcs.is_none_or(|f| f[i].bytes.is_empty());
-    (module.funcs.iter().enumerate())
-        .filter(|(i, f)| f.is_declaration() && empty(*i))
+/// The program's declarations, by name, that the unit may fill.
+fn declared(module: &Module) -> HashMap<&str, usize> {
+    module
+        .unit_code
+        .iter()
+        .map(|id| (id.0 as usize, &module.funcs[id.0 as usize]))
+        .filter(|(_, f)| f.is_declaration())
         .map(|(i, f)| (f.name.as_str(), i))
         .collect()
 }
@@ -203,7 +285,7 @@ fn slots(
     module: &Module,
     funcs: &mut Vec<CompiledFunction>,
 ) -> Vec<Option<usize>> {
-    let declared = declared(module, Some(funcs));
+    let declared = declared(module);
     let on = reached(view, &declared);
     (view.rows::<FunctionRow>().zip(on))
         .map(|(row, on)| {

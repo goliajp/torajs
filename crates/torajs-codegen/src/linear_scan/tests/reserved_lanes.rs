@@ -31,6 +31,7 @@ fn binary_of_params(ty: Type, op: BinOp) -> Function {
         }],
         current_origin: None,
         throw_ledger: None,
+        local: false,
         origin: Default::default(),
     }
 }

@@ -43,14 +43,8 @@ use super::regs::{gpr, xmm};
 use crate::frame::FrameLayout;
 use crate::isa::Isa;
 use crate::reg::{Fpr, Gpr};
-use crate::reloc::{CallTarget, Reloc, RelocKind};
+use crate::reloc::{AsmCallTarget as CallTarget, AsmReloc as Reloc, AsmRelocKind as RelocKind};
 use crate::unwind::Step;
-
-/// The stack probe in the Mach-O spelling every extern name of the
-/// emitters takes (`_` + the symbol). It is one of the codegen's
-/// runtime symbols, so a PE link respells it to the `__chkstk` its CRT
-/// supplies.
-pub(crate) const CHKSTK_SYM: &str = "___chkstk";
 
 /// The smallest move of rsp that takes the probe: one page.
 const PROBE_FROM: u32 = 4096;
@@ -111,7 +105,7 @@ pub(super) fn alloc_steps<C: Isa>(bytes: u32) -> impl Iterator<Item = (Insn, Opt
 }
 
 /// Puts `insns`, recording the probe's `call` (the only `call` a
-/// prologue holds) as a call site of [`CHKSTK_SYM`].
+/// prologue holds) as a call site of `__chkstk`.
 pub(super) fn put_prologue(
     code: &mut Vec<u8>,
     relocs: &mut Vec<Reloc>,
@@ -124,7 +118,9 @@ pub(super) fn put_prologue(
             relocs.push(Reloc {
                 byte_offset: u32::try_from(field).expect("a body below 4 GiB"),
                 kind: RelocKind::CallSite {
-                    target: CallTarget::Extern(CHKSTK_SYM.into()),
+                    target: CallTarget::Extern(crate::reloc::CodeRef::Helper(
+                        crate::reloc::CodegenHelper::Chkstk,
+                    )),
                 },
             });
         }

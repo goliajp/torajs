@@ -15,7 +15,7 @@ use super::{OP_SCRATCH_LHS, OP_SCRATCH_RHS, OP_SCRATCH_TMP, materialize_operand_
 use crate::isa::arm64::enc::{bl_imm26, cmp_w_imm, ldr_x_imm12, mov_x_reg, str_w_imm12, sub_w_imm};
 use crate::reg::{Gpr, Reg};
 use crate::regalloc::Assignment;
-use crate::reloc::{CallTarget, Reloc, RelocKind};
+use crate::reloc::{AsmCallTarget as CallTarget, AsmReloc as Reloc, AsmRelocKind as RelocKind};
 
 const INLINE_BIT: u32 =
     offset_of!(HeapHeader, flags) as u32 * 8 + FLAG_SUBSTR_INLINE.trailing_zeros();

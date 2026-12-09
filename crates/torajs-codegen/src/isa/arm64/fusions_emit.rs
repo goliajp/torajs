@@ -8,7 +8,7 @@ use super::fusions::Fusions;
 use super::{cmp, global_access_emit, store_pair};
 use crate::reg::Reg;
 use crate::regalloc::Assignment;
-use crate::reloc::Reloc;
+use crate::reloc::AsmReloc as Reloc;
 
 impl Fusions {
     /// True when instruction `ii` of `block` was handled here (emitted

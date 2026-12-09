@@ -2,7 +2,7 @@
 //! / FnAddr / BoxedEntryAddr. Each emits the canonical aarch64 `ADRP
 //! Xd, page(sym); ADD Xd, Xd, #pageoff(sym)` pair, with the `Page21`
 //! and `PageOff12` relocs that torajs-link patches at symbol
-//! resolution. The symbol is [`address_symbol`]'s.
+//! resolution. The symbol is [`address_ref`]'s.
 
 use torajs_core::ssa::Inst;
 
@@ -10,7 +10,7 @@ use super::{OP_SCRATCH_RESULT_GPR, write_def_spill_gpr, write_u32};
 use crate::isa::arm64::enc::{add_imm, adrp};
 use crate::reg::Gpr;
 use crate::regalloc::Assignment;
-use crate::reloc::{Reloc, RelocKind, address_symbol};
+use crate::reloc::{AsmReloc as Reloc, AsmRelocKind as RelocKind, address_ref};
 
 /// Emit `ADRP Xd, page(sym); ADD Xd, Xd, #pageoff(sym)` into `bytes`
 /// and record the matching `Page21` + `PageOff12` reloc entries.
@@ -18,7 +18,7 @@ pub(super) fn emit_adrp_add_pair(
     bytes: &mut Vec<u8>,
     relocs: &mut Vec<Reloc>,
     dst: Gpr,
-    target_sym: String,
+    target_sym: crate::reloc::CodeRef,
 ) {
     let adrp_byte_offset = bytes.len() as u32;
     relocs.push(Reloc {
@@ -44,7 +44,7 @@ pub fn emit_address_of(
     inst: &Inst,
     alloc: &Assignment,
 ) {
-    let sym = address_symbol(&inst.kind).expect("an address-of instruction");
+    let sym = address_ref(&inst.kind).expect("an address-of instruction");
     let result_vid = inst.result.expect("an address-of instruction has a result");
     let (dst, spill_off) = alloc.def_gpr(result_vid, OP_SCRATCH_RESULT_GPR);
     emit_adrp_add_pair(bytes, relocs, dst, sym);
@@ -103,7 +103,9 @@ mod tests {
                 insts: vec![
                     Inst {
                         result: Some(v0),
-                        kind: InstKind::GlobalRef("global_x".to_string()),
+                        kind: InstKind::GlobalRef(torajs_core::ssa::GlobalTarget::Data(
+                            "global_x".to_string(),
+                        )),
                         origin: None,
                     },
                     Inst {
@@ -116,6 +118,7 @@ mod tests {
             }],
             current_origin: None,
             throw_ledger: None,
+            local: false,
             origin: Default::default(),
         };
         let compiled = compile_function::<Arm64>(&func);
@@ -138,12 +141,12 @@ mod tests {
         assert_eq!(compiled.relocs.len(), 2);
         assert_eq!(compiled.relocs[0].byte_offset, 0);
         match &compiled.relocs[0].kind {
-            RelocKind::Page21 { target_sym } => assert_eq!(target_sym, "global_x"),
+            RelocKind::Page21 { target_sym } => assert_eq!(target_sym.legacy_name(), "global_x"),
             other => panic!("expected Page21 at byte 0, got {other:?}"),
         }
         assert_eq!(compiled.relocs[1].byte_offset, 4);
         match &compiled.relocs[1].kind {
-            RelocKind::PageOff12 { target_sym } => assert_eq!(target_sym, "global_x"),
+            RelocKind::PageOff12 { target_sym } => assert_eq!(target_sym.legacy_name(), "global_x"),
             other => panic!("expected PageOff12 at byte 4, got {other:?}"),
         }
 

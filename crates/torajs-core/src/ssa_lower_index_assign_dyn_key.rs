@@ -13,6 +13,7 @@
 //! hands a Symbol to the store untouched.
 
 use crate::ast::{Expr, ExprId};
+use crate::ssa::GlobalTarget;
 use crate::ssa::{Operand, Type};
 use crate::ssa_lower::LowerCtx;
 use crate::ssa_lower_index::{dict, dict_entry};
@@ -30,7 +31,7 @@ impl<'a> LowerCtx<'a> {
                 let name = n.clone();
                 let gref = self.f.append_inst(
                     self.cur_block,
-                    crate::ssa::InstKind::GlobalRef(name),
+                    crate::ssa::InstKind::GlobalRef(GlobalTarget::Data(name)),
                     Type::Ptr,
                     None,
                 );

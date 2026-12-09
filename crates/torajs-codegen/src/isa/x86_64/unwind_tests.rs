@@ -7,11 +7,11 @@
 //! addend its relocation is recorded with.
 
 use super::X86_64Win64 as W;
-use super::frame::{CHKSTK_SYM, prologue};
+use super::frame::prologue;
 use super::pop::{c_entry, c_entry_len};
 use crate::frame::FrameLayout;
 use crate::reg::{Fpr, Gpr};
-use crate::reloc::{CallTarget, Reloc, RelocKind};
+use crate::reloc::{AsmCallTarget as CallTarget, AsmReloc as Reloc, AsmRelocKind as RelocKind};
 use crate::unwind::{Prologue, Step};
 
 fn frame(alloca: u32, gprs: &[Gpr], fprs: &[Fpr], pops: u32) -> FrameLayout {
@@ -51,8 +51,11 @@ fn probes(relocs: &[Reloc]) -> Vec<u32> {
     (relocs.iter())
         .map(|r| match &r.kind {
             RelocKind::CallSite {
-                target: CallTarget::Extern(n),
-            } if n == CHKSTK_SYM => r.byte_offset,
+                target:
+                    CallTarget::Extern(crate::reloc::CodeRef::Helper(
+                        crate::reloc::CodegenHelper::Chkstk,
+                    )),
+            } => r.byte_offset,
             other => panic!("not a probe call: {other:?}"),
         })
         .collect()

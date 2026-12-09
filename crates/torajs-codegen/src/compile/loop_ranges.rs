@@ -4,7 +4,7 @@
 use torajs_core::ssa::id_hash::HashMap;
 use torajs_core::ssa::{BlockId, Function, Terminator};
 
-use crate::reloc::Reloc;
+use crate::reloc::AsmReloc as Reloc;
 
 /// A function's emitted code, its relocations and its loop byte ranges.
 pub(crate) type EmittedBody = (Vec<u8>, Vec<Reloc>, Vec<(u32, u32)>);
@@ -290,6 +290,7 @@ mod tests {
             }],
             current_origin: None,
             throw_ledger: None,
+            local: false,
             origin: Default::default(),
         }
     }

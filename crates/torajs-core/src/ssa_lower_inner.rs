@@ -348,6 +348,7 @@ fn register_toplevel_globals(
         .map(|(name, ty)| ssa::DataGlobal {
             name: name.clone(),
             ty: *ty,
+            kind: ssa::DataGlobalKind::Binding,
         })
         .collect();
     crate::ast_closure_param_tag::fn_repr::today::sigs(ast, module, fn_table, &globals);
@@ -374,17 +375,15 @@ fn push_fncell_slots(ast: &Ast, data_globals_out: &mut Vec<ssa::DataGlobal>) {
             // Rotation 599 — `__fwdrecv_` shells get the same per-name
             // slot the plain forwarders have; without it the widened
             // canonical arm would look up a global nobody emitted.
-            if name.starts_with("__forward_") || name.starts_with("__fwdrecv_") {
-                data_globals_out.push(ssa::DataGlobal {
-                    name: format!("__fncell_{name}"),
-                    ty: Type::Ptr,
-                });
-            } else {
-                data_globals_out.push(ssa::DataGlobal {
-                    name: format!("__fncell_naked_{name}"),
-                    ty: Type::Ptr,
-                });
-            }
+            let naked = !(name.starts_with("__forward_") || name.starts_with("__fwdrecv_"));
+            data_globals_out.push(ssa::DataGlobal {
+                name: ssa::GlobalTarget::fn_cell_legacy_name(name, naked),
+                ty: Type::Ptr,
+                kind: ssa::DataGlobalKind::FnCell {
+                    of: name.clone(),
+                    naked,
+                },
+            });
         }
     }
 }

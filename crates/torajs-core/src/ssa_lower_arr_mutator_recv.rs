@@ -5,6 +5,7 @@
 //! keeps what it is done to.
 
 use crate::ast::{Expr, ExprId};
+use crate::ssa::GlobalTarget;
 use crate::ssa::{InstKind, Operand, Type};
 use crate::ssa_lower::LowerCtx;
 
@@ -78,7 +79,7 @@ impl<'a> LowerCtx<'a> {
         {
             let gref = self.f.append_inst(
                 self.cur_block,
-                InstKind::GlobalRef(recv_name.to_string()),
+                InstKind::GlobalRef(GlobalTarget::Data(recv_name.to_string())),
                 Type::Ptr,
                 None,
             );

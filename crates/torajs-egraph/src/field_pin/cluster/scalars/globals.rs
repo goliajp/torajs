@@ -7,6 +7,8 @@
 //! the global, and the global's address is only ever the base of a load
 //! or a store of its one type, through a value nothing else defines.
 
+use std::borrow::Cow;
+
 use crate::id_hash::{HashMap, HashSet};
 
 use torajs_core::ssa::{
@@ -131,7 +133,7 @@ fn operand_type(f: &Function, op: &Operand) -> Type {
 /// The values of `f` a `global_ref` defines and nothing else does,
 /// with the global: a value with another def holds some other address
 /// on the path through that def.
-pub(super) fn global_refs(f: &Function) -> HashMap<ValueId, &str> {
+pub(super) fn global_refs(f: &Function) -> HashMap<ValueId, Cow<'_, str>> {
     let mut refs = refs_of(f);
     if !refs.is_empty() {
         let again = redefined(f, &refs);
@@ -141,17 +143,17 @@ pub(super) fn global_refs(f: &Function) -> HashMap<ValueId, &str> {
 }
 
 /// Every value of `f` a `global_ref` defines, with the global.
-fn refs_of(f: &Function) -> HashMap<ValueId, &str> {
+fn refs_of(f: &Function) -> HashMap<ValueId, Cow<'_, str>> {
     (f.blocks.iter().flat_map(|b| &b.insts))
         .filter_map(|i| match (&i.kind, i.result) {
-            (InstKind::GlobalRef(sym), Some(r)) => Some((r, sym.as_str())),
+            (InstKind::GlobalRef(sym), Some(r)) => Some((r, sym.legacy_name())),
             _ => None,
         })
         .collect()
 }
 
 /// The values of `refs` that `f` defines more than once.
-fn redefined(f: &Function, refs: &HashMap<ValueId, &str>) -> HashSet<ValueId> {
+fn redefined(f: &Function, refs: &HashMap<ValueId, Cow<'_, str>>) -> HashSet<ValueId> {
     let mut seen: HashSet<ValueId> = HashSet::default();
     (f.blocks.iter().flat_map(|b| &b.insts))
         .filter_map(|i| i.result.filter(|r| refs.contains_key(r)))
@@ -189,7 +191,9 @@ pub(super) fn drop_unread_refs(f: &mut Function, held: &[(Slot, Type)]) {
     }
     for block in &mut f.blocks {
         block.insts.retain(|i| match (&i.kind, i.result) {
-            (InstKind::GlobalRef(s), Some(r)) => !(syms.contains(s.as_str()) && !read.contains(&r)),
+            (InstKind::GlobalRef(s), Some(r)) => {
+                !(syms.contains(s.legacy_name().as_ref()) && !read.contains(&r))
+            }
             _ => true,
         });
     }
@@ -216,7 +220,12 @@ mod tests {
 
     /// `nodes = nodes + 1` through one `global_ref`.
     fn bump(f: &mut Function, b: BlockId) {
-        let g = f.append_inst(b, InstKind::GlobalRef(SYM.into()), Type::Ptr, None);
+        let g = f.append_inst(
+            b,
+            InstKind::GlobalRef(torajs_core::ssa::GlobalTarget::Data(SYM.into())),
+            Type::Ptr,
+            None,
+        );
         let n = f.append_inst(b, InstKind::Load(Type::I64, v(g), 0), Type::I64, None);
         let add = InstKind::BinOp(BinOp::Add, v(n), Operand::ConstI64(1));
         let a = f.append_inst(b, add, Type::I64, None);
@@ -262,7 +271,12 @@ mod tests {
     #[test]
     fn a_global_a_function_the_members_reach_names_stays_in_memory() {
         let m = module(|f, b| {
-            f.append_inst(b, InstKind::GlobalRef(SYM.into()), Type::Ptr, None);
+            f.append_inst(
+                b,
+                InstKind::GlobalRef(torajs_core::ssa::GlobalTarget::Data(SYM.into())),
+                Type::Ptr,
+                None,
+            );
         });
         assert!(!kept(&m, &[MEMBER], &none(), SYM, Type::I64));
         // unless that function never runs
@@ -277,7 +291,12 @@ mod tests {
         let mut main = Function::new("main", Type::Void);
         let p = main.add_param(Type::Obj(StructId(0)), "p");
         let b = main.add_block();
-        let g = main.append_inst(b, InstKind::GlobalRef(SYM.into()), Type::Ptr, None);
+        let g = main.append_inst(
+            b,
+            InstKind::GlobalRef(torajs_core::ssa::GlobalTarget::Data(SYM.into())),
+            Type::Ptr,
+            None,
+        );
         main.append_void(b, InstKind::Store(v(g), v(p), 40));
         main.set_term(b, Terminator::Ret(None));
         m.funcs.push(main);
@@ -285,7 +304,12 @@ mod tests {
         // read at a nonzero offset
         let mut m = module(|_, _| {});
         let f = &mut m.funcs[0];
-        let g = f.insert_inst(BlockId(0), 0, InstKind::GlobalRef(SYM.into()), Type::Ptr);
+        let g = f.insert_inst(
+            BlockId(0),
+            0,
+            InstKind::GlobalRef(torajs_core::ssa::GlobalTarget::Data(SYM.into())),
+            Type::Ptr,
+        );
         f.insert_inst(BlockId(0), 1, InstKind::Load(Type::I64, v(g), 8), Type::I64);
         assert!(!kept(&m, &[MEMBER], &none(), SYM, Type::I64));
     }
@@ -372,7 +396,7 @@ mod tests {
         let head: Vec<&InstKind> = f.blocks[0].insts.iter().map(|i| &i.kind).collect();
         assert!(matches!(head[0], InstKind::GlobalRef(_)));
         assert_eq!(head[1], &InstKind::Pinned(PinWord::Scalar(0)));
-        assert!(matches!(head[2], InstKind::GlobalRef(s) if s == SYM));
+        assert!(matches!(head[2], InstKind::GlobalRef(s) if s.legacy_name() == SYM));
         assert!(matches!(head[3], InstKind::Load(Type::I64, _, 0)));
         assert!(matches!(head[4], InstKind::ICmp(..)));
         let rest = &f.blocks[2].insts;
@@ -390,12 +414,12 @@ mod tests {
         entry(&mut f, &held());
         let k: Vec<&InstKind> = f.blocks[0].insts.iter().map(|i| &i.kind).collect();
         let res = |i: usize| f.blocks[0].insts[i].result.unwrap();
-        assert!(matches!(k[0], InstKind::GlobalRef(s) if s == SYM));
+        assert!(matches!(k[0], InstKind::GlobalRef(s) if s.legacy_name() == SYM));
         assert_eq!(k[1], &InstKind::Load(Type::I64, v(res(0)), 0));
         assert_eq!(k[2], &InstKind::PinSet(PinWord::Scalar(0), v(res(1))));
         assert!(matches!(k[3], InstKind::Call(..)));
         assert_eq!(k[4], &InstKind::Pinned(PinWord::Scalar(0)));
-        assert!(matches!(k[5], InstKind::GlobalRef(s) if s == SYM));
+        assert!(matches!(k[5], InstKind::GlobalRef(s) if s.legacy_name() == SYM));
         assert_eq!(k[6], &InstKind::Store(v(res(4)), v(res(5)), 0));
     }
 }

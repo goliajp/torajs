@@ -1,6 +1,7 @@
 //! Which namespace object fields lower as a cell over their export's
 //! global slot (`try_emit_ns_binding_field`) instead of a copy.
 
+use crate::ssa::GlobalTarget;
 use torajs_abi::dynobj::KIND_FLAG_UNDEF_UNTIL_INIT;
 use torajs_wtf8::Wtf8;
 
@@ -60,7 +61,7 @@ impl LowerCtx<'_> {
         let key = self.intern_string_literal(fname);
         let ptr = self.f.append_inst(
             self.cur_block,
-            InstKind::GlobalRef(local.clone()),
+            InstKind::GlobalRef(GlobalTarget::Data(local.clone())),
             Type::Ptr,
             None,
         );
@@ -78,7 +79,7 @@ impl LowerCtx<'_> {
         let init = if self.globals.contains_key(&flag) {
             Operand::Value(self.f.append_inst(
                 self.cur_block,
-                InstKind::GlobalRef(flag),
+                InstKind::GlobalRef(GlobalTarget::Data(flag)),
                 Type::Ptr,
                 None,
             ))

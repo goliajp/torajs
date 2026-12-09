@@ -95,6 +95,7 @@ fn collatz(halve_only: bool) -> Function {
             .collect(),
         current_origin: None,
         throw_ledger: None,
+        local: false,
         origin: Default::default(),
     }
 }

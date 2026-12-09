@@ -27,6 +27,7 @@ mod admit;
 mod argv;
 pub(crate) mod inherited;
 
+use crate::ssa::GlobalTarget;
 pub(crate) use admit::claims;
 pub(crate) use argv::{call_operands_by_name, lower_any_slot, pack_any_argv, pack_any_argv_padded};
 use torajs_rc::any_method_id;
@@ -107,9 +108,12 @@ pub(crate) fn recv_slot(ctx: &mut LowerCtx<'_>, obj: ExprId) -> Operand {
         Operand::Value(info.slot)
     } else if ctx.globals.contains_key(n) {
         let name = n.clone();
-        let gref = ctx
-            .f
-            .append_inst(ctx.cur_block, InstKind::GlobalRef(name), Type::Ptr, None);
+        let gref = ctx.f.append_inst(
+            ctx.cur_block,
+            InstKind::GlobalRef(GlobalTarget::Data(name)),
+            Type::Ptr,
+            None,
+        );
         Operand::Value(gref)
     } else {
         Operand::ConstPtrNull

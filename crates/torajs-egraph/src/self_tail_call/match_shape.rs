@@ -208,7 +208,7 @@ fn tail_probe(insts: &[Inst], throw_fid: Option<FuncId>) -> Option<(usize, Value
     if n >= 4 {
         let (g, ld) = (&insts[n - 3], &insts[n - 2]);
         if let (InstKind::GlobalRef(sym), Some(gv)) = (&g.kind, g.result)
-            && sym == THROW_ACTIVE_SYM
+            && sym.legacy_name() == THROW_ACTIVE_SYM
             && let (InstKind::Load(Type::I64, Operand::Value(p), 0), Some(t)) =
                 (&ld.kind, ld.result)
             && *p == gv

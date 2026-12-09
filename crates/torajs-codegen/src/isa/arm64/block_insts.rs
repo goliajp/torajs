@@ -7,7 +7,7 @@ use super::cold_tail::ColdTail;
 use super::inst::emit_inst_at;
 use super::{ModuleFacts, cond_flags, fusions, throw_reg_emit};
 use crate::regalloc::Assignment;
-use crate::reloc::Reloc;
+use crate::reloc::AsmReloc as Reloc;
 
 /// The instructions of `block` ahead of `end` (a sibling call, or the
 /// terminator); `slot` numbers the first as liveness does.

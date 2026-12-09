@@ -183,7 +183,7 @@ impl Scan<'_> {
                 return Some(*ty);
             }
             if let Some(name) = self.global_refs.get(&id) {
-                return self.globals.get(name).copied();
+                return self.globals.get(name.as_ref()).copied();
             }
         }
         if let Some(a) = self.data_of.get(&id) {

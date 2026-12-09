@@ -15,6 +15,7 @@
 //! the pass replaces.
 
 use super::async_setup::FrameCalls;
+use crate::ssa::GlobalTarget;
 use crate::ssa::suspend::{
     FRAME_AWAITING_OFF, FRAME_DESC_OFF, FRAME_DIRECT_OFF, FRAME_NEXT_OFF, FRAME_PARAMS_OFF,
     FRAME_RESULT_OFF, FRAME_STATE_OFF,
@@ -100,7 +101,7 @@ fn param_off(i: usize) -> u64 {
 pub(crate) fn build_wrapper(
     name: &str,
     shape: &FrameShape<'_>,
-    desc_sym: &str,
+    desc_index: u32,
     ret_repr: i64,
     intrinsics: &Intrinsics,
 ) -> ssa::Function {
@@ -124,7 +125,12 @@ pub(crate) fn build_wrapper(
     let tag = torajs_abi::Tag::AsyncFrame as i32;
     f.append_void(b, InstKind::Store(Operand::ConstI32(1), fr, 0));
     f.append_void(b, InstKind::Store(Operand::ConstI32(tag), fr, 4));
-    let desc = f.append_inst(b, InstKind::GlobalRef(desc_sym.into()), Type::Ptr, None);
+    let desc = f.append_inst(
+        b,
+        InstKind::GlobalRef(GlobalTarget::FrameDesc(desc_index)),
+        Type::Ptr,
+        None,
+    );
     f.append_void(b, InstKind::Store(Operand::Value(desc), fr, FRAME_DESC_OFF));
     f.append_void(
         b,

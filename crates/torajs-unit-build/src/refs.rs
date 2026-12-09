@@ -6,10 +6,12 @@
 //! defines, by a name only an optional runtime library defines, or not
 //! at all yet.
 
-use torajs_codegen::CompiledFunction;
-use torajs_codegen::reloc::{CallTarget, RelocKind};
-use torajs_core::ssa::{FuncId, Module, THEN_TWINS_TABLE};
+use torajs_codegen::AsmFunction;
+use torajs_codegen::reloc::{AsmCallTarget as CallTarget, AsmRelocKind as RelocKind, CodeRef};
+use torajs_core::ssa::{FuncId, GlobalTarget, Module};
 use torajs_rtimage::image::{Image, parse_overlay};
+
+mod v6;
 
 /// The kinds of reference, in the order [`Census::counts`] keeps them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -86,7 +88,7 @@ pub struct Census {
 /// and `overlays` its overlays.
 pub fn census(
     module: &Module,
-    funcs: &[(FuncId, CompiledFunction)],
+    funcs: &[(FuncId, AsmFunction)],
     (image, overlays): (&[u8], &[&[u8]]),
 ) -> Census {
     let names = Names::of(module, image, overlays);
@@ -109,20 +111,23 @@ pub fn census(
 
 /// The name a relocation targets, a declaration by its own name.
 fn target_name(module: &Module, kind: &RelocKind) -> String {
-    let name = match kind {
+    let target = match kind {
         RelocKind::CallSite { target } => match target {
-            CallTarget::Func(f) => module.funcs[f.0 as usize].name.as_str(),
-            CallTarget::Extern(name) => name,
+            CallTarget::Func(id) => return v6::target_name(module, module.func_name(*id).into()),
+            CallTarget::Extern(target) => target,
         },
         RelocKind::Page21 { target_sym }
         | RelocKind::PageOff12 { target_sym }
         | RelocKind::Pc32 { target_sym }
         | RelocKind::AbsPtr64 { target_sym } => target_sym,
     };
-    let indexed = |p: &str| (name.strip_prefix(p)).and_then(|n| n.parse::<usize>().ok());
-    match indexed("__torajs_fn_").or_else(|| indexed("__torajs_boxed_")) {
-        Some(n) => module.funcs[n].name.as_str().to_string(),
-        None => name.to_string(),
+    match target {
+        CodeRef::FnAddr(id)
+        | CodeRef::BoxedEntry(id)
+        | CodeRef::Global(GlobalTarget::FnAddr(id) | GlobalTarget::BoxedEntry(id)) => {
+            module.func_name(*id).to_string()
+        }
+        _ => v6::target_name(module, target.legacy_name()),
     }
 }
 
@@ -168,77 +173,35 @@ impl<'a> Names<'a> {
                 if !callee.is_declaration() {
                     return Ok(RefClass::Call);
                 }
-                self.declared(callee.name.as_str())
+                self.declared(*f)
             }
-            CallTarget::Extern(name) => self.declared(name),
+            CallTarget::Extern(target) => self.v6_declared(&target.legacy_name()),
         }
     }
 
     /// A function the unit only declares, by its name: tr build binds
     /// a call to it, or its `__torajs_fn_<n>` address, by that name.
-    fn declared(&self, name: &str) -> Result<RefClass, String> {
-        if name.starts_with("__vd_") {
+    fn declared(&self, id: FuncId) -> Result<RefClass, String> {
+        if self.module.fn_origin(id).is_vd_decl() {
             return Ok(RefClass::VdDecl);
         }
-        if SYNTHESIZED.contains(&name) {
-            return Ok(RefClass::Synthesized);
-        }
-        if self.in_runtime(name) {
-            return Ok(RefClass::RuntimeCall);
-        }
-        if self.in_overlay(name) {
-            return Ok(RefClass::Overlay);
-        }
-        let m = self.module;
-        if (m.unit_code.iter()).any(|f| m.funcs[f.0 as usize].name.as_str() == name) {
-            return Ok(RefClass::LinkedUnit);
-        }
-        Err(name.to_string())
+        self.v6_declared(self.module.func_name(id))
     }
 
-    fn address(&self, sym: &str) -> Result<RefClass, String> {
-        let indexed =
-            |prefix: &str| (sym.strip_prefix(prefix)).and_then(|n| n.parse::<usize>().ok());
-        let m = self.module;
-        let fn_index = indexed("__torajs_fn_").or_else(|| indexed("__torajs_boxed_"));
-        let class = if let Some(n) = fn_index {
-            // the code generator spells a declaration's address by its
-            // index too; tr build renames it to the declared name
-            let f = &m.funcs[n];
-            if f.is_declaration() {
-                return self.declared(f.name.as_str());
+    fn address(&self, target: &CodeRef) -> Result<RefClass, String> {
+        match target {
+            CodeRef::FnAddr(id)
+            | CodeRef::BoxedEntry(id)
+            | CodeRef::Global(GlobalTarget::FnAddr(id) | GlobalTarget::BoxedEntry(id)) => {
+                if self.module.funcs[id.0 as usize].is_declaration() {
+                    self.declared(*id)
+                } else {
+                    Ok(RefClass::FnAddr)
+                }
             }
-            RefClass::FnAddr
-        } else if indexed("__torajs_str_lit_").is_some() || indexed("__torajs_str_dyn_").is_some() {
-            RefClass::Str
-        } else if indexed("__torajs_baked_regex_").is_some() {
-            RefClass::BakedRegex
-        } else if m.data_globals.iter().any(|g| g.name == sym) {
-            RefClass::DataGlobal
-        } else if sym.starts_with("__fncell_") {
-            RefClass::FnCell
-        } else if sym == THEN_TWINS_TABLE {
-            RefClass::ThenTwins
-        } else if sym.starts_with("__vtable_") {
-            RefClass::Vtable
-        } else if sym.starts_with("__vd_") {
-            RefClass::VdDecl
-        } else if m.suspend_fns.iter().any(|s| s.desc_sym == sym) {
-            RefClass::FrameDesc
-        } else if m
-            .funcs
-            .iter()
-            .any(|f| !f.is_declaration() && f.name.as_str() == sym)
-        {
-            RefClass::FnAddr
-        } else if self.in_runtime(sym) {
-            RefClass::RuntimeStatic
-        } else if self.in_overlay(sym) {
-            RefClass::Overlay
-        } else {
-            return Err(sym.to_string());
-        };
-        Ok(class)
+            CodeRef::Str(_) | CodeRef::StaticStr(_) => Ok(RefClass::Str),
+            _ => self.v6_address(&target.legacy_name()),
+        }
     }
 
     /// Whether the runtime defines `name`, under the spelling of either

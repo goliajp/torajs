@@ -126,7 +126,11 @@ fn top_level_fn(body: Option<FuncId>, unit: Option<&UnitSpec>) -> ssa::Function 
         "a unit's top level cannot await"
     );
     match (body, unit) {
-        (Some(_), _) => ssa::Function::new(BODY_NAME, Type::Void),
+        (Some(_), _) => {
+            let mut body = ssa::Function::new(BODY_NAME, Type::Void);
+            body.local = true;
+            body
+        }
         (None, Some(unit)) => ssa::Function::new(unit.init_name(), Type::Void),
         (None, None) => ssa::Function::new("main", Type::I32),
     }

@@ -216,7 +216,7 @@ pub(crate) fn install(
         .collect();
     let ret_repr = ret_repr(f.ret);
     let name = f.name.clone();
-    let desc_sym = format!("__frame_desc_{index}");
+    let local = f.local;
     let shape = super::async_wrapper::FrameShape {
         params: &params,
         size_placeholder,
@@ -228,7 +228,8 @@ pub(crate) fn install(
         super::async_wrapper::build_drop(&name, &shape, intrinsics);
     module.funcs[slots.trace.0 as usize] = frame_trace(&name, &calls, &traced_params);
     let mut wrapper =
-        super::async_wrapper::build_wrapper(&name, &shape, &desc_sym, ret_repr, intrinsics);
+        super::async_wrapper::build_wrapper(&name, &shape, index as u32, ret_repr, intrinsics);
+    wrapper.local = local;
     super::async_wrapper::answer_as(&mut wrapper, module.funcs[fid.0 as usize].ret);
     module.funcs[fid.0 as usize] = wrapper;
     module.suspend_fns.push(SuspendFn {
@@ -237,7 +238,6 @@ pub(crate) fn install(
         drop: slots.drop,
         trace: slots.trace,
         traced_params,
-        desc_sym,
         size_placeholder,
         nparams: params.len() as u32,
         ret_repr,
@@ -261,6 +261,7 @@ pub(crate) fn install(
 /// word.
 fn frame_body(mut f: ssa::Function, name: &str, cancelled: crate::ssa::Kernel) -> ssa::Function {
     f.name = format!("__async_resume_{name}").into();
+    f.local = false;
     let params = std::mem::take(&mut f.params);
     let frame = f.add_param(Type::Ptr, "__frame");
     let loads = params.iter().enumerate().map(|(i, &p)| Inst {

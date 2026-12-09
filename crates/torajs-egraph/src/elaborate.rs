@@ -273,6 +273,7 @@ pub fn elaborate(
         values: func.values.clone(),
         current_origin: func.current_origin,
         throw_ledger: None,
+        local: func.local,
         origin: func.origin,
     };
     (func_out, stats)
@@ -401,6 +402,7 @@ mod tests {
             values,
             current_origin: None,
             throw_ledger: None,
+            local: false,
             origin: Default::default(),
         }
     }
@@ -418,6 +420,7 @@ mod tests {
             values,
             current_origin: None,
             throw_ledger: None,
+            local: false,
             origin: Default::default(),
         }
     }
@@ -432,6 +435,18 @@ mod tests {
         assert_eq!(out.blocks.len(), 0);
         assert_eq!(stats.emitted, 0);
         assert_eq!(stats.blocks_visited, 0);
+    }
+
+    #[test]
+    fn a_local_label_stays_local() {
+        let mut f = func(vec![], vec![]);
+        f.name = ".Lmodule_body".into();
+        f.local = true;
+        let dom = DominatorTree::compute(&f);
+        let lp = LoopAnalysis::compute(&f, &dom);
+        let mut eg = Egraph::new(0);
+        let (out, _) = elaborate(&f, &dom, &lp, &mut eg);
+        assert!(out.local);
     }
 
     #[test]
