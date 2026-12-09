@@ -70,11 +70,13 @@ pub(crate) fn returns_any_into_cell(
     let Some(ret) = ret else {
         return false;
     };
-    let cell = cell_ann(ast, ret, false);
+    // the annotation lookup scans the declarations: only an `any` return asks it
+    let mut cell: Option<bool> = None;
     let mut hit = false;
     crate::ast::walk_stmts(body, &mut |s| {
         if let Stmt::Return(Some(e)) = s {
-            hit |= (cell && any_under_as(ast, expr_types, *e))
+            hit |= (any_under_as(ast, expr_types, *e)
+                && *cell.get_or_insert_with(|| cell_ann(ast, ret, false)))
                 || (super::lit_has_any_member(ast, expr_types, *e)
                     && super::lit_member_meets(ast, expr_types, ret, *e, super::Leaf::Cell));
         }

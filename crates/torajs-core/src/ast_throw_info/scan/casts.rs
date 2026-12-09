@@ -68,13 +68,20 @@ impl Scan<'_> {
                         || lit_into_binding_casts(ast, types, (n, *value), Leaf::Cell)
                 }
                 Expr::Member { obj, name } => {
-                    // the checker types the field through its receiver, not the target
-                    let cell = cell_ty(types.get(target), true)
-                        || cell_ty(field_ty(types.get(obj), name), true)
-                        || instance_field_ann(ast, types, *obj, name)
-                            .is_some_and(|a| cell_ann(ast, &a, true));
-                    (any(value) && cell)
-                        || class_field_ann(ast, types, *obj, name).is_some_and(|a| lit(&a, *value))
+                    // the checker types the field through its receiver, not the target;
+                    // the field lookups scan the declarations, so the value goes first
+                    let cell = || {
+                        cell_ty(types.get(target), true)
+                            || cell_ty(field_ty(types.get(obj), name), true)
+                            || instance_field_ann(ast, types, *obj, name)
+                                .is_some_and(|a| cell_ann(ast, &a, true))
+                    };
+                    let lit_field = || {
+                        class_field_ann(ast, types, *obj, name)
+                            .is_some_and(|a| lit_member_meets(ast, types, &a, *value, Leaf::Cell))
+                    };
+                    (any(value) && cell())
+                        || (lit_has_any_member(ast, types, *value) && lit_field())
                 }
                 _ => false,
             },
