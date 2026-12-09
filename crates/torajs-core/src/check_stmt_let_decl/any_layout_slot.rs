@@ -71,8 +71,8 @@ fn checker_face(
     binding_layer(hold).map(|n| held_ty(ann, n))
 }
 
-/// Whether `init` is `v as T` with `v: any`.
-fn any_cast(init: ExprId, ast: &Ast, types: &HashMap<ExprId, T>) -> bool {
+/// Whether `init` is `v as T` with `v: any`, whatever `T` is.
+pub(crate) fn any_cast(init: ExprId, ast: &Ast, types: &HashMap<ExprId, T>) -> bool {
     matches!(ast.get_expr(init), Expr::As { expr, .. } if types.get(expr) == Some(&T::Any))
 }
 
@@ -91,11 +91,6 @@ pub(super) fn any_read(init: ExprId, ast: &Ast, types: &HashMap<ExprId, T>) -> b
         }
 }
 
-/// Whether `init` is `v as A[]` with `v: any`.
-pub(crate) fn any_arr_cast(init: ExprId, ast: &Ast, types: &HashMap<ExprId, T>) -> bool {
-    matches!(ast.get_expr(init), Expr::As { expr, .. } if types.get(expr) == Some(&T::Any))
-}
-
 /// The checker type of a binding of struct, function or array type
 /// `ty` whose initializer is `v as A` with `v: any`: the cast keeps the
 /// box (an `as` converts nothing; a function slot may hold a callable
@@ -105,8 +100,7 @@ pub(crate) fn any_arr_cast(init: ExprId, ast: &Ast, types: &HashMap<ExprId, T>) 
 /// `None` keeps `ty`.
 pub(crate) fn cast_face(ty: &T, init: ExprId, ast: &Ast, types: &HashMap<ExprId, T>) -> Option<T> {
     let held = match ty {
-        T::Struct(_) | T::ClassRef(_) | T::Function(..) => any_cast(init, ast, types),
-        T::Array(_) => any_arr_cast(init, ast, types),
+        T::Struct(_) | T::ClassRef(_) | T::Function(..) | T::Array(_) => any_cast(init, ast, types),
         _ => false,
     };
     held.then_some(T::Any)
@@ -117,18 +111,23 @@ pub(crate) fn cast_face(ty: &T, init: ExprId, ast: &Ast, types: &HashMap<ExprId,
 /// `init` reads, or one a later assignment stores into it (`widened`)
 /// (`super::held_any`). An array annotation converts nothing either: the
 /// value may be no array at all, and a typed or boxed-element layout
-/// could only hold one that is. So does a binding an array assertion
-/// out of `any` made `any` ([`cast_face`]): a function body reads the
-/// top-level one as a global declared with the asserted type.
+/// could only hold one that is. So does a binding [`cast_face`] made
+/// `any`, since a function body reads the top-level one as a global of
+/// another type: unannotated, of the asserted type, so only an array
+/// assertion counts; annotated, of `declared`, the type the annotation
+/// gave before [`cast_face`], so any assertion of an `any` value to a
+/// binding the lowering holds as `any` ([`value_repr`]) counts.
 pub(crate) fn holds_any(
-    ty: &T,
+    (ty, declared): (&T, &T),
     (ann, init): (Option<&str>, ExprId),
-    ast: &Ast,
-    types: &HashMap<ExprId, T>,
+    (ast, types): (&Ast, &HashMap<ExprId, T>),
     widened: bool,
 ) -> bool {
     if *ty == T::Any {
-        return any_arr_cast(init, ast, types) && matches!(types.get(&init), Some(T::Array(_)));
+        return match ann {
+            None => any_cast(init, ast, types) && matches!(types.get(&init), Some(T::Array(_))),
+            Some(_) => cast_face(declared, init, ast, types).is_some(),
+        };
     }
     let inner = match ty {
         T::Nullable(t, _) => t,
@@ -235,7 +234,7 @@ pub(crate) fn value_repr(
         return Some(t);
     }
     let Type::Arr(_) = slot else { return None };
-    if any_arr_cast(init, ast, types) || held_read(ann, init, (ast, types), widened) {
+    if any_cast(init, ast, types) || held_read(ann, init, (ast, types), widened) {
         return Some(Type::Any);
     }
     let ssa = SsaSlot(slot, arr_layouts);

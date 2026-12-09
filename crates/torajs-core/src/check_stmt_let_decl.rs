@@ -111,6 +111,7 @@ pub(crate) fn check(
             ty
         }
     };
+    let declared = final_ty.clone();
     let final_ty = widen_binding_ty(checker, ast, init, type_ann.as_deref(), final_ty);
     record_fresh_map_ty(checker, ast, init, &final_ty);
     if let SelfRef::Skeleton(provisional) = &self_ref_closure
@@ -121,10 +122,9 @@ pub(crate) fn check(
         ));
     }
     let held_any = any_layout_slot::holds_any(
-        &final_ty,
+        (&final_ty, &declared),
         (type_ann.as_deref(), init),
-        ast,
-        &checker.expr_types,
+        (ast, &checker.expr_types),
         checker.cross_type_widened.contains(&init),
     );
     checker.held_any.objects |= held_any;

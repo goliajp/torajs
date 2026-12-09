@@ -193,10 +193,9 @@ fn annotated_ty(checker: &mut Checker, ast: &Ast, ann: &str, init: ExprId) -> Op
     let widened = checker.cross_type_widened.contains(&init);
     let held = typed
         && crate::check_stmt_let_decl::any_layout_slot::holds_any(
-            &ty,
+            (&ty, &ty),
             (Some(ann), init),
-            ast,
-            &checker.expr_types,
+            (ast, &checker.expr_types),
             widened,
         );
     Some(if held { Type::Any } else { ty })
