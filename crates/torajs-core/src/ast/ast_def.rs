@@ -1270,6 +1270,8 @@ pub struct Ast {
     /// about (RFC 20260922-any-to-typed-checked-cast C1); casting it
     /// turns `strs(...oneElement)` into a TypeError.
     pub spread_filled_args: std::collections::HashSet<ExprId>,
+    /// `apply_spread_push`'s loop tests `i < n`, each to the source whose length `n` was read from.
+    pub spread_len_guards: std::collections::HashMap<ExprId, String>,
     /// The `undefined` idents `apply_default_args` mints for an ARITY HOLE — a parameter with no
     /// default sitting in front of one that has it, so the pad has to write something to reach the
     /// default behind it. §10.2.11 binds undefined at that slot, so that IS the value; what the

@@ -12,7 +12,8 @@
 //! must raise, a write that must not, a node a later desugar pass
 //! rewrites, a type the checker gives. It also holds the lowering
 //! lanes `stack_array_literals`, `regex_result_props_unread`,
-//! `regex_exec_record_callees` and `spread_filled_args`; the checker
+//! `regex_exec_record_callees`, `spread_filled_args` and
+//! `spread_len_guards` (a copied loop keeps its bounds proof); the checker
 //! reads `regex_exec_record_callees` too (it types `m.index` a number
 //! on the lane), so a specialization keeps the typing its source has.
 //!
@@ -236,6 +237,7 @@ macro_rules! with_mark_tables {
             copy set implicit_rest_arrows,
             copy set param_destr_inits,
             copy set spread_filled_args,
+            copy map spread_len_guards,
             copy map rest_packed_sites,
             copy set rest_packed_from,
             copy set twin_body_exprs,

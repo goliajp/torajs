@@ -23,7 +23,9 @@
 //! part that cannot be hoisted.
 //!
 //! - `guard_pair` recognizes the `Ident(i) < Ident(xs).length`
-//!   condition, which a loop pushes around its body.
+//!   condition, which a loop pushes around its body, and the
+//!   `i < n` test of a spread-push loop, whose `n` is the source's
+//!   length read just before the loop (`Ast::spread_len_guards`).
 //! - `stmt_taints` is the textual half: it alone decides only for a
 //!   pair no other code can reach (`num_width::bounds_evict` says
 //!   which; every other pair also needs each statement inert). It
@@ -59,6 +61,14 @@ use crate::ast::{Ast, Expr, ExprId, Stmt};
 use crate::ssa_lower::LowerCtx;
 
 /// `Ident(i) < Member(Ident(xs), "length")` → `(i, xs)`.
+///
+/// A test `apply_spread_push` recorded answers for the source it was
+/// written against: `n` is that source's length read right before the
+/// loop, and the loop body is the one append to the receiver, which
+/// never shortens the source (when it is the source, it lengthens
+/// it). So `i < n` implies `i < xs.length` every time the test holds;
+/// what may still break the pair later is the walk's to evict, as for
+/// any other guard.
 pub(crate) fn guard_pair(ast: &Ast, cond: ExprId) -> Option<(String, String)> {
     let Expr::BinOp {
         op: crate::ast::BinOp::Lt,
@@ -71,6 +81,9 @@ pub(crate) fn guard_pair(ast: &Ast, cond: ExprId) -> Option<(String, String)> {
     let Expr::Ident(i) = ast.get_expr(*left) else {
         return None;
     };
+    if let Some(xs) = ast.spread_len_guards.get(&cond) {
+        return Some((i.clone(), xs.clone()));
+    }
     let Expr::Member { obj, name } = ast.get_expr(*right) else {
         return None;
     };
