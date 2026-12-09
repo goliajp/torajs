@@ -86,6 +86,15 @@ pub(crate) fn awaited_promise_inner<'c>(
     crate::num_width::awaited_promise_inner_of(ctx.ast, ctx.expr_types, eid)
 }
 
+/// An `any` value asserted `string`: the cast keeps `null` as the Str
+/// slot's NULL and `undefined` as its sentinel instead of converting
+/// them, so whatever slot takes the answer can hold either.
+pub(crate) fn is_any_as_string(ctx: &LowerCtx<'_>, eid: ExprId) -> bool {
+    matches!(ctx.ast.get_expr(eid), Expr::As { expr, ty_ann }
+        if ty_ann == crate::ast::type_ann::kw::STRING
+            && matches!(ctx.expr_types.get(expr), Some(crate::check::Type::Any)))
+}
+
 /// RFC 20260707-undefined-sentinel-repr chunk 1 — true when a
 /// Str-typed expression may legally hold NULL (missed exec/match
 /// capture slot per the 591 NULL-means-undefined convention):

@@ -122,6 +122,12 @@ fn settle(ctx: &mut LowerCtx<'_>) {
         // undefined, and `typeof step.value` answered "string" for it.
         let mut str_fields = collect(ctx, crate::ssa_lower_nullable_guard::is_nullable_str_source);
         str_fields.extend(collect_any_nullish_writes(ctx));
+        // a field written `w as string` holds what a binding of that
+        // cast holds, NULL or the sentinel included
+        str_fields.extend(collect(
+            ctx,
+            crate::ssa_lower_nullable_guard::is_any_as_string,
+        ));
         let mut lets = collect_assigned_idents(ctx);
         lets.extend(collect_declared_idents(ctx));
         let grew = !fields.is_subset(&ctx.undefable_f64_fields)
