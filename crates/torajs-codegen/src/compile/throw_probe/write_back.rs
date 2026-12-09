@@ -115,8 +115,8 @@ mod tests {
     use super::super::ProbedCalls;
     use crate::test_support::call_to;
     use torajs_core::ssa::{
-        BlockId, FuncId, Function, IPred, InstKind, Operand, PinWord, StructId, Terminator, Type,
-        ValueId,
+        BlockId, FuncId, Function, GlobalTarget, IPred, InstKind, Operand, PinWord, RuntimeStatic,
+        StructId, Terminator, Type, ValueId,
     };
 
     fn v(x: ValueId) -> Operand {
@@ -132,7 +132,7 @@ mod tests {
         let (b0, ok, thrown) = (f.add_block(), f.add_block(), f.add_block());
         let g = f.append_inst(
             b0,
-            InstKind::GlobalRef(torajs_core::ssa::GlobalTarget::Data("nodes".into())),
+            InstKind::GlobalRef(GlobalTarget::Data("nodes".into())),
             Type::Ptr,
             None,
         );
@@ -142,14 +142,12 @@ mod tests {
         let q = f.append_inst(b0, InstKind::Pinned(PinWord::Scalar(0)), Type::I64, None);
         let h = f.append_inst(
             b0,
-            InstKind::GlobalRef(torajs_core::ssa::GlobalTarget::Data(back.into())),
+            InstKind::GlobalRef(GlobalTarget::Data(back.into())),
             Type::Ptr,
             None,
         );
         f.append_void(b0, InstKind::Store(v(q), v(h), 0));
-        let flag = InstKind::GlobalRef(torajs_core::ssa::GlobalTarget::Runtime(
-            torajs_core::ssa::RuntimeStatic::ThrowActive,
-        ));
+        let flag = InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::ThrowActive));
         let flag = f.append_inst(b0, flag, Type::Ptr, None);
         let w = f.append_inst(b0, InstKind::Load(Type::I64, v(flag), 0), Type::I64, None);
         let c = InstKind::ICmp(IPred::Ne, v(w), Operand::ConstI64(0));

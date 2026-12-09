@@ -106,8 +106,8 @@ mod tests {
     use crate::reg::Reg;
     use crate::test_support::call_to;
     use torajs_core::ssa::{
-        BinOp, Block, BlockId, FuncId, Function, IPred, Inst, InstKind, Operand, Terminator, Type,
-        ValueId, ValueInfo,
+        BinOp, Block, BlockId, FuncId, Function, GlobalTarget, IPred, Inst, InstKind, Operand,
+        RuntimeStatic, Terminator, Type, ValueId, ValueInfo,
     };
 
     fn inst(v: u32, kind: InstKind) -> Inst {
@@ -161,9 +161,7 @@ mod tests {
                         call(2),
                         inst(
                             3,
-                            InstKind::GlobalRef(torajs_core::ssa::GlobalTarget::Runtime(
-                                torajs_core::ssa::RuntimeStatic::ThrowActive,
-                            )),
+                            InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::ThrowActive)),
                         ),
                         inst(4, InstKind::Load(Type::I64, val(3), 0)),
                         inst(9, InstKind::ICmp(IPred::Ne, val(4), Operand::ConstI64(0))),

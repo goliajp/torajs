@@ -153,8 +153,8 @@ mod tests {
     use crate::reloc::{CallTarget, RelocKind};
     use crate::test_support::{call_through, call_to};
     use torajs_core::ssa::{
-        Block, BlockId, FuncId, Function, Inst, InstKind, Operand, Terminator, Type, ValueId,
-        ValueInfo,
+        Block, BlockId, FuncId, Function, GlobalTarget, Inst, InstKind, Operand, Terminator, Type,
+        ValueId, ValueInfo,
     };
 
     /// S4-A acceptance — minimal call shape:
@@ -284,9 +284,7 @@ mod tests {
                 insts: vec![
                     Inst {
                         result: Some(v0),
-                        kind: InstKind::GlobalRef(torajs_core::ssa::GlobalTarget::Data(
-                            "foo_ptr".to_string(),
-                        )),
+                        kind: InstKind::GlobalRef(GlobalTarget::Data("foo_ptr".to_string())),
                         origin: None,
                     },
                     Inst {

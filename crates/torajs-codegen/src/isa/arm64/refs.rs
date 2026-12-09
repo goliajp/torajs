@@ -60,7 +60,8 @@ mod tests {
     use crate::reg::Gpr;
     use crate::reloc::RelocKind;
     use torajs_core::ssa::{
-        Block, BlockId, Function, Inst, InstKind, Operand, Terminator, Type, ValueId, ValueInfo,
+        Block, BlockId, Function, GlobalTarget, Inst, InstKind, Operand, Terminator, Type, ValueId,
+        ValueInfo,
     };
 
     /// S4-B acceptance — GlobalRef chain to the return value:
@@ -103,9 +104,7 @@ mod tests {
                 insts: vec![
                     Inst {
                         result: Some(v0),
-                        kind: InstKind::GlobalRef(torajs_core::ssa::GlobalTarget::Data(
-                            "global_x".to_string(),
-                        )),
+                        kind: InstKind::GlobalRef(GlobalTarget::Data("global_x".to_string())),
                         origin: None,
                     },
                     Inst {

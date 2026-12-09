@@ -1,6 +1,5 @@
 use super::*;
-use torajs_core::ssa::{Block, BlockId, Inst, Type, ValueInfo};
-use torajs_core::ssa::{GlobalTarget, RuntimeStatic};
+use torajs_core::ssa::{Block, BlockId, GlobalTarget, Inst, RuntimeStatic, Type, ValueInfo};
 
 fn val(r: u32, kind: InstKind) -> Inst {
     Inst {

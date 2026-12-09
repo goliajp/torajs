@@ -349,7 +349,7 @@ fn reaches_through_buffer_calls(
 mod tests {
     use super::*;
     use crate::test_support::call_to;
-    use torajs_core::ssa::FuncId;
+    use torajs_core::ssa::{FuncId, GlobalTarget, RuntimeStatic};
 
     const BUFFER: FuncId = FuncId(7);
     const OTHER: FuncId = FuncId(8);
@@ -386,9 +386,7 @@ mod tests {
         );
         let cell = f.append_inst(
             blk,
-            InstKind::GlobalRef(torajs_core::ssa::GlobalTarget::Runtime(
-                torajs_core::ssa::RuntimeStatic::UndefCell,
-            )),
+            InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::UndefCell)),
             Type::Ptr,
             None,
         );

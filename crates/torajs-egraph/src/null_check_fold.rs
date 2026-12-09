@@ -226,7 +226,7 @@ fn loop_to_guard(
 mod tests {
     use super::*;
     use crate::test_support::call_to;
-    use torajs_core::ssa::{IPred, Terminator, Type};
+    use torajs_core::ssa::{GlobalTarget, IPred, RuntimeStatic, Terminator, Type};
 
     const CHECK: FuncId = FuncId(0);
 
@@ -235,9 +235,7 @@ mod tests {
         f.append_void(b, call_to(CHECK, vec![Operand::Value(v)]));
         let p = f.append_inst(
             b,
-            InstKind::GlobalRef(torajs_core::ssa::GlobalTarget::Runtime(
-                torajs_core::ssa::RuntimeStatic::ThrowActive,
-            )),
+            InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::ThrowActive)),
             Type::Ptr,
             None,
         );

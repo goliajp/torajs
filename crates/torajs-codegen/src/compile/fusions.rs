@@ -114,7 +114,7 @@ fn dead_refs(func: &Function, uses: &super::brfuse::Uses) -> HashSet<(u32, u32)>
 mod tests {
     use super::super::compile_function;
     use crate::isa::Arm64;
-    use torajs_core::ssa::{Function, InstKind, Operand, Terminator, Type};
+    use torajs_core::ssa::{Function, GlobalTarget, InstKind, Operand, Terminator, Type};
 
     /// ADRP, any register and page.
     fn is_adrp(w: u32) -> bool {
@@ -126,7 +126,7 @@ mod tests {
         let b = f.add_block();
         let g = f.append_inst(
             b,
-            InstKind::GlobalRef(torajs_core::ssa::GlobalTarget::Data("g".into())),
+            InstKind::GlobalRef(GlobalTarget::Data("g".into())),
             Type::Ptr,
             None,
         );

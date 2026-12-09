@@ -204,7 +204,7 @@ mod tests {
     use super::super::{body, entry, receivers};
     use super::*;
     use crate::test_support::call_to;
-    use torajs_core::ssa::{BinOp, BlockId, Inst, PinWord, StructId};
+    use torajs_core::ssa::{BinOp, BlockId, GlobalTarget, Inst, PinWord, StructId};
 
     const SYM: &str = "nodes";
     const MEMBER: FuncId = FuncId(0);
@@ -222,7 +222,7 @@ mod tests {
     fn bump(f: &mut Function, b: BlockId) {
         let g = f.append_inst(
             b,
-            InstKind::GlobalRef(torajs_core::ssa::GlobalTarget::Data(SYM.into())),
+            InstKind::GlobalRef(GlobalTarget::Data(SYM.into())),
             Type::Ptr,
             None,
         );
@@ -273,7 +273,7 @@ mod tests {
         let m = module(|f, b| {
             f.append_inst(
                 b,
-                InstKind::GlobalRef(torajs_core::ssa::GlobalTarget::Data(SYM.into())),
+                InstKind::GlobalRef(GlobalTarget::Data(SYM.into())),
                 Type::Ptr,
                 None,
             );
@@ -293,7 +293,7 @@ mod tests {
         let b = main.add_block();
         let g = main.append_inst(
             b,
-            InstKind::GlobalRef(torajs_core::ssa::GlobalTarget::Data(SYM.into())),
+            InstKind::GlobalRef(GlobalTarget::Data(SYM.into())),
             Type::Ptr,
             None,
         );
@@ -307,7 +307,7 @@ mod tests {
         let g = f.insert_inst(
             BlockId(0),
             0,
-            InstKind::GlobalRef(torajs_core::ssa::GlobalTarget::Data(SYM.into())),
+            InstKind::GlobalRef(GlobalTarget::Data(SYM.into())),
             Type::Ptr,
         );
         f.insert_inst(BlockId(0), 1, InstKind::Load(Type::I64, v(g), 8), Type::I64);

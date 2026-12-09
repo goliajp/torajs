@@ -110,7 +110,9 @@ fn repeats_a_symbol(func: &Function) -> bool {
 mod tests {
     use super::*;
     use crate::test_support::{call_through, call_to};
-    use torajs_core::ssa::{BinOp, Block, BlockId, FuncId, Inst, SigId, Type, ValueInfo};
+    use torajs_core::ssa::{
+        BinOp, Block, BlockId, FuncId, GlobalTarget, Inst, SigId, Type, ValueInfo,
+    };
 
     fn val(r: u32, kind: InstKind) -> Inst {
         Inst {
@@ -133,7 +135,7 @@ mod tests {
     }
 
     fn sym(s: &str) -> InstKind {
-        InstKind::GlobalRef(torajs_core::ssa::GlobalTarget::Data(s.into()))
+        InstKind::GlobalRef(GlobalTarget::Data(s.into()))
     }
 
     fn load(p: u32) -> InstKind {

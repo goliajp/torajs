@@ -35,11 +35,10 @@
 //! read is foldable only once that arm has been folded away.
 
 use crate::id_hash::{HashMap, HashSet};
-use torajs_core::ssa::{GlobalTarget, RuntimeStatic};
 
 use torajs_core::ssa::{
-    BlockId, Function, IPred, Inst, InstKind, Module, Operand, THROW_ACTIVE_SYM, Terminator, Type,
-    ValueId, visit_value_operands,
+    BlockId, Function, GlobalTarget, IPred, Inst, InstKind, Module, Operand, RuntimeStatic,
+    THROW_ACTIVE_SYM, Terminator, Type, ValueId, visit_value_operands,
 };
 
 use crate::branch_fold::sweep_unreachable_blocks;
@@ -446,9 +445,7 @@ mod tests {
     fn probe(f: &mut Function, b: BlockId, then_blk: BlockId, else_blk: BlockId) {
         let p = f.append_inst(
             b,
-            InstKind::GlobalRef(torajs_core::ssa::GlobalTarget::Runtime(
-                torajs_core::ssa::RuntimeStatic::ThrowActive,
-            )),
+            InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::ThrowActive)),
             Type::Ptr,
             None,
         );

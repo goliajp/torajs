@@ -3,11 +3,10 @@
 //! the calls inside the cluster sent to the bodies.
 
 use crate::id_hash::{HashMap, HashSet};
-use torajs_core::ssa::{GlobalTarget, RuntimeStatic};
 
 use torajs_core::ssa::{
-    BlockId, CallTarget, FuncId, Function, IPred, InstKind, Operand, PinWord, Terminator, Type,
-    ValueId, rewrite_value_operands,
+    BlockId, CallTarget, FuncId, Function, GlobalTarget, IPred, InstKind, Operand, PinWord,
+    RuntimeStatic, Terminator, Type, ValueId, rewrite_value_operands,
 };
 
 use super::{aliases, passes_own, words};

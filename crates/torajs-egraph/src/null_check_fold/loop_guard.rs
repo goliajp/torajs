@@ -330,7 +330,7 @@ mod tests {
     use super::super::str_reads::{STR_IS_LATIN1, STR_LEN_OFF};
     use super::*;
     use crate::test_support::call_to;
-    use torajs_core::ssa::{BinOp, Block, FuncId, Type, ValueInfo};
+    use torajs_core::ssa::{BinOp, Block, FuncId, GlobalTarget, RuntimeStatic, Type, ValueInfo};
 
     fn v(i: u32) -> Operand {
         Operand::Value(ValueId(i))
@@ -405,9 +405,7 @@ mod tests {
                         },
                         mk(
                             12,
-                            InstKind::GlobalRef(torajs_core::ssa::GlobalTarget::Runtime(
-                                torajs_core::ssa::RuntimeStatic::ThrowActive,
-                            )),
+                            InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::ThrowActive)),
                         ),
                         mk(13, InstKind::Load(Type::I64, v(12), 0)),
                         mk(14, InstKind::ICmp(IPred::Ne, v(13), Operand::ConstI64(0))),
@@ -417,10 +415,7 @@ mod tests {
                 blk(
                     3,
                     vec![
-                        mk(
-                            2,
-                            InstKind::GlobalRef(torajs_core::ssa::GlobalTarget::Data("U".into())),
-                        ),
+                        mk(2, InstKind::GlobalRef(GlobalTarget::Data("U".into()))),
                         mk(3, InstKind::ICmp(IPred::Eq, v(0), v(2))),
                     ],
                     cbr(3, 2, 4),

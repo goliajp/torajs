@@ -4,8 +4,9 @@
 //! record, where the field here holds the addend itself: the two agree
 //! when the field, read as the addend, is put back to 0.
 
-use torajs_core::ssa::GlobalTarget;
-use torajs_core::ssa::{FuncId, Inst, InstKind, Operand, StringId, Terminator, Type, ValueId};
+use torajs_core::ssa::{
+    FuncId, GlobalTarget, Inst, InstKind, Operand, StringId, Terminator, Type, ValueId,
+};
 use torajs_x86::{Gpr as X, Mem, lea_rm, mov_mr};
 
 use super::X86_64;

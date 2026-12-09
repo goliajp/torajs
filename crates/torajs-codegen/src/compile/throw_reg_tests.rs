@@ -6,10 +6,9 @@ use crate::reg::Gpr;
 use crate::reloc::{AsmCallTarget as CallTarget, AsmReloc as Reloc, AsmRelocKind as RelocKind};
 use crate::test_support::call_to;
 use torajs_core::ssa::{
-    BinOp, BlockId, FuncId, Function, IPred, Inst, InstKind, Module, Operand, Terminator, Type,
-    ValueId,
+    BinOp, BlockId, FuncId, Function, GlobalTarget, IPred, Inst, InstKind, Module, Operand,
+    RuntimeStatic, Terminator, Type, ValueId,
 };
-use torajs_core::ssa::{GlobalTarget, RuntimeStatic};
 
 const THROWER: FuncId = FuncId(0);
 const PASSER: FuncId = FuncId(1);

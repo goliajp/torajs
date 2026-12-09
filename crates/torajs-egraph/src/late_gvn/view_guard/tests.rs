@@ -1,6 +1,5 @@
 use super::*;
-use torajs_core::ssa::{BinOp, Inst, StructId, ValueInfo};
-use torajs_core::ssa::{GlobalTarget, RuntimeStatic};
+use torajs_core::ssa::{BinOp, GlobalTarget, Inst, RuntimeStatic, StructId, ValueInfo};
 
 fn v(i: u32) -> Operand {
     Operand::Value(ValueId(i))

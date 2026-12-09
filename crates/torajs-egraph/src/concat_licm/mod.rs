@@ -301,7 +301,7 @@ fn retarget(term: &mut Terminator, from: BlockId, to: BlockId) {
 mod tests {
     use super::*;
     use crate::test_support::call_to;
-    use torajs_core::ssa::{Block, IPred, Type, ValueInfo};
+    use torajs_core::ssa::{Block, GlobalTarget, IPred, RuntimeStatic, Type, ValueInfo};
 
     fn decl(name: &str) -> Function {
         Function {
@@ -612,9 +612,7 @@ mod tests {
         f.blocks[1].insts.extend([
             mk(
                 Some(6),
-                InstKind::GlobalRef(torajs_core::ssa::GlobalTarget::Runtime(
-                    torajs_core::ssa::RuntimeStatic::ThrowActive,
-                )),
+                InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::ThrowActive)),
             ),
             mk(Some(7), InstKind::Load(Type::I64, v(6), 0)),
             mk(
