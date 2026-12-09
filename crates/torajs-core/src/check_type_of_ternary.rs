@@ -16,10 +16,13 @@
 //! 3. **Branch unification** — `unify_ternary` widens one side to
 //!    `Nullable<T>` when the other is `T` or `Null`. Common pattern
 //!    with optional params: `x === null ? default : x` where
-//!    then=T and else=Nullable<T>.
+//!    then=T and else=Nullable<T>. An empty array literal takes the
+//!    other side's array type ([`empty_arm`]).
 
 use crate::ast::{Ast, ExprId};
 use crate::check::{Checker, Type, js_truthy_acceptable, unify_ternary};
+
+pub(crate) mod empty_arm;
 
 pub(crate) fn check(
     checker: &mut Checker,
@@ -127,6 +130,9 @@ pub(crate) fn check(
     // consumers read the any lanes) — bun runs the program either
     // way. Builtin-backed refs keep the reject below.
     if let Some(joined) = crate::check_type_compare::class_join(ast, &t, &e) {
+        return Ok(joined);
+    }
+    if let Some(joined) = empty_arm::join(checker, ast, (then_branch, &t), (else_branch, &e)) {
         return Ok(joined);
     }
     match unify_ternary(&t, &e) {
