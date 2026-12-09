@@ -39,6 +39,7 @@ use crate::ssa::{InstKind, Operand, Terminator, Type};
 use crate::ssa_lower::LowerCtx;
 
 mod coerce;
+mod coerce_any;
 
 use coerce::coerce_to_ret;
 
