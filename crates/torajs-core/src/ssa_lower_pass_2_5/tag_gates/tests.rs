@@ -301,3 +301,94 @@ fn a_kept_test_follows_its_blocks_when_earlier_ones_go() {
         .collect();
     assert_eq!(at, [(0, 2, 3, 4), (1, 4, 5, 6)]);
 }
+
+/// A class's release fn testing a cell of each of `sids` in turn, each
+/// test as `emit_release` leaves it: the class tag load and compare,
+/// branching to the walk and to a miss leg that releases the cell by
+/// its row.
+fn class_release_fn(m: &mut Module, sids: &[u32]) -> (FuncId, Vec<BlockId>) {
+    let mut f = Function::new("__drop_X", Type::Void);
+    let p = Operand::Value(f.add_param(Type::Ptr, "p"));
+    let mut cur = f.add_block();
+    let mut tests = Vec::new();
+    for _ in sids {
+        let (test, own, miss, after) = (f.add_block(), f.add_block(), f.add_block(), f.add_block());
+        f.set_term(cur, Terminator::Br(test));
+        let tag = InstKind::Load(Type::I32, p, crate::ssa_lower::OBJ_CLASS_TAG_OFF);
+        let tag = Operand::Value(f.append_inst(test, tag, Type::I32, None));
+        let hit = InstKind::ICmp(IPred::Eq, tag, Operand::ConstI32(1));
+        let hit = Operand::Value(f.append_inst(test, hit, Type::Bool, None));
+        f.set_term(
+            test,
+            Terminator::CondBr {
+                cond: hit,
+                then_blk: own,
+                else_blk: miss,
+            },
+        );
+        f.set_term(own, Terminator::Br(after));
+        f.append_void(
+            miss,
+            InstKind::call(CallTarget::post_settle(BY_ROW_FN), vec![p]),
+        );
+        f.set_term(miss, Terminator::Br(after));
+        tests.push(test);
+        cur = after;
+    }
+    f.set_term(cur, Terminator::Ret(None));
+    let fid = FuncId(m.funcs.len() as u32);
+    m.funcs.push(f);
+    (fid, tests)
+}
+
+#[test]
+fn a_class_release_test_of_an_open_sid_reads_the_type_tag_and_misses_by_header() {
+    use crate::ssa_lower_emit_drop_value::class_drop_fill::{DropHooks, Hook, Test};
+    let mut m = module();
+    let (fid, tests) = class_release_fn(&mut m, &[0, 1, 2]);
+    // sid 2's test was proven: its branch fixed, its compare swept
+    let f = &mut m.funcs[fid.0 as usize];
+    f.blocks[tests[2].0 as usize].insts.clear();
+    if let Terminator::CondBr { cond, .. } = &mut f.blocks[tests[2].0 as usize].term {
+        *cond = Operand::ConstBool(true);
+    }
+    let hook = |sid: u32| Hook {
+        fid,
+        sid,
+        test: Test::Tag,
+        blk: tests[sid as usize],
+    };
+    let hooks = DropHooks {
+        hooks: vec![hook(0), hook(1), hook(2)],
+        tags: HashMap::new(),
+        class_sids: Default::default(),
+        names: HashMap::new(),
+    };
+    let mut late = Late::new(frees(&m));
+    late.holds = vec![Holds::Own, Holds::Any, Holds::Any];
+    assert_eq!(harden_class_drops(&mut m, &hooks, &late), [(fid, 1)]);
+    let f = &m.funcs[fid.0 as usize];
+    let calls = |to: FuncId| {
+        let insts = f.blocks.iter().flat_map(|b| &b.insts);
+        insts
+            .filter(|i| matches!(&i.kind, InstKind::Call(c, _) if c.fid() == to))
+            .count()
+    };
+    assert_eq!((calls(BY_ROW_FN), calls(BY_HEADER_FN)), (2, 1));
+    let masks = |b: BlockId| {
+        let insts = f.blocks[b.0 as usize].insts.iter();
+        insts
+            .filter(|i| {
+                matches!(
+                    i.kind,
+                    InstKind::BinOp(BinOp::And, _, Operand::ConstI32(0xFFFF))
+                )
+            })
+            .count()
+    };
+    assert_eq!(
+        tests.iter().map(|b| masks(*b)).collect::<Vec<_>>(),
+        [0, 1, 0]
+    );
+    assert_eq!(f.blocks[tests[0].0 as usize].insts.len(), 2);
+}

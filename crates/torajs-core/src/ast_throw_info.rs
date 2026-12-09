@@ -96,6 +96,7 @@ pub(crate) fn fn_throw_info(
         called: sc.called,
         nonint_read: sc.nonint_read,
         code_write: sc.code_write,
+        cell_site: sc.cell_site,
     }
 }
 
@@ -103,6 +104,7 @@ impl Scan<'_> {
     pub(crate) fn expr(&mut self, eid: ExprId) {
         let ast = self.ast;
         self.code_write |= keyed::spells_reflect_set(ast, eid);
+        self.cell_site |= self.cell_meets(eid);
         match ast.get_expr(eid) {
             // an element is built by a factory call, which may throw
             Expr::Jsx(el) => {
@@ -293,17 +295,6 @@ impl Scan<'_> {
             | Expr::Null
             | Expr::Uninit
             | Expr::Regex { .. } => {}
-        }
-    }
-
-    fn object_lit(&mut self, fields: &[(crate::ast::PropKey, ExprId)]) {
-        for (k, e) in fields {
-            self.direct |= shapes::spread_runs_getters(self.ast, self.expr_types, k, *e);
-            // a spread copies its source's fields as the source's own reads
-            // would take them
-            let spread = crate::check_type_of_object_lit::spread_omit_set(k).is_some();
-            self.direct |= spread && struct_read::struct_read_raises(self.cross, *e, None);
-            self.expr(*e);
         }
     }
 }

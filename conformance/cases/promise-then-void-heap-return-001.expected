@@ -1,0 +1,11 @@
+class cls
+object 4
+array 3 3
+map 3
+set 2
+date 86400000
+regexp ab+ true
+nullable null
+promise 8
+catch class caught
+catch map 26

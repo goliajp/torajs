@@ -53,6 +53,28 @@ pub(crate) fn try_dispatch_d(
     if let Some(op) = crate::ssa_lower_call_str_regex_methods::try_lower(ctx, callee, args) {
         return Some(op);
     }
+    // interim-shape-check: an element whose static type fits its callback slot is no test site
+    let held = crate::ssa_lower_assign_slot_fit::interim_hof_elem(ctx, callee);
+    let outer = std::mem::replace(&mut ctx.interim_hof_elem, held);
+    let op = array_methods(ctx, eid, callee, args);
+    ctx.interim_hof_elem = outer;
+    if op.is_some() {
+        return op;
+    }
+    // `f.call(thisArg, ...)` on a fn-typed VALUE: thisArg drops, rest replays the value-callee arms.
+    if let Some(op) = crate::ssa_lower_call_fn_call_value::try_lower(ctx, eid, callee, args) {
+        return Some(op);
+    }
+    callable_value(ctx, eid, callee, args)
+}
+
+/// The string and array method arms, the higher-order ones among them.
+fn array_methods(
+    ctx: &mut LowerCtx<'_>,
+    eid: ExprId,
+    callee: ExprId,
+    args: &[ExprId],
+) -> Option<Operand> {
     // M6.1 — `<recv>.<method>(args)` for String / Substr / Array stdlib slice (ssa_lower_str sidekick).
     if let Some(v) = crate::ssa_lower_str::try_lower_method_call(ctx, eid, callee, args) {
         return Some(v);
@@ -70,14 +92,7 @@ pub(crate) fn try_dispatch_d(
         return Some(op);
     }
     // M6.2 — `xs.{map|filter|reduce|reduceRight|forEach}(fn[, init?])` carve-out.
-    if let Some(op) = crate::ssa_lower_call_arr_ho::try_lower(ctx, eid, callee, args) {
-        return Some(op);
-    }
-    // L3b ⑥ — `f.call(thisArg, ...)` on a fn-typed VALUE: thisArg drops, rest replays the value-callee arms.
-    if let Some(op) = crate::ssa_lower_call_fn_call_value::try_lower(ctx, eid, callee, args) {
-        return Some(op);
-    }
-    callable_value(ctx, eid, callee, args)
+    crate::ssa_lower_call_arr_ho::try_lower(ctx, eid, callee, args)
 }
 
 /// The callable-value calls, the last arms of the stage.

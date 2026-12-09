@@ -27,6 +27,7 @@
 
 use crate::ast::{Ast, Expr, ExprId};
 use crate::check::{Checker, Type};
+use crate::check_type_of_call_array_push_unshift::refused_face;
 
 pub(crate) fn try_match(
     checker: &mut Checker,
@@ -81,6 +82,12 @@ pub(crate) fn try_match(
             continue;
         }
         crate::check::face_slots::record_elem_store(checker, ast, &inner, (*aid, &aty));
+        let face = (aty == Type::Any).then(|| refused_face(checker, ast, &inner, *aid));
+        if let Some(f) = face.flatten() {
+            return Some(Err(format!(
+                "Array.{m_name} item {i}: expected element type {inner:?}, got {f:?}"
+            )));
+        }
         let admitted = if aty == Type::Any {
             any_ok
         } else {

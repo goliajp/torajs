@@ -1,0 +1,11 @@
+lit map true 1 1
+lit date true 5
+ret map true 1 1
+ret date true 7
+method field set true 2 true
+object field date true 9
+class field map true 1 3
+undefined true true true undefined undefined undefined
+null true true true object object object
+ret promise true
+then 4

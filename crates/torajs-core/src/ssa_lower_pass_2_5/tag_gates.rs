@@ -42,11 +42,13 @@ use super::drop_proofs::reach;
 
 mod any_cell;
 mod arrays;
+mod class_drops;
 pub(super) mod outline;
 mod trim;
 
 use any_cell::{emit_own_struct, harden, retest};
 pub(super) use arrays::settle_arrays;
+pub(super) use class_drops::{harden_class_drops, print as print_class_drops};
 use outline::{Frees, Late};
 pub(super) use trim::trim;
 

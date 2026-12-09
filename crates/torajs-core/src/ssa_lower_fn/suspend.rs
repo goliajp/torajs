@@ -11,7 +11,9 @@
 //!   under a static `Promise<T>`). The suspension answers the settled
 //!   cell, and its value is read in the inner lane like the draining
 //!   read does (`ssa_lower_member_promise_value`), a rejection raising
-//!   through the read;
+//!   through the read; under a nullable promise type the slot's null or
+//!   undefined is first turned into a cell fulfilled with it
+//!   (`nullable`);
 //! - an object the await is typed as (`check::awaited`: its type has
 //!   no `then` and the program is proven to give no object one): a
 //!   promise cell under a type that lies (an inferred slot that took
@@ -47,6 +49,7 @@ mod cancel;
 mod frame_step;
 mod held;
 mod in_place;
+mod nullable;
 mod object;
 mod read;
 mod stray;
@@ -82,23 +85,41 @@ fn lower_await_value(ctx: &mut LowerCtx<'_>, eid: ExprId, obj: ExprId) -> Operan
     {
         return v;
     }
-    if pv::detect_obj_is_builtin_promise(ctx, obj) {
-        let src = ctx.lower_expr(obj);
-        // an element of an array the `any` side reached is held as
-        // `any`, whatever that side stored: PromiseResolve takes it
-        let held_any = matches!(ctx.operand_ty(&src), Type::Any);
-        if !ctx.expr_transfers_ownership(obj) {
-            let ty = if held_any { Type::Any } else { Type::Promise };
-            ctx.emit_owned_result_inc(src, ty);
-        }
-        let inner = inner_lane(ctx, eid, obj);
-        if held_any {
-            return await_any_in(ctx, src, inner.unwrap_or(Type::Any), false);
-        }
-        let undef = pv::undef_cell_slot(ctx, obj, inner.as_ref());
-        return await_cell(ctx, src, Some(obj), inner, undef, false);
-    }
+    let nullish = nullable::promise_nullish(ctx, obj);
+    let detected = pv::detect_obj_is_builtin_promise(ctx, obj);
     let op = ctx.lower_expr(obj);
+    if let Some(n) = nullish
+        && ctx.operand_ty(&op) == Type::Promise
+    {
+        return nullable::await_nullable(ctx, eid, obj, op, n);
+    }
+    if detected {
+        await_detected(ctx, eid, obj, op)
+    } else {
+        await_lowered(ctx, eid, obj, op)
+    }
+}
+
+/// The await of `src`, the lowered operand `obj` that names a built-in
+/// promise by its binding, its call or its type.
+fn await_detected(ctx: &mut LowerCtx<'_>, eid: ExprId, obj: ExprId, src: Operand) -> Operand {
+    // an element of an array the `any` side reached is held as
+    // `any`, whatever that side stored: PromiseResolve takes it
+    let held_any = matches!(ctx.operand_ty(&src), Type::Any);
+    if !ctx.expr_transfers_ownership(obj) {
+        let ty = if held_any { Type::Any } else { Type::Promise };
+        ctx.emit_owned_result_inc(src, ty);
+    }
+    let inner = inner_lane(ctx, eid, obj);
+    if held_any {
+        return await_any_in(ctx, src, inner.unwrap_or(Type::Any), false);
+    }
+    let undef = pv::undef_cell_slot(ctx, obj, inner.as_ref());
+    await_cell(ctx, src, Some(obj), inner, undef, false)
+}
+
+/// The await of the lowered operand `op` of `obj`, by its SSA type.
+fn await_lowered(ctx: &mut LowerCtx<'_>, eid: ExprId, obj: ExprId, op: Operand) -> Operand {
     match ctx.operand_ty(&op) {
         Type::Promise => {
             if !ctx.expr_transfers_ownership(obj) {

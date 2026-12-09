@@ -69,6 +69,7 @@ pub(crate) fn declare_on_demand(
     module: &mut Module,
     fn_table: &mut crate::ssa::FnTable,
     ast: &crate::ast::Ast,
+    interim: bool,
 ) {
     declare_members(module, fn_table, ast);
     declare_own(module, fn_table, ast);
@@ -82,11 +83,21 @@ pub(crate) fn declare_on_demand(
         &[Type::Any, Type::Str],
         Type::Void,
     );
+    // interim-shape-check: goes with `ssa_lower_assign_slot_fit::interim_shape_check`, declared
+    // only where the throw scan found a tested cell slot, so no other program's functions renumber
+    if interim {
+        let params = [Type::Any, Type::I64, Type::Str];
+        declare_intrinsic(module, fn_table, INTERIM_CHECK_CELL, &params, Type::Void);
+    }
 }
 
 /// The check of an `any` value written into a function slot
 /// (`ssa_lower_checked_cast`).
 pub(crate) const CHECK_FN: &str = "__torajs_anyv_check_fn";
+
+/// interim-shape-check: the check of an `any` value written into a
+/// single-family heap slot (`ssa_lower_assign_slot_fit::interim_shape_check`).
+pub(crate) const INTERIM_CHECK_CELL: &str = "__torajs_anyv_interim_check_cell";
 
 /// The object cast of a plan with an optional member among its fields,
 /// which the emitters find by name (`ssa_lower_checked_cast::plan_emit`,

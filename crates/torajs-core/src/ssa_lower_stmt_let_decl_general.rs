@@ -171,10 +171,7 @@ pub(crate) fn record_binding_flags(
     // to undefined while `typeof bare` still said "string". The
     // nullable-annotation arm below covers the case where the program
     // did say so. An `any` cast `as string` converts the same way.
-    let any_as_string = matches!(ctx.ast.get_expr(init), Expr::As { expr, ty_ann }
-        if ty_ann == kw::STRING
-            && matches!(ctx.expr_types.get(expr), Some(crate::check::Type::Any)));
-    if any_as_string
+    if crate::ssa_lower_nullable_guard::is_any_as_string(ctx, init)
         || type_ann.is_some_and(|a| a.as_str() == kw::STRING)
             && matches!(ctx.expr_types.get(&init), Some(crate::check::Type::Any))
     {

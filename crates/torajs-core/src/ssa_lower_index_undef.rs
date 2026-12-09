@@ -6,6 +6,7 @@
 use crate::ssa::{BlockId, IPred, InstKind, Operand, Terminator, Type, ValueId};
 use crate::ssa::{GlobalTarget, RuntimeStatic};
 use crate::ssa_lower::LowerCtx;
+use crate::ssa_lower_binop_null_undef::undef_cell_sym;
 use crate::ssa_lower_undef_f64_source::F64_UNDEF_SENTINEL_BITS;
 
 pub(crate) mod recv;
@@ -20,41 +21,36 @@ pub(crate) fn oob_undef_value(
     elem_ty: Type,
 ) -> (Operand, bool) {
     let mut oob_throws = false;
+    // An element whose slot spells `undefined` with an immortal cell
+    // answers that cell: the Str cell for a string, the Substr-shaped
+    // one for a view (a split product's element, the value an
+    // out-of-range string index answers too), the generic cell for a
+    // pointer or a bare function — what a `find` / `pop` miss on the
+    // same array answers. Reading past the end is the same question
+    // (§10.4.2.1), so it takes the same exit rather than the
+    // RangeError below. Static cell: the result slot's scope drop
+    // no-ops.
+    //
+    // Emitted into `oob_blk` rather than through
+    // `str_undef_sentinel_for`, which appends at `cur_block`: a
+    // constant out-of-range index folds the first compare away and
+    // takes that block with it, leaving the reference with no
+    // definition (`nested[-1]` aborted the compile).
+    // An inline element has no cell of its own; its view takes the
+    // generic cell, so a field read through it raises as on a cell.
+    let cell = undef_cell_sym(elem_ty)
+        .or_else(|| matches!(elem_ty, Type::Inline(_)).then_some(RuntimeStatic::UndefCell));
+    if let Some(sym) = cell {
+        let sentinel = ctx.f.append_inst(
+            oob_blk,
+            InstKind::GlobalRef(GlobalTarget::Runtime(sym)),
+            elem_ty,
+            None,
+        );
+        return (Operand::Value(sentinel), false);
+    }
     let oob_val: Operand = match elem_ty {
-        Type::Str => {
-            let sentinel = ctx.f.append_inst(
-                oob_blk,
-                InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::StrUndefCell)),
-                Type::Str,
-                None,
-            );
-            Operand::Value(sentinel)
-        }
         Type::F64 => Operand::ConstF64(f64::from_bits(F64_UNDEF_SENTINEL_BITS)),
-        // A pointer-shaped element spells `undefined` with the generic
-        // immortal cell, which is how a `find` / `pop` miss on the same
-        // array has answered since RFC 20260722 chunk B. Reading past
-        // the end is the same question (§10.4.2.1), so it takes the
-        // same exit rather than the RangeError below — `q.find(miss)`
-        // answered `undefined` while `q[5]` on that very array threw.
-        // Static cell: the result slot's scope drop no-ops.
-        //
-        // Emitted into `oob_blk` rather than through
-        // `str_undef_sentinel_for`, which appends at `cur_block`: a
-        // constant out-of-range index folds the first compare away and
-        // takes that block with it, leaving the reference with no
-        // definition (`nested[-1]` aborted the compile).
-        // An inline element has no cell of its own; its view takes the
-        // same cell, so a field read through it raises as on a cell.
-        t if t.spells_undef_with_generic_cell() || matches!(t, Type::Inline(_)) => {
-            let sentinel = ctx.f.append_inst(
-                oob_blk,
-                InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::UndefCell)),
-                elem_ty,
-                None,
-            );
-            Operand::Value(sentinel)
-        }
         // The promoted bool read spells `undefined` as the tag every
         // tagged value already uses for it.
         Type::Bool => {

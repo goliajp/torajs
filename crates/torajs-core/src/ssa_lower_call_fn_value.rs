@@ -145,6 +145,11 @@ impl<'a> LowerCtx<'a> {
                 // the slot's own spellings
                 ArgConv::AnyToPtr => {
                     let exp = expected.expect("a conversion has a parameter");
+                    // interim-shape-check: drop once no parameter of a heap type is passed an `any` value
+                    use crate::ssa_lower_assign_slot_fit::{interim_check_pass, interim_elem_fits};
+                    if !interim_elem_fits(self, i.checked_sub(sig_skip), exp) {
+                        interim_check_pass(self, exp, a);
+                    }
                     out.push(crate::ssa_lower_assign_slot_fit::any_into_pointer_slot(
                         self, exp, a,
                     ));

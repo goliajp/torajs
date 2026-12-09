@@ -78,7 +78,8 @@ pub(crate) fn run(
         (&throws, &cross),
     );
     let may_throw =
-        crate::ssa_lower::throw_calls::Predicted::new(throws.may_throw, throws.props_run_code);
+        crate::ssa_lower::throw_calls::Predicted::new(throws.may_throw, throws.props_run_code)
+            .with_interim(throws.interim);
     let arr_head_pinned =
         arr_head_census::program_pins_arr_head(ast, expr_types, &dead_twins, ctor_runs_code);
     let mut value_class_names =

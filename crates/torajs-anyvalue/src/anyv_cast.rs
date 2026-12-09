@@ -247,6 +247,9 @@ pub unsafe extern "C" fn __torajs_anyv_check_fn(v: AnyValue, site: *const u8) {
     unsafe { reject(v, site) };
 }
 
+// declared after the code above so its panic locations keep their lines
+mod interim;
+
 #[cfg(test)]
 mod tests {
     use super::*;

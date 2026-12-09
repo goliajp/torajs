@@ -97,6 +97,12 @@ fn lower_return_value(ctx: &mut LowerCtx, eid: crate::ast::ExprId) -> Operand {
     // the next allocation's bytes (`x199`) on the second use, where
     // the uncast `return s` is correct.
     let src_eid = crate::ssa_lower_return_borrow::peel_passthrough(ctx.ast, eid);
+    // A converting cast's answer carries its own stake: retaining it
+    // for the inner read leaked a minted string and incremented the
+    // bits of a boolean (`return v as boolean` crashed on `true`).
+    if src_eid != eid && crate::ssa_lower_return_borrow::cast_answers_fresh(ctx, eid, &v) {
+        return v;
+    }
     // A return routed through a `finally` parks its value and leaves;
     // the frames outside the try are released at the finally tail, ONE
     // site shared by every return that came through it. A moved mark

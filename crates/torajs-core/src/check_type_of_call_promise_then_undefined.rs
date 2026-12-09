@@ -8,7 +8,7 @@
 
 use crate::ast::{Ast, Expr, ExprId};
 use crate::check::{Checker, Type};
-use crate::check_type_of_call_promise_then::promise_of;
+use crate::check_type_of_call_promise_then::{promise_of, settles_fn};
 
 /// P10.2-A1.1 (resumed-session 2026-05-21) —
 /// `Promise<Undefined>.then(cb)` / `.catch(cb)`. The
@@ -28,8 +28,10 @@ use crate::check_type_of_call_promise_then::promise_of;
 /// (*)(int64_t)` either way; a 0-arg cb just ignores
 /// its argument slot.
 ///
-/// cb return U: primitive (Number / String / Boolean)
-/// → Promise<U>; Void / Undefined → Promise<Undefined>.
+/// cb return U: Void / Undefined → Promise<Undefined>;
+/// a function, or a promise of one, is still refused
+/// (`settles_fn`); any other value → Promise<U>, which
+/// §27.2.5.4 does not bound.
 ///
 /// Both closure-typed and simple-fn-typed cb shapes
 /// are accepted at this layer; ssa_lower's existing
@@ -69,17 +71,16 @@ pub(crate) fn try_then_undefined(
                 && params.len() <= 1
             {
                 let result_inner = match &**ret {
-                    Type::Number | Type::String | Type::Boolean => (**ret).clone(),
                     Type::Void | Type::Never | Type::Undefined => Type::Undefined,
-                    // Chunk 607's ret fallback types un-sniffable cbs
-                    // as `() => Any` — the then-result is Promise<Any>
-                    // (the existing P10.7 Any lane).
-                    Type::Any => Type::Any,
-                    other => {
+                    other
+                        if settles_fn(other)
+                            || matches!(other, Type::Promise(v) if settles_fn(v)) =>
+                    {
                         return Some(Err(format!(
                             "Promise.{m_name} on Promise<Undefined>: cb return must be Number / String / Boolean / Void / Undefined, got {other:?}"
                         )));
                     }
+                    other => other.clone(),
                 };
                 return Some(Ok(promise_of(&result_inner)));
             }

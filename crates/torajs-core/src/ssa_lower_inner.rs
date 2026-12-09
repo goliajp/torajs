@@ -133,7 +133,7 @@ fn lower_once(
     // every user FnDecl, with Pass 0.4 folded in; see
     // [`crate::ssa_lower_pass_1::run`] for the W1 / W4 widening.
     let pass1 = crate::ssa_lower_pass_1::run(
-        ast,
+        (ast, may_throw.interim_declared()),
         &mut module,
         &mut fn_table,
         &aliases,

@@ -1112,7 +1112,17 @@ mod tests {
         0
     }
     #[unsafe(no_mangle)]
-    pub unsafe extern "C" fn __torajs_throw_type_error(_msg: *const core::ffi::c_char) {}
+    pub unsafe extern "C" fn __torajs_throw_type_error(_msg: *const core::ffi::c_char) {
+        TYPE_ERRORS.with(|n| n.set(n.get() + 1));
+    }
+    thread_local! {
+        static TYPE_ERRORS: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+    }
+    /// How many TypeErrors this thread recorded, for a test that asks
+    /// whether a kernel rejected its value.
+    pub(crate) fn type_errors() -> usize {
+        TYPE_ERRORS.with(|n| n.get())
+    }
     #[unsafe(no_mangle)]
     pub unsafe extern "C" fn __torajs_throw_eval_error(_msg: *const core::ffi::c_char) {}
     /// RFC 20260719-ns-static-value-reify — the ns-static dispatch

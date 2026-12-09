@@ -15,6 +15,9 @@ use crate::ssa_lower::LowerCtx;
 pub(crate) struct Predicted {
     fns: HashSet<String>,
     props_run_code: bool,
+    /// interim-shape-check: the functions, and whether the top level,
+    /// the scan found handing an `any` value to a tested cell slot.
+    interim: (HashSet<String>, bool),
 }
 
 impl Predicted {
@@ -22,6 +25,34 @@ impl Predicted {
         Self {
             fns,
             props_run_code,
+            interim: (HashSet::new(), false),
+        }
+    }
+
+    /// [`Self::new`] with the scan's interim-shape-check answer.
+    pub(crate) fn with_interim(self, interim: (HashSet<String>, bool)) -> Self {
+        Self { interim, ..self }
+    }
+
+    /// interim-shape-check: whether the program holds a tested cell slot
+    /// the scan found, so the test's kernel is declared.
+    pub(crate) fn interim_declared(&self) -> bool {
+        self.interim.1 || !self.interim.0.is_empty()
+    }
+
+    /// interim-shape-check: how a cell slot test in the function `name`
+    /// (`top`: the function the top level lowers into) stands with the
+    /// callers' throw checks: `checked` where the scan found the test,
+    /// `checked-other` where the function raises for another reason (its
+    /// callers check all the same), `unpredicted` where no caller checks
+    /// and the test is not emitted.
+    pub(crate) fn interim_gate(&self, name: &str, top: bool) -> &'static str {
+        let (fns, top_found) = &self.interim;
+        let found = if top { *top_found } else { fns.contains(name) };
+        match (found, top || self.fns.contains(name)) {
+            (true, _) => "checked",
+            (false, true) => "checked-other",
+            (false, false) => "unpredicted",
         }
     }
 

@@ -85,6 +85,36 @@ impl LowerCtx<'_> {
             *block = self.cur_block;
             return (settled, false);
         }
+        let gate = (slot_ty == Type::Str && self.operand_ty(&val) == Type::Any)
+            .then(|| crate::ssa_lower_assign_slot_fit::interim_gate(self));
+        if let Some(gate) = gate {
+            crate::boundary_census::note("TT", self.f.name.as_str(), Some(eid), gate);
+        }
+        if gate.is_some_and(|g| g.starts_with("checked")) {
+            // interim-shape-check: drop once the checker no longer types the result of a `&&`,
+            // `||` or `??` whose arm may be any value as `string`. The arm is a string or a
+            // nullish value in the Str slot's own spelling, or a TypeError where it joins
+            crate::boundary_census::note_ty("C7", self.f.name.as_str(), Some(eid), Type::Str);
+            let tok = (self.owned_temp_ty(eid, &val)).map(|ty| self.push_throw_temp(val, ty));
+            let site = crate::ssa_lower_checked_cast::site_line(
+                crate::ssa_lower_checked_cast::CastSlot::Assign,
+                "string",
+            );
+            let site = Operand::Value(self.intern_string_literal(site.as_str()));
+            let owned = self.f.append_inst(
+                self.cur_block,
+                InstKind::call(self.intrinsics.anyv_cast_str_or_undef, vec![val, site]),
+                Type::Str,
+                None,
+            );
+            self.check_kernel();
+            if let Some(tok) = tok {
+                self.pop_throw_temp(tok);
+            }
+            self.release_owned_temp(eid, &val);
+            *block = self.cur_block;
+            return (Operand::Value(owned), true);
+        }
         if slot_ty != Type::Str || self.operand_ty(&val) != Type::Substr {
             return (val, false);
         }

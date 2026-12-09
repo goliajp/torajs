@@ -15,8 +15,10 @@
 //! the name, not promoted to a data global and not exported. Its
 //! element class is then walked like any other member, with the only
 //! uses of the container that keep it: `C.length`, `C[e].length`,
-//! `C.push([])`, `C.push(M)` and `C[e] = M` with `M` a connectable
-//! name, and `const r = C[e]` (an alias edge). Any other use of the
+//! `C[e] = M`, a store by the container's own `push`, `unshift`,
+//! `fill` or `splice` whose stored arguments are each `[]` or `M`
+//! (`fill` and `splice` only with their value dropped), with `M` a
+//! connectable name, and `const r = C[e]` (an alias edge). Any other use of the
 //! container — a bare value, another method, a length store, a nested
 //! element write — poisons the class, and so does an occurrence of
 //! the container the statement walk never reached (a class body the
@@ -25,9 +27,11 @@
 
 use std::cell::RefCell;
 use std::collections::HashSet;
+use std::ops::Range;
 
 use super::let_owned_elems_names::AliasNames;
 use super::{Ast, Expr, ExprId, Stmt};
+use crate::num_width::container_methods::{stores, written_positions};
 
 /// An array of owned-string arrays.
 pub(super) fn is_nest_ann(ann: Option<&str>) -> bool {
@@ -98,26 +102,62 @@ pub(super) fn element_class<'a>(ast: &Ast, names: &'a AliasNames, eid: ExprId) -
     }
 }
 
-/// The slot a node stores a bare value into, by name, and the value:
-/// `t = v`, `C[e] = v`, `C.push(v)`.
+/// `R.m(args)` with `m` a method that stores some of its arguments,
+/// as they are, into the elements of the receiver itself (push,
+/// unshift, fill, splice): the receiver, the method, the arguments and
+/// the positions of the stored ones. A product-writing method
+/// (`toSpliced`, `with`) leaves the receiver as it was, and `concat`
+/// stores no position as it is.
+fn elem_store<'a>(
+    ast: &'a Ast,
+    e: &'a Expr,
+) -> Option<(ExprId, &'a str, &'a [ExprId], Range<usize>)> {
+    let Expr::Call { callee, args } = e else {
+        return None;
+    };
+    let Expr::Member { obj, name } = ast.get_expr(*callee) else {
+        return None;
+    };
+    stores(name).filter(|s| s.array_elems && s.in_place)?;
+    Some((*obj, name, args, written_positions(ast, name, args)))
+}
+
+/// The slots a node stores a bare value into, by name, and the values:
+/// `t = v`, `C[e] = v`, and every stored argument of `C.push(...)`,
+/// `C.unshift(...)`, `C.fill(v, ...)` and `C.splice(i, n, ...)`. An
+/// empty `[]` among those needs no class of its own, so it gives no
+/// edge.
 pub(super) fn edge_slot<'a>(
     ast: &'a Ast,
     names: &'a AliasNames,
     e: &'a Expr,
-) -> Option<(&'a str, ExprId)> {
+) -> Vec<(&'a str, ExprId)> {
     match e {
         Expr::Assign { target, value } => match ast.get_expr(*target) {
-            Expr::Ident(t) => Some((t.as_str(), *value)),
-            _ => element_class(ast, names, *target).map(|c| (c, *value)),
+            Expr::Ident(t) => vec![(t.as_str(), *value)],
+            _ => element_class(ast, names, *target)
+                .map(|c| (c, *value))
+                .into_iter()
+                .collect(),
         },
-        Expr::Call { callee, args } if args.len() == 1 => match ast.get_expr(*callee) {
-            Expr::Member { obj, name } if name == "push" => {
-                container(ast, names, *obj).map(|c| (c, args[0]))
-            }
-            _ => None,
-        },
-        _ => None,
+        _ => {
+            let Some((obj, _, args, written)) = elem_store(ast, e) else {
+                return Vec::new();
+            };
+            let Some(c) = container(ast, names, obj) else {
+                return Vec::new();
+            };
+            args[written]
+                .iter()
+                .filter(|a| !is_empty_array(ast, **a))
+                .map(|a| (c, *a))
+                .collect()
+        }
     }
+}
+
+fn is_empty_array(ast: &Ast, eid: ExprId) -> bool {
+    matches!(ast.get_expr(eid), Expr::Array(els) if els.is_empty())
 }
 
 /// The walk of one container's element class: the container's name,
@@ -190,17 +230,59 @@ pub(super) fn container_use(
             let index = n.element(ast, *obj)?;
             Some(name != "length" || walk(index))
         }
-        Expr::Call { callee, args } => match ast.get_expr(*callee) {
-            Expr::Member { obj, name }
-                if name == "push" && args.len() == 1 && n.is_c(ast, *obj) =>
-            {
-                let empty = matches!(ast.get_expr(args[0]), Expr::Array(els) if els.is_empty());
-                Some(!empty && (!alias(n.class, args[0]) || walk(args[0])))
-            }
-            _ => None,
-        },
+        Expr::Call { .. } => store_call(ast, eid, n, alias, walk, false),
         _ => None,
     }
+}
+
+/// [`container_use`] for the expression of an expression statement,
+/// whose value is dropped: a store whose answer is the container or
+/// the removed elements hands nothing on there.
+pub(super) fn container_stmt_use(
+    ast: &Ast,
+    eid: ExprId,
+    n: &Nest<'_>,
+    alias: &dyn Fn(&str, ExprId) -> bool,
+    walk: &dyn Fn(ExprId) -> bool,
+) -> Option<bool> {
+    store_call(ast, eid, n, alias, walk, true)
+}
+
+/// A store into the container by one of its own methods: kept when
+/// every stored argument is an empty `[]` or an edge into the element
+/// class, and no other argument poisons. `push` and `unshift` answer
+/// the new length (§23.1.3.23, §23.1.3.37), so their value may go
+/// anywhere; `fill` answers the container itself (§23.1.3.7) and
+/// `splice` an array of the removed elements (§23.1.3.31), so theirs
+/// is a name of the container or of its elements the walk cannot
+/// follow, and only a `dropped` value keeps them.
+fn store_call(
+    ast: &Ast,
+    eid: ExprId,
+    n: &Nest<'_>,
+    alias: &dyn Fn(&str, ExprId) -> bool,
+    walk: &dyn Fn(ExprId) -> bool,
+    dropped: bool,
+) -> Option<bool> {
+    let (obj, name, args, written) = elem_store(ast, ast.get_expr(eid))?;
+    if !n.is_c(ast, obj) {
+        return None;
+    }
+    if !dropped && !answers_length(name) {
+        return Some(true);
+    }
+    let kept = args.iter().enumerate().all(|(i, a)| {
+        if !written.contains(&i) {
+            !walk(*a)
+        } else {
+            is_empty_array(ast, *a) || (alias(n.class, *a) && !walk(*a))
+        }
+    });
+    Some(!kept)
+}
+
+fn answers_length(name: &str) -> bool {
+    matches!(name, "push" | "unshift")
 }
 
 /// `const r = C[e]` (unwrapped): an alias edge into the element class,
@@ -270,6 +352,42 @@ mod tests {
             "{HEAD}const p = lines[0].split(',')\nrows.push(p)\nconst r = rows[2]\nconsole.log(r.join('|'))\n"
         ));
         assert_eq!(got, (true, 0));
+    }
+
+    #[test]
+    fn stores_by_the_containers_own_methods_keep_views() {
+        for store in [
+            "rows.unshift(p)",
+            "rows.fill(p)",
+            "rows.fill(p, 0, rows.length)",
+            "rows.splice(rows.length, 0, p)",
+            "rows.splice(1, 0, p, q)",
+            "rows.push(p, q)",
+            "rows.push(p, [])",
+            "const n = rows.push(p)",
+        ] {
+            let got = census(&format!(
+                "{HEAD}const p = lines[0].split(',')\nconst q = lines[1].split(',')\n{store}\n\
+                 rows.splice(0, 1)\nconst r = rows[1]\nconsole.log(r.join('|'))\n"
+            ));
+            assert_eq!(got, (true, 0), "{store}");
+        }
+    }
+
+    #[test]
+    fn a_used_answer_of_fill_or_splice_poisons() {
+        for store in [
+            "const q = rows.fill(p)",
+            "const gone = rows.splice(0, 1, p)",
+            "throw rows.fill(p)",
+            "const more = [p]\nrows.splice(0, 0, ...more)",
+            "rows.push(p, rows)",
+        ] {
+            let got = census(&format!(
+                "{HEAD}const p = lines[0].split(',')\n{store}\nconst r = rows[1]\nconsole.log(r.join('|'))\n"
+            ));
+            assert_eq!(got, (false, 1), "{store}");
+        }
     }
 
     #[test]

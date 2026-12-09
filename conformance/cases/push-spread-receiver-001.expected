@@ -1,0 +1,11 @@
+o.push 3
+o.push 4
+p.push 3 3
+o.push 3
+o.push 3
+c.push 3
+array 4 9,1,2,3
+object 3
+bag 3
+inner 3
+outer 4 9,1,2,3

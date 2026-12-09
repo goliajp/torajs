@@ -241,6 +241,8 @@ pub(crate) fn emit_arg_conv(
             cell
         }
         ArgConv::AnyToPtr => {
+            // interim-shape-check: drop once no parameter of a heap type is passed an `any` value
+            crate::ssa_lower_assign_slot_fit::interim_check_pass(ctx, expected, op);
             crate::ssa_lower_assign_slot_fit::any_into_pointer_slot(ctx, expected, op)
         }
     }

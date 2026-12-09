@@ -1,0 +1,12 @@
+true T false
+false F true
+1 T false
+0 F true
+"x" T false
+"" F true
+null F true
+{"a":1} T false
+7.5
+3 abc
+own mem
+6000

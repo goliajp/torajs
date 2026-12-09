@@ -27,13 +27,18 @@ impl Query<'_> {
             .is_some_and(|names| alias_edge(ast, names, target, value).is_some())
     }
 
-    /// A store of a bare value along an alias edge: `t = v`, `C[e] = v`,
-    /// `C.push(v)`.
-    fn alias_store(&self, ast: &Ast, e: ExprId) -> bool {
-        self.aliases.is_some_and(|names| {
-            nest::edge_slot(ast, names, ast.get_expr(e))
-                .is_some_and(|(t, v)| alias_edge(ast, names, t, v).is_some())
-        })
+    /// The values a node stores along alias edges, when it gives at
+    /// least one edge and every edge connects: `t = v`, `C[e] = v`, the
+    /// stored arguments of `C.push(...)` and the other stores by the
+    /// container's own methods.
+    fn alias_store(&self, ast: &Ast, e: ExprId) -> Option<Vec<ExprId>> {
+        let names = self.aliases?;
+        let edges = nest::edge_slot(ast, names, ast.get_expr(e));
+        (!edges.is_empty()
+            && edges
+                .iter()
+                .all(|(t, v)| alias_edge(ast, names, t, *v).is_some()))
+        .then(|| edges.into_iter().map(|(_, v)| v).collect())
     }
 }
 
@@ -96,8 +101,13 @@ fn expr_writes(ast: &Ast, eid: ExprId, q: &Query<'_>) -> bool {
                 return true;
             }
             // the whole array handed to a callee: an escape, unless the
-            // callee is a container's push along an alias edge
-            if args.iter().any(|a| is_bare(ast, *a, x)) && !q.alias_store(ast, eid) {
+            // callee is a container's store and the argument goes along
+            // one of its alias edges
+            let stored = q.alias_store(ast, eid).unwrap_or_default();
+            if args
+                .iter()
+                .any(|a| is_bare(ast, *a, x) && !stored.contains(a))
+            {
                 return true;
             }
             expr_writes(ast, *callee, q) || args.iter().any(|a| expr_writes(ast, *a, q))
@@ -121,7 +131,7 @@ fn expr_writes(ast: &Ast, eid: ExprId, q: &Query<'_>) -> bool {
             // the layout. The same edge, seen from the value side, is
             // then no escape either.
             let rebound = is_x(*target);
-            let alias = q.alias_store(ast, eid);
+            let alias = q.alias_store(ast, eid).is_some();
             // the whole array stored anywhere: an escape
             target_is_through_x
                 || ((rebound || is_bare(ast, *value, x)) && !alias)
@@ -197,7 +207,19 @@ fn expr_writes(ast: &Ast, eid: ExprId, q: &Query<'_>) -> bool {
 pub(super) fn stmt_writes(ast: &Ast, s: &Stmt, q: &Query<'_>) -> bool {
     let x = q.x;
     match s {
-        Stmt::Expr(e) | Stmt::Throw(e) => expr_writes(ast, *e, q),
+        // an expression statement drops its value; a thrown one is used
+        Stmt::Expr(e) => {
+            if let Some(n) = q.nest
+                && let Some(v) =
+                    nest::container_stmt_use(ast, *e, n, &|t, v| q.alias(ast, t, v), &|e| {
+                        expr_writes(ast, e, q)
+                    })
+            {
+                return v;
+            }
+            expr_writes(ast, *e, q)
+        }
+        Stmt::Throw(e) => expr_writes(ast, *e, q),
         // the whole array yielded, returned, or bound again: an escape
         // — the receiver is typed by its own annotation
         Stmt::Yield(e) | Stmt::YieldInto { value: e, .. } => {

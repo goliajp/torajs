@@ -88,6 +88,35 @@ pub(crate) fn held_elem_decl(c: &crate::check::Checker, ann: Option<&str>, ty: &
     }
 }
 
+/// The element type the binding `name`, declared `ann` with `init` and
+/// typed `ty`, keeps for its element reads ([`held_elem_of`]): the one
+/// [`held_elem_decl`] gives it, or, for an array pattern's group temp
+/// over a read of a held array (`const [p] = c` with `c: string[]`
+/// holding an `any` value), the element type that array declares. The
+/// temp steps the value into an `any[]`
+/// (`crate::check_stmt_let_decl_destr_lane`), so `p` is refused what an
+/// element of `c` is.
+pub(crate) fn note_elem_decl(
+    c: &mut crate::check::Checker,
+    ast: &crate::ast::Ast,
+    (name, ann, init): (&str, Option<&str>, crate::ast::ExprId),
+    ty: &T,
+) -> Option<T> {
+    let stepped = ann.is_none() && c.iter_destr_srcs.contains_key(&init);
+    let el = held_elem_decl(c, ann, ty).or_else(|| {
+        let group = stepped && matches!(ty, T::Array(el) if **el == T::Any);
+        match super::face::face(c, ast, init).filter(|_| group)? {
+            T::Array(el) => Some(*el),
+            _ => None,
+        }
+    })?;
+    c.held_any.elems = true;
+    if c.scopes.len() == 1 {
+        (c.held_any.elem_globals).insert(name.to_string(), el.clone());
+    }
+    Some(el)
+}
+
 /// The element type [`held_elem_decl`] gave the binding `obj` names.
 pub(crate) fn held_elem_of<'c>(
     c: &'c crate::check::Checker,

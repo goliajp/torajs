@@ -34,7 +34,8 @@ anyv_check_fn \
 anyv_class_get anyv_class_register anyv_compare_pair anyv_construct anyv_construct_spread \
 anyv_ctor_register anyv_ctorany_register anyv_define_props_source_gate anyv_forin_keys \
 anyv_freeze anyv_from_entries anyv_get_proto_of_any anyv_heritage_check anyv_incr_slot \
-anyv_incr_value anyv_invoke_recv_first anyv_is_extensible anyv_is_frozen anyv_is_sealed \
+anyv_incr_value anyv_interim_check_cell \
+anyv_invoke_recv_first anyv_is_extensible anyv_is_frozen anyv_is_sealed \
 anyv_json_gap_str anyv_json_stringify anyv_json_stringify_exotic_obj anyv_json_stringify_full \
 anyv_json_stringify_gap anyv_json_stringify_keyed anyv_json_stringify_value anyv_loose_eq \
 anyv_number_ctor anyv_obj_rest anyv_or_default anyv_own_entries anyv_own_keys anyv_own_keys_all \

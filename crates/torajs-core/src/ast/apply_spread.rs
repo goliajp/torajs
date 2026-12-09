@@ -60,17 +60,18 @@ struct Rewrite {
 /// spells it pays nothing. `spread_callee_wrap` asks the same
 /// question, so the bare fn names those sites leave behind reach the
 /// runtime lane as closure cells.
-fn iteration_hook_stands_this_down(ast: &Ast) -> bool {
-    crate::builtin_proto_shadow::collect_shadowed_builtin_methods(ast).iterator_hook_written()
-}
-
+///
+/// The same scan answers the push walk's question about a patched
+/// `Array.prototype.push` — the one the checker asks of its own
+/// snapshot of this module.
 pub fn apply_spread_args(ast: &mut Ast) {
-    if iteration_hook_stands_this_down(ast) {
+    let shadowed = crate::builtin_proto_shadow::collect_shadowed_builtin_methods(ast);
+    if shadowed.iterator_hook_written() {
         return;
     }
     super::apply_spread_hoist::apply_spread_hoist(ast);
     super::apply_spread_math::apply_math_min_max_spread(ast);
-    super::apply_spread_push::apply_spread_push(ast);
+    super::apply_spread_push::apply_spread_push(ast, &shadowed);
     // Map: callee name -> fixed user-param count. Rest-param callees
     // are skipped (apply_rest_args already consumed their spread
     // call sites); closure-shape FnDecls (`__env` first param) are
@@ -224,7 +225,7 @@ pub fn apply_spread_args(ast: &mut Ast) {
         let Expr::Ident(src_name) = ast.get_expr(*expr) else {
             continue;
         };
-        if !evident.contains(src_name) {
+        if !evident.contains(ast, src_name) {
             continue;
         }
         let k = prefix.len();

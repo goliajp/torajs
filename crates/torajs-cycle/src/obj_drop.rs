@@ -57,6 +57,10 @@ pub unsafe extern "C" fn __torajs_obj_drop_rc(p: *mut c_void) {
     if p.is_null() {
         return;
     }
+    debug_assert!(
+        unsafe { has_class_row(p) },
+        "__torajs_obj_drop_rc: the cell is no class instance with a layout row"
+    );
     if unsafe { __torajs_rc_dec(p) } == 0 {
         // Still referenced — a potential cycle root (the typed path
         // buffers here too). The buffer's walkability test refuses a
@@ -82,6 +86,23 @@ pub unsafe extern "C" fn __torajs_obj_drop_rc(p: *mut c_void) {
     } else {
         unsafe { free_class_cell(p) };
     }
+}
+
+/// `p` is a struct cell whose class tag names a row of the table: a
+/// cell of another kind keeps other data where the class tag sits.
+///
+/// # Safety
+/// `p` is a live heap block with the universal `HeapHeader`.
+unsafe fn has_class_row(p: *mut c_void) -> bool {
+    use crate::layout::{__torajs_n_class_layouts, OBJ_CLASS_TAG_OFF, TAG_OBJ};
+    if unsafe { (*(p as *const HeapHeader)).type_tag } != TAG_OBJ {
+        return false;
+    }
+    let tag = unsafe { *((p as *const u8).add(OBJ_CLASS_TAG_OFF) as *const u32) };
+    #[allow(clippy::deref_addrof)]
+    // the raw read keeps one spelling for the extern and the test static
+    let n = unsafe { *(&raw const __torajs_n_class_layouts) };
+    (1..=n).contains(&tag)
 }
 
 #[cfg(test)]

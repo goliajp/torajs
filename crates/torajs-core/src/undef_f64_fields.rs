@@ -122,6 +122,13 @@ fn settle(ctx: &mut LowerCtx<'_>) {
         // undefined, and `typeof step.value` answered "string" for it.
         let mut str_fields = collect(ctx, crate::ssa_lower_nullable_guard::is_nullable_str_source);
         str_fields.extend(collect_any_nullish_writes(ctx));
+        str_fields.extend(collect_dyn_key_nullish_writes(ctx));
+        // a field written `w as string` holds what a binding of that
+        // cast holds, NULL or the sentinel included
+        str_fields.extend(collect(
+            ctx,
+            crate::ssa_lower_nullable_guard::is_any_as_string,
+        ));
         let mut lets = collect_assigned_idents(ctx);
         lets.extend(collect_declared_idents(ctx));
         let grew = !fields.is_subset(&ctx.undefable_f64_fields)
@@ -217,6 +224,83 @@ fn collect_any_nullish_writes(ctx: &LowerCtx<'_>) -> HashSet<PropKey> {
             )
         {
             out.insert(PropKey::from(name));
+        }
+    }
+    out
+}
+
+/// Field names a computed-key write of null / undefined (or a value of
+/// unknown type) can land on. The runtime store puts NULL or the Str
+/// sentinel into whichever `string` slot the key names, and the key is
+/// known only then: a write through a struct or class receiver can
+/// reach every `string` field of that type, and one through an `any`
+/// receiver every `string` field a read names, or only the numeric
+/// ones when the key is a number (a typed array's element write is
+/// one, and it reaches no struct). A literal key names its field
+/// outright (the struct receivers' literal keys lower as member writes
+/// and are collected there).
+fn collect_dyn_key_nullish_writes(ctx: &LowerCtx<'_>) -> HashSet<PropKey> {
+    use crate::check::Type;
+    let mut out = HashSet::new();
+    let (mut through_any, mut numeric_through_any) = (false, false);
+    for id in 0..ctx.ast.exprs.len() {
+        let eid = crate::ast::ExprId(id as u32);
+        let Expr::Assign { target, value } = ctx.ast.get_expr(eid) else {
+            continue;
+        };
+        let Expr::Index { obj, index } = ctx.ast.get_expr(*target) else {
+            continue;
+        };
+        if !matches!(
+            ctx.expr_types.get(value),
+            Some(Type::Null | Type::Undefined | Type::Any | Type::Nullable(..)) | None
+        ) {
+            continue;
+        }
+        let key = crate::ast::literal_prop_key(ctx.ast, *index);
+        match (ctx.expr_types.get(obj), key) {
+            (Some(Type::Any), Some(k)) => {
+                out.insert(k);
+            }
+            (Some(Type::Any), None) if ctx.expr_types.get(index) == Some(&Type::Number) => {
+                numeric_through_any = true
+            }
+            (Some(Type::Any), None) => through_any = true,
+            (Some(Type::Struct(fields)), None) => {
+                let strs = fields.iter().filter(|(_, t)| *t == Type::String);
+                out.extend(strs.map(|(n, _)| n.clone()));
+            }
+            (Some(Type::ClassRef(c)), None) => {
+                if let Some(crate::ssa::Type::Obj(sid)) = ctx.aliases.get(c) {
+                    let layout = &ctx.struct_layouts[sid.0 as usize];
+                    let strs = layout.iter().filter(|(_, t)| *t == crate::ssa::Type::Str);
+                    out.extend(strs.map(|(n, _)| n.clone()));
+                }
+            }
+            _ => {}
+        }
+    }
+    if !(through_any || numeric_through_any) {
+        return out;
+    }
+    for id in 0..ctx.ast.exprs.len() {
+        let eid = crate::ast::ExprId(id as u32);
+        if !matches!(ctx.expr_types.get(&eid), Some(Type::String)) {
+            continue;
+        }
+        match ctx.ast.get_expr(eid) {
+            Expr::Member { name, .. } if through_any => {
+                out.insert(PropKey::from(name));
+            }
+            Expr::Index { obj, index } => {
+                let numeric = matches!(ctx.ast.get_expr(*index), Expr::Number(_));
+                if through_any || numeric {
+                    let read =
+                        crate::ssa_lower_nullable_guard::literal_field_read(ctx, *obj, *index);
+                    out.extend(read);
+                }
+            }
+            _ => {}
         }
     }
     out

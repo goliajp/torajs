@@ -117,7 +117,7 @@ pub(crate) struct Pass1 {
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn run(
-    ast: &Ast,
+    (ast, interim): (&Ast, bool),
     module: &mut Module,
     fn_table: &mut crate::ssa::FnTable,
     aliases: &HashMap<String, Type>,
@@ -135,7 +135,7 @@ pub(crate) fn run(
     let mut fn_dflt_lits: HashMap<FuncId, Vec<Option<crate::ssa_lower_boxed_entry::DfltLit>>> =
         HashMap::new();
 
-    crate::ssa_lower_intrinsics_any_cast::declare_on_demand(module, fn_table, ast);
+    crate::ssa_lower_intrinsics_any_cast::declare_on_demand(module, fn_table, ast, interim);
     crate::ssa_lower_index::dict::declare(module, fn_table, ast);
     crate::ssa_lower_member_fn_intro::fn_ctor::declare(module, fn_table, ast);
     crate::ssa_lower_intrinsics_date::perf::declare(module, fn_table, ast);

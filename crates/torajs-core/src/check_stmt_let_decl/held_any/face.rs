@@ -13,7 +13,7 @@
 //! (`super::declared_face`).
 
 use super::face_class::member_face;
-use super::held_heap::heap_base;
+use super::held_heap::{heap_base, held_array};
 use crate::ast::{Ast, BinOp, Expr, ExprId, UnaryOp};
 use crate::check::{Checker, DiagPush, Type};
 
@@ -183,7 +183,8 @@ pub(crate) fn check_receiver(
     }
 }
 
-/// [`check_receiver`] for a method call `callee` on a binding, or on
+/// [`check_receiver`] for a method call `callee` on a binding, on an
+/// element of a held array (`c[0].toFixed()` with `c: string[]`), or on
 /// what a method call through a heap-typed one answers
 /// (`d.getTime().toUpperCase()`), whose routes may answer from the
 /// callee's syntax without reading the member: the receiver is typed
@@ -201,6 +202,7 @@ pub(crate) fn check_method_receiver(
         Expr::Call { callee: m, .. } => {
             matches!(ast.get_expr(*m), Expr::Member { obj: o, .. } if heap_base(c, ast, *o))
         }
+        Expr::Index { obj: o, .. } => held_array(c, ast, *o) || heap_base(c, ast, *obj),
         _ => heap_base(c, ast, *obj),
     };
     // as the `patched_method` route does, a receiver this cannot type

@@ -74,6 +74,9 @@ pub(crate) fn try_match(
         if aty != Type::Any {
             return None;
         }
+        if let Some(f) = refused_face(checker, ast, &inner, args[0]) {
+            return Some(Err(format!("argument 0: expected {inner:?}, got {f:?}")));
+        }
         return Some(Ok(Type::Number));
     }
     for (i, aid) in args.iter().enumerate() {
@@ -86,6 +89,13 @@ pub(crate) fn try_match(
         // one-argument append casts it, or refused as that one is
         if aty == Type::Any && !admits_any_into(checker, ast, &inner, *src_id) {
             return Some(Err(format!("argument {i}: expected {inner:?}, got Any")));
+        }
+        if aty == Type::Any
+            && let Some(f) = refused_face(checker, ast, &inner, *aid)
+        {
+            return Some(Err(format!(
+                "Array.{m_name} arg {i}: expected element type {inner:?}, got {f:?}"
+            )));
         }
         crate::check::face_slots::record_elem_store(checker, ast, &inner, (*aid, &aty));
         if !elem_admits(checker, ast, &inner, (*aid, &aty)) {
@@ -134,6 +144,20 @@ pub(crate) fn elem_admits(
                         )
             },
         )
+}
+
+/// The declared type of the `any` argument `aid`, a read of a held value
+/// (`crate::check_stmt_let_decl::held_any::face`), when an element of
+/// type `inner` does not take it: [`elem_admits`] refuses it there as it
+/// refuses a value typed so, as tsc does (TS2345).
+pub(crate) fn refused_face(
+    checker: &Checker,
+    ast: &Ast,
+    inner: &Type,
+    aid: ExprId,
+) -> Option<Type> {
+    let f = crate::check_stmt_let_decl::held_any::face::face(checker, ast, aid)?;
+    (!elem_admits(checker, ast, inner, (aid, &f))).then_some(f)
 }
 
 /// Whether an `any` value stored into an element of `recv`, an array of

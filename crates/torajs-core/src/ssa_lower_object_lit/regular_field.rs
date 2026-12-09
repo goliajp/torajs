@@ -79,6 +79,9 @@ fn fit_heap_slot(ctx: &mut LowerCtx<'_>, v: Operand, declared_field_ty: Option<T
         Some(slot)
             if crate::ssa_lower_assign_slot_fit::any_into_heap_slot(slot, ctx.operand_ty(&v)) =>
         {
+            // interim-shape-check: drop once no object literal member of a heap type is given an
+            // `any` value
+            crate::ssa_lower_assign_slot_fit::interim_check_store(ctx, slot, v);
             crate::ssa_lower_assign_slot_fit::any_into_pointer_slot(ctx, slot, v)
         }
         _ => v,
