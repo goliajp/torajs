@@ -65,7 +65,7 @@ pub(crate) unsafe fn install_cause(recv: AnyValue, value: AnyValue) {
         }
         let key = __torajs_str_alloc(b"cause".as_ptr(), 5);
         let tag = crate::nanbox_encode::__torajs_anyv_unbox_tag(value) as u64;
-        let val = crate::nanbox_encode::__torajs_anyv_unbox_value_owned(value) as u64;
+        let val = crate::nanbox_encode::__torajs_anyv_unbox_value(value) as u64;
         __torajs_dynobj_define_plain(
             props_slot,
             key as *mut c_void,
