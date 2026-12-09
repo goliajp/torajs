@@ -49,7 +49,7 @@
 //! silently-uninitialized fields.
 
 use super::apply_args::peel_hidden_params;
-use super::apply_spread_evidence::collect_array_evident;
+use super::apply_spread_evidence::{ArrayEvidence, collect_array_evident};
 use super::forwarders_object::{snapshot_fn_sigs, synthesize_forwarder_decls};
 use super::{Ast, Expr, ExprId};
 use std::collections::HashSet;
@@ -226,7 +226,7 @@ pub(super) fn static_expander_takes(
     ast: &Ast,
     args: &[ExprId],
     user: &[super::Param],
-    evident: &HashSet<String>,
+    evident: &ArrayEvidence,
 ) -> bool {
     if user.last().is_some_and(|p| p.is_rest) {
         // `apply_rest_args` packs a site whose required prefix is
@@ -264,7 +264,7 @@ pub(super) fn static_expander_takes(
     let Expr::Spread { expr } = ast.get_expr(last) else {
         return false;
     };
-    matches!(ast.get_expr(*expr), Expr::Ident(n) if evident.contains(n))
+    matches!(ast.get_expr(*expr), Expr::Ident(n) if evident.contains(ast, n))
         && prefix.len() <= user.len()
 }
 
@@ -374,7 +374,12 @@ mod tests {
     fn a_leading_spread_settles_no_required_parameter() {
         let (ast, args) = call_args(&[true]);
         let user = [param("x", false), param("r", true)];
-        assert!(!static_expander_takes(&ast, &args, &user, &HashSet::new()));
+        assert!(!static_expander_takes(
+            &ast,
+            &args,
+            &user,
+            &ArrayEvidence::of_declared(&[])
+        ));
     }
 
     /// Once the prefix IS settled by real arguments, the static
@@ -383,7 +388,12 @@ mod tests {
     fn a_settled_prefix_leaves_the_site_to_the_static_expander() {
         let (ast, args) = call_args(&[false, true]);
         let user = [param("x", false), param("r", true)];
-        assert!(static_expander_takes(&ast, &args, &user, &HashSet::new()));
+        assert!(static_expander_takes(
+            &ast,
+            &args,
+            &user,
+            &ArrayEvidence::of_declared(&[])
+        ));
     }
 
     /// A callee that is nothing but a tail has no prefix to settle.
@@ -391,7 +401,12 @@ mod tests {
     fn a_tail_only_callee_needs_nothing_settled() {
         let (ast, args) = call_args(&[true]);
         let user = [param("r", true)];
-        assert!(static_expander_takes(&ast, &args, &user, &HashSet::new()));
+        assert!(static_expander_takes(
+            &ast,
+            &args,
+            &user,
+            &ArrayEvidence::of_declared(&[])
+        ));
     }
 
     /// Two required parameters, one spread: still unsettled.
@@ -399,7 +414,12 @@ mod tests {
     fn one_settled_argument_is_not_two() {
         let (ast, args) = call_args(&[false, true]);
         let user = [param("x", false), param("y", false), param("r", true)];
-        assert!(!static_expander_takes(&ast, &args, &user, &HashSet::new()));
+        assert!(!static_expander_takes(
+            &ast,
+            &args,
+            &user,
+            &ArrayEvidence::of_declared(&[])
+        ));
     }
 
     /// The fixed-arity expander index-reads its source, so it takes
@@ -408,8 +428,13 @@ mod tests {
     fn a_fixed_arity_site_is_taken_only_over_an_evident_array() {
         let (ast, args) = call_args(&[false, true]);
         let user = [param("x", false), param("y", false)];
-        let evident: HashSet<String> = ["xs".to_string()].into_iter().collect();
+        let evident = ArrayEvidence::of_declared(&["xs"]);
         assert!(static_expander_takes(&ast, &args, &user, &evident));
-        assert!(!static_expander_takes(&ast, &args, &user, &HashSet::new()));
+        assert!(!static_expander_takes(
+            &ast,
+            &args,
+            &user,
+            &ArrayEvidence::of_declared(&[])
+        ));
     }
 }

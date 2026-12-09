@@ -27,16 +27,26 @@
 //! Everything downstream is existing surface: the element type flows
 //! through the index-read + single-arg push lanes (number / string /
 //! any element arrays all ride). Receiver and source must both be
-//! Idents (an expression receiver would re-evaluate per iteration).
+//! Idents (an expression receiver would re-evaluate per iteration),
+//! and both must be syntactically arrays (`apply_spread_evidence`):
+//! N single-argument calls are one N-argument call only for
+//! `Array.prototype.push` (§23.1.3.23), so a receiver whose `push`
+//! may be anything else — an object literal's, an `any` that was
+//! reassigned, a patched prototype's — keeps its one call on the
+//! runtime method-spread lane, which iterates the source and passes
+//! every element at once.
 //! The EXPRESSION form (`const n = xs.push(...ys)`) keeps the
 //! checker's loud reject — the loop shape has no value position.
 
-use super::apply_spread_evidence::collect_array_evident;
+use super::apply_spread_evidence::{ArrayEvidence, collect_array_evident};
 use super::{Ast, BinOp, Expr, ExprId, Stmt};
 use crate::ast::type_ann::kw;
-use std::collections::HashSet;
+use crate::builtin_proto_shadow::ShadowSet;
 
-pub fn apply_spread_push(ast: &mut Ast) {
+pub(super) fn apply_spread_push(ast: &mut Ast, shadowed: &ShadowSet) {
+    if shadowed.shadows("Array", "push") {
+        return;
+    }
     // Rotation 626 — the loop below indexes the source; only an
     // evident array is desugared (see `apply_spread_evidence`). A
     // generator source so looped pushed nothing: its `.length` is
@@ -51,7 +61,7 @@ pub fn apply_spread_push(ast: &mut Ast) {
     ast.stmts = stmts;
 }
 
-fn rewrite_stmt(ast: &mut Ast, s: &mut Stmt, counter: &mut usize, evident: &HashSet<String>) {
+fn rewrite_stmt(ast: &mut Ast, s: &mut Stmt, counter: &mut usize, evident: &ArrayEvidence) {
     if let Stmt::Expr(eid) = s {
         if let Some(replacement) = try_desugar_push_spread(ast, *eid, counter, evident) {
             *s = replacement;
@@ -76,7 +86,7 @@ fn try_desugar_push_spread(
     ast: &mut Ast,
     eid: ExprId,
     counter: &mut usize,
-    evident: &HashSet<String>,
+    evident: &ArrayEvidence,
 ) -> Option<Stmt> {
     let Expr::Call { callee, args } = ast.get_expr(eid) else {
         return None;
@@ -104,7 +114,7 @@ fn try_desugar_push_spread(
     let Expr::Ident(src) = ast.get_expr(*expr) else {
         return None;
     };
-    if !evident.contains(src) {
+    if !evident.contains(ast, recv) || !evident.contains(ast, src) {
         return None;
     }
     let recv = recv.clone();

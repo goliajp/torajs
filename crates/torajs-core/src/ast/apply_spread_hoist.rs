@@ -27,9 +27,8 @@
 //! temp, and a generator / Set / string Ident indexed is not
 //! spread — the array literal here is what runs §7.4 on it.
 
-use super::apply_spread_evidence::collect_array_evident;
+use super::apply_spread_evidence::{ArrayEvidence, collect_array_evident};
 use super::{Ast, Expr, ExprId, Stmt};
-use std::collections::HashSet;
 
 pub(super) fn apply_spread_hoist(ast: &mut Ast) {
     let evident = collect_array_evident(ast);
@@ -41,7 +40,7 @@ pub(super) fn apply_spread_hoist(ast: &mut Ast) {
     ast.stmts = stmts;
 }
 
-fn rewrite_stmt(ast: &mut Ast, s: &mut Stmt, counter: &mut usize, evident: &HashSet<String>) {
+fn rewrite_stmt(ast: &mut Ast, s: &mut Stmt, counter: &mut usize, evident: &ArrayEvidence) {
     // Recurse into nested bodies first, then try the statement's own
     // root expr (Expr / LetDecl-init / Return positions).
     match s {
@@ -155,11 +154,7 @@ fn rewrite_stmt(ast: &mut Ast, s: &mut Stmt, counter: &mut usize, evident: &Hash
 /// array (a call, a member, or an Ident without array evidence) and
 /// whose fixed prefix args are effect-free. Returns the Spread expr
 /// id (to rewrite in place) and the source expr id (the temp's init).
-fn find_hoist_target(
-    ast: &Ast,
-    root: ExprId,
-    evident: &HashSet<String>,
-) -> Option<(ExprId, ExprId)> {
+fn find_hoist_target(ast: &Ast, root: ExprId, evident: &ArrayEvidence) -> Option<(ExprId, ExprId)> {
     let mut cur = root;
     loop {
         let Expr::Call { callee, args } = ast.get_expr(cur) else {
@@ -180,7 +175,7 @@ fn find_hoist_target(
                 .filter(|a| matches!(ast.get_expr(**a), Expr::Spread { .. }))
                 .count();
             if spread_count == 1
-                && !matches!(ast.get_expr(*expr), Expr::Ident(n) if evident.contains(n))
+                && !matches!(ast.get_expr(*expr), Expr::Ident(n) if evident.contains(ast, n))
                 && prefix.iter().all(|p| is_effect_free(ast, *p))
             {
                 return Some((last, *expr));
