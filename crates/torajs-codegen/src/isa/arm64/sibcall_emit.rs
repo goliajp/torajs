@@ -15,7 +15,7 @@ use crate::frame::FrameLayout;
 use crate::isa::arm64::enc::{b_imm26, br_reg, mov_x_reg};
 use crate::reg::Gpr;
 use crate::regalloc::Assignment;
-use crate::reloc::{CallTarget, Reloc, RelocKind};
+use crate::reloc::{AsmCallTarget as CallTarget, AsmReloc as Reloc, AsmRelocKind as RelocKind};
 
 /// Where a fn pointer waits for the `BR`: IP1 is no value's home, and
 /// neither the argument setup nor the epilogue writes it.

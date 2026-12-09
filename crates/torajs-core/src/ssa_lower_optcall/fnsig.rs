@@ -1,6 +1,7 @@
 //! The guarded optional call through a bare function pointer.
 
 use super::*;
+use crate::ssa::{GlobalTarget, RuntimeStatic};
 use crate::ssa::{IPred, SigId};
 
 /// `g?.(args)` with `g: F | null` (or `| undefined`) held as a bare
@@ -18,10 +19,9 @@ pub(super) fn lower(
 ) -> Operand {
     let res_slot = ctx.alloca_in_entry(Type::Any, Some("__optcall_fn"));
     let is_null = ctx.cmp(IPred::Eq, v, Operand::ConstPtrNull);
-    let undef_sym = crate::ssa_lower_binop_null_undef::UNDEF_CELL_SYM.to_string();
     let undef = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::GlobalRef(undef_sym),
+        InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::UndefCell)),
         Type::Ptr,
         None,
     );

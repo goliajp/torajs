@@ -4,6 +4,9 @@
 
 use std::collections::HashSet;
 
+use std::panic::Location;
+
+use crate::ssa::throw_ledger::{self, CheckKind};
 use crate::ssa::{Ask, CallGroup, Called, Callee, FuncId, Operand, SigId, Type, ValueId};
 use crate::ssa_lower::LowerCtx;
 
@@ -59,10 +62,14 @@ impl Predicted {
         self.props_run_code
     }
 
-    /// The prediction holds `name`; for tests of the scan itself.
-    #[cfg(test)]
+    /// The prediction holds `name`.
     pub(crate) fn holds(&self, name: &str) -> bool {
         self.fns.contains(name)
+    }
+
+    /// Every name the prediction holds.
+    pub(crate) fn names(&self) -> impl Iterator<Item = &String> {
+        self.fns.iter()
     }
 }
 
@@ -124,59 +131,136 @@ impl LowerCtx<'_> {
     }
 
     /// The bodies of the module named in `names`, the list a slot call
-    /// may reach.
+    /// may reach. While the calls are settled, a list with a name no
+    /// body has is not known: the call is checked always.
     pub(crate) fn slot_of(&self, names: &[String]) -> Callee {
-        Callee::Slot(
-            names
-                .iter()
-                .filter_map(|n| self.fn_table.get(n).copied())
-                .collect(),
-        )
+        let fids = names.iter().filter_map(|n| self.fn_table.get(n).copied());
+        if throw_ledger::settling() && fids.clone().count() < names.len() {
+            for n in names.iter().filter(|n| self.fn_table.get(n).is_none()) {
+                throw_ledger::note_slot_drop(n);
+            }
+            return Callee::Unknown;
+        }
+        Callee::Slot(fids.collect())
     }
 
     /// A throw check after `group`'s calls, kept or dropped once the
     /// calls are settled. `owned` is a value the throw path drops.
+    #[track_caller]
     pub(crate) fn check_pending(&mut self, group: CallGroup, owned: Option<(Operand, Type)>) {
-        if self.predicted(group) {
-            self.emit_throw_check_inner(owned);
-        }
+        let site = Location::caller();
+        self.pending(group, false, site, |ctx| ctx.emit_throw_check_inner(owned));
     }
 
     /// [`Self::check_pending`] whose throw path the call site emits.
+    #[track_caller]
     pub(crate) fn check_pending_with(&mut self, group: CallGroup, emit: impl FnOnce(&mut Self)) {
-        if self.predicted(group) {
-            emit(self);
-        }
+        self.pending(group, false, Location::caller(), emit);
     }
 
     /// A throw check after `group`'s calls that stays whatever the
     /// settling finds.
+    #[track_caller]
     pub(crate) fn check_always(&mut self, group: CallGroup, owned: Option<(Operand, Type)>) {
-        group.take();
-        self.emit_throw_check_inner(owned);
+        let site = Location::caller();
+        self.always(group, site, |ctx| ctx.emit_throw_check_inner(owned));
     }
 
     /// [`Self::check_always`] whose throw path the call site emits.
+    #[track_caller]
     pub(crate) fn check_always_with(&mut self, group: CallGroup, emit: impl FnOnce(&mut Self)) {
-        group.take();
-        emit(self);
+        self.always(group, Location::caller(), emit);
     }
 
     /// The check after a runtime kernel that called the lane's callback:
     /// asked about the callback when the lane knows it, always there
     /// when it does not.
+    #[track_caller]
     pub(crate) fn check_kernel_for(&mut self, known: Option<FuncId>) {
         match known {
-            Some(f) => self.check_pending(CallGroup::through_kernel(f), None),
+            Some(f) => {
+                let group = CallGroup::through_kernel(f);
+                let site = Location::caller();
+                self.pending(group, true, site, |ctx| ctx.emit_throw_check_inner(None));
+            }
             None => self.check_kernel(),
         }
+    }
+
+    fn pending(
+        &mut self,
+        group: CallGroup,
+        via_kernel: bool,
+        site: &'static Location<'static>,
+        emit: impl FnOnce(&mut Self),
+    ) {
+        let (callees, asks) = group.take();
+        // a slot list with a name no body has (settling only)
+        let unresolved = callees.contains(&Callee::Unknown);
+        let today = self.predicted(if unresolved { &[] } else { &callees }, &asks);
+        if !throw_ledger::settling() {
+            if today {
+                emit(self);
+            }
+            return;
+        }
+        // a kernel's group: no callee to settle, the check stays as
+        // today's
+        if callees.is_empty() && !today {
+            return;
+        }
+        let kind = CheckKind {
+            always: callees.is_empty() || unresolved,
+            today,
+            via_kernel,
+            unresolved,
+        };
+        self.record(callees, &asks, kind, site, emit);
+    }
+
+    fn always(
+        &mut self,
+        group: CallGroup,
+        site: &'static Location<'static>,
+        emit: impl FnOnce(&mut Self),
+    ) {
+        let (callees, asks) = group.take();
+        if !throw_ledger::settling() {
+            emit(self);
+            return;
+        }
+        let kind = CheckKind {
+            always: true,
+            today: false,
+            via_kernel: false,
+            unresolved: false,
+        };
+        self.record(callees, &asks, kind, site, emit);
+    }
+
+    fn record(
+        &mut self,
+        callees: Vec<Callee>,
+        asks: &[Ask],
+        kind: CheckKind,
+        site: &'static Location<'static>,
+        emit: impl FnOnce(&mut Self),
+    ) {
+        let at = self.cur_block;
+        let start = (
+            at,
+            self.f.blocks.len(),
+            self.f.blocks[at.0 as usize].insts.len(),
+        );
+        emit(self);
+        let asks = format!("{asks:?}");
+        self.f.record_check(start, callees, asks, kind, site);
     }
 
     // the one read of the prediction for a call: until the calls are
     // settled from the lowered bodies, a pending check is emitted when
     // the prediction answers yes
-    fn predicted(&self, group: CallGroup) -> bool {
-        let (callees, asks) = group.take();
+    fn predicted(&self, callees: &[Callee], asks: &[Ask]) -> bool {
         debug_assert!(
             !callees.contains(&Callee::Unknown),
             "a call of an unknown callee is checked always"

@@ -341,6 +341,8 @@ pub(crate) mod fixtures {
             ],
             values: vec![],
             current_origin: None,
+            throw_ledger: None,
+            local: false,
             origin: Default::default(),
         }
     }
@@ -377,6 +379,8 @@ pub(crate) mod fixtures {
                 val(Type::I64, "sum"),
             ],
             current_origin: None,
+            throw_ledger: None,
+            local: false,
             origin: Default::default(),
         }
     }
@@ -415,6 +419,8 @@ pub(crate) mod fixtures {
                 val(Type::Bool, "lt"),
             ],
             current_origin: None,
+            throw_ledger: None,
+            local: false,
             origin: Default::default(),
         }
     }
@@ -438,6 +444,8 @@ pub(crate) mod fixtures {
                 vec![]
             },
             current_origin: None,
+            throw_ledger: None,
+            local: false,
             origin: Default::default(),
         }
     }
@@ -659,6 +667,8 @@ mod tests {
                 name: Some("r".into()),
             }],
             current_origin: None,
+            throw_ledger: None,
+            local: false,
             origin: Default::default(),
         };
 
@@ -723,6 +733,8 @@ mod tests {
             ],
             values: vec![val(Type::Str, "s")],
             current_origin: None,
+            throw_ledger: None,
+            local: false,
             origin: Default::default(),
         };
         let mut caller = Function {
@@ -739,6 +751,8 @@ mod tests {
             )],
             values: vec![val(Type::Str, "arg"), val(Type::Str, "r")],
             current_origin: None,
+            throw_ledger: None,
+            local: false,
             origin: Default::default(),
         };
         let res = inline_multi_block_leaf(

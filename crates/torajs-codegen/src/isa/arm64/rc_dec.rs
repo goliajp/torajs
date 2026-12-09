@@ -15,7 +15,7 @@ use crate::isa::arm64::enc::{
 };
 use crate::reg::{Gpr, Reg};
 use crate::regalloc::Assignment;
-use crate::reloc::{CallTarget, Reloc, RelocKind};
+use crate::reloc::{AsmCallTarget as CallTarget, AsmReloc as Reloc, AsmRelocKind as RelocKind};
 
 const BUFFERED_BIT: u32 = offset_of!(HeapHeader, flags) as u32 * 8 + FLAG_BUFFERED.trailing_zeros();
 // torajs-str's FLAG_SUBSTR_INLINE: flags bit 0 on a Str cell, whose
@@ -25,7 +25,6 @@ const SUBSTR_INLINE_BIT: u32 = offset_of!(HeapHeader, flags) as u32 * 8;
 const TAG_FIELD: (u32, u32, u32) = (1, 32, 15);
 const _: () = assert!(offset_of!(HeapHeader, type_tag) == 4);
 const _: () = assert!(Tag::Str as u16 == 0);
-pub(crate) const DROP_SYM: &str = "___torajs_value_drop_heap";
 
 pub(super) enum Fix {
     Cbnz(Gpr),
@@ -111,7 +110,9 @@ pub fn emit_rc_dec_any(
     relocs.push(Reloc {
         byte_offset: bytes.len() as u32,
         kind: RelocKind::CallSite {
-            target: CallTarget::Extern(DROP_SYM.into()),
+            target: CallTarget::Extern(crate::reloc::CodeRef::Helper(
+                crate::reloc::CodegenHelper::Drop,
+            )),
         },
     });
     write_u32(bytes, bl_imm26(0));

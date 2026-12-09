@@ -4,6 +4,7 @@
 //! (file-size limit).
 
 use crate::ssa::{self, BinOp as SsaBinOp, BlockId, IPred, InstKind, Operand, Terminator, Type};
+use crate::ssa::{GlobalTarget, RuntimeStatic};
 use crate::ssa_lower::{OBJ_CLASS_TAG_OFF, OBJ_PROPS_OFF};
 use crate::ssa_lower_emit_drop_value::class_drop::Cx;
 
@@ -40,7 +41,7 @@ pub(crate) fn emit_is_null(f: &mut ssa::Function, blk: BlockId, p: Operand) -> O
 pub(crate) fn emit_is_undef(f: &mut ssa::Function, blk: BlockId, p: Operand) -> Operand {
     let undef = f.append_inst(
         blk,
-        InstKind::GlobalRef(crate::ssa_lower_binop_null_undef::UNDEF_CELL_SYM.to_string()),
+        InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::UndefCell)),
         Type::Ptr,
         None,
     );
@@ -139,7 +140,7 @@ pub(crate) fn emit_weakref_notify(
         None => {
             let ptr = f.append_inst(
                 blk,
-                InstKind::GlobalRef(ssa::WEAKREF_ACTIVE_SYM.to_string()),
+                InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::WeakrefActive)),
                 Type::Ptr,
                 None,
             );

@@ -106,8 +106,8 @@ mod tests {
     use crate::reg::Reg;
     use crate::test_support::call_to;
     use torajs_core::ssa::{
-        BinOp, Block, BlockId, FuncId, Function, IPred, Inst, InstKind, Operand, THROW_ACTIVE_SYM,
-        Terminator, Type, ValueId, ValueInfo,
+        BinOp, Block, BlockId, FuncId, Function, IPred, Inst, InstKind, Operand, Terminator, Type,
+        ValueId, ValueInfo,
     };
 
     fn inst(v: u32, kind: InstKind) -> Inst {
@@ -159,7 +159,12 @@ mod tests {
                     id: BlockId(1),
                     insts: vec![
                         call(2),
-                        inst(3, InstKind::GlobalRef(THROW_ACTIVE_SYM.to_string())),
+                        inst(
+                            3,
+                            InstKind::GlobalRef(torajs_core::ssa::GlobalTarget::Runtime(
+                                torajs_core::ssa::RuntimeStatic::ThrowActive,
+                            )),
+                        ),
                         inst(4, InstKind::Load(Type::I64, val(3), 0)),
                         inst(9, InstKind::ICmp(IPred::Ne, val(4), Operand::ConstI64(0))),
                     ],
@@ -193,6 +198,8 @@ mod tests {
                 },
             ],
             current_origin: None,
+            throw_ledger: None,
+            local: false,
             origin: Default::default(),
         };
         let a = allocate_linear_scan::<Arm64>(&func);

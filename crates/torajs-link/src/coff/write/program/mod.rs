@@ -46,6 +46,7 @@ use crate::coff::write::object::{Object, RDATA, TEXT, Target};
 use crate::fn_addr_syms::fn_addr_alias_index;
 use crate::format::{ObjectFormat, names_macho};
 use crate::link_config::LinkConfig;
+use crate::link_defs::{self, Kind, PlacedDef};
 use crate::rtlinked_build::USER_TABLE_NAMES;
 
 /// Where the layouts below put `.text` and `.rdata`: apart, so a
@@ -94,14 +95,20 @@ enum To {
 /// no function with a body; when a table slot names a function
 /// without one.
 pub fn write_program_object<F: ObjectFormat>(cfg: &LinkConfig<F>) -> Vec<u8> {
-    // the table holds absolute addresses, which a relocatable object
-    // cannot carry; tr build leaves it empty
+    write_program_object_with_defs(cfg, None)
+}
+
+pub(crate) fn write_program_object_with_defs<F: ObjectFormat>(
+    cfg: &LinkConfig<F>,
+    definitions: Option<&mut Vec<ObjectDefinition>>,
+) -> Vec<u8> {
+    // a relocatable object cannot carry the table's absolute addresses
     assert!(
         cfg.sym_table.is_empty(),
         "a PE program object takes no symbol table"
     );
     let text = text::lay(cfg);
-    let mut data = data::lay(cfg, &text.fn_vaddrs());
+    let mut data = data::lay(cfg, &text.fn_vaddrs(), definitions.is_some());
     let places = Places::new(&cfg.funcs, &text.fn_offs, text.syms().chain(data.syms()));
     assert!(
         places.by_name.contains_key(cfg.entry.as_str()),
@@ -143,7 +150,65 @@ pub fn write_program_object<F: ObjectFormat>(cfg: &LinkConfig<F>) -> Vec<u8> {
     if !unwind.entries.is_empty() {
         o.function_table(unwind);
     }
+    if let Some(definitions) = definitions {
+        collect_definitions(cfg, &text, data.definitions, &sections, definitions);
+    }
     o.bytes()
+}
+
+/// An object's named definition, before the linker assigns its section an address.
+pub(crate) struct ObjectDefinition {
+    pub section: u32,
+    offset: u64,
+    kind: Kind,
+    name: String,
+    size: u64,
+}
+
+impl ObjectDefinition {
+    pub(crate) fn place(self, section_address: u64) -> PlacedDef<'static> {
+        PlacedDef::new(
+            self.kind,
+            self.name,
+            section_address + self.offset,
+            self.size,
+        )
+    }
+}
+
+fn collect_definitions<F>(
+    cfg: &LinkConfig<F>,
+    text: &text::Text,
+    data: Vec<(Sec, PlacedDef<'static>)>,
+    sections: &HashMap<Sec, (u16, u32)>,
+    out: &mut Vec<ObjectDefinition>,
+) {
+    let functions = cfg.funcs.iter().zip(&text.fn_offs).filter_map(|(f, &off)| {
+        let address = TEXT_AT + u64::from(off?);
+        Some(PlacedDef::new(
+            Kind::Function,
+            f.name.as_str(),
+            address,
+            f.bytes.len() as u64,
+        ))
+    });
+    let text = functions
+        .chain(link_defs::vtables(&text.vtables))
+        .map(|def| (Sec::Text, def.into_owned()));
+    out.extend(text.chain(data).map(|(sec, def)| {
+        let base = match sec {
+            Sec::Text => TEXT_AT,
+            Sec::Rdata => RDATA_AT,
+            Sec::Bss => 0,
+        };
+        ObjectDefinition {
+            section: u32::from(sections[&sec].0),
+            offset: def.vaddr - base,
+            kind: def.kind,
+            name: def.name.into_owned(),
+            size: def.size,
+        }
+    }));
 }
 
 /// Whether the runtime reads the table `name`, spelled as `F` spells

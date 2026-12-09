@@ -22,7 +22,7 @@ use crate::link_config::LinkConfig;
 use crate::member_record::SectionKind;
 use crate::resolve::SymTable;
 use crate::user_data_globals_layout::{
-    apply_user_data_global_overrides, compute_user_data_globals_layout,
+    UserDataGlobalsLayout, apply_user_data_global_overrides, compute_user_data_globals_layout,
 };
 
 /// What `.data` holds, and where.
@@ -36,6 +36,7 @@ pub(super) struct RwPart<'a> {
     pub(super) commons: HashMap<&'a [u8], u64>,
     /// The user data globals and the auxiliary vector word.
     pub(super) syms: SymTable,
+    pub(super) data_globals: UserDataGlobalsLayout,
 }
 
 /// The members' data, the thread control block and the main thread's
@@ -92,6 +93,7 @@ pub(super) fn place_rw<'a>(
         tls,
         commons,
         syms,
+        data_globals,
     }
 }
 

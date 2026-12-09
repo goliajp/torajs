@@ -1,6 +1,7 @@
 //! The module globals a cluster could keep as scalars: which value
 //! names which global, and G1 / G3 over every function that runs.
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
 use crate::ssa::{
@@ -12,7 +13,7 @@ use super::{Cand, ty, word};
 /// The values of `f` that `global_ref` defines and nothing else does,
 /// by symbol: a value with another def holds some other address on the
 /// path through that def.
-pub(super) fn global_refs(f: &Function) -> HashMap<ValueId, &str> {
+pub(super) fn global_refs(f: &Function) -> HashMap<ValueId, Cow<'_, str>> {
     let mut refs = refs_of(f);
     if !refs.is_empty() {
         let again = redefined(f, &refs);
@@ -22,17 +23,17 @@ pub(super) fn global_refs(f: &Function) -> HashMap<ValueId, &str> {
 }
 
 /// Every value of `f` that `global_ref` defines, by symbol.
-fn refs_of(f: &Function) -> HashMap<ValueId, &str> {
+fn refs_of(f: &Function) -> HashMap<ValueId, Cow<'_, str>> {
     (f.blocks.iter().flat_map(|b| &b.insts))
         .filter_map(|i| match (&i.kind, i.result) {
-            (InstKind::GlobalRef(sym), Some(r)) => Some((r, sym.as_str())),
+            (InstKind::GlobalRef(sym), Some(r)) => Some((r, sym.legacy_name())),
             _ => None,
         })
         .collect()
 }
 
 /// The values of `refs` that `f` defines more than once.
-fn redefined(f: &Function, refs: &HashMap<ValueId, &str>) -> HashSet<ValueId> {
+fn redefined(f: &Function, refs: &HashMap<ValueId, Cow<'_, str>>) -> HashSet<ValueId> {
     let mut seen: HashSet<ValueId> = HashSet::new();
     (f.blocks.iter().flat_map(|b| &b.insts))
         .filter_map(|i| i.result.filter(|r| refs.contains_key(r)))
@@ -43,12 +44,12 @@ fn redefined(f: &Function, refs: &HashMap<ValueId, &str>) -> HashSet<ValueId> {
 /// The global a load or a store of `kind` accesses through one of
 /// `refs`.
 pub(super) fn global_access<'r>(
-    refs: &HashMap<ValueId, &'r str>,
+    refs: &'r HashMap<ValueId, Cow<'_, str>>,
     kind: &InstKind,
 ) -> Option<&'r str> {
     match kind {
         InstKind::Load(_, Operand::Value(p), _) | InstKind::Store(_, Operand::Value(p), _) => {
-            refs.get(p).copied()
+            refs.get(p).map(Cow::as_ref)
         }
         _ => None,
     }

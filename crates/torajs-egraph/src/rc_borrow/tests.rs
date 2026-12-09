@@ -39,6 +39,8 @@ fn declaration(name: &str) -> Function {
         blocks: vec![],
         values: vec![],
         current_origin: None,
+        throw_ledger: None,
+        local: false,
         origin: Default::default(),
     }
 }
@@ -126,6 +128,8 @@ fn fixture(tail: Vec<Inst>, header_const: i64) -> Module {
         blocks: vec![bb0, bb1, bb2, bb3],
         values,
         current_origin: None,
+        throw_ledger: None,
+        local: false,
         origin: Default::default(),
     };
     Module {

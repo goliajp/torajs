@@ -418,6 +418,8 @@ mod tests {
             blocks: vec![],
             values: vec![],
             current_origin: None,
+            throw_ledger: None,
+            local: false,
             origin: Default::default(),
         }
     }
@@ -446,6 +448,8 @@ mod tests {
                 n_values
             ],
             current_origin: None,
+            throw_ledger: None,
+            local: false,
             origin: Default::default(),
         };
         Module {
@@ -647,6 +651,8 @@ mod tests {
                 name: None,
             }],
             current_origin: None,
+            throw_ledger: None,
+            local: false,
             origin: Default::default(),
         };
         let mut m = Module {

@@ -343,6 +343,8 @@ mod tests {
             values: vec![],
             blocks,
             current_origin: None,
+            throw_ledger: None,
+            local: false,
             origin: Default::default(),
         }
     }
@@ -388,6 +390,8 @@ mod tests {
                 block(4, vec![], Terminator::Br(BlockId(1))),
             ],
             current_origin: None,
+            throw_ledger: None,
+            local: false,
             origin: Default::default(),
         };
         let (sunk, latches, _) = layout_function(&mut f);
@@ -450,6 +454,8 @@ mod tests {
                 block(3, vec![], Terminator::Ret(None)),
             ],
             current_origin: None,
+            throw_ledger: None,
+            local: false,
             origin: Default::default(),
         };
         assert_eq!(layout_function(&mut f), (0, 0, 0));
@@ -510,6 +516,8 @@ mod tests {
                 block(4, vec![], Terminator::Ret(None)),
             ],
             current_origin: None,
+            throw_ledger: None,
+            local: false,
             origin: Default::default(),
         };
         assert_eq!(
@@ -576,6 +584,8 @@ mod tests {
                 block(5, vec![], Terminator::Ret(None)),
             ],
             current_origin: None,
+            throw_ledger: None,
+            local: false,
             origin: Default::default(),
         };
         assert_eq!(layout_function(&mut f), (0, 0, 1));
@@ -726,6 +736,8 @@ mod tests {
                 block(6, vec![], Terminator::Ret(None)),
             ],
             current_origin: None,
+            throw_ledger: None,
+            local: false,
             origin: Default::default(),
         };
         layout_function(&mut f);

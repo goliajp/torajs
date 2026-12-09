@@ -45,6 +45,7 @@ fn spells_only_undefined(func: &Function, blocks: &[usize], b: BlockId) -> bool 
         return false;
     };
     let is_cell = |op: &Operand| *op == Operand::Value(cell_v);
+    let sym = sym.legacy_name();
     (sym == UNDEF_CELL_SYM || sym == STR_UNDEF_CELL_SYM)
         && matches!(block.term, Terminator::Br(_))
         && moves.iter().all(|i| match &i.kind {

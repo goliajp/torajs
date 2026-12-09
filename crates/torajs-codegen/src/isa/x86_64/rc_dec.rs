@@ -45,10 +45,9 @@ use super::rc::{
 };
 use super::regs::gpr;
 use crate::isa::Isa;
-use crate::isa::arm64::rc_dec::DROP_SYM;
 use crate::reg::Reg;
 use crate::regalloc::Assignment;
-use crate::reloc::{CallTarget, Reloc};
+use crate::reloc::{AsmCallTarget as CallTarget, AsmReloc as Reloc};
 
 // a zero type tag is the one cell the fast arm may decrement
 const _: () = assert!(Tag::Str as u16 == 0);
@@ -168,7 +167,13 @@ fn release<C: Isa>(
     j.bind(code, Label::Slow);
     store_saves(code, saves);
     mov_if(code, gpr(C::ARG[0]), p);
-    call_to(code, relocs, CallTarget::Extern(DROP_SYM.into()));
+    call_to(
+        code,
+        relocs,
+        CallTarget::Extern(crate::reloc::CodeRef::Helper(
+            crate::reloc::CodegenHelper::Drop,
+        )),
+    );
     reload_saves(code, saves);
 
     j.bind(code, Label::Done);

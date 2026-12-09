@@ -18,6 +18,7 @@
 //! variable slot rides along for growth-relocating methods.
 
 use crate::ast::{Expr, ExprId};
+use crate::ssa::GlobalTarget;
 use crate::ssa::{InstKind, Operand, Type};
 use crate::ssa_lower::LowerCtx;
 use crate::ssa_lower_any_method_call::{emit_any_method_call, pack_any_argv};
@@ -171,9 +172,12 @@ pub(crate) fn try_lower(
             Operand::Value(info.slot)
         } else if ctx.globals.contains_key(n) {
             let name = n.clone();
-            let gref = ctx
-                .f
-                .append_inst(ctx.cur_block, InstKind::GlobalRef(name), Type::Ptr, None);
+            let gref = ctx.f.append_inst(
+                ctx.cur_block,
+                InstKind::GlobalRef(GlobalTarget::Data(name)),
+                Type::Ptr,
+                None,
+            );
             Operand::Value(gref)
         } else {
             Operand::ConstPtrNull

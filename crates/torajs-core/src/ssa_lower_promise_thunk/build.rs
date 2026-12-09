@@ -70,7 +70,7 @@ pub(super) fn build_thunk(
         let (v, group) = f
             .call_user_indirect(entry, callee, vec![v_in], Some(r_ty), unknown)
             .split();
-        group.forwarded();
+        group.forwarded(&mut f);
         (entry, v)
     };
     let out = if r {
@@ -146,7 +146,7 @@ fn call_inner_closure(
         let (v, group) = f
             .call_user_indirect(blk, (sig, fnp), args, Some(r_ty), unknown)
             .split();
-        group.forwarded();
+        group.forwarded(f);
         f.append_void(
             blk,
             InstKind::Store(Operand::Value(v), Operand::Value(out), 0),

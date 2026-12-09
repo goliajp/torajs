@@ -10,12 +10,14 @@
 
 use std::collections::HashMap;
 
-use torajs_codegen::reloc::{CallTarget, RelocKind};
-use torajs_core::ssa::{ClassLayoutMeta, FuncId, Module, Type};
+use torajs_codegen::reloc::{
+    AsmCallTarget as CallTarget, AsmReloc, AsmRelocKind as RelocKind, CodeRef,
+};
+use torajs_core::ssa::{ClassLayoutMeta, FuncId, GlobalTarget, Module, Type};
 use torajs_unit as fmt;
 
 use crate::emit_rows::{Rows, anon};
-use crate::refs::{Names, RefClass};
+use crate::refs::{Names, RefClass, runtime_name};
 use crate::unit::Unit;
 
 /// The export data of `unit`, compiled against the runtime `image` and
@@ -105,9 +107,6 @@ pub(crate) struct Ids<'a> {
     /// The functions that keep their names.
     pub(crate) kept: Vec<bool>,
     key: torajs_core::modules::symbol::ModuleKey,
-    /// The object format's symbol prefix: a name outside the unit is
-    /// written as the program's link spells it.
-    link: &'static str,
     /// Each function-value cell the unit defines, by the name its code
     /// spells → its data global.
     cells: HashMap<String, u32>,
@@ -137,7 +136,6 @@ impl<'a> Ids<'a> {
             by_name,
             kept,
             key: unit.spec.key.clone(),
-            link: crate::emit_names::symbol_prefix(unit.target),
             cells: (cells.iter().enumerate())
                 .map(|(i, c)| (c.clone(), base + i as u32))
                 .collect(),
@@ -159,16 +157,16 @@ impl<'a> Ids<'a> {
             .ok_or_else(|| format!("`{}` has no body in the unit", self.module.func_name(id)))
     }
 
-    /// The index of the function `name`, which has a body.
-    pub(crate) fn by_name(&self, name: &str) -> Result<u32, String> {
-        (self.by_name.get(name).copied()).ok_or_else(|| format!("`{name}` has no body in the unit"))
-    }
-
     pub(crate) fn lookup(&self, name: &str) -> Option<u32> {
         self.by_name.get(name).copied()
     }
 
-    fn reloc(&self, names: &Names, r: &torajs_codegen::reloc::Reloc) -> Result<fmt::Reloc, String> {
+    pub(crate) fn by_name(&self, name: &str) -> Result<u32, String> {
+        self.lookup(name)
+            .ok_or_else(|| format!("`{name}` has no body in the unit"))
+    }
+
+    fn reloc(&self, names: &Names, r: &AsmReloc) -> Result<fmt::Reloc, String> {
         let class = names.class_of(&r.kind)?;
         let (kind, target) = match &r.kind {
             RelocKind::CallSite { target } => (fmt::RelocKind::CallSite, self.call(class, target)?),
@@ -191,55 +189,92 @@ impl<'a> Ids<'a> {
     }
 
     fn call(&self, class: RefClass, target: &CallTarget) -> Result<fmt::RelocTarget, String> {
+        match target {
+            CallTarget::Func(id) if class == RefClass::Call => {
+                Ok(fmt::RelocTarget::Func(self.func(*id)?))
+            }
+            CallTarget::Func(id) => self.declared(class, *id),
+            CallTarget::Extern(target) => self.runtime(target),
+        }
+    }
+
+    fn addr(&self, class: RefClass, target: &CodeRef) -> Result<fmt::RelocTarget, String> {
         Ok(match target {
-            CallTarget::Func(f) if class == RefClass::Call => {
-                fmt::RelocTarget::Func(self.func(*f)?)
+            CodeRef::FnAddr(id) | CodeRef::Global(GlobalTarget::FnAddr(id)) => {
+                return self.function_address(class, *id, false);
             }
-            CallTarget::Func(f) => fmt::RelocTarget::Name(self.declared(*f)),
-            CallTarget::Extern(name) => fmt::RelocTarget::Name(self.respelled(name)),
+            CodeRef::BoxedEntry(id) | CodeRef::Global(GlobalTarget::BoxedEntry(id)) => {
+                return self.function_address(class, *id, true);
+            }
+            CodeRef::StaticStr(id) => fmt::RelocTarget::StaticStr(id.0),
+            CodeRef::Str(id) => fmt::RelocTarget::DynStr(id.0),
+            CodeRef::Global(GlobalTarget::Data(_) | GlobalTarget::FnCell { .. }) => {
+                let name = target.legacy_name();
+                let i = if class == RefClass::FnCell {
+                    self.cells[name.as_ref()]
+                } else {
+                    self.module
+                        .data_globals
+                        .iter()
+                        .position(|global| global.name == name)
+                        .expect("the census found it") as u32
+                };
+                fmt::RelocTarget::Data(i)
+            }
+            CodeRef::Global(GlobalTarget::Vtable(class)) => {
+                fmt::RelocTarget::Program(fmt::ProgramName::Vtable(class.clone()))
+            }
+            CodeRef::Global(GlobalTarget::Runtime(_)) | CodeRef::Helper(_) => {
+                return self.runtime(target);
+            }
+            CodeRef::Global(
+                GlobalTarget::FrameDesc(_)
+                | GlobalTarget::BakedRegex(_)
+                | GlobalTarget::RegexImage(_)
+                | GlobalTarget::ThenTwins,
+            ) => {
+                return Err(format!(
+                    "{}: a unit cannot carry it yet",
+                    target.legacy_name()
+                ));
+            }
         })
     }
 
-    fn addr(&self, class: RefClass, sym: &str) -> Result<fmt::RelocTarget, String> {
-        let indexed = |prefix: &str| (sym.strip_prefix(prefix)).and_then(|n| n.parse::<u32>().ok());
-        let m = self.module;
-        Ok(match class {
-            RefClass::FnAddr => match (indexed("__torajs_fn_"), indexed("__torajs_boxed_")) {
-                (Some(n), _) => fmt::RelocTarget::Func(self.func(FuncId(n))?),
-                (_, Some(n)) => fmt::RelocTarget::BoxedEntry(self.func(FuncId(n))?),
-                _ => fmt::RelocTarget::Func(self.by_name(sym)?),
-            },
-            RefClass::Str => match indexed("__torajs_str_lit_") {
-                Some(n) => fmt::RelocTarget::StaticStr(n),
-                None => fmt::RelocTarget::DynStr(indexed("__torajs_str_dyn_").expect("a string")),
-            },
-            RefClass::DataGlobal => {
-                let i = m.data_globals.iter().position(|g| g.name == sym);
-                fmt::RelocTarget::Data(i.expect("the census found it") as u32)
-            }
-            RefClass::FnCell => fmt::RelocTarget::Data(self.cells[sym]),
-            // named by a per-module index the program would reuse for its own
-            RefClass::FrameDesc | RefClass::BakedRegex | RefClass::ThenTwins => {
-                return Err(format!("{sym}: a unit cannot carry it yet"));
-            }
-            // a declaration's `__torajs_fn_<n>` binds by its name
-            _ => match indexed("__torajs_fn_").or_else(|| indexed("__torajs_boxed_")) {
-                Some(n) => fmt::RelocTarget::Name(self.declared(FuncId(n))),
-                None => fmt::RelocTarget::Name(self.respelled(sym)),
-            },
+    fn function_address(
+        &self,
+        class: RefClass,
+        id: FuncId,
+        boxed: bool,
+    ) -> Result<fmt::RelocTarget, String> {
+        if class != RefClass::FnAddr {
+            return self.declared(class, id);
+        }
+        let index = self.func(id)?;
+        Ok(if boxed {
+            fmt::RelocTarget::BoxedEntry(index)
+        } else {
+            fmt::RelocTarget::Func(index)
         })
     }
-}
 
-impl Ids<'_> {
-    /// The declaration `f` as the program's link names it.
-    fn declared(&self, f: FuncId) -> String {
-        [self.link, self.module.func_name(f)].concat()
+    fn declared(&self, class: RefClass, id: FuncId) -> Result<fmt::RelocTarget, String> {
+        let name = self.module.func_name(id).to_string();
+        match class {
+            RefClass::VdDecl => Ok(fmt::RelocTarget::Program(fmt::ProgramName::VdDecl(name))),
+            RefClass::LinkedUnit => Ok(fmt::RelocTarget::Program(fmt::ProgramName::LinkedUnit(
+                name,
+            ))),
+            RefClass::RuntimeCall | RefClass::Synthesized | RefClass::Overlay => {
+                Ok(fmt::RelocTarget::Runtime(name))
+            }
+            _ => Err(name),
+        }
     }
 
-    /// `name` as the program's link spells it.
-    fn respelled(&self, name: &str) -> String {
-        crate::emit_names::respell(self.link, name)
+    fn runtime(&self, target: &CodeRef) -> Result<fmt::RelocTarget, String> {
+        let name = runtime_name(target).ok_or_else(|| target.legacy_name().into_owned())?;
+        Ok(fmt::RelocTarget::Runtime(name.to_string()))
     }
 }
 

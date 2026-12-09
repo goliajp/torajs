@@ -45,7 +45,7 @@ use crate::compile::{EmittedBody, loop_ranges};
 use crate::frame::FrameLayout;
 use crate::isa::Isa;
 use crate::reg::Gpr;
-use crate::reloc::{CallTarget, Reloc};
+use crate::reloc::{AsmCallTarget as CallTarget, AsmReloc as Reloc};
 use crate::unwind::Step;
 use torajs_core::ssa::FuncId;
 

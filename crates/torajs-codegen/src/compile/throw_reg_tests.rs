@@ -3,12 +3,13 @@ use super::{ModuleFacts, compile_function_at};
 use crate::isa::Arm64;
 use crate::isa::arm64::enc::{movz_imm, ret};
 use crate::reg::Gpr;
-use crate::reloc::{CallTarget, Reloc, RelocKind};
+use crate::reloc::{AsmCallTarget as CallTarget, AsmReloc as Reloc, AsmRelocKind as RelocKind};
 use crate::test_support::call_to;
 use torajs_core::ssa::{
-    BinOp, BlockId, FuncId, Function, IPred, Inst, InstKind, Module, Operand, THROW_ACTIVE_SYM,
-    Terminator, Type, ValueId,
+    BinOp, BlockId, FuncId, Function, IPred, Inst, InstKind, Module, Operand, Terminator, Type,
+    ValueId,
 };
+use torajs_core::ssa::{GlobalTarget, RuntimeStatic};
 
 const THROWER: FuncId = FuncId(0);
 const PASSER: FuncId = FuncId(1);
@@ -24,7 +25,7 @@ const TAIL_TO_TAKEN: FuncId = FuncId(8);
 fn probe(f: &mut Function, b: BlockId, thrown: BlockId, cont: BlockId) {
     let g = f.append_inst(
         b,
-        InstKind::GlobalRef(THROW_ACTIVE_SYM.into()),
+        InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::ThrowActive)),
         Type::Ptr,
         None,
     );

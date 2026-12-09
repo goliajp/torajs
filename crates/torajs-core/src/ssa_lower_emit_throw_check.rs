@@ -22,9 +22,10 @@ mod path;
 mod temp_drop;
 
 use crate::ast::ExprId;
+use crate::ssa::{GlobalTarget, RuntimeStatic};
 use std::convert::Infallible;
 
-use crate::ssa::{IPred, InstKind, Operand, THROW_ACTIVE_SYM, Terminator, Type, ValueId};
+use crate::ssa::{IPred, InstKind, Operand, Terminator, Type, ValueId};
 use crate::ssa_lower::LowerCtx;
 use crate::ssa_lower_temp_scratch::ThrowTemp;
 
@@ -41,7 +42,7 @@ impl<'a> LowerCtx<'a> {
     pub(crate) fn emit_throw_active_load(&mut self) -> ValueId {
         let flag_ptr = self.f.append_inst(
             self.cur_block,
-            InstKind::GlobalRef(THROW_ACTIVE_SYM.to_string()),
+            InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::ThrowActive)),
             Type::Ptr,
             None,
         );

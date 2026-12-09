@@ -56,6 +56,7 @@ pub(crate) fn root_obj_return_mark(
     fn_table.insert(ROOT_NAME.to_string(), fid);
     fn_sig_ids.insert(fid, sig);
     let mut f = ssa::Function::new(ROOT_NAME, Type::Void);
+    f.local = true;
     let entry = f.add_block();
     f.append_void(entry, InstKind::call(mark, Vec::new()));
     f.set_term(entry, Terminator::Ret(None));

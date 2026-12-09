@@ -311,6 +311,8 @@ mod tests {
             ],
             values: (0..6).map(|_| ty(Type::I64)).collect(),
             current_origin: None,
+            throw_ledger: None,
+            local: false,
             origin: Default::default(),
         }
     }

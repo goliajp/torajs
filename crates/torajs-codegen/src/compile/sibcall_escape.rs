@@ -25,7 +25,7 @@ pub(super) fn frame_escapes_before(func: &Function, site: BlockId) -> bool {
     for i in func.blocks.iter().flat_map(|b| b.insts.iter()) {
         match &i.kind {
             InstKind::Alloca(_) | InstKind::AllocaBytes(_) => slots.extend(i.result),
-            InstKind::GlobalRef(s) => tail |= s == TAIL_ARGV_SYM,
+            InstKind::GlobalRef(s) => tail |= s.legacy_name() == TAIL_ARGV_SYM,
             _ => {}
         }
     }

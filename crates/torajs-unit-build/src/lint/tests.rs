@@ -77,6 +77,7 @@ fn an_exported_const_without_its_data_global() {
     let s = Surface::parse(&["export const K: number = 1;\nexport const M: number = 2;"]).unwrap();
     let mut module = Module::default();
     module.data_globals.push(DataGlobal {
+        kind: torajs_core::ssa::DataGlobalKind::Binding,
         name: "M".into(),
         ty: Type::F64,
     });

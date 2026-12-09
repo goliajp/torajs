@@ -132,7 +132,7 @@ pub(crate) fn emit_uncaught(ctx: &mut LowerCtx) {
     let listeners = emit_uncaught_process_end(ctx);
     let taker = emit_uncaught_end(ctx);
     if let Some(g) = listeners {
-        g.taken_by(taker);
+        g.taken_by(ctx.f, taker);
     }
 }
 

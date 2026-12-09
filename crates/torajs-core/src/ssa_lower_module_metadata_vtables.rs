@@ -78,6 +78,7 @@ pub(crate) fn populate_vtables(
             fn_ids.push(fn_table.get(&thunk).copied());
         }
         module.vtable_globals.push(VtableGlobal {
+            kind: crate::ssa::TableKind::Dispatch,
             class_name: cname,
             fn_ids,
         });
@@ -228,6 +229,7 @@ fn push_lit_rows(
             fn_ids.push(fid);
         }
         module.vtable_globals.push(VtableGlobal {
+            kind: crate::ssa::TableKind::Dispatch,
             class_name: crate::ssa_lower_iface::lit_row_name(ssa::StructId(sid as u32)),
             fn_ids,
         });

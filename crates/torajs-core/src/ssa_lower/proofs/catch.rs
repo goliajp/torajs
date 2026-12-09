@@ -110,7 +110,11 @@ impl CatchFacts {
         if self.inferred.is_empty() {
             return;
         }
-        let insts = f.blocks.iter().flat_map(|b| b.insts.iter());
+        // a check still waiting to be settled has not yet decided
+        // whether its throw side's calls run
+        let blocks = f.blocks.iter().enumerate();
+        let kept = blocks.filter(|(i, _)| !f.pending_throw_side(*i));
+        let insts = kept.flat_map(|(_, b)| b.insts.iter());
         let calls = self.calls(insts, names);
         self.bodies.borrow_mut().insert(name.to_string(), calls);
     }
@@ -182,9 +186,9 @@ impl Proofs {
             .insts
             .iter()
             .skip(start.insts);
-        let rest = f.blocks[start.blocks..end]
-            .iter()
-            .flat_map(|b| b.insts.iter());
+        let rest = (f.blocks[start.blocks..end].iter().enumerate())
+            .filter(|(i, _)| !f.pending_throw_side(start.blocks + i))
+            .flat_map(|(_, b)| b.insts.iter());
         let body = catch.calls(head.chain(rest), names);
         if !body.clean {
             return false;

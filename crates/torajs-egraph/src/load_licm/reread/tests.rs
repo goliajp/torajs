@@ -21,6 +21,8 @@ fn decl(name: &str) -> Function {
         blocks: vec![],
         values: vec![],
         current_origin: None,
+        throw_ledger: None,
+        local: false,
         origin: Default::default(),
     }
 }
@@ -108,6 +110,8 @@ fn store_loop(entry: Vec<Block>, body: Vec<Inst>, cold: Inst) -> Module {
                 blocks,
                 values,
                 current_origin: None,
+                throw_ledger: None,
+                local: false,
                 origin: Default::default(),
             },
         ],

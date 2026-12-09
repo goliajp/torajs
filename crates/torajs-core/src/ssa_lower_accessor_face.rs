@@ -8,6 +8,7 @@
 //! [`crate::ssa_lower_accessor`].
 
 use crate::ast::ExprId;
+use crate::ssa::GlobalTarget;
 use crate::ssa::{IPred, InstKind, Operand, Terminator, Type};
 use crate::ssa_lower::LowerCtx;
 
@@ -182,7 +183,10 @@ fn canonical_named_fn_cell(ctx: &mut LowerCtx, fid: crate::ssa::FuncId, name: &s
     let closure_ty = Type::Closure(sig);
     let gref = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::GlobalRef(format!("__fncell_naked_{name}")),
+        InstKind::GlobalRef(GlobalTarget::FnCell {
+            of: name.to_string(),
+            naked: true,
+        }),
         Type::Ptr,
         None,
     );

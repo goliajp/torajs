@@ -22,6 +22,7 @@
 //! `FACECHECK fn` line per checked function; a violating call prints
 //! `-(7770000000000000000 + site * 1000000 + callee)`.
 
+use crate::ssa::GlobalTarget;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::ssa::{
@@ -97,6 +98,22 @@ pub(crate) fn instrument(module: &mut Module) {
             None => {
                 let name = format!("__torajs_face_check_{}", checks.len());
                 let c = crate::ssa::RtBody::push(module, check_fn(name, &ok, &rt));
+                let switch = crate::ssa::throw_ledger::switch_from_env();
+                if switch > 0 {
+                    let f = &module.funcs[c.fid().0 as usize];
+                    let strays =
+                        crate::ssa_lower::throw_settle::reconcile::rt_body_strays(module, f);
+                    assert!(
+                        switch < 2 || strays == 0,
+                        "{strays} calls of a runtime body reach user code"
+                    );
+                    if strays > 0 {
+                        eprintln!(
+                            "THROW-SETTLE\tR4\t0\t{}\trt-body-call\t-\t{strays}\t0",
+                            f.name.as_str()
+                        );
+                    }
+                }
                 checks.insert(ok, c);
                 c
             }
@@ -112,6 +129,7 @@ pub(crate) fn instrument(module: &mut Module) {
     }
     for name in [ADDR, CLASS, SITE, COUNT] {
         module.data_globals.push(crate::ssa::DataGlobal {
+            kind: crate::ssa::DataGlobalKind::Binding,
             name: name.to_string(),
             ty: Type::I64,
         });
@@ -207,7 +225,12 @@ fn compatible(
 }
 
 fn global(f: &mut Function, b: BlockId, idx: usize, name: &str) -> ValueId {
-    f.insert_inst(b, idx, InstKind::GlobalRef(name.to_string()), Type::Ptr)
+    f.insert_inst(
+        b,
+        idx,
+        InstKind::GlobalRef(GlobalTarget::Data(name.to_string())),
+        Type::Ptr,
+    )
 }
 
 fn insert_void(f: &mut Function, b: BlockId, idx: usize, kind: InstKind) {
@@ -261,7 +284,12 @@ fn check_fn(name: String, ok: &[i64], rt: &Runtime) -> Function {
     let entry = f.add_block();
     let ret = f.add_block();
     f.set_term(ret, Terminator::Ret(None));
-    let g = f.append_inst(entry, InstKind::GlobalRef(ADDR.into()), Type::Ptr, None);
+    let g = f.append_inst(
+        entry,
+        InstKind::GlobalRef(GlobalTarget::Data(ADDR.into())),
+        Type::Ptr,
+        None,
+    );
     let stored = f.append_inst(
         entry,
         InstKind::Load(Type::I64, Operand::Value(g), 0),
@@ -280,7 +308,12 @@ fn check_fn(name: String, ok: &[i64], rt: &Runtime) -> Function {
         judge,
         InstKind::Store(Operand::ConstI64(0), Operand::Value(g), 0),
     );
-    let gk = f.append_inst(judge, InstKind::GlobalRef(CLASS.into()), Type::Ptr, None);
+    let gk = f.append_inst(
+        judge,
+        InstKind::GlobalRef(GlobalTarget::Data(CLASS.into())),
+        Type::Ptr,
+        None,
+    );
     let class = f.append_inst(
         judge,
         InstKind::Load(Type::I64, Operand::Value(gk), 0),
@@ -299,7 +332,12 @@ fn check_fn(name: String, ok: &[i64], rt: &Runtime) -> Function {
         f.set_term(at, cond(hit, ret, next));
         at = next;
     }
-    let gn = f.append_inst(at, InstKind::GlobalRef(COUNT.into()), Type::Ptr, None);
+    let gn = f.append_inst(
+        at,
+        InstKind::GlobalRef(GlobalTarget::Data(COUNT.into())),
+        Type::Ptr,
+        None,
+    );
     let n = f.append_inst(
         at,
         InstKind::Load(Type::I64, Operand::Value(gn), 0),
@@ -322,7 +360,12 @@ fn check_fn(name: String, ok: &[i64], rt: &Runtime) -> Function {
         print,
         InstKind::Store(Operand::Value(n1), Operand::Value(gn), 0),
     );
-    let gs = f.append_inst(print, InstKind::GlobalRef(SITE.into()), Type::Ptr, None);
+    let gs = f.append_inst(
+        print,
+        InstKind::GlobalRef(GlobalTarget::Data(SITE.into())),
+        Type::Ptr,
+        None,
+    );
     let site = f.append_inst(
         print,
         InstKind::Load(Type::I64, Operand::Value(gs), 0),

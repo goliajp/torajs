@@ -223,6 +223,8 @@ mod tests {
                 term: Terminator::Ret(Some(Operand::Value(v0))),
             }],
             current_origin: None,
+            throw_ledger: None,
+            local: false,
             origin: Default::default(),
         }
     }
@@ -323,6 +325,8 @@ mod tests {
                 term: Terminator::Ret(Some(Operand::Value(param))),
             }],
             current_origin: None,
+            throw_ledger: None,
+            local: false,
             origin: Default::default(),
         };
         let alloc = allocate_linear_scan::<Arm64>(&func);

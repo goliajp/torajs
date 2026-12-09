@@ -3,6 +3,7 @@
 //! `FLAG_OBJ_USER_PROTO`, and an own property of the method's name in
 //! the instance's expando dict.
 
+use crate::ssa::{GlobalTarget, RuntimeStatic};
 use crate::ssa::{IPred, InstKind, Operand, Terminator, Type};
 use crate::ssa_lower::LowerCtx;
 
@@ -159,7 +160,7 @@ fn own_key_branch(
 fn class_touched(ctx: &mut LowerCtx<'_>, slot: u32) -> Operand {
     let table = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::GlobalRef(crate::ssa::consts::CLASS_TOUCHED_SYM.to_string()),
+        InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::ClassTouched)),
         Type::Ptr,
         None,
     );

@@ -4,6 +4,7 @@
 //! prototype chain. Moved out of [`super`].
 
 use crate::ssa::{BinOp, IPred, InstKind, Operand, Type};
+use crate::ssa::{GlobalTarget, RuntimeStatic};
 use crate::ssa_lower::LowerCtx;
 
 /// The members `Object.prototype` has before user code adds any.
@@ -165,7 +166,7 @@ fn object_proto_as_minted(
     };
     let slots = inst(
         ctx,
-        InstKind::GlobalRef(BUILTIN_PROTO_SLOTS_SYM.to_string()),
+        InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::BuiltinProtoSlots)),
         Type::Ptr,
     );
     let slot_off = (OBJECT_PROTO_TAG * 8) as u64;

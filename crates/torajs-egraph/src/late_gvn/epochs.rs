@@ -131,6 +131,8 @@ mod tests {
             }],
             blocks,
             current_origin: None,
+            throw_ledger: None,
+            local: false,
             origin: Default::default(),
         };
         let mut preds: Vec<Vec<BlockId>> = vec![Vec::new(); n];

@@ -12,9 +12,8 @@ use torajs_x86::{
 
 use super::call_tests::{call_site, g, len, same, site, v, x};
 use super::tests::{bytes, check, one};
-use crate::isa::arm64::rc_dec::DROP_SYM;
 use crate::reg::{Fpr, Gpr, Reg};
-use crate::reloc::CallTarget;
+use crate::reloc::AsmCallTarget as CallTarget;
 
 const P: Type = Type::Ptr;
 
@@ -150,7 +149,15 @@ fn a_release_decrements_in_place_and_calls_only_on_its_slow_arm() {
         0x18,
     ];
     check(&got, &want, &gas);
-    same(&relocs, call_site(90, CallTarget::Extern(DROP_SYM.into())));
+    same(
+        &relocs,
+        call_site(
+            90,
+            CallTarget::Extern(crate::reloc::CodeRef::Helper(
+                crate::reloc::CodegenHelper::Drop,
+            )),
+        ),
+    );
 
     // an operand already in rdi is not moved there
     let kind = InstKind::RcDecAny(v(0));

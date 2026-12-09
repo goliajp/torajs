@@ -171,6 +171,9 @@ fn push_top_level(
     let stub = &ast.units.stub;
     module.linked_unit = stub.bytes.clone().filter(|_| stub.linked());
     if let Some(wrapper) = wrapper {
+        module.program_entry = Some(FuncId(module.funcs.len() as u32));
         module.funcs.push(wrapper);
+    } else if ast.units.unit.is_none() {
+        module.program_entry = Some(init);
     }
 }

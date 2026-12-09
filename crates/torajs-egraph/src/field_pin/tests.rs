@@ -76,6 +76,8 @@ fn walk() -> Function {
             ty(Type::Arr(ArrId(0))),
         ],
         current_origin: None,
+        throw_ledger: None,
+        local: false,
         origin: Default::default(),
     }
 }

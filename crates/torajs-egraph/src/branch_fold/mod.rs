@@ -386,6 +386,8 @@ mod tests {
                 block(9, vec![], Terminator::Br(BlockId(7))),
             ],
             current_origin: None,
+            throw_ledger: None,
+            local: false,
             origin: Default::default(),
         }
     }
@@ -529,6 +531,8 @@ mod tests {
                 block(2, vec![], Terminator::Ret(None)),
             ],
             current_origin: None,
+            throw_ledger: None,
+            local: false,
             origin: Default::default(),
         };
         let mut stats = BranchFoldStats::default();
@@ -568,6 +572,8 @@ mod tests {
                 block(2, vec![], Terminator::Ret(None)),
             ],
             current_origin: None,
+            throw_ledger: None,
+            local: false,
             origin: Default::default(),
         };
         let mut stats = BranchFoldStats::default();

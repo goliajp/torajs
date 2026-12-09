@@ -5,10 +5,9 @@
 //! `coerce_to_bool`'s Str arm; the static gates (`is_*_source`
 //! predicates) live with the caller.
 
+use crate::ssa::{GlobalTarget, RuntimeStatic};
 use crate::ssa::{IPred, InstKind, Operand, Terminator, Type};
 use crate::ssa_lower::LowerCtx;
-use crate::ssa_lower_intrinsics_str_b::STR_UNDEF_CELL_SYM;
-use crate::ssa_lower_intrinsics_substr::SUBSTR_UNDEF_CELL_SYM;
 
 /// Three-state `typeof` for a Str slot that may hold a nullish repr
 /// (RFC 20260707 chunk 3): NULL → "object" (JS null), the undefined
@@ -47,7 +46,7 @@ pub(crate) fn emit_str_typeof_runtime(ctx: &mut LowerCtx<'_>, v: Operand) -> Ope
     ctx.cur_block = chk_undef_blk;
     let sentinel = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::GlobalRef(STR_UNDEF_CELL_SYM.to_string()),
+        InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::StrUndefCell)),
         Type::Str,
         None,
     );
@@ -102,7 +101,7 @@ pub(crate) fn emit_substr_typeof_runtime(ctx: &mut LowerCtx<'_>, v: Operand) -> 
     let merge = ctx.f.add_block();
     let sentinel = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::GlobalRef(SUBSTR_UNDEF_CELL_SYM.to_string()),
+        InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::SubstrUndefCell)),
         Type::Substr,
         None,
     );
@@ -187,7 +186,7 @@ pub(crate) fn emit_heap_typeof_runtime(
     let ty = ctx.operand_ty(&v);
     let sentinel = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::GlobalRef(crate::ssa_lower_binop_null_undef::UNDEF_CELL_SYM.to_string()),
+        InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::UndefCell)),
         ty,
         None,
     );

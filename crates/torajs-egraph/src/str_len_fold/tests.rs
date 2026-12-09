@@ -38,6 +38,8 @@ fn func(name: &str, blocks: Vec<Block>) -> Function {
             .collect(),
         blocks,
         current_origin: None,
+        throw_ledger: None,
+        local: false,
         origin: Default::default(),
     }
 }

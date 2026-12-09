@@ -15,7 +15,7 @@ use super::{
 use crate::frame::FrameLayout;
 use crate::isa::Arm64;
 use crate::regalloc::Assignment;
-use crate::reloc::Reloc;
+use crate::reloc::AsmReloc as Reloc;
 
 /// Code offset a non-fall-through block is padded to. Function
 /// starts are 64-aligned by the linker, so this is absolute.

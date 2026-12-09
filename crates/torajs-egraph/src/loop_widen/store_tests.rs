@@ -107,6 +107,8 @@ pub(super) fn fill(slot: Slot) -> Function {
         blocks,
         values,
         current_origin: None,
+        throw_ledger: None,
+        local: false,
         origin: Default::default(),
     }
 }

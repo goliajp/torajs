@@ -35,6 +35,7 @@
 //! read is foldable only once that arm has been folded away.
 
 use crate::id_hash::{HashMap, HashSet};
+use torajs_core::ssa::{GlobalTarget, RuntimeStatic};
 
 use torajs_core::ssa::{
     BlockId, Function, IPred, Inst, InstKind, Module, Operand, THROW_ACTIVE_SYM, Terminator, Type,
@@ -238,7 +239,7 @@ pub(crate) fn insert_entry_probe(
     let entry = func.add_block();
     let p = func.append_inst(
         entry,
-        InstKind::GlobalRef(THROW_ACTIVE_SYM.into()),
+        InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::ThrowActive)),
         Type::Ptr,
         None,
     );
@@ -321,7 +322,8 @@ pub(crate) fn probe_of(func: &Function, b: usize) -> Option<Probe> {
         return None;
     };
     let pi = def(p)?;
-    if !matches!(&block.insts[pi].kind, InstKind::GlobalRef(sym) if sym == THROW_ACTIVE_SYM) {
+    if !matches!(&block.insts[pi].kind, InstKind::GlobalRef(sym) if sym.legacy_name() == THROW_ACTIVE_SYM)
+    {
         return None;
     }
     if block.insts[li + 1..].iter().any(|i| is_clobber(&i.kind)) {
@@ -444,7 +446,9 @@ mod tests {
     fn probe(f: &mut Function, b: BlockId, then_blk: BlockId, else_blk: BlockId) {
         let p = f.append_inst(
             b,
-            InstKind::GlobalRef(THROW_ACTIVE_SYM.into()),
+            InstKind::GlobalRef(torajs_core::ssa::GlobalTarget::Runtime(
+                torajs_core::ssa::RuntimeStatic::ThrowActive,
+            )),
             Type::Ptr,
             None,
         );

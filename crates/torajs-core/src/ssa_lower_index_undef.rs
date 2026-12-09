@@ -4,8 +4,9 @@
 //! reached its 500-line limit.
 
 use crate::ssa::{BlockId, IPred, InstKind, Operand, Terminator, Type, ValueId};
+use crate::ssa::{GlobalTarget, RuntimeStatic};
 use crate::ssa_lower::LowerCtx;
-use crate::ssa_lower_binop_null_undef::{UNDEF_CELL_SYM, undef_cell_sym};
+use crate::ssa_lower_binop_null_undef::undef_cell_sym;
 use crate::ssa_lower_undef_f64_source::F64_UNDEF_SENTINEL_BITS;
 
 pub(crate) mod recv;
@@ -38,11 +39,14 @@ pub(crate) fn oob_undef_value(
     // An inline element has no cell of its own; its view takes the
     // generic cell, so a field read through it raises as on a cell.
     let cell = undef_cell_sym(elem_ty)
-        .or_else(|| matches!(elem_ty, Type::Inline(_)).then_some(UNDEF_CELL_SYM));
+        .or_else(|| matches!(elem_ty, Type::Inline(_)).then_some(RuntimeStatic::UndefCell));
     if let Some(sym) = cell {
-        let sentinel =
-            ctx.f
-                .append_inst(oob_blk, InstKind::GlobalRef(sym.to_string()), elem_ty, None);
+        let sentinel = ctx.f.append_inst(
+            oob_blk,
+            InstKind::GlobalRef(GlobalTarget::Runtime(sym)),
+            elem_ty,
+            None,
+        );
         return (Operand::Value(sentinel), false);
     }
     let oob_val: Operand = match elem_ty {

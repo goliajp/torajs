@@ -118,7 +118,7 @@ pub(crate) fn emit_plan_operands(
         let vt = match vt {
             Some(g) => Operand::Value(f.append_inst(
                 block,
-                InstKind::GlobalRef(g.clone()),
+                InstKind::GlobalRef(ssa::GlobalTarget::Vtable(g.clone())),
                 Type::Ptr,
                 None,
             )),

@@ -27,6 +27,6 @@ impl Arm64 {
     /// no cross-function signatures, so a call passes its arguments in
     /// the lanes of their own types.
     pub fn compile_function(func: &Function) -> CompiledFunction {
-        compile_function::<Self>(func)
+        compile_function::<Self>(func).map_symbols(|target| target.legacy_name().into_owned())
     }
 }

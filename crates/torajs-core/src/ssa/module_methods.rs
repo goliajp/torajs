@@ -27,6 +27,9 @@ pub use super::module_extras::StringLiteral;
 #[derive(Debug, Clone, Default)]
 pub struct Module {
     pub funcs: Vec<Function>,
+    /// The program entry lowered from the top level or its async wrapper.
+    /// A separately built unit has an init function instead.
+    pub program_entry: Option<FuncId>,
     /// The per-class release fns lowering synthesized (`__drop_<C>`,
     /// one per class sid holding an `Obj` field): "dec, free on zero,
     /// NULL passes through" as one call. The e-graph's inliner keeps
@@ -189,6 +192,13 @@ pub struct FnNameEntry {
 pub struct DataGlobal {
     pub name: String,
     pub ty: Type,
+    pub kind: DataGlobalKind,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DataGlobalKind {
+    Binding,
+    FnCell { of: String, naked: bool },
 }
 
 #[derive(Debug, Clone)]
@@ -196,11 +206,25 @@ pub struct VtableGlobal {
     /// Surface-level class name (`"Animal"`, `"Promise"`, etc.). The
     /// emitted symbol is `__vtable_<class_name>`.
     pub class_name: String,
+    pub kind: TableKind,
     /// Slot[i] = the `__cm_<X>__<method[i]>` fn for whichever class
     /// X is the deepest ancestor of `class_name` (incl. itself) that
     /// has an own impl. None = no impl in MRO; the slot is null.
     /// Length matches `ast.method_index`'s entry count.
     pub fn_ids: Vec<Option<FuncId>>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TableKind {
+    Dispatch,
+    ThenTwins,
+}
+
+impl VtableGlobal {
+    /// Preserve the symbol shared by both table spellings in the legacy linker.
+    pub fn uses_legacy_twin_symbol(&self) -> bool {
+        self.kind == TableKind::ThenTwins || self.class_name == super::THEN_TWINS_TABLE
+    }
 }
 
 impl Module {
@@ -212,6 +236,10 @@ impl Module {
 
     pub fn func_name(&self, id: FuncId) -> &str {
         &self.funcs[id.0 as usize].name
+    }
+
+    pub fn fn_origin(&self, id: FuncId) -> super::FnOrigin {
+        self.funcs[id.0 as usize].origin
     }
 
     /// Intern a raw byte buffer as a Latin-1 string literal. Used by

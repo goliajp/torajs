@@ -398,6 +398,8 @@ mod tests {
             blocks: vec![],
             values: vec![],
             current_origin: None,
+            throw_ledger: None,
+            local: false,
             origin: Default::default(),
         }
     }
@@ -474,6 +476,8 @@ mod tests {
                         ty(Type::Ptr),
                     ],
                     current_origin: None,
+                    throw_ledger: None,
+                    local: false,
                     origin: Default::default(),
                 },
                 decl("__torajs_arr_push_cold"),

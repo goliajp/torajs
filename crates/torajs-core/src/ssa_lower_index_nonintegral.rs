@@ -8,6 +8,7 @@
 //! same split for an `any` receiver.
 
 use crate::ast::ExprId;
+use crate::ssa::{GlobalTarget, RuntimeStatic};
 use crate::ssa::{InstKind, Operand, Type, ValueId};
 use crate::ssa_lower::LowerCtx;
 use crate::ssa_lower_index_any_key::AnyNumericKey;
@@ -115,7 +116,7 @@ pub(crate) fn emit_nonintegral_typed_read(
     );
     let c = ctx.f.append_inst(
         undef_blk,
-        InstKind::GlobalRef(crate::ssa_lower_intrinsics_str_b::STR_UNDEF_CELL_SYM.to_string()),
+        InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::StrUndefCell)),
         Type::Str,
         None,
     );
@@ -282,7 +283,7 @@ fn emit_any_shaped_read(
     } else {
         let c = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::GlobalRef(crate::ssa_lower_binop_null_undef::UNDEF_CELL_SYM.to_string()),
+            InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::UndefCell)),
             elem_ty,
             None,
         );

@@ -44,6 +44,8 @@ fn chain_fn(tests: &[(i64, i64)], default: i64) -> Function {
             term: Terminator::Ret(Some(prev)),
         }],
         current_origin: None,
+        throw_ledger: None,
+        local: false,
         origin: Default::default(),
     }
 }

@@ -1,29 +1,28 @@
 //! The immortal cell each slot type spells `undefined` with. Moved out
 //! of [`super`].
 
-use super::UNDEF_CELL_SYM;
 use crate::ssa::{BinOp, BlockId, Function, IPred, InstKind, Operand, Type, ValueId};
-use crate::ssa_lower_intrinsics_str_b::STR_UNDEF_CELL_SYM;
-use crate::ssa_lower_intrinsics_substr::SUBSTR_UNDEF_CELL_SYM;
 
 /// The immortal cell a slot of type `slot_ty` spells `undefined` with;
 /// `None` for a slot that has none.
-pub(crate) fn undef_cell_sym(slot_ty: Type) -> Option<&'static str> {
+pub(crate) fn undef_cell_sym(slot_ty: Type) -> Option<crate::ssa::RuntimeStatic> {
+    use crate::ssa::RuntimeStatic;
+
     Some(match slot_ty {
-        Type::Str => STR_UNDEF_CELL_SYM,
-        Type::Substr => SUBSTR_UNDEF_CELL_SYM,
+        Type::Str => RuntimeStatic::StrUndefCell,
+        Type::Substr => RuntimeStatic::SubstrUndefCell,
         // A bare function slot spells undefined as a closure slot
         // does, so the two cross into each other unchanged: the
         // default of an optional `F` parameter is built for the
         // closure slot and lands in whichever one the parameter is.
         // The slot is Copy and the cell immortal, so no rc traffic.
-        Type::FnSig(_) => UNDEF_CELL_SYM,
+        Type::FnSig(_) => RuntimeStatic::UndefCell,
         // RFC 20260710 C2b — refcounted pointer slots take the
         // generic Tag::Undefined cell: the drop stations guard
         // on it (nullish, not just NULL), strict-eq compares
         // the address, print/JSON probe identity, and the any
         // boundary re-encodes it as ANY_UNDEF.
-        t if t.spells_undef_with_generic_cell() => UNDEF_CELL_SYM,
+        t if t.spells_undef_with_generic_cell() => RuntimeStatic::UndefCell,
         _ => return None,
     })
 }
@@ -58,7 +57,12 @@ pub(crate) fn undef_box_cell(
         Type::Bool,
         None,
     );
-    let cell = f.append_inst(b, InstKind::GlobalRef(sym.to_string()), slot_ty, None);
+    let cell = f.append_inst(
+        b,
+        InstKind::GlobalRef(crate::ssa::GlobalTarget::Runtime(sym)),
+        slot_ty,
+        None,
+    );
     let cell = f.append_inst(b, InstKind::PtrToInt(Operand::Value(cell)), Type::I64, None);
     Some(UndefBox {
         bits: Operand::Value(bits),

@@ -177,6 +177,16 @@ pub fn link_elf(mut cfg: LinkConfig<Elf64>) -> Result<Vec<u8>, ElfLinkError> {
     } else {
         symtab::rows(cfg, &pool, &live, &layout)?
     };
+    if crate::link_map::wanted() {
+        crate::link_defs::print(
+            cfg,
+            crate::link_defs::functions(cfg, &layout.fn_vaddrs)
+                .chain(crate::link_defs::data(&layout.data_globals))
+                .chain(crate::link_defs::strings(&layout.tables.strings))
+                .chain(crate::link_defs::vtables(&layout.tables.vtables))
+                .chain(crate::link_defs::pointers::<Elf64>(&layout.tables.pointers)),
+        );
+    }
     let image = elf_image(machine, &layout, start_vaddr, [text, ro, rw], symbols);
     write_elf(&image).map_err(ElfLinkError::Write)
 }

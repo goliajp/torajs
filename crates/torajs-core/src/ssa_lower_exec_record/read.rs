@@ -3,9 +3,9 @@
 //! lane's miss guard.
 
 use crate::ast::ExprId;
+use crate::ssa::{GlobalTarget, RuntimeStatic};
 use crate::ssa::{IPred, InstKind, Operand, Terminator, Type};
 use crate::ssa_lower::LowerCtx;
-use crate::ssa_lower_intrinsics_str_b::STR_UNDEF_CELL_SYM;
 
 use super::{ExecRecord, record_index, record_of};
 
@@ -27,7 +27,7 @@ pub(crate) fn try_member(
         emit_cold_throw(ctx, missing, fid, |ctx| {
             let cell = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::GlobalRef(STR_UNDEF_CELL_SYM.to_string()),
+                InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::StrUndefCell)),
                 Type::Str,
                 None,
             );

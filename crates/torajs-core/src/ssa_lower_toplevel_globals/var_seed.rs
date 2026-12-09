@@ -14,6 +14,7 @@
 //! instead (`ns_tdz_flag::dyn_init`).
 
 use crate::ast::{Expr, ExprId, type_ann::marker};
+use crate::ssa::GlobalTarget;
 use crate::ssa::{InstKind, Operand, Type};
 use crate::ssa_lower::LowerCtx;
 
@@ -40,9 +41,12 @@ pub(crate) fn seed_slots(ctx: &mut LowerCtx<'_>) {
         let Some(cell) = ctx.str_undef_sentinel_for(ty) else {
             continue;
         };
-        let ptr = ctx
-            .f
-            .append_inst(ctx.cur_block, InstKind::GlobalRef(name), Type::Ptr, None);
+        let ptr = ctx.f.append_inst(
+            ctx.cur_block,
+            InstKind::GlobalRef(GlobalTarget::Data(name)),
+            Type::Ptr,
+            None,
+        );
         ctx.f
             .append_void(ctx.cur_block, InstKind::Store(cell, Operand::Value(ptr), 0));
     }

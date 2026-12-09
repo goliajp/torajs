@@ -75,7 +75,7 @@ pub(crate) fn synthesize(
         // the flag a throw sets outlives the entry, entered only through
         // its address by calls that check after it
         let (r, group) = f.call_user(blk, body, args, Some(ret)).split();
-        group.forwarded();
+        group.forwarded(&mut f);
         // the universal release walks a typed array's slots by the
         // element kind the block carries, which only an array crossing
         // into the any world has stamped

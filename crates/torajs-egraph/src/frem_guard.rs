@@ -293,6 +293,8 @@ mod tests {
             ],
             values: vec![ty(Type::F64), ty(Type::F64), ty(Type::F64), ty(Type::F64)],
             current_origin: None,
+            throw_ledger: None,
+            local: false,
             origin: Default::default(),
         }
     }
@@ -597,6 +599,8 @@ mod tests {
             .map(ty)
             .to_vec(),
             current_origin: None,
+            throw_ledger: None,
+            local: false,
             origin: Default::default(),
         }
     }

@@ -3,6 +3,7 @@
 
 use super::Step;
 use crate::ast::ExprId;
+use crate::ssa::GlobalTarget;
 use crate::ssa::{InstKind, Operand, Type};
 use crate::ssa_lower::LowerCtx;
 use crate::ssa_lower_post_incr_len::incr_op_one;
@@ -68,9 +69,12 @@ fn lower_ident_global(
     step: Step,
 ) -> Operand {
     let cur_block = ctx.cur_block;
-    let ptr = ctx
-        .f
-        .append_inst(cur_block, InstKind::GlobalRef(name), Type::Ptr, None);
+    let ptr = ctx.f.append_inst(
+        cur_block,
+        InstKind::GlobalRef(GlobalTarget::Data(name)),
+        Type::Ptr,
+        None,
+    );
     if slot_ty == Type::Any {
         return crate::ssa_lower_post_incr_any::lower_any_slot(ctx, eid, Operand::Value(ptr), step);
     }

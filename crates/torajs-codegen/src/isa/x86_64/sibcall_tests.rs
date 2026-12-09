@@ -16,7 +16,7 @@ use super::X86_64;
 use super::call_tests::{call_site, len};
 use super::operand::slot;
 use super::tests::check;
-use crate::CompiledFunction;
+use crate::AsmFunction as CompiledFunction;
 use crate::compile::{ModuleFacts, compile_with_role};
 use crate::reloc::CallTarget;
 

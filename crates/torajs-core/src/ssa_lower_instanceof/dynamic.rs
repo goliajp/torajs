@@ -24,6 +24,7 @@
 //! keeps the faster fold.
 
 use crate::ast::{Expr, ExprId};
+use crate::ssa::GlobalTarget;
 use crate::ssa::{InstKind, Operand, Type, ValueId};
 use crate::ssa_lower::LowerCtx;
 
@@ -274,7 +275,7 @@ fn resolve_value_binding(ctx: &mut LowerCtx<'_>, name: &str) -> Option<(ValueId,
     let cur_block = ctx.cur_block;
     let g = ctx.f.append_inst(
         cur_block,
-        InstKind::GlobalRef(name.to_string()),
+        InstKind::GlobalRef(GlobalTarget::Data(name.to_string())),
         Type::Ptr,
         None,
     );

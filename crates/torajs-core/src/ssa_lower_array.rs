@@ -50,10 +50,10 @@
 //! `Expr::Array` match arm bottoms out here).
 
 use crate::ast::{Expr, ExprId};
+use crate::ssa::{GlobalTarget, RuntimeStatic};
 use crate::ssa::{InstKind, Operand, Type};
 use crate::ssa_lower::{ARR_LEN_OFF, LowerCtx, intern_arr_layout};
 use crate::ssa_lower_array_alloc::{alloc_empty_for, alloc_heap_arr, alloc_stack_arr};
-use crate::ssa_lower_intrinsics_str_b::STR_UNDEF_CELL_SYM;
 
 mod elem_value;
 
@@ -207,7 +207,7 @@ fn lower_no_spread(
             let cur_block = ctx.cur_block;
             let u = ctx.f.append_inst(
                 cur_block,
-                InstKind::GlobalRef(STR_UNDEF_CELL_SYM.to_string()),
+                InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::StrUndefCell)),
                 Type::Str,
                 None,
             );

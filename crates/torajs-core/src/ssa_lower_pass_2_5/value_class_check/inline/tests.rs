@@ -3,6 +3,7 @@
 //! way a view or an inline array could be told from a cell is reported.
 
 use crate::ssa::{ArrId, BlockId, FuncId, Function, IPred, InstKind, Operand, StructId, Type};
+use crate::ssa::{GlobalTarget, RuntimeStatic};
 
 use super::super::tests::{found, func, module, reports};
 
@@ -86,7 +87,7 @@ fn the_shapes_of_an_inline_array_agree() {
         f.append_void(b, InstKind::Store(t, Operand::Value(slot), 0));
         let undef = f.append_inst(
             b,
-            InstKind::GlobalRef("___TORAJS_UNDEF_CELL".into()),
+            InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::UndefCell)),
             Type::Inline(StructId(0)),
             None,
         );
@@ -104,7 +105,7 @@ fn the_shapes_of_an_inline_array_agree() {
         // the receiver guard of a field read
         let cell = f.append_inst(
             b,
-            InstKind::GlobalRef("___TORAJS_UNDEF_CELL".into()),
+            InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::UndefCell)),
             Type::Ptr,
             None,
         );

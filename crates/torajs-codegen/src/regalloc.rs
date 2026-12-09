@@ -330,6 +330,8 @@ mod tests {
                 term: Terminator::Ret(Some(Operand::Value(v0))),
             }],
             current_origin: None,
+            throw_ledger: None,
+            local: false,
             origin: Default::default(),
         }
     }
@@ -364,6 +366,8 @@ mod tests {
                 term: Terminator::Ret(Some(Operand::Value(x))),
             }],
             current_origin: None,
+            throw_ledger: None,
+            local: false,
             origin: Default::default(),
         };
         let alloc = crate::linear_scan::allocate_linear_scan::<Arm64>(&func);
@@ -407,6 +411,8 @@ mod tests {
                 term: Terminator::Ret(Some(Operand::Value(a))),
             }],
             current_origin: None,
+            throw_ledger: None,
+            local: false,
             origin: Default::default(),
         };
         let alloc = crate::linear_scan::allocate_linear_scan::<Arm64>(&func);
@@ -441,6 +447,8 @@ mod tests {
                 term: Terminator::Ret(Some(Operand::Value(v0))),
             }],
             current_origin: None,
+            throw_ledger: None,
+            local: false,
             origin: Default::default(),
         };
         let alloc = crate::linear_scan::allocate_linear_scan::<Arm64>(&func);

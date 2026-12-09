@@ -46,10 +46,13 @@ use crate::coff::read::import::CoffImportError;
 use crate::coff::read::object::CoffMemberError;
 use crate::coff::write::image::write_pe;
 use crate::coff::write::layout::{PeImageError, PeLayout};
-use crate::coff::write::program::write_program_object;
+use crate::coff::write::program::{
+    ObjectDefinition, write_program_object, write_program_object_with_defs,
+};
 use crate::format::Pe;
 use crate::isa_relocs::{ForeignReloc, check_relocs};
 use crate::link_config::LinkConfig;
+use crate::link_defs;
 use crate::member_record::RelocKind;
 use patch::{Addrs, section_bytes};
 use resolve::Loc;
@@ -180,6 +183,13 @@ impl PeLinked {
 
 /// Link `input` into an image entered at `input.entry`.
 pub fn link_pe(input: &PeLinkInput<'_>) -> Result<PeLinked, PeLinkError> {
+    link_pe_with_defs(input, None)
+}
+
+fn link_pe_with_defs(
+    input: &PeLinkInput<'_>,
+    definitions: Option<(&LinkConfig<Pe>, Vec<ObjectDefinition>)>,
+) -> Result<PeLinked, PeLinkError> {
     let crt = crt::members(input.entry);
     let crt: Vec<(&str, &[u8])> = crt.iter().map(|(n, b)| (*n, b.as_slice())).collect();
     let pool = pool::Pool::read(input, &crt)?;
@@ -202,6 +212,15 @@ pub fn link_pe(input: &PeLinkInput<'_>) -> Result<PeLinked, PeLinkError> {
         Loc::Section { .. } | Loc::Stub(_) => addrs.of(entry)?.va,
         _ => return Err(PeLinkError::BadEntry),
     };
+    if let Some((cfg, definitions)) = definitions {
+        link_defs::print(
+            cfg,
+            definitions.into_iter().filter_map(|def| {
+                let &(out, offset) = placed.at.get(&(0, def.section))?;
+                Some(def.place(layout.section_va(out)? + offset))
+            }),
+        );
+    }
     Ok(PeLinked {
         layout,
         sections,
@@ -222,12 +241,18 @@ pub fn link_pe(input: &PeLinkInput<'_>) -> Result<PeLinked, PeLinkError> {
 #[inline]
 pub fn link_pe_config(cfg: &LinkConfig<Pe>) -> Result<Vec<u8>, PeLinkError> {
     check_relocs(cfg.isa(), &cfg.funcs).map_err(PeLinkError::ForeignReloc)?;
-    let program = write_program_object(cfg);
+    let mut definitions = crate::link_map::wanted().then(Vec::new);
+    let program = match &mut definitions {
+        Some(definitions) => write_program_object_with_defs(cfg, Some(definitions)),
+        None => write_program_object(cfg),
+    };
     let input = PeLinkInput {
         objects: vec![("program", &program)],
         libs: PeLibs::Image(&cfg.image),
         entry: &cfg.entry,
         crt_start: true,
     };
-    link_pe(&input)?.write().map_err(PeLinkError::Layout)
+    link_pe_with_defs(&input, definitions.map(|records| (cfg, records)))?
+        .write()
+        .map_err(PeLinkError::Layout)
 }

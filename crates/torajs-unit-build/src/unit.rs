@@ -7,7 +7,7 @@
 
 use std::process::ExitCode;
 
-use torajs_codegen::CompiledFunction;
+use torajs_codegen::AsmFunction;
 use torajs_codegen::isa::Complete;
 use torajs_core::ast::unit_marks::{ERROR_UNIT, UnitSource, UnitSpec};
 use torajs_core::ssa::{FuncId, Module, TargetFacts};
@@ -56,7 +56,7 @@ pub struct Unit {
     /// The module as the code generator read it.
     pub module: Module,
     /// Each function with a body, compiled.
-    pub funcs: Vec<(FuncId, CompiledFunction)>,
+    pub funcs: Vec<(FuncId, AsmFunction)>,
     /// The code offset ranges of each function's loops, as `funcs`.
     pub loops: Vec<Vec<(u32, u32)>>,
     /// What each relocation of `funcs` names.
@@ -123,7 +123,7 @@ pub fn compile_unit<I: Complete>(
 }
 
 /// What [`compile_functions`] gives: the `funcs` and `loops` of a [`Unit`].
-type Compiled = (Vec<(FuncId, CompiledFunction)>, Vec<Vec<(u32, u32)>>);
+type Compiled = (Vec<(FuncId, AsmFunction)>, Vec<Vec<(u32, u32)>>);
 
 /// Each function of `module` with a body, compiled, and the code
 /// offset ranges of its loops; a function the target's emitters do not

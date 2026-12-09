@@ -7,7 +7,7 @@ use crate::test_support::call_to;
 use torajs_core::ssa::{BinOp, FuncId, Function, InstKind, Operand, Terminator, Type};
 
 use super::X86_64Win64 as W;
-use crate::CompiledFunction;
+use crate::AsmFunction as CompiledFunction;
 use crate::compile::{ModuleFacts, compile_with_role};
 use crate::isa::Isa;
 use crate::linear_scan_lanes::{ArgLane, classify_lanes};

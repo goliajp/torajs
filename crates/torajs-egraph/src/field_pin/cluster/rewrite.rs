@@ -3,10 +3,11 @@
 //! the calls inside the cluster sent to the bodies.
 
 use crate::id_hash::{HashMap, HashSet};
+use torajs_core::ssa::{GlobalTarget, RuntimeStatic};
 
 use torajs_core::ssa::{
-    BlockId, CallTarget, FuncId, Function, IPred, InstKind, Operand, PinWord, THROW_ACTIVE_SYM,
-    Terminator, Type, ValueId, rewrite_value_operands,
+    BlockId, CallTarget, FuncId, Function, IPred, InstKind, Operand, PinWord, Terminator, Type,
+    ValueId, rewrite_value_operands,
 };
 
 use super::{aliases, passes_own, words};
@@ -35,7 +36,7 @@ pub(super) fn entry(member: &Function, body: FuncId) -> Function {
     };
     let flag = f.append_inst(
         b0,
-        InstKind::GlobalRef(THROW_ACTIVE_SYM.into()),
+        InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::ThrowActive)),
         Type::Ptr,
         None,
     );

@@ -38,7 +38,6 @@ fn sfn(nparams: u32, ret_repr: i64) -> SuspendFn {
         drop: FuncId(2),
         trace: FuncId(3),
         traced_params: Vec::new(),
-        desc_sym: "__frame_desc_0".into(),
         size_placeholder: torajs_core::ssa::suspend::FRAME_SIZE_PLACEHOLDER_BASE,
         nparams,
         ret_repr,

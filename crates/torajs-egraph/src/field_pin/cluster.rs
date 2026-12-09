@@ -206,6 +206,7 @@ fn place(
         let body_id = FuncId(module.funcs.len() as u32);
         let mut body = module.funcs[m.0 as usize].clone();
         body.name = name.into();
+        body.local = true;
         module.funcs.push(body);
         module.funcs[m.0 as usize] = entry(&module.funcs[m.0 as usize], body_id);
         if n > 0 {

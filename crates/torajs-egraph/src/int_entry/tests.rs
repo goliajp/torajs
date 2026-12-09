@@ -97,6 +97,8 @@ pub(super) fn counting_loop(pred: FPred, body_extra: Vec<Inst>) -> Module {
         ],
         values,
         current_origin: None,
+        throw_ledger: None,
+        local: false,
         origin: Default::default(),
     };
     let callee = Function {
@@ -106,6 +108,8 @@ pub(super) fn counting_loop(pred: FPred, body_extra: Vec<Inst>) -> Module {
         blocks: vec![],
         values: vec![],
         current_origin: None,
+        throw_ledger: None,
+        local: false,
         origin: Default::default(),
     };
     Module {

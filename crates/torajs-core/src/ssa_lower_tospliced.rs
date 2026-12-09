@@ -22,6 +22,7 @@
 //! "unsupported member call shape" panic site.
 
 use crate::ast::{Expr, ExprId};
+use crate::ssa::GlobalTarget;
 use crate::ssa::{InstKind, Operand, Type};
 use crate::ssa_lower::{ARR_LEN_OFF, LowerCtx};
 
@@ -123,7 +124,7 @@ fn try_lower_global(ctx: &mut LowerCtx, callee_eid: ExprId, args: &[ExprId]) -> 
     let arr_ty = slot_ty;
     let slot_ptr = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::GlobalRef(recv_name.clone()),
+        InstKind::GlobalRef(GlobalTarget::Data(recv_name.clone())),
         Type::Ptr,
         None,
     );

@@ -14,6 +14,7 @@ use crate::ssa::{
     ArrId, BinOp, BlockId, ClassLayoutMeta, FuncId, Function, IPred, InstKind, MethodMetaSpec,
     Module, Operand, StructId, Terminator, Type,
 };
+use crate::ssa::{GlobalTarget, RuntimeStatic};
 
 fn call_to(f: FuncId, args: Vec<Operand>) -> InstKind {
     InstKind::call(crate::ssa::CallTarget::post_settle(f), args)
@@ -246,7 +247,7 @@ fn undef_case(arg: impl FnOnce(&mut Function, BlockId, Operand) -> Operand) -> b
 }
 
 fn sentinel(f: &mut Function, b: BlockId) -> Operand {
-    let g = InstKind::GlobalRef("___TORAJS_UNDEF_CELL".into());
+    let g = InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::UndefCell));
     Operand::Value(f.append_inst(b, g, Type::Ptr, None))
 }
 

@@ -94,6 +94,8 @@ mod tests {
                 term: Terminator::Ret(Some(v(3))),
             }],
             current_origin: None,
+            throw_ledger: None,
+            local: false,
             origin: Default::default(),
         };
         Module {

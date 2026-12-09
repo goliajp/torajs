@@ -52,7 +52,7 @@ mod vec_homes;
 mod zext_load;
 
 pub use compile::{
-    CellOps, CompiledFunction, InlineSites, LOOKED_UP_BY_NAME, ModuleFacts, RUNTIME_SYMBOLS,
+    AsmFunction, CellOps, CompiledFunction, InlineSites, LOOKED_UP_BY_NAME, ModuleFacts,
     StrAppendLit,
 };
 pub use reloc::{Reloc, RelocKind};

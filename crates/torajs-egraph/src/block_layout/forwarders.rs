@@ -127,6 +127,8 @@ mod tests {
             values: vec![],
             blocks,
             current_origin: None,
+            throw_ledger: None,
+            local: false,
             origin: Default::default(),
         }
     }

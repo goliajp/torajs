@@ -41,6 +41,7 @@
 //! - other — panic.
 
 use crate::ssa::{BinOp as SsaBinOp, IPred, InstKind, Operand, Terminator, Type};
+use crate::ssa::{GlobalTarget, RuntimeStatic};
 use crate::ssa_lower::{ARR_LEN_OFF, CLOSURE_DROP_FN_OFF, LowerCtx, intern_fn_sig};
 
 pub(crate) mod closure;
@@ -78,7 +79,7 @@ pub(super) fn nullish_skip_cond(ctx: &mut LowerCtx, val: &Operand) -> Operand {
     );
     let sentinel = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::GlobalRef(crate::ssa_lower_binop_null_undef::UNDEF_CELL_SYM.to_string()),
+        InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::UndefCell)),
         val_ty,
         None,
     );

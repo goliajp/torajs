@@ -407,6 +407,8 @@ mod tests {
             blocks: vec![],
             values: vec![],
             current_origin: None,
+            throw_ledger: None,
+            local: false,
             origin: Default::default(),
         }
     }
@@ -430,6 +432,8 @@ mod tests {
                 })
                 .collect(),
             current_origin: None,
+            throw_ledger: None,
+            local: false,
             origin: Default::default(),
         }
     }
@@ -478,6 +482,8 @@ mod tests {
                     }],
                     values,
                     current_origin: None,
+                    throw_ledger: None,
+                    local: false,
                     origin: Default::default(),
                 },
             ],

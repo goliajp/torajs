@@ -210,6 +210,8 @@ mod tests {
                 term: Terminator::Ret(Some(val(ret))),
             }],
             current_origin: None,
+            throw_ledger: None,
+            local: false,
             origin: Default::default(),
         }
     }

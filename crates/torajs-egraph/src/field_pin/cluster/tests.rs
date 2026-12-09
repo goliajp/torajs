@@ -50,6 +50,8 @@ fn member(name: &str, calls: &[(u32, bool)]) -> Function {
             ty(Type::Obj(StructId(0))),
         ],
         current_origin: None,
+        throw_ledger: None,
+        local: false,
         origin: Default::default(),
     }
 }

@@ -25,6 +25,7 @@
 //! since memory is current in that mode.
 
 use crate::id_hash::{HashMap, HashSet};
+use torajs_core::ssa::GlobalTarget;
 
 use torajs_core::ssa::{
     BlockId, FuncId, Function, Inst, InstKind, Module, Operand, PinFact, PinScalar, PinWord, Type,
@@ -250,7 +251,12 @@ pub(super) fn address(
     match slot {
         Slot::Field(off) => (Operand::Value(f.params[0]), *off, 0),
         Slot::Global(sym) => {
-            let g = f.insert_inst(b, at, InstKind::GlobalRef(sym.clone()), Type::Ptr);
+            let g = f.insert_inst(
+                b,
+                at,
+                InstKind::GlobalRef(GlobalTarget::Data(sym.clone())),
+                Type::Ptr,
+            );
             (Operand::Value(g), 0, 1)
         }
     }

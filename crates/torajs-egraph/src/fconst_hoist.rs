@@ -209,6 +209,8 @@ mod tests {
                 },
             ],
             current_origin: None,
+            throw_ledger: None,
+            local: false,
             origin: Default::default(),
         };
         let mut module = Module {
@@ -260,6 +262,8 @@ mod tests {
                     term: Terminator::Ret(None),
                 }],
                 current_origin: None,
+                throw_ledger: None,
+                local: false,
                 origin: Default::default(),
             }],
             ..Default::default()

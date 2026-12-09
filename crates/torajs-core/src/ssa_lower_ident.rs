@@ -37,6 +37,7 @@
 //! `Expr::Ident` match arm bottoms out here).
 
 use crate::ast::{Expr, Stmt, type_ann::kw};
+use crate::ssa::GlobalTarget;
 use crate::ssa::{InstKind, Operand, Type};
 use crate::ssa_lower::LowerCtx;
 
@@ -424,7 +425,7 @@ fn try_k3_global_data(
     let cur_block = ctx.cur_block;
     let ptr = ctx.f.append_inst(
         cur_block,
-        InstKind::GlobalRef(name.to_string()),
+        InstKind::GlobalRef(GlobalTarget::Data(name.to_string())),
         Type::Ptr,
         None,
     );

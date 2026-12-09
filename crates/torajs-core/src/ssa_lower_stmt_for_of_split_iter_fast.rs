@@ -10,6 +10,7 @@
 mod word;
 
 use crate::ssa::{BinOp as SsaBinOp, BlockId, IPred, InstKind, Operand, Terminator, Type, ValueId};
+use crate::ssa::{GlobalTarget, RuntimeStatic};
 use crate::ssa_lower::LowerCtx;
 use crate::ssa_lower_stmt_for_of_split_iter::SplitView;
 
@@ -70,7 +71,7 @@ pub(crate) fn emit_versioned_header(ctx: &mut LowerCtx, sl: &SplitLoop) -> Split
     let word = word::state(ctx, target);
     let ws_table = ctx.f.append_inst(
         cur,
-        InstKind::GlobalRef(crate::ssa::consts::LATIN1_TRIM_WS_SYM.to_string()),
+        InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::Latin1TrimWs)),
         Type::Ptr,
         None,
     );

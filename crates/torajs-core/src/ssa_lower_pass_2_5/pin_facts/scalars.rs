@@ -250,7 +250,7 @@ fn cand(cands: &mut Vec<Cand>, scalar: PinScalar, name: impl FnOnce() -> String)
 /// S4 / G2 over `f`, a function the members reach.
 fn outsider(f: &Function, sid: StructId, alloc: Option<FuncId>, cands: &mut [Cand]) {
     let roots = Roots::of(f, alloc);
-    let named: HashSet<&str> = global_refs(f).into_values().collect();
+    let named: HashSet<std::borrow::Cow<'_, str>> = global_refs(f).into_values().collect();
     for c in cands.iter_mut() {
         let hit = match &c.scalar {
             PinScalar::Field { off, .. } => (f.blocks.iter().flat_map(|b| &b.insts)).any(|i| {

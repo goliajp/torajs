@@ -330,7 +330,7 @@ mod tests {
     use super::super::str_reads::{STR_IS_LATIN1, STR_LEN_OFF};
     use super::*;
     use crate::test_support::call_to;
-    use torajs_core::ssa::{BinOp, Block, FuncId, THROW_ACTIVE_SYM, Type, ValueInfo};
+    use torajs_core::ssa::{BinOp, Block, FuncId, Type, ValueInfo};
 
     fn v(i: u32) -> Operand {
         Operand::Value(ValueId(i))
@@ -403,7 +403,12 @@ mod tests {
                             kind: call_to(FuncId(0), vec![v(0)]),
                             origin: None,
                         },
-                        mk(12, InstKind::GlobalRef(THROW_ACTIVE_SYM.into())),
+                        mk(
+                            12,
+                            InstKind::GlobalRef(torajs_core::ssa::GlobalTarget::Runtime(
+                                torajs_core::ssa::RuntimeStatic::ThrowActive,
+                            )),
+                        ),
                         mk(13, InstKind::Load(Type::I64, v(12), 0)),
                         mk(14, InstKind::ICmp(IPred::Ne, v(13), Operand::ConstI64(0))),
                     ],
@@ -412,7 +417,10 @@ mod tests {
                 blk(
                     3,
                     vec![
-                        mk(2, InstKind::GlobalRef("U".into())),
+                        mk(
+                            2,
+                            InstKind::GlobalRef(torajs_core::ssa::GlobalTarget::Data("U".into())),
+                        ),
                         mk(3, InstKind::ICmp(IPred::Eq, v(0), v(2))),
                     ],
                     cbr(3, 2, 4),
@@ -445,6 +453,8 @@ mod tests {
                 blk(10, vec![], Terminator::Unreachable),
             ],
             current_origin: None,
+            throw_ledger: None,
+            local: false,
             origin: Default::default(),
         }
     }

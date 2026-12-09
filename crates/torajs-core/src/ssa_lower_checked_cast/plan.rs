@@ -275,7 +275,7 @@ impl Builder<'_, '_> {
                 // has no vtables (`ssa_lower_object_lit::alloc`)
                 let ast = self.t.ast;
                 let vt = (!(ast.method_index.is_empty() && ast.iface_slots.is_empty()))
-                    .then(|| format!("__vtable_{c}"));
+                    .then(|| c.clone());
                 (self.t.class_name_to_tag[c], self.lists.len() as u32 - 1, vt)
             }
             None => (sid_tag(self.t, sid), NO_LIST, self.lit_vtable(sid)),
@@ -306,6 +306,6 @@ impl Builder<'_, '_> {
         let layout = &self.t.struct_layouts[sid.0 as usize];
         (!self.t.ast.iface_slots.is_empty()
             && !crate::ssa_lower_iface::lit_row_ifaces(self.t.ast, layout).is_empty())
-        .then(|| format!("__vtable_{}", crate::ssa_lower_iface::lit_row_name(sid)))
+        .then(|| crate::ssa_lower_iface::lit_row_name(sid))
     }
 }

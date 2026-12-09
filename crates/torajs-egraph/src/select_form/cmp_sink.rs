@@ -240,6 +240,8 @@ mod tests {
                 term,
             }],
             current_origin: None,
+            throw_ledger: None,
+            local: false,
             origin: Default::default(),
         }
     }

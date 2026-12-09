@@ -233,9 +233,12 @@ fn write_out(unit: &Unit, image: (&[u8], &[&[u8]]), path: &str) -> ExitCode {
         "  compiled:  functions {}, relocations {census_relocs}",
         unit.funcs.len()
     );
-    println!("  targets read back (own function, string, data, name): {by_target:?}");
+    println!("  targets read back (own function, string, data, runtime, program): {by_target:?}");
     println!("  targets by census kind:                               {by_census:?}");
-    let agree = funcs == unit.funcs.len() && relocs == census_relocs && by_target == by_census;
+    let agree = funcs == unit.funcs.len()
+        && relocs == census_relocs
+        && by_target == by_census
+        && view.to_unit() == data;
     if !agree || !unit.refs.unclassified.is_empty() {
         eprintln!("error: `{path}` does not account for the compiled unit");
         return ExitCode::from(1);
@@ -246,16 +249,17 @@ fn write_out(unit: &Unit, image: (&[u8], &[&[u8]]), path: &str) -> ExitCode {
 }
 
 /// The relocations read back, by what their target names: a function
-/// of the unit, a string, a data global, a symbol by name.
-fn target_counts(view: &UnitView) -> [usize; 4] {
-    let mut out = [0; 4];
+/// of the unit, a string, a data global, a runtime symbol or a program symbol.
+fn target_counts(view: &UnitView) -> [usize; 5] {
+    let mut out = [0; 5];
     for f in view.rows::<FunctionRow>() {
         for r in view.rows_in::<RelocRow>(f.relocs) {
             let i = match r.target {
                 RelocTargetRef::Func(_) | RelocTargetRef::BoxedEntry(_) => 0,
                 RelocTargetRef::StaticStr(_) | RelocTargetRef::DynStr(_) => 1,
                 RelocTargetRef::Data(_) => 2,
-                RelocTargetRef::Name(_) => 3,
+                RelocTargetRef::Runtime(_) => 3,
+                RelocTargetRef::Program(_) => 4,
             };
             out[i] += 1;
         }
@@ -265,13 +269,14 @@ fn target_counts(view: &UnitView) -> [usize; 4] {
 
 /// [`target_counts`] as the census kinds predict it; the unit defines
 /// a data global for each function-value cell its code addresses.
-fn census_targets(unit: &Unit) -> [usize; 4] {
-    let mut out = [0; 4];
+fn census_targets(unit: &Unit) -> [usize; 5] {
+    let mut out = [0; 5];
     for (class, n) in CLASSES.iter().zip(unit.refs.counts) {
         let i = match class {
             RefClass::Call | RefClass::FnAddr => 0,
             RefClass::Str => 1,
             RefClass::DataGlobal | RefClass::FnCell => 2,
+            RefClass::Vtable | RefClass::VdDecl | RefClass::LinkedUnit => 4,
             _ => 3,
         };
         out[i] += n;

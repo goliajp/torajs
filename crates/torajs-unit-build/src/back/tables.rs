@@ -16,7 +16,7 @@
 //!   bytes under the payload alias).
 
 use torajs_codegen::CompiledFunction;
-use torajs_core::ssa::{FuncId, Module, THEN_TWINS_TABLE, Type};
+use torajs_core::ssa::{FuncId, GlobalTarget, Module, Type};
 use torajs_link::format::ObjectFormat;
 use torajs_link::link_config::{
     UserClassLayoutEntry, UserClassNameEntry, UserDataGlobalEntry, UserFnNameEntry,
@@ -208,21 +208,27 @@ pub fn build_class_layout_entries<F: ObjectFormat, I: Glue>(
 pub fn build_vtable_globals(ssa_module: &Module, then_twins: &str) -> Vec<UserVtableEntry> {
     let fn_sym = |fid: FuncId| format!("__torajs_fn_{}", fid.0);
     let vtables = ssa_module.vtable_globals.iter().map(|vt| UserVtableEntry {
-        sym: if vt.class_name == THEN_TWINS_TABLE {
+        sym: if vt.uses_legacy_twin_symbol() {
             then_twins.to_string()
         } else {
             format!("__vtable_{}", vt.class_name)
         },
         slot_syms: vt.fn_ids.iter().map(|opt| opt.map(fn_sym)).collect(),
     });
-    let frames = ssa_module.suspend_fns.iter().map(|s| UserVtableEntry {
-        sym: s.desc_sym.clone(),
-        slot_syms: vec![
-            Some(fn_sym(s.resume)),
-            Some(fn_sym(s.drop)),
-            Some(fn_sym(s.trace)),
-        ],
-    });
+    let frames = ssa_module
+        .suspend_fns
+        .iter()
+        .enumerate()
+        .map(|(index, s)| UserVtableEntry {
+            sym: GlobalTarget::FrameDesc(index as u32)
+                .legacy_name()
+                .into_owned(),
+            slot_syms: vec![
+                Some(fn_sym(s.resume)),
+                Some(fn_sym(s.drop)),
+                Some(fn_sym(s.trace)),
+            ],
+        });
     vtables.chain(frames).collect()
 }
 

@@ -19,7 +19,7 @@ pub(crate) fn slot_types(
             let ty = match &i.kind {
                 InstKind::Alloca(ty) => Some(*ty),
                 InstKind::AllocaBytes(_) => None,
-                InstKind::GlobalRef(name) => global_ty.get(name.as_str()).copied(),
+                InstKind::GlobalRef(name) => global_ty.get(name.legacy_name().as_ref()).copied(),
                 _ => return None,
             };
             i.result.map(|r| (r, ty))

@@ -398,6 +398,8 @@ mod tests {
                 .map(|ty| ValueInfo { ty, name: None })
                 .collect(),
             current_origin: None,
+            throw_ledger: None,
+            local: false,
             origin: Default::default(),
         }
     }

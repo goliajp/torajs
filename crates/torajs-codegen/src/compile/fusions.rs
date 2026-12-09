@@ -124,7 +124,12 @@ mod tests {
     fn with_ref(read: bool) -> Function {
         let mut f = Function::new("t", Type::I64);
         let b = f.add_block();
-        let g = f.append_inst(b, InstKind::GlobalRef("g".into()), Type::Ptr, None);
+        let g = f.append_inst(
+            b,
+            InstKind::GlobalRef(torajs_core::ssa::GlobalTarget::Data("g".into())),
+            Type::Ptr,
+            None,
+        );
         let ret = if read {
             Operand::Value(f.append_inst(
                 b,

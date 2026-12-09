@@ -209,6 +209,8 @@ mod tests {
             ],
             blocks,
             current_origin: None,
+            throw_ledger: None,
+            local: false,
             origin: Default::default(),
         }
     }
@@ -297,8 +299,14 @@ mod tests {
         let mut f = func(vec![blk(
             0,
             vec![
-                mk(2, InstKind::GlobalRef("a".into())),
-                mk(3, InstKind::GlobalRef("b".into())),
+                mk(
+                    2,
+                    InstKind::GlobalRef(torajs_core::ssa::GlobalTarget::Data("a".into())),
+                ),
+                mk(
+                    3,
+                    InstKind::GlobalRef(torajs_core::ssa::GlobalTarget::Data("b".into())),
+                ),
                 mk(4, InstKind::Load(Type::I64, v(3), 0)),
             ],
             ret(0),

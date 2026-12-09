@@ -6,8 +6,9 @@ use crate::reg::{Gpr, Reg};
 use crate::test_support::call_to;
 use torajs_core::ssa::{
     BinOp, FuncId, Function, IPred, InstKind, Module, Operand, PinRegs, PinWord, StructId,
-    THROW_ACTIVE_SYM, Terminator, Type,
+    Terminator, Type,
 };
+use torajs_core::ssa::{GlobalTarget, RuntimeStatic};
 
 const ENTRY: FuncId = FuncId(0);
 const BODY: FuncId = FuncId(1);
@@ -24,7 +25,7 @@ fn entry() -> Function {
     let r = f.append_inst(b0, call, Type::I64, None);
     let g = f.append_inst(
         b0,
-        InstKind::GlobalRef(THROW_ACTIVE_SYM.into()),
+        InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::ThrowActive)),
         Type::Ptr,
         None,
     );

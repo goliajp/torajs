@@ -311,6 +311,8 @@ mod tests {
             blocks: vec![],
             values: vec![],
             current_origin: None,
+            throw_ledger: None,
+            local: false,
             origin: Default::default(),
         }
     }
@@ -416,6 +418,8 @@ mod tests {
                     ty(Type::Bool),
                 ],
                 current_origin: None,
+                throw_ledger: None,
+                local: false,
                 origin: Default::default(),
             },
         ]);
@@ -608,7 +612,9 @@ mod tests {
         f.blocks[1].insts.extend([
             mk(
                 Some(6),
-                InstKind::GlobalRef(torajs_core::ssa::THROW_ACTIVE_SYM.into()),
+                InstKind::GlobalRef(torajs_core::ssa::GlobalTarget::Runtime(
+                    torajs_core::ssa::RuntimeStatic::ThrowActive,
+                )),
             ),
             mk(Some(7), InstKind::Load(Type::I64, v(6), 0)),
             mk(

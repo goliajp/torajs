@@ -27,7 +27,7 @@ use crate::isa::arm64::{
 };
 use crate::reg::{Gpr, Reg};
 use crate::regalloc::Assignment;
-use crate::reloc::{CallTarget, Reloc, RelocKind};
+use crate::reloc::{AsmCallTarget as CallTarget, AsmReloc as Reloc, AsmRelocKind as RelocKind};
 
 /// Longest view the site copies; longer ones take the kernel's copy.
 const MAX_INLINE_BYTES: u16 = 16;

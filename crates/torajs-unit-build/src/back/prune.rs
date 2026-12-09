@@ -80,7 +80,10 @@ fn off(var: &str) -> bool {
 /// no row dropped here: removing bodies only removes the escapes and
 /// the roads to a prototype that keep one.
 fn prune(module: &mut Module, at: &str) {
-    let (_, live) = super::twin_rows::rows_reached(module, &torajs_codegen::RUNTIME_SYMBOLS);
+    let (_, live) = super::twin_rows::rows_reached(
+        module,
+        &torajs_codegen::reloc::CodegenHelper::ALL.map(|helper| helper.macho_name()),
+    );
     let removed = torajs_core::ssa::reach::remove_unreached(module, &live);
     diag(module, &removed, at);
 }

@@ -6,7 +6,7 @@
 use alloc::vec::Vec;
 
 use crate::codes::*;
-use crate::model::{ExportTarget, Function, RelocTarget, Unit};
+use crate::model::{ExportTarget, Function, ProgramName, RelocTarget, Unit};
 use crate::view::{SECTION_COUNT, Section};
 use crate::{HEADER_LEN, MAGIC, NONE, VERSION};
 
@@ -58,7 +58,19 @@ impl Out {
             RelocTarget::StaticStr(i) => (TARGET_STATIC_STR, [*i, 0]),
             RelocTarget::DynStr(i) => (TARGET_DYN_STR, [*i, 0]),
             RelocTarget::Data(i) => (TARGET_DATA, [*i, 0]),
-            RelocTarget::Name(n) => (TARGET_NAME, self.name(n)),
+            RelocTarget::Runtime(name) => (TARGET_RUNTIME, self.name(name)),
+            RelocTarget::Program(ProgramName::Named(name)) => {
+                (TARGET_PROGRAM_NAMED, self.name(name))
+            }
+            RelocTarget::Program(ProgramName::Vtable(class)) => {
+                (TARGET_PROGRAM_VTABLE, self.name(class))
+            }
+            RelocTarget::Program(ProgramName::VdDecl(name)) => {
+                (TARGET_PROGRAM_VD_DECL, self.name(name))
+            }
+            RelocTarget::Program(ProgramName::LinkedUnit(name)) => {
+                (TARGET_PROGRAM_LINKED_UNIT, self.name(name))
+            }
         };
         [kind, a, b]
     }

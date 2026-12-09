@@ -14,27 +14,36 @@
 //! the `GlobalRef` that names it is an undefined symbol at link time.
 
 use super::id_hash::HashMap;
-use super::{InstKind, Module, THEN_TWINS_TABLE, VtableGlobal};
+use super::{GlobalTarget, InstKind, Module, VtableGlobal};
 
-/// The symbol a `GlobalRef` names `vt` by.
-fn symbol(vt: &VtableGlobal) -> String {
-    format!("__vtable_{}", vt.class_name)
+/// The class a global reference's dispatch table belongs to.
+pub(super) fn class_of(target: &GlobalTarget) -> Option<&str> {
+    match target {
+        GlobalTarget::Vtable(class) => Some(class),
+        GlobalTarget::Data(name) => legacy_class(name),
+        _ => None,
+    }
+}
+
+/// A data reference with this spelling used to address a dispatch row as well.
+pub(super) fn legacy_class(name: &str) -> Option<&str> {
+    name.strip_prefix("__vtable_")
 }
 
 /// Whether the runtime reads `vt` by a name of its own, so its slots
 /// are roots whatever the bodies name.
 pub(super) fn read_by_runtime(vt: &VtableGlobal) -> bool {
-    vt.class_name == THEN_TWINS_TABLE
+    vt.uses_legacy_twin_symbol()
 }
 
 /// The slots of every table only a body's `GlobalRef` can reach, by
 /// the symbol that reference names.
-pub(super) fn by_symbol(module: &Module) -> HashMap<String, Vec<usize>> {
+pub(super) fn by_class(module: &Module) -> HashMap<&str, Vec<usize>> {
     (module.vtable_globals.iter())
         .filter(|vt| !read_by_runtime(vt))
         .map(|vt| {
             let slots = vt.fn_ids.iter().flatten().map(|f| f.0 as usize);
-            (symbol(vt), slots.collect())
+            (vt.class_name.as_str(), slots.collect())
         })
         .collect()
 }
@@ -45,10 +54,12 @@ pub(super) fn drop_unnamed(module: &mut Module) {
     let mut named: HashMap<&str, ()> = HashMap::default();
     let bodies = module.funcs.iter().filter(|f| !f.is_declaration());
     for inst in bodies.flat_map(|f| &f.blocks).flat_map(|b| &b.insts) {
-        if let InstKind::GlobalRef(name) = &inst.kind {
-            named.insert(name.as_str(), ());
+        if let InstKind::GlobalRef(target) = &inst.kind
+            && let Some(class) = class_of(target)
+        {
+            named.insert(class, ());
         }
     }
     (module.vtable_globals)
-        .retain(|vt| read_by_runtime(vt) || named.contains_key(symbol(vt).as_str()));
+        .retain(|vt| read_by_runtime(vt) || named.contains_key(vt.class_name.as_str()));
 }

@@ -15,10 +15,7 @@ use crate::isa::arm64::enc::{
 };
 use crate::isa::{Arm64, Isa};
 use crate::regalloc::Assignment;
-use crate::reloc::{CallTarget, Reloc, RelocKind};
-
-/// libm's `fmod`, which `%` on two doubles calls.
-pub(crate) const FMOD_SYM: &str = "_fmod";
+use crate::reloc::{AsmCallTarget as CallTarget, AsmReloc as Reloc, AsmRelocKind as RelocKind};
 
 /// The logical-immediate fields of a constant operand, taken at the
 /// width `materialize_operand_gpr` would load it (a ConstI32 sign-
@@ -258,7 +255,9 @@ pub fn emit_binop(
             relocs.push(Reloc {
                 byte_offset: bl_byte_offset,
                 kind: RelocKind::CallSite {
-                    target: CallTarget::Extern(FMOD_SYM.to_string()),
+                    target: CallTarget::Extern(crate::reloc::CodeRef::Helper(
+                        crate::reloc::CodegenHelper::Fmod,
+                    )),
                 },
             });
             write_u32(bytes, bl_imm26(0));
@@ -551,7 +550,7 @@ mod tests {
         match &reloc.kind {
             RelocKind::CallSite {
                 target: CallTarget::Extern(sym),
-            } => assert_eq!(sym, "_fmod"),
+            } => assert_eq!(sym.legacy_name(), "_fmod"),
             other => panic!("expected CallSite/Extern(_fmod), got {other:?}"),
         }
 

@@ -29,6 +29,7 @@ use crate::link_config::LinkConfig;
 use crate::member_record::SectionKind;
 use crate::program_tables::ProgramTables;
 use crate::resolve::SymTable;
+use crate::user_data_globals_layout::UserDataGlobalsLayout;
 use torajs_elf::{Elf64Ehdr, Elf64Phdr};
 
 mod ro;
@@ -94,6 +95,7 @@ pub struct Layout<'a> {
     pub commons: HashMap<&'a [u8], u64>,
     /// The tables' symbols and the user data globals.
     pub syms: SymTable,
+    pub data_globals: UserDataGlobalsLayout,
 }
 
 impl<'a> Layout<'a> {
@@ -195,6 +197,7 @@ pub fn place<'a>(cfg: &LinkConfig<Elf64>, pool: &Pool<'a>, live: &Live<'a>) -> L
         tls: rw.tls,
         commons: rw.commons,
         syms,
+        data_globals: rw.data_globals,
     }
 }
 

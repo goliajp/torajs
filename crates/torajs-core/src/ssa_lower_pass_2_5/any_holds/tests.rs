@@ -159,6 +159,7 @@ fn a_function_a_table_holds_is_address_taken() {
         Holds::none()
     );
     m.vtable_globals.push(crate::ssa::VtableGlobal {
+        kind: crate::ssa::TableKind::Dispatch,
         class_name: "C".into(),
         fn_ids: vec![None, Some(fid)],
     });

@@ -26,9 +26,8 @@
 
 use crate::ast::BinOp as AstBinOp;
 use crate::ssa::{BinOp as SsaBinOp, IPred, InstKind, Operand, Type};
+use crate::ssa::{GlobalTarget, RuntimeStatic};
 use crate::ssa_lower::LowerCtx;
-use crate::ssa_lower_intrinsics_str_b::STR_UNDEF_CELL_SYM;
-use crate::ssa_lower_intrinsics_substr::SUBSTR_UNDEF_CELL_SYM;
 pub(crate) use undef_cell::{undef_box_cell, undef_cell_sym, undef_or_raw};
 
 mod undef_cell;
@@ -185,7 +184,7 @@ impl<'a> LowerCtx<'a> {
         let sym = undef_cell_sym(slot_ty)?;
         let v = self.f.append_inst(
             self.cur_block,
-            InstKind::GlobalRef(sym.to_string()),
+            InstKind::GlobalRef(GlobalTarget::Runtime(sym)),
             slot_ty,
             None,
         );
@@ -221,10 +220,10 @@ impl<'a> LowerCtx<'a> {
     pub(crate) fn str_is_nullish(&mut self, v: Operand) -> Operand {
         let ty = self.operand_ty(&v);
         let mut acc = self.cmp(IPred::Eq, v, Operand::ConstPtrNull);
-        for sym in [STR_UNDEF_CELL_SYM, SUBSTR_UNDEF_CELL_SYM] {
+        for sym in [RuntimeStatic::StrUndefCell, RuntimeStatic::SubstrUndefCell] {
             let cell = self.f.append_inst(
                 self.cur_block,
-                InstKind::GlobalRef(sym.to_string()),
+                InstKind::GlobalRef(GlobalTarget::Runtime(sym)),
                 ty,
                 None,
             );

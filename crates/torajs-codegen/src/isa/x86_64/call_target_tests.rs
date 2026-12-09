@@ -9,7 +9,7 @@ use torajs_x86::{Gpr as X, Mem, Xmm, call_r, call_rel32, mov_mr, mov_rm, mov_rr,
 use super::call_tests::{F, I, call_site, g, len, same, site, v, x};
 use super::tests::check;
 use crate::reg::{Fpr, Gpr, Reg};
-use crate::reloc::CallTarget;
+use crate::reloc::AsmCallTarget as CallTarget;
 
 #[test]
 fn an_indirect_target_in_an_argument_register_moves_to_r11_first() {
@@ -78,7 +78,9 @@ fn a_float_remainder_calls_fmod() {
             0x0F, 0x28, 0xD8,
         ],
     );
-    let fmod = CallTarget::Extern(super::call::FMOD_SYM.into());
+    let fmod = CallTarget::Extern(crate::reloc::CodeRef::Helper(
+        crate::reloc::CodegenHelper::Fmod,
+    ));
     same(&relocs, call_site(len(&head) + 1, fmod));
 }
 

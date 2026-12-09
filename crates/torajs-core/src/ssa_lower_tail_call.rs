@@ -38,9 +38,8 @@
 //! which takes the reference over.
 
 use crate::ast::{Expr, ExprId};
-use crate::ssa::{
-    IPred, InstKind, Operand, TAIL_ARGV_SYM, THROW_ACTIVE_SYM, Terminator, Type, ValueId,
-};
+use crate::ssa::{GlobalTarget, RuntimeStatic};
+use crate::ssa::{IPred, InstKind, Operand, Terminator, Type, ValueId};
 use crate::ssa_lower::LowerCtx;
 
 mod cond;
@@ -231,7 +230,7 @@ pub(crate) fn emit(
     ctx.emit_drops_for_owned_locals();
     let argv = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::GlobalRef(TAIL_ARGV_SYM.into()),
+        InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::TailArgv)),
         Type::Ptr,
         None,
     );
@@ -259,7 +258,7 @@ pub(super) fn emit_bare_probe(ctx: &mut LowerCtx<'_>) {
     let b = ctx.cur_block;
     let g = ctx.f.append_inst(
         b,
-        InstKind::GlobalRef(THROW_ACTIVE_SYM.into()),
+        InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::ThrowActive)),
         Type::Ptr,
         None,
     );

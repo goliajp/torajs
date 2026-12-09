@@ -114,6 +114,8 @@ fn flag_store_loop(mask: i64, reread_in_latch: bool) -> Module {
         ],
         values,
         current_origin: None,
+        throw_ledger: None,
+        local: false,
         origin: Default::default(),
     };
     Module {

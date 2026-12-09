@@ -260,6 +260,8 @@ mod tests {
                 values,
                 blocks,
                 current_origin: None,
+                throw_ledger: None,
+                local: false,
                 origin: Default::default(),
             }],
             ..Default::default()
@@ -601,7 +603,10 @@ mod tests {
     #[test]
     fn a_computed_offset_load_and_an_address_constant_keep_the_epoch() {
         let between = vec![
-            mk(5, InstKind::GlobalRef("g".into())),
+            mk(
+                5,
+                InstKind::GlobalRef(torajs_core::ssa::GlobalTarget::Data("g".into())),
+            ),
             mk(2, InstKind::LoadDyn(Type::I64, v(0), v(1))),
         ];
         let mut m = reads(between, vec![field(3)], vec![]);

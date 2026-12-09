@@ -12,13 +12,6 @@ pub struct BakedRegexEntry {
     pub dfa: Option<BakedDfa>,
 }
 
-impl BakedRegexEntry {
-    /// The symbol the link places entry `index`'s image at.
-    pub fn image_sym(index: u32) -> String {
-        format!("__torajs_regex_image_{index}")
-    }
-}
-
 /// A literal's host-built DFA table. `states_payload` is the raw byte
 /// image of `[DfaState; states_len]` in the `#[repr(C)] DfaState`
 /// layout (`torajs_regex::dfa::DfaState`), which the runtime view

@@ -78,7 +78,7 @@ fn sample() -> fmt::Unit {
             ),
             f(
                 "__tm.error.76d2739757769147.helper",
-                vec![r(0, CallSite, Name("___torajs_x".into()))],
+                vec![r(0, CallSite, Runtime("__torajs_x".into()))],
             ),
             f("__new_B", vec![r(0, AbsPtr64, BoxedEntry(1))]),
             f("__tmr.error.76d2739757769147.init", Vec::new()),
@@ -118,7 +118,12 @@ fn relocations_read_in_the_program_s_terms() {
     let mut all = |u: usize| {
         let row = view.row::<FunctionRow>(u);
         (view.rows_in::<RelocRow>(row.relocs))
-            .map(|r| format!("{:?}", reloc(&view, &slots, &mut strings, r).kind))
+            .map(|r| {
+                format!(
+                    "{:?}",
+                    reloc::<torajs_link::format::MachO>(&view, &slots, &mut strings, r).kind
+                )
+            })
             .collect::<Vec<_>>()
     };
     let sym = |s: &str| s.to_string();
@@ -181,6 +186,114 @@ fn a_declaration_s_parameters_are_the_unit_s() {
     assert_eq!(with(Type::I64), Ok(()));
     let err = with(Type::F64).expect_err("an f64 parameter is not the unit's i64");
     assert!(err.contains("takes"), "{err}");
+}
+
+#[test]
+fn v7_external_targets_are_spelled_when_the_unit_is_placed() {
+    use torajs_link::format::{Elf64, MachO, Pe};
+    use torajs_target::Isa::{Aarch64, X86_64};
+
+    check_external_targets::<MachO>(fmt::Format::MachO, Aarch64, "_");
+    check_external_targets::<Elf64>(fmt::Format::Elf64, X86_64, "");
+    check_external_targets::<Pe>(fmt::Format::Pe, X86_64, "");
+}
+
+fn check_external_targets<F: torajs_link::format::ObjectFormat>(
+    format: fmt::Format,
+    isa: torajs_target::Isa,
+    c_prefix: &str,
+) {
+    use fmt::ProgramName;
+    use fmt::RelocTarget::Program;
+    use torajs_codegen::{CompiledFunction, frame::FrameLayout};
+
+    let f = Function::new("__new_A", Type::Void);
+    let mut module = Module {
+        funcs: vec![f],
+        unit_code: vec![FuncId(0)],
+        ..Module::default()
+    };
+    let mut unit = sample();
+    unit.format = format;
+    unit.isa = match isa {
+        torajs_target::Isa::Aarch64 => fmt::Isa::Aarch64,
+        torajs_target::Isa::X86_64 => fmt::Isa::X86_64,
+        torajs_target::Isa::Wasm32 => unreachable!("the test uses native formats"),
+    };
+    unit.target_facts = format!("{:?}", module.target).into_bytes();
+    unit.types.push(format!("{:?}", Type::Void));
+    unit.signatures.push(fmt::Signature {
+        func: 0,
+        params: Vec::new(),
+        ret: 0,
+        result_repr: 0,
+        ssa_params: Vec::new(),
+        ssa_ret: 0,
+    });
+    unit.scan_facts.push(fmt::ScanFact {
+        name: crate::link_facts::FACT.into(),
+        data: crate::link_facts::encode(&module, &[FuncId(0)]).unwrap(),
+    });
+    let helper = &mut unit.functions[1];
+    helper.code.resize(20, 0);
+    for (i, name) in [
+        ProgramName::Vtable("Example".into()),
+        ProgramName::VdDecl("__vd_example".into()),
+        ProgramName::LinkedUnit("__new_Example".into()),
+        ProgramName::Named("__ordinary_Example".into()),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        helper.relocs.push(fmt::Reloc {
+            offset: 4 * (i as u32 + 1),
+            kind: match isa {
+                torajs_target::Isa::Aarch64 => fmt::RelocKind::Page21,
+                torajs_target::Isa::X86_64 => fmt::RelocKind::Pc32,
+                torajs_target::Isa::Wasm32 => unreachable!("the test uses native formats"),
+            },
+            target: Program(name),
+        });
+    }
+    let bytes = unit.write();
+    assert_eq!(UnitView::parse(&bytes).unwrap().to_unit(), unit);
+    module.linked_unit = Some(bytes.into());
+    let mut funcs = vec![CompiledFunction {
+        name: "__new_A".into(),
+        bytes: Vec::new(),
+        relocs: Vec::new(),
+        frame: FrameLayout::leaf_no_spill(),
+        exported: false,
+    }];
+    let mut slots = vec![super::Slot::External { c_name: "__new_A" }];
+    super::place::<F>(&module, isa, &mut funcs, &mut slots, &mut Vec::new());
+    assert_eq!(funcs.len(), 2);
+    assert!(matches!(
+        slots.as_slice(),
+        [super::Slot::Unit, super::Slot::Unit]
+    ));
+    let placed = funcs[1]
+        .relocs
+        .iter()
+        .map(|r| match &r.kind {
+            RelocKind::CallSite {
+                target: CallTarget::Extern(name),
+            }
+            | RelocKind::Page21 { target_sym: name }
+            | RelocKind::Pc32 { target_sym: name } => name.as_str(),
+            other => panic!("unexpected relocation {other:?}"),
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        placed,
+        [
+            format!("{c_prefix}__torajs_x"),
+            "__vtable_Example".into(),
+            format!("{c_prefix}__vd_example"),
+            format!("{c_prefix}__new_Example"),
+            "__ordinary_Example".into(),
+        ]
+    );
 }
 
 mod faces;

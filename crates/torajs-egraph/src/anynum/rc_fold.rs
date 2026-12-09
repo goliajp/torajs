@@ -201,6 +201,8 @@ mod tests {
             blocks,
             values,
             current_origin: None,
+            throw_ledger: None,
+            local: false,
             origin: Default::default(),
         });
         let st = fold_number_rcs(&mut m);
@@ -269,6 +271,8 @@ mod tests {
             blocks,
             values,
             current_origin: None,
+            throw_ledger: None,
+            local: false,
             origin: Default::default(),
         });
         let st = fold_number_rcs(&mut m);

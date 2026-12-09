@@ -64,6 +64,7 @@ pub(crate) fn lower_inner(
     // set only shrinks, so this ends. Classes are kept out by name:
     // nothing promises a second lowering numbers its structs alike.
     let mut held_as_cells: HashSet<String> = HashSet::new();
+    let _settle = ssa::throw_ledger::SettleScope::enter();
     loop {
         let (module, disagree) = lower_once(
             expr_types,
@@ -274,6 +275,15 @@ fn lower_once(
         boxed_entries: &boxed_entries,
     };
     after_bodies(&mut module, &mut fn_table, &mut fn_sig_ids, parts);
+    let inputs = crate::ssa_lower::throw_settle::Inputs {
+        predicted: &may_throw,
+        fn_table: &fn_table,
+        retargets: call_retargets,
+    };
+    let settled = crate::ssa_lower::throw_settle::settle(&mut module, inputs);
+    scans
+        .tag_gates
+        .set(scans.tag_gates.get() - settled.stand_ins);
     let (built, ft) = ((&drop_hooks, &intrinsics, &class_drop_fids), &fn_table);
     let tables = (ft, scans.tag_gates.get());
     module.shell_requests = scans.shell_notes.requests();
@@ -338,6 +348,7 @@ fn register_toplevel_globals(
         .map(|(name, ty)| ssa::DataGlobal {
             name: name.clone(),
             ty: *ty,
+            kind: ssa::DataGlobalKind::Binding,
         })
         .collect();
     crate::ast_closure_param_tag::fn_repr::today::sigs(ast, module, fn_table, &globals);
@@ -364,17 +375,15 @@ fn push_fncell_slots(ast: &Ast, data_globals_out: &mut Vec<ssa::DataGlobal>) {
             // Rotation 599 — `__fwdrecv_` shells get the same per-name
             // slot the plain forwarders have; without it the widened
             // canonical arm would look up a global nobody emitted.
-            if name.starts_with("__forward_") || name.starts_with("__fwdrecv_") {
-                data_globals_out.push(ssa::DataGlobal {
-                    name: format!("__fncell_{name}"),
-                    ty: Type::Ptr,
-                });
-            } else {
-                data_globals_out.push(ssa::DataGlobal {
-                    name: format!("__fncell_naked_{name}"),
-                    ty: Type::Ptr,
-                });
-            }
+            let naked = !(name.starts_with("__forward_") || name.starts_with("__fwdrecv_"));
+            data_globals_out.push(ssa::DataGlobal {
+                name: ssa::GlobalTarget::fn_cell_legacy_name(name, naked),
+                ty: Type::Ptr,
+                kind: ssa::DataGlobalKind::FnCell {
+                    of: name.clone(),
+                    naked,
+                },
+            });
         }
     }
 }

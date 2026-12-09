@@ -112,7 +112,7 @@ pub(crate) fn emit_body_call(ctx: &mut LowerCtx<'_>, body: FuncId) {
     let called = ctx.f.call_user(b, body, Vec::new(), None);
     ctx.f
         .append_void(b, InstKind::call(calls.body_end, Vec::new()));
-    called.group.taken_by(calls.body_end);
+    called.group.taken_by(ctx.f, calls.body_end);
 }
 
 #[cfg(test)]

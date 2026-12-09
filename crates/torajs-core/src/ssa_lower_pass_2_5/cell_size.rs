@@ -71,6 +71,7 @@ pub(crate) fn settle(
     let hidden = super::unit_code::hide(module);
     let mut late = Late::new(Frees::of(built.1, fn_table));
     let out = settle_seen(module, captures, ast, facts, built.0, &mut late);
+    super::settle_census::print(&late, out.len());
     if out.is_empty() {
         let outlined = super::tag_gates::outline::run(module, &late, built);
         late.emptied.extend(outlined);

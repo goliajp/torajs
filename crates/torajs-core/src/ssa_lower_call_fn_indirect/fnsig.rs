@@ -2,6 +2,7 @@
 //! CallIndirect through a code address, no env prefix.
 
 use crate::ast::{Expr, ExprId, type_ann::marker};
+use crate::ssa::RuntimeStatic;
 use crate::ssa::{Operand, Type};
 use crate::ssa_lower::LowerCtx;
 
@@ -30,7 +31,7 @@ pub(super) fn emit_value_callee(
             ctx,
             &callee_op,
             raiser,
-            &[crate::ssa_lower_binop_null_undef::UNDEF_CELL_SYM],
+            &[RuntimeStatic::UndefCell],
         );
     }
     if ctx.ast.face_slots.boxed_calls.contains(&eid) {

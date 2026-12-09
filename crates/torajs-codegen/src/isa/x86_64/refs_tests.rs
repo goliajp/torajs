@@ -4,6 +4,7 @@
 //! record, where the field here holds the addend itself: the two agree
 //! when the field, read as the addend, is put back to 0.
 
+use torajs_core::ssa::GlobalTarget;
 use torajs_core::ssa::{FuncId, Inst, InstKind, Operand, StringId, Terminator, Type, ValueId};
 use torajs_x86::{Gpr as X, Mem, lea_rm, mov_mr};
 
@@ -11,7 +12,7 @@ use super::X86_64;
 use super::tests::{bytes, func};
 use crate::reg::{Gpr, Reg};
 use crate::regalloc::Assignment;
-use crate::reloc::{Reloc, RelocKind};
+use crate::reloc::{AsmReloc as Reloc, AsmRelocKind as RelocKind};
 
 /// The code of the address-of `kind` alone, its result homed at `home`.
 fn address(kind: InstKind, home: Reg) -> (Vec<u8>, Vec<Reloc>) {
@@ -47,7 +48,11 @@ fn as_rela(mut code: Vec<u8>, relocs: &[Reloc]) -> (Vec<u8>, Vec<(u32, String, i
         };
         let at = r.byte_offset as usize;
         let field: [u8; 4] = code[at..at + 4].try_into().unwrap();
-        records.push((r.byte_offset, target_sym.clone(), i32::from_le_bytes(field)));
+        records.push((
+            r.byte_offset,
+            target_sym.legacy_name().into_owned(),
+            i32::from_le_bytes(field),
+        ));
         code[at..at + 4].fill(0);
     }
     (code, records)
@@ -60,7 +65,12 @@ fn rec(at: u32, sym: &str) -> (u32, String, i32) {
 #[test]
 fn each_address_of_kind_is_one_rip_relative_lea() {
     let cases = [
-        (InstKind::GlobalRef("g".into()), Gpr::R10, X::R10, "g"),
+        (
+            InstKind::GlobalRef(GlobalTarget::Data("g".into())),
+            Gpr::R10,
+            X::R10,
+            "g",
+        ),
         (
             InstKind::StringRef(StringId(3)),
             Gpr::RDI,
@@ -110,7 +120,10 @@ fn each_address_of_kind_is_one_rip_relative_lea() {
 
 #[test]
 fn a_spilled_address_is_stored_from_r11() {
-    let (got, relocs) = address(InstKind::GlobalRef("g".into()), Reg::SpillGpr(16));
+    let (got, relocs) = address(
+        InstKind::GlobalRef(GlobalTarget::Data("g".into())),
+        Reg::SpillGpr(16),
+    );
     let want = [
         lea_rm(X::R11, Mem::rip(0)),
         mov_mr(Mem::base_disp(X::Rsp, 16), X::R11),
@@ -173,5 +186,7 @@ fn the_reloc_offset_counts_the_code_before_it() {
     assert_eq!(c.bytes[at - 2], 0x8D);
     assert_eq!(c.bytes[at - 1] & 0xC7, 0x05);
     assert_eq!(c.bytes[at..at + 4], (-4i32).to_le_bytes());
-    assert!(matches!(&r.kind, RelocKind::Pc32 { target_sym } if target_sym == "__torajs_fn_2"));
+    assert!(
+        matches!(&r.kind, RelocKind::Pc32 { target_sym } if target_sym.legacy_name() == "__torajs_fn_2")
+    );
 }

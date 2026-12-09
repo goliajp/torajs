@@ -2,6 +2,7 @@
 //! SSA can let a cell or an array of it escape is reported, and the
 //! shapes lowering emits for a value class today are not.
 
+use crate::ssa::{GlobalTarget, RuntimeStatic};
 use std::collections::HashSet;
 
 use super::*;
@@ -103,7 +104,7 @@ fn the_shapes_of_a_value_class_today_agree() {
         // sentinel, which lowering types as the cell
         let undef = f.append_inst(
             b,
-            InstKind::GlobalRef("___TORAJS_UNDEF_CELL".into()),
+            InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::UndefCell)),
             Type::Obj(StructId(0)),
             None,
         );

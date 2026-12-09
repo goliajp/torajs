@@ -273,9 +273,32 @@ pub enum RelocKind {
     AbsPtr64,
 }
 
-/// What a relocation resolves to: something of the unit's own, by
-/// index, or a symbol outside it, by name as the unit's object format
-/// spells it (`Unit::format`).
+/// A program symbol a unit references by name and source.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProgramName<N> {
+    /// A program definition by its SSA name.
+    Named(N),
+    /// A dispatch table by its class name.
+    Vtable(N),
+    /// A virtual-dispatch declaration by its SSA name.
+    VdDecl(N),
+    /// A definition supplied by a dependency unit, by its SSA name.
+    LinkedUnit(N),
+}
+
+impl<N> ProgramName<N> {
+    pub(crate) fn map<U>(self, f: impl FnOnce(N) -> U) -> ProgramName<U> {
+        match self {
+            Self::Named(name) => ProgramName::Named(f(name)),
+            Self::Vtable(class) => ProgramName::Vtable(f(class)),
+            Self::VdDecl(name) => ProgramName::VdDecl(f(name)),
+            Self::LinkedUnit(name) => ProgramName::LinkedUnit(f(name)),
+        }
+    }
+}
+
+/// What a relocation resolves to: an index in this unit or an
+/// external symbol named by its source.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RelocTarget {
     /// Index into `functions`: the function's entry.
@@ -288,7 +311,9 @@ pub enum RelocTarget {
     DynStr(u32),
     /// Index into `data`.
     Data(u32),
-    Name(String),
+    /// A runtime symbol by its C name, before object-format decoration.
+    Runtime(String),
+    Program(ProgramName<String>),
 }
 
 /// One fact the unit contributes to a whole-program scan, keyed by the

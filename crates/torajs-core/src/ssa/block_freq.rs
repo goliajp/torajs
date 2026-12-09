@@ -128,9 +128,7 @@ pub fn block_freqs(func: &Function) -> Vec<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ssa::{
-        BinOp, Block, FuncId, IPred, Inst, InstKind, Operand, THROW_ACTIVE_SYM, Type, ValueId,
-    };
+    use crate::ssa::{BinOp, Block, FuncId, IPred, Inst, InstKind, Operand, Type, ValueId};
 
     fn func(blocks: Vec<Block>) -> Function {
         Function {
@@ -140,6 +138,8 @@ mod tests {
             blocks,
             values: vec![],
             current_origin: None,
+            throw_ledger: None,
+            local: false,
             origin: Default::default(),
         }
     }
@@ -216,7 +216,12 @@ mod tests {
     #[test]
     fn the_throw_arm_of_a_probe_is_cold() {
         let probe = vec![
-            inst(0, InstKind::GlobalRef(THROW_ACTIVE_SYM.to_string())),
+            inst(
+                0,
+                InstKind::GlobalRef(crate::ssa::GlobalTarget::Runtime(
+                    crate::ssa::RuntimeStatic::ThrowActive,
+                )),
+            ),
             inst(1, InstKind::Load(Type::I64, v(0), 0)),
             inst(2, InstKind::ICmp(IPred::Ne, v(1), Operand::ConstI64(0))),
         ];

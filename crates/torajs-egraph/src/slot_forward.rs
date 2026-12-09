@@ -245,6 +245,8 @@ mod tests {
                 }],
                 values,
                 current_origin: None,
+                throw_ledger: None,
+                local: false,
                 origin: Default::default(),
             }],
             ..Default::default()
@@ -396,6 +398,8 @@ mod tests {
                 blocks,
                 values,
                 current_origin: None,
+                throw_ledger: None,
+                local: false,
                 origin: Default::default(),
             }],
             ..Default::default()

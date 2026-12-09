@@ -4,6 +4,7 @@
 //! goes back through `super::lower`.
 
 use crate::ssa::{ArrId, BinOp as SsaBinOp, IPred, InstKind, Operand, Terminator, Type, ValueId};
+use crate::ssa::{GlobalTarget, RuntimeStatic};
 use crate::ssa_lower::{ARR_LEN_OFF, LowerCtx};
 
 /// §25.5.2 null gate shared by both composite arms — a NULL slot
@@ -37,7 +38,7 @@ pub(super) fn with_null_gate(
     let val_ty = ctx.operand_ty(val_op);
     let sentinel = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::GlobalRef(crate::ssa_lower_binop_null_undef::UNDEF_CELL_SYM.to_string()),
+        InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::UndefCell)),
         val_ty,
         None,
     );

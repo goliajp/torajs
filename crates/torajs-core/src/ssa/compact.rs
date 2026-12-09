@@ -19,11 +19,12 @@
 //! [`set_diag`] makes the removed names answerable by [`was_removed`],
 //! so a lookup by name that finds nothing can tell it asked for one.
 
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::id_hash::HashSet;
-use super::{FuncId, Function, InstKind, Module};
+use super::{FuncId, Function, GlobalTarget, InstKind, Module};
 
 const FN_ADDR_ALIAS_PREFIXES: [&str; 2] = ["__torajs_fn_", "__torajs_boxed_"];
 
@@ -56,7 +57,7 @@ pub fn compact_declarations(
 ) -> usize {
     let n = module.funcs.len();
     let mut kept: Vec<bool> = module.funcs.iter().map(|f| !f.is_declaration()).collect();
-    let mut named: HashSet<&str> = keep.iter().copied().collect();
+    let mut named: HashSet<Cow<'_, str>> = keep.iter().copied().map(Cow::Borrowed).collect();
     for inst in module
         .funcs
         .iter()
@@ -65,19 +66,21 @@ pub fn compact_declarations(
     {
         match &inst.kind {
             InstKind::Call(t, _) => kept[t.fid().0 as usize] = true,
-            InstKind::FnAddr(g) | InstKind::BoxedEntryAddr(g) => {
+            InstKind::FnAddr(g)
+            | InstKind::BoxedEntryAddr(g)
+            | InstKind::GlobalRef(GlobalTarget::FnAddr(g) | GlobalTarget::BoxedEntry(g)) => {
                 kept[g.0 as usize] = true;
             }
-            InstKind::GlobalRef(name) => match alias_index(name) {
-                Some((_, i)) => {
+            InstKind::GlobalRef(target) => {
+                let name = target.legacy_name();
+                if let Some((_, i)) = alias_index(&name) {
                     if let Some(k) = kept.get_mut(i) {
                         *k = true;
                     }
+                } else {
+                    named.insert(name);
                 }
-                None => {
-                    named.insert(name.as_str());
-                }
-            },
+            }
             _ => {}
         }
     }
@@ -129,10 +132,12 @@ fn renumber(module: &mut Module, remap: &[u32]) {
     for inst in blocks.flat_map(|b| &mut b.insts) {
         match &mut inst.kind {
             InstKind::Call(t, _) => t.renumber(|g| g.0 = remap[g.0 as usize]),
-            InstKind::FnAddr(g) | InstKind::BoxedEntryAddr(g) => {
+            InstKind::FnAddr(g)
+            | InstKind::BoxedEntryAddr(g)
+            | InstKind::GlobalRef(GlobalTarget::FnAddr(g) | GlobalTarget::BoxedEntry(g)) => {
                 g.0 = remap[g.0 as usize];
             }
-            InstKind::GlobalRef(name) => {
+            InstKind::GlobalRef(GlobalTarget::Data(name)) => {
                 if let Some((prefix, i)) = alias_index(name)
                     && let Some(&j) = remap.get(i)
                     && j as usize != i
@@ -161,10 +166,12 @@ fn targets(module: &mut Module) -> Vec<String> {
     {
         match &inst.kind {
             InstKind::Call(t, _) => ids.push(t.fid()),
-            InstKind::FnAddr(g) | InstKind::BoxedEntryAddr(g) => {
+            InstKind::FnAddr(g)
+            | InstKind::BoxedEntryAddr(g)
+            | InstKind::GlobalRef(GlobalTarget::FnAddr(g) | GlobalTarget::BoxedEntry(g)) => {
                 ids.push(*g);
             }
-            InstKind::GlobalRef(name) => {
+            InstKind::GlobalRef(GlobalTarget::Data(name)) => {
                 if let Some((_, i)) = alias_index(name).filter(|&(_, i)| i < n) {
                     ids.push(FuncId(i as u32));
                 }
@@ -184,6 +191,7 @@ fn each_side_fid(module: &mut Module, f: &mut impl FnMut(&mut FuncId)) {
     // compile here until it is renumbered below
     let Module {
         funcs: _,
+        program_entry: _,
         class_drop_fns: _,
         kept_fns: _,
         unit_entries: _,
@@ -210,6 +218,7 @@ fn each_side_fid(module: &mut Module, f: &mut impl FnMut(&mut FuncId)) {
         blob_inspect_install: _,
         shell_requests: _,
     } = module;
+    module.program_entry.iter_mut().for_each(&mut *f);
     module.class_drop_fns.iter_mut().for_each(&mut *f);
     module.kept_fns.iter_mut().for_each(&mut *f);
     module.unit_entries.iter_mut().for_each(&mut *f);

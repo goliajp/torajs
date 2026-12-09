@@ -13,6 +13,7 @@
 //! field default belongs to the field's declared class (see
 //! [`crate::ast::Ast::field_default_objlits`]).
 
+use crate::ssa::GlobalTarget;
 use crate::ssa::{InstKind, Operand, StructId, Type};
 use crate::ssa_lower::{LowerCtx, OBJ_CLASS_TAG_OFF, OBJ_HEADER_SIZE, OBJ_VTABLE_OFF};
 
@@ -239,7 +240,7 @@ pub(super) fn write_vtable_ptr(
         Some(cname) => {
             let g = ctx.f.append_inst(
                 cur_block,
-                InstKind::GlobalRef(format!("__vtable_{cname}")),
+                InstKind::GlobalRef(GlobalTarget::Vtable(cname.to_string())),
                 Type::Ptr,
                 None,
             );

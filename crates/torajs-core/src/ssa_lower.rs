@@ -38,6 +38,7 @@ mod raise_class_check;
 mod scalar_slot_check;
 pub mod shell_request;
 pub(crate) mod throw_calls;
+pub(crate) mod throw_settle;
 
 use crate::ast::{Ast, ExprId};
 use crate::check::CheckArtifacts;

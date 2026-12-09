@@ -313,6 +313,8 @@ mod tests {
                 ty(Type::Bool),
             ],
             current_origin: None,
+            throw_ledger: None,
+            local: false,
             origin: Default::default(),
         }
     }

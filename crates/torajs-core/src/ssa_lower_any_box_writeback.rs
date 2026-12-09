@@ -2,6 +2,7 @@
 //! `ssa_lower_any_box` (rotation 204 file-size split: the global-slot
 //! arm pushed the host past the 500-line hard limit; body verbatim).
 
+use crate::ssa::GlobalTarget;
 use crate::ssa::{InstKind, Operand, Type, ValueId};
 use crate::ssa_lower::LowerCtx;
 
@@ -40,7 +41,7 @@ impl<'a> LowerCtx<'a> {
         } else if self.globals.get(name) == Some(&Type::Any) {
             let ptr = self.f.append_inst(
                 self.cur_block,
-                InstKind::GlobalRef(name.to_string()),
+                InstKind::GlobalRef(GlobalTarget::Data(name.to_string())),
                 Type::Ptr,
                 None,
             );

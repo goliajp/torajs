@@ -267,7 +267,9 @@ fn release_at_end(
     else {
         return None;
     };
-    if x2 != x || !matches!(&def(cell)?.kind, InstKind::GlobalRef(s) if s == UNDEF_CELL) {
+    if x2 != x
+        || !matches!(&def(cell)?.kind, InstKind::GlobalRef(s) if s.legacy_name() == UNDEF_CELL)
+    {
         return None;
     }
     if after == dec || pred_count[dec.0 as usize] != 1 {
@@ -382,7 +384,14 @@ mod tests {
             Type::Bool,
             None,
         );
-        let cell = f.append_inst(blk, InstKind::GlobalRef(UNDEF_CELL.into()), Type::Ptr, None);
+        let cell = f.append_inst(
+            blk,
+            InstKind::GlobalRef(torajs_core::ssa::GlobalTarget::Runtime(
+                torajs_core::ssa::RuntimeStatic::UndefCell,
+            )),
+            Type::Ptr,
+            None,
+        );
         let is_undef = f.append_inst(
             blk,
             InstKind::ICmp(IPred::Eq, px, Operand::Value(cell)),

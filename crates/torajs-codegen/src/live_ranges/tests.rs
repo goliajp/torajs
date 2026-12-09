@@ -54,6 +54,8 @@ fn func(nvals: u32, bools: &[u32], blocks: Vec<Block>) -> Function {
             })
             .collect(),
         current_origin: None,
+        throw_ledger: None,
+        local: false,
         origin: Default::default(),
     }
 }

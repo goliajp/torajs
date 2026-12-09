@@ -73,6 +73,8 @@ pub(super) fn divisor_sums() -> Function {
             })
             .collect(),
         current_origin: None,
+        throw_ledger: None,
+        local: false,
         origin: Default::default(),
     }
 }
@@ -183,6 +185,8 @@ fn survivors() -> Function {
             })
             .collect(),
         current_origin: None,
+        throw_ledger: None,
+        local: false,
         origin: Default::default(),
     }
 }

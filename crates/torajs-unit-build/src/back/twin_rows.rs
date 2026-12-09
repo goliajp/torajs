@@ -98,7 +98,11 @@ fn strip_all_forced() -> bool {
 /// [`rows_reached`] over `module` with the code generator's runtime
 /// symbols as extra roots.
 pub(crate) fn twin_rows_kept(module: &Module) -> Vec<bool> {
-    rows_reached(module, &torajs_codegen::RUNTIME_SYMBOLS).0
+    rows_reached(
+        module,
+        &torajs_codegen::reloc::CodegenHelper::ALL.map(|helper| helper.macho_name()),
+    )
+    .0
 }
 
 /// Per `module.class_layouts` row, whether the any world may invoke

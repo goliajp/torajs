@@ -32,6 +32,8 @@ impl Function {
             blocks: Vec::new(),
             values: Vec::new(),
             current_origin: None,
+            throw_ledger: None,
+            local: false,
             origin: super::FnOrigin::default(),
         }
     }
@@ -325,7 +327,7 @@ impl Function {
                 write!(w, "static_str_ref @str{}", s.0)?;
             }
             InstKind::GlobalRef(name) => {
-                write!(w, "global_ref @{name}")?;
+                write!(w, "global_ref @{}", name.legacy_name())?;
             }
             InstKind::FnAddr(fid) => {
                 write!(w, "fn_addr {}", m.func_name(*fid))?;

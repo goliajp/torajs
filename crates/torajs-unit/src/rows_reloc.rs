@@ -3,7 +3,7 @@
 //! their target the same way.
 
 use crate::codes::*;
-use crate::model::RelocKind;
+use crate::model::{ProgramName, RelocKind};
 use crate::row::{Bad, Reader, Row, Sealed};
 use crate::rows::row;
 use crate::view::Section;
@@ -16,7 +16,8 @@ pub enum RelocTargetRef<'a> {
     StaticStr(u32),
     DynStr(u32),
     Data(u32),
-    Name(&'a str),
+    Runtime(&'a str),
+    Program(ProgramName<&'a str>),
 }
 
 impl<'a> Reader<'_, 'a> {
@@ -34,7 +35,17 @@ impl<'a> Reader<'_, 'a> {
             TARGET_STATIC_STR => RelocTargetRef::StaticStr(indexed(Section::Strings)?),
             TARGET_DYN_STR => RelocTargetRef::DynStr(indexed(Section::Strings)?),
             TARGET_DATA => RelocTargetRef::Data(indexed(Section::Data)?),
-            TARGET_NAME => RelocTargetRef::Name(self.name(i + 1)?),
+            TARGET_RUNTIME => RelocTargetRef::Runtime(self.name(i + 1)?),
+            TARGET_PROGRAM_NAMED => RelocTargetRef::Program(ProgramName::Named(self.name(i + 1)?)),
+            TARGET_PROGRAM_VTABLE => {
+                RelocTargetRef::Program(ProgramName::Vtable(self.name(i + 1)?))
+            }
+            TARGET_PROGRAM_VD_DECL => {
+                RelocTargetRef::Program(ProgramName::VdDecl(self.name(i + 1)?))
+            }
+            TARGET_PROGRAM_LINKED_UNIT => {
+                RelocTargetRef::Program(ProgramName::LinkedUnit(self.name(i + 1)?))
+            }
             _ => return Err(Bad::Code),
         })
     }

@@ -12,14 +12,14 @@ use super::{
 use crate::isa::arm64::enc::{adrp, ldr_d_imm12, ldr_x_imm12, str_d_imm12, str_x_imm12};
 use crate::reg::Gpr;
 use crate::regalloc::Assignment;
-use crate::reloc::{Reloc, RelocKind};
+use crate::reloc::{AsmReloc as Reloc, AsmRelocKind as RelocKind};
 
 /// A paged address: `ADRP` alone into the address's register.
 pub(super) fn emit_paged(
     bytes: &mut Vec<u8>,
     relocs: &mut Vec<Reloc>,
     inst: &Inst,
-    sym: &str,
+    sym: &crate::reloc::CodeRef,
     alloc: &Assignment,
 ) {
     let r = inst.result.expect("GlobalRef must have result");
@@ -48,21 +48,26 @@ fn page_base(
 
 /// `ADRP base, page(sym)` with its `Page21` reloc; the access that
 /// follows carries the `PageOff12`.
-fn emit_page(bytes: &mut Vec<u8>, relocs: &mut Vec<Reloc>, base: Gpr, sym: &str) {
+fn emit_page(bytes: &mut Vec<u8>, relocs: &mut Vec<Reloc>, base: Gpr, sym: &crate::reloc::CodeRef) {
     relocs.push(Reloc {
         byte_offset: bytes.len() as u32,
         kind: RelocKind::Page21 {
-            target_sym: sym.to_string(),
+            target_sym: sym.clone(),
         },
     });
     write_u32(bytes, adrp(base, 0));
 }
 
-fn emit_access(bytes: &mut Vec<u8>, relocs: &mut Vec<Reloc>, word: u32, sym: &str) {
+fn emit_access(
+    bytes: &mut Vec<u8>,
+    relocs: &mut Vec<Reloc>,
+    word: u32,
+    sym: &crate::reloc::CodeRef,
+) {
     relocs.push(Reloc {
         byte_offset: bytes.len() as u32,
         kind: RelocKind::PageOff12 {
-            target_sym: sym.to_string(),
+            target_sym: sym.clone(),
         },
     });
     write_u32(bytes, word);
@@ -79,7 +84,7 @@ pub(super) fn emit(
     acc: &Access,
     alloc: &Assignment,
 ) {
-    let sym = acc.sym.as_str();
+    let sym = &acc.sym;
     match &inst.kind {
         InstKind::Load(ty, _, _) => {
             let vid = inst.result.expect("Load must have result");
