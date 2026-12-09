@@ -162,9 +162,9 @@ fn try_match_base(obj_ty: &Type, name: &str) -> Option<Type> {
                 )
             }
         }
-        // `xs.at(i)` — element at i with negative-index wrap.
-        // Subset returns T (not T | undefined) — out-of-bounds
-        // is UB, matches the unchecked indexing convention.
+        // `xs.at(i)` — element at i with negative-index wrap. Typed
+        // as T, not T | undefined: an out-of-range read answers the
+        // slot's undefined spelling, which lowering tracks by source.
         (Type::Array(elem), "at") => Type::Function(vec![Type::Number], Box::new((**elem).clone())),
         // `xs.reverse()` — in-place reverse, returns the same
         // array (chainable). Subset returns void since the

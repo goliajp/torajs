@@ -37,7 +37,7 @@ fn holds(checker: &Checker, ast: &Ast, eid: ExprId, hops: u32) -> bool {
         Expr::Index { obj, .. } | Expr::OptIndex { obj, .. } => heap_elems(obj),
         Expr::Call { callee, .. } => matches!(ast.get_expr(*callee),
             Expr::Member { obj, name }
-            if matches!(name.as_str(), "find" | "findLast" | "pop" | "shift" | "at")
+            if crate::ast::elem_call_miss::elem_call_may_miss(name)
                 && heap_elems(obj)),
         Expr::Member { .. } | Expr::OptChain { .. } => {
             ty(&eid).is_some_and(spells_undef_with_generic_cell)

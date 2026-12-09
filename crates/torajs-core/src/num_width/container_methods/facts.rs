@@ -22,7 +22,7 @@ use std::ops::Range;
 /// - `get` on a `Map<K, number>` miss (§24.1.3.6 step 5) — the typed
 ///   value lane (`ssa_lower_map_num_lane`) reads the value as an f64.
 pub(super) fn answers_undef_sentinel(name: &str) -> bool {
-    matches!(name, "find" | "findLast" | "at" | "pop" | "shift" | "get")
+    crate::ast::elem_call_miss::elem_call_may_miss(name) || name == "get"
 }
 
 /// True when an annotation names a number or a nesting of arrays of

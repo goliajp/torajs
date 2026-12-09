@@ -1,8 +1,8 @@
 //! `<Arr>.at(i?)` dispatch — thirteenth sub-split carved out of
 //! [`ssa_lower_str::try_lower_method_call`]. Inline SSA that
 //! reads element `i` with JS spec §23.1.3.1 negative-index wrap
-//! (`i < 0 ? len + i : i`) and out-of-bounds UB matching the
-//! unchecked `xs[i]` indexing convention.
+//! (`i < 0 ? len + i : i`); out of range answers undefined
+//! (step 6) through the same checked exit as `xs[i]`.
 //!
 //! Arity defaults: 0-arg form returns `arr[0]` per
 //! ToIntegerOrInfinity(undefined) = 0; `args[1..]` are

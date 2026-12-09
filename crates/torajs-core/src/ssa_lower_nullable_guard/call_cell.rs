@@ -12,7 +12,7 @@ pub(super) fn call_answers_cell(ctx: &LowerCtx<'_>, callee: ExprId) -> bool {
         // the same out-of-range exit under another spelling. A
         // pointer-shaped element slot spells it with the generic
         // immortal cell.
-        Expr::Member { obj, name } if matches!(name.as_str(), "find" | "findLast" | "pop" | "shift" | "at")
+        Expr::Member { obj, name } if crate::ast::elem_call_miss::elem_call_may_miss(name)
             && super::heap_elem_array(ctx, *obj)
     )
     // 403-03 — a call whose callee's fn-typed return was

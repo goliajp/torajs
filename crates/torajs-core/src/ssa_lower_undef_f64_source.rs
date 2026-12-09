@@ -80,9 +80,7 @@ pub(crate) fn is_undef_f64_source(ctx: &LowerCtx<'_>, eid: ExprId) -> bool {
             true
         }
         Expr::Call { callee, .. } => match ctx.ast.get_expr(*callee) {
-            Expr::Member { obj, name }
-                if matches!(name.as_str(), "at" | "find" | "findLast" | "pop" | "shift") =>
-            {
+            Expr::Member { obj, name } if crate::ast::elem_call_miss::elem_call_may_miss(name) => {
                 matches!(
                     ctx.expr_types.get(obj),
                     Some(crate::check::Type::Array(elem)) if **elem == crate::check::Type::Number

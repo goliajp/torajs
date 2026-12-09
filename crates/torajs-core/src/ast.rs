@@ -162,6 +162,7 @@ mod desugar_using;
 pub(crate) mod dflt_param_tdz;
 pub(crate) mod dynamic_code;
 mod early_label_errors;
+pub(crate) mod elem_call_miss;
 mod enum_fold;
 mod escape_analyze;
 mod export_names;
