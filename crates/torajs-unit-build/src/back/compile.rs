@@ -87,7 +87,9 @@ pub fn compile_module_funcs<F: ObjectFormat, I: Complete + Glue>(
         })
         .collect::<Vec<_>>();
     let placed = super::units::place::<F>(ssa_module, isa, &mut funcs, &mut slots, &mut looped);
-    super::units::report_placement(ssa_module, &slots);
+    if ssa_module.linked_unit.is_some() && std::env::var_os("TORAJS_UNIT_STUB_DIAG").is_some() {
+        super::units::report_placement(ssa_module, &slots);
+    }
     for fid in &ssa_module.kept_fns {
         funcs[fid.0 as usize].exported = true;
     }

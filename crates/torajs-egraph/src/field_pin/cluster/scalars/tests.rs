@@ -1,7 +1,6 @@
 use super::*;
 use crate::test_support::call_to;
-use torajs_core::ssa::GlobalTarget;
-use torajs_core::ssa::{BinOp, IPred, StructId, Terminator};
+use torajs_core::ssa::{BinOp, GlobalTarget, IPred, StructId, Terminator};
 
 const POS: u64 = 40;
 const FIELDS: [(u64, Type); 1] = [(POS, Type::I64)];

@@ -25,11 +25,10 @@
 //! since memory is current in that mode.
 
 use crate::id_hash::{HashMap, HashSet};
-use torajs_core::ssa::GlobalTarget;
 
 use torajs_core::ssa::{
-    BlockId, FuncId, Function, Inst, InstKind, Module, Operand, PinFact, PinScalar, PinWord, Type,
-    ValueId,
+    BlockId, FuncId, Function, GlobalTarget, Inst, InstKind, Module, Operand, PinFact, PinScalar,
+    PinWord, Type, ValueId,
 };
 
 use super::Receivers;

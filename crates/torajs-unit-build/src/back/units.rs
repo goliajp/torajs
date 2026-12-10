@@ -55,10 +55,9 @@ pub(super) enum Slot<'m> {
     External { c_name: &'m str },
 }
 
+/// Print the placement counts; the caller checks that a unit is linked
+/// and `TORAJS_UNIT_STUB_DIAG` is set.
 pub(super) fn report_placement(module: &Module, kinds: &[Slot<'_>]) {
-    if module.linked_unit.is_none() || std::env::var_os("TORAJS_UNIT_STUB_DIAG").is_none() {
-        return;
-    }
     let from_unit = |id: FuncId| matches!(kinds.get(id.0 as usize), Some(Slot::Unit));
     let (declared, appended) = kinds.split_at(module.funcs.len());
     let count = |slots: &[Slot<'_>]| {

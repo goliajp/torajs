@@ -6,11 +6,11 @@ use super::*;
 use crate::block_chain::{ChainFacts, ColdEdges};
 use crate::tail_dup::duplicate_small_joins;
 use crate::test_support::call_to;
-use torajs_core::ssa::{GlobalTarget, RuntimeStatic};
 
 use torajs_core::ssa::loop_analysis::LoopAnalysis;
 use torajs_core::ssa::{
-    BinOp, Block, FuncId, IPred, Inst, InstKind, Operand, Terminator, Type, ValueId, ValueInfo,
+    BinOp, Block, FuncId, GlobalTarget, IPred, Inst, InstKind, Operand, RuntimeStatic, Terminator,
+    Type, ValueId, ValueInfo,
 };
 
 struct Rng(u64);

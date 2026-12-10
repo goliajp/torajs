@@ -166,7 +166,7 @@ fn drop_unread_refs(func: &mut Function) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use torajs_core::ssa::{Block, IPred, Inst, Type, ValueInfo};
+    use torajs_core::ssa::{Block, GlobalTarget, IPred, Inst, Type, ValueInfo};
 
     fn v(i: u32) -> Operand {
         Operand::Value(ValueId(i))
@@ -299,14 +299,8 @@ mod tests {
         let mut f = func(vec![blk(
             0,
             vec![
-                mk(
-                    2,
-                    InstKind::GlobalRef(torajs_core::ssa::GlobalTarget::Data("a".into())),
-                ),
-                mk(
-                    3,
-                    InstKind::GlobalRef(torajs_core::ssa::GlobalTarget::Data("b".into())),
-                ),
+                mk(2, InstKind::GlobalRef(GlobalTarget::Data("a".into()))),
+                mk(3, InstKind::GlobalRef(GlobalTarget::Data("b".into()))),
                 mk(4, InstKind::Load(Type::I64, v(3), 0)),
             ],
             ret(0),

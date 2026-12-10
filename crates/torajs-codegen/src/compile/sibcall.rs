@@ -163,7 +163,8 @@ mod tests {
     use crate::reloc::{AsmCallTarget as CallTarget, AsmReloc as Reloc, AsmRelocKind as RelocKind};
     use crate::test_support::{call_through, call_to};
     use torajs_core::ssa::{
-        BlockId, FuncId, Function, IPred, Inst, InstKind, Operand, SigId, Terminator, Type, ValueId,
+        BlockId, FuncId, Function, GlobalTarget, IPred, Inst, InstKind, Operand, RuntimeStatic,
+        SigId, Terminator, Type, ValueId,
     };
 
     const CALLEE: FuncId = FuncId(0);
@@ -192,9 +193,7 @@ mod tests {
 
     /// Appends the pending-throw probe to `b` and branches on it.
     fn probe(f: &mut Function, b: BlockId, on_throw: BlockId, ok: BlockId) {
-        let sym = InstKind::GlobalRef(torajs_core::ssa::GlobalTarget::Runtime(
-            torajs_core::ssa::RuntimeStatic::ThrowActive,
-        ));
+        let sym = InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::ThrowActive));
         let g = f.append_inst(b, sym, Type::Ptr, None);
         let load = InstKind::Load(Type::I64, Operand::Value(g), 0);
         let l = f.append_inst(b, load, Type::I64, None);

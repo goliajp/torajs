@@ -5,10 +5,9 @@ use crate::isa::{Arm64, Isa};
 use crate::reg::{Gpr, Reg};
 use crate::test_support::call_to;
 use torajs_core::ssa::{
-    BinOp, FuncId, Function, IPred, InstKind, Module, Operand, PinRegs, PinWord, StructId,
-    Terminator, Type,
+    BinOp, FuncId, Function, GlobalTarget, IPred, InstKind, Module, Operand, PinRegs, PinWord,
+    RuntimeStatic, StructId, Terminator, Type,
 };
-use torajs_core::ssa::{GlobalTarget, RuntimeStatic};
 
 const ENTRY: FuncId = FuncId(0);
 const BODY: FuncId = FuncId(1);

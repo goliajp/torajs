@@ -30,7 +30,8 @@ use crate::reloc::CodeRef;
 use torajs_core::ssa::id_hash::{HashMap, HashSet};
 
 use torajs_core::ssa::{
-    Function, InstKind, Module, Operand, THROW_ACTIVE_SYM, Type, ValueId, WEAKREF_ACTIVE_SYM,
+    Function, GlobalTarget, InstKind, Module, Operand, THROW_ACTIVE_SYM, Type, ValueId,
+    WEAKREF_ACTIVE_SYM,
 };
 
 /// The planned folds of one function: the `GlobalRef`s that emit
@@ -108,8 +109,7 @@ pub(super) fn plan(
     // a value defined more than once may hold something other than the
     // address at an access, so only a single definition folds
     let mut defs = vec![0u32; func.values.len()];
-    let mut refs: HashMap<ValueId, ((u32, u32), &torajs_core::ssa::GlobalTarget)> =
-        HashMap::default();
+    let mut refs: HashMap<ValueId, ((u32, u32), &GlobalTarget)> = HashMap::default();
     for block in &func.blocks {
         for (ii, inst) in block.insts.iter().enumerate() {
             if let Some(r) = inst.result {
@@ -172,7 +172,8 @@ mod tests {
     use crate::isa::Arm64;
     use crate::reloc::RelocKind;
     use torajs_core::ssa::{
-        BinOp, Function, Inst, InstKind, Operand, THROW_ACTIVE_SYM, Terminator, Type, ValueId,
+        BinOp, Function, GlobalTarget, Inst, InstKind, Operand, THROW_ACTIVE_SYM, Terminator, Type,
+        ValueId,
     };
 
     const LDR_X_IMM: (u32, u32) = (0xFFC0_0000, 0xF940_0000);
@@ -215,7 +216,7 @@ mod tests {
         let b = f.add_block();
         let g = f.append_inst(
             b,
-            InstKind::GlobalRef(torajs_core::ssa::GlobalTarget::Data(sym.into())),
+            InstKind::GlobalRef(GlobalTarget::Data(sym.into())),
             Type::Ptr,
             None,
         );
@@ -260,7 +261,7 @@ mod tests {
         let b = f.add_block();
         let g = f.append_inst(
             b,
-            InstKind::GlobalRef(torajs_core::ssa::GlobalTarget::Data("g64".into())),
+            InstKind::GlobalRef(GlobalTarget::Data("g64".into())),
             Type::Ptr,
             None,
         );
@@ -313,7 +314,7 @@ mod tests {
         let b = f.add_block();
         let g = f.append_inst(
             b,
-            InstKind::GlobalRef(torajs_core::ssa::GlobalTarget::Data("g64".into())),
+            InstKind::GlobalRef(GlobalTarget::Data("g64".into())),
             Type::Ptr,
             None,
         );
@@ -334,7 +335,7 @@ mod tests {
         let b = f.add_block();
         let g = f.append_inst(
             b,
-            InstKind::GlobalRef(torajs_core::ssa::GlobalTarget::Data("g64".into())),
+            InstKind::GlobalRef(GlobalTarget::Data("g64".into())),
             Type::Ptr,
             None,
         );
@@ -386,7 +387,7 @@ mod tests {
         let body = f.add_block();
         let g = f.append_inst(
             entry,
-            InstKind::GlobalRef(torajs_core::ssa::GlobalTarget::Data("g64".into())),
+            InstKind::GlobalRef(GlobalTarget::Data("g64".into())),
             Type::Ptr,
             None,
         );
@@ -437,10 +438,7 @@ mod tests {
         let (g, a, b, s) = (v[0], v[1], v[2], v[3]);
         f.blocks[0].insts = vec![
             def(a, InstKind::Load(Type::I64, Operand::Value(g), 0)),
-            def(
-                g,
-                InstKind::GlobalRef(torajs_core::ssa::GlobalTarget::Data("g64".into())),
-            ),
+            def(g, InstKind::GlobalRef(GlobalTarget::Data("g64".into()))),
             def(b, InstKind::Load(Type::I64, Operand::Value(g), 0)),
             def(
                 s,
@@ -457,10 +455,7 @@ mod tests {
         let (mut f, v) = with_values(Type::I64, 2);
         let (g, a) = (v[0], v[1]);
         f.blocks[0].insts = vec![
-            def(
-                g,
-                InstKind::GlobalRef(torajs_core::ssa::GlobalTarget::Data("g64".into())),
-            ),
+            def(g, InstKind::GlobalRef(GlobalTarget::Data("g64".into()))),
             def(g, InstKind::Identity(Operand::ConstI64(0))),
             def(a, InstKind::Load(Type::I64, Operand::Value(g), 0)),
         ];
