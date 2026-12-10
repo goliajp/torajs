@@ -60,6 +60,8 @@ use crate::ast::PropKey;
 use crate::ssa_lower::LowerCtx;
 use std::collections::HashSet;
 
+mod dyn_key;
+
 /// The three name sets [`prime`] settles.
 pub(crate) struct SentinelSets {
     f64_fields: HashSet<PropKey>,
@@ -114,21 +116,18 @@ fn settle(ctx: &mut LowerCtx<'_>) {
         .cloned()
         .collect();
     ctx.undefable_f64_fields.extend(seeded);
+    // These writes read nothing the loop grows, so they seed the set
+    // once; every reader of it only asks `contains`, which leaves the
+    // fixpoint where it was.
+    let untyped = collect_untyped_str_writes(ctx);
+    ctx.nullable_str_fields.extend(untyped);
     loop {
         let fields = collect(ctx, crate::ssa_lower_undef_f64_source::is_undef_f64_source);
         // The Str sentinel's field set, collected by the same walk
         // against ITS predicate (rotation 640): a generator step's
         // `value: string` completion is the `string` slot's own
         // undefined, and `typeof step.value` answered "string" for it.
-        let mut str_fields = collect(ctx, crate::ssa_lower_nullable_guard::is_nullable_str_source);
-        str_fields.extend(collect_any_nullish_writes(ctx));
-        str_fields.extend(collect_dyn_key_nullish_writes(ctx));
-        // a field written `w as string` holds what a binding of that
-        // cast holds, NULL or the sentinel included
-        str_fields.extend(collect(
-            ctx,
-            crate::ssa_lower_nullable_guard::is_any_as_string,
-        ));
+        let str_fields = collect(ctx, crate::ssa_lower_nullable_guard::is_nullable_str_source);
         let mut lets = collect_assigned_idents(ctx);
         lets.extend(collect_declared_idents(ctx));
         let grew = !fields.is_subset(&ctx.undefable_f64_fields)
@@ -206,102 +205,57 @@ fn collect(
     out
 }
 
-/// Field names an `any` receiver is handed null / undefined (or a
-/// value of unknown type) for. The runtime store puts NULL or the Str
-/// sentinel straight into a `string` slot of the struct behind it, so
-/// a typed read of that field has to stay identity-aware.
-fn collect_any_nullish_writes(ctx: &LowerCtx<'_>) -> HashSet<PropKey> {
+/// Field names a write the checker cannot type puts NULL or the Str
+/// sentinel into, in one walk: null / undefined (or a value of unknown
+/// type) handed to an `any` receiver's field or through a computed
+/// key, and `w as string` with `w` an `any`, which holds what a binding
+/// of that cast holds. The computed-key cases are rare and are worked
+/// out in [`dyn_key`], off this walk.
+fn collect_untyped_str_writes(ctx: &LowerCtx<'_>) -> HashSet<PropKey> {
     use crate::check::Type;
+    use crate::ssa_lower_nullable_guard::is_any_as_string;
     let mut out = HashSet::new();
+    let mut via_any = dyn_key::ViaAny::default();
     for id in 0..ctx.ast.exprs.len() {
         let eid = crate::ast::ExprId(id as u32);
-        if let Expr::Assign { target, value } = ctx.ast.get_expr(eid)
-            && let Expr::Member { obj, name } = ctx.ast.get_expr(*target)
-            && matches!(ctx.expr_types.get(obj), Some(Type::Any))
-            && matches!(
-                ctx.expr_types.get(value),
-                Some(Type::Null | Type::Undefined | Type::Any) | None
-            )
-        {
-            out.insert(PropKey::from(name));
-        }
-    }
-    out
-}
-
-/// Field names a computed-key write of null / undefined (or a value of
-/// unknown type) can land on. The runtime store puts NULL or the Str
-/// sentinel into whichever `string` slot the key names, and the key is
-/// known only then: a write through a struct or class receiver can
-/// reach every `string` field of that type, and one through an `any`
-/// receiver every `string` field a read names, or only the numeric
-/// ones when the key is a number (a typed array's element write is
-/// one, and it reaches no struct). A literal key names its field
-/// outright (the struct receivers' literal keys lower as member writes
-/// and are collected there).
-fn collect_dyn_key_nullish_writes(ctx: &LowerCtx<'_>) -> HashSet<PropKey> {
-    use crate::check::Type;
-    let mut out = HashSet::new();
-    let (mut through_any, mut numeric_through_any) = (false, false);
-    for id in 0..ctx.ast.exprs.len() {
-        let eid = crate::ast::ExprId(id as u32);
-        let Expr::Assign { target, value } = ctx.ast.get_expr(eid) else {
-            continue;
-        };
-        let Expr::Index { obj, index } = ctx.ast.get_expr(*target) else {
-            continue;
-        };
-        if !matches!(
-            ctx.expr_types.get(value),
-            Some(Type::Null | Type::Undefined | Type::Any | Type::Nullable(..)) | None
-        ) {
-            continue;
-        }
-        let key = crate::ast::literal_prop_key(ctx.ast, *index);
-        match (ctx.expr_types.get(obj), key) {
-            (Some(Type::Any), Some(k)) => {
-                out.insert(k);
-            }
-            (Some(Type::Any), None) if ctx.expr_types.get(index) == Some(&Type::Number) => {
-                numeric_through_any = true
-            }
-            (Some(Type::Any), None) => through_any = true,
-            (Some(Type::Struct(fields)), None) => {
-                let strs = fields.iter().filter(|(_, t)| *t == Type::String);
-                out.extend(strs.map(|(n, _)| n.clone()));
-            }
-            (Some(Type::ClassRef(c)), None) => {
-                if let Some(crate::ssa::Type::Obj(sid)) = ctx.aliases.get(c) {
-                    let layout = &ctx.struct_layouts[sid.0 as usize];
-                    let strs = layout.iter().filter(|(_, t)| *t == crate::ssa::Type::Str);
-                    out.extend(strs.map(|(n, _)| n.clone()));
-                }
-            }
-            _ => {}
-        }
-    }
-    if !(through_any || numeric_through_any) {
-        return out;
-    }
-    for id in 0..ctx.ast.exprs.len() {
-        let eid = crate::ast::ExprId(id as u32);
-        if !matches!(ctx.expr_types.get(&eid), Some(Type::String)) {
-            continue;
-        }
         match ctx.ast.get_expr(eid) {
-            Expr::Member { name, .. } if through_any => {
-                out.insert(PropKey::from(name));
-            }
-            Expr::Index { obj, index } => {
-                let numeric = matches!(ctx.ast.get_expr(*index), Expr::Number(_));
-                if through_any || numeric {
-                    let read =
-                        crate::ssa_lower_nullable_guard::literal_field_read(ctx, *obj, *index);
-                    out.extend(read);
+            Expr::ObjectLit { fields } => {
+                for (name, value) in fields {
+                    if is_any_as_string(ctx, *value) {
+                        out.insert(name.clone());
+                    }
                 }
             }
+            Expr::Assign { target, value } => match ctx.ast.get_expr(*target) {
+                // a member write can meet both rules, each asked on its own
+                Expr::Member { obj, name } => {
+                    if matches!(ctx.expr_types.get(obj), Some(Type::Any))
+                        && matches!(
+                            ctx.expr_types.get(value),
+                            Some(Type::Null | Type::Undefined | Type::Any) | None
+                        )
+                    {
+                        out.insert(PropKey::from(name));
+                    }
+                    if is_any_as_string(ctx, *value) {
+                        out.insert(PropKey::from(name));
+                    }
+                }
+                Expr::Index { obj, index } => {
+                    if matches!(
+                        ctx.expr_types.get(value),
+                        Some(Type::Null | Type::Undefined | Type::Any | Type::Nullable(..)) | None
+                    ) {
+                        dyn_key::nullish_write(ctx, *obj, *index, &mut via_any, &mut out);
+                    }
+                }
+                _ => {}
+            },
             _ => {}
         }
+    }
+    if via_any.any_key || via_any.numeric_key {
+        dyn_key::fields_read(ctx, via_any, &mut out);
     }
     out
 }
