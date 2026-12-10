@@ -79,7 +79,28 @@ fn entry_is_spelled_main_on_every_format() {
     use crate::format::{Elf64, MachO, Pe};
     for def in [entry::<MachO>(), entry::<Elf64>(), entry::<Pe>()] {
         assert_eq!(def.spelled(), "_main");
-        assert_eq!(def.origin(), Origin::Entry);
+        assert_eq!(def.symbol().made(), Made::Entry);
         assert!(!def.stripped_build_drops_row());
     }
+}
+
+#[test]
+fn each_definition_entry_records_itself_and_keys_by_spelling() {
+    use crate::format::MachO;
+    let program = program_symbol(ProgramName::TopLevel);
+    let stand = stand_in::<MachO>(StandIn::__torajs_then_twins);
+    let placeholder = Definition::placeholder(ImageName::read("_x"));
+    assert_eq!(
+        program.symbol().made(),
+        Made::Program(ProgramKind::TopLevel)
+    );
+    assert_eq!(stand.symbol().made(), Made::StandIn);
+    assert_eq!(entry::<MachO>().symbol().made(), Made::Entry);
+    assert_eq!(placeholder.symbol().made(), Made::Image);
+
+    let reference = c_symbol::<MachO>("__torajs_then_twins");
+    assert_eq!(reference.made(), Made::C);
+    assert_eq!(*stand.symbol(), reference);
+    assert!(stand.stripped_build_drops_row());
+    assert!(!placeholder.stripped_build_drops_row());
 }

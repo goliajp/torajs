@@ -22,10 +22,15 @@ mod spelling;
 pub use spelling::MachoName;
 
 /// Which entry made a symbol; kept beside the text, never read back from it.
+/// A [`Definition`] is never `C`; a reference is never `StandIn` or `Entry`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Made {
     Program(ProgramKind),
     C,
+    /// [`stand_in`]: a program definition taking a runtime C name
+    StandIn,
+    /// [`entry`]: the executable entry
+    Entry,
     Image,
 }
 
@@ -116,17 +121,8 @@ impl core::fmt::Display for Symbol {
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]
 pub struct Definition {
     sym: Symbol,
-    origin: Origin,
     // kept for byte equality with the old prefix test; removed by the next commit
     legacy_runtime_prefix: bool,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-pub enum Origin {
-    Program,
-    StandIn,
-    Entry,
-    Placeholder,
 }
 
 impl Definition {
@@ -136,13 +132,9 @@ impl Definition {
     pub fn into_symbol(self) -> Symbol {
         self.sym
     }
-    pub fn origin(&self) -> Origin {
-        self.origin
-    }
     pub(crate) fn placeholder(name: ImageName<'_>) -> Self {
         Self {
             sym: image_symbol(name),
-            origin: Origin::Placeholder,
             legacy_runtime_prefix: false,
         }
     }
@@ -154,11 +146,9 @@ impl Definition {
     /// Stripped Mach-O omits stand-ins, local functions, and, for now,
     /// program functions whose names carry the runtime prefix.
     pub fn stripped_build_drops_row(&self) -> bool {
-        match (self.origin, self.sym.made) {
-            (Origin::StandIn, _) => true,
-            (Origin::Program, Made::Program(ProgramKind::Fn { local })) => {
-                local || self.legacy_runtime_prefix
-            }
+        match self.sym.made {
+            Made::StandIn => true,
+            Made::Program(ProgramKind::Fn { local }) => local || self.legacy_runtime_prefix,
             _ => false,
         }
     }
@@ -370,7 +360,6 @@ fn program_definition(spelling: Spelling, kind: ProgramKind) -> Definition {
             spelling,
             made: Made::Program(kind),
         },
-        origin: Origin::Program,
         legacy_runtime_prefix,
     }
 }
@@ -395,8 +384,10 @@ pub fn c_symbol_static<F: ObjectFormat>(macho: MachoName) -> Symbol {
 /// Entry three: a program definition standing in for a runtime one.
 pub fn stand_in<F: ObjectFormat>(which: StandIn) -> Definition {
     Definition {
-        sym: c_symbol_static::<F>(which.into()),
-        origin: Origin::StandIn,
+        sym: Symbol {
+            spelling: MachoName::from(which).spelling::<F>(),
+            made: Made::StandIn,
+        },
         legacy_runtime_prefix: false,
     }
 }
@@ -406,9 +397,8 @@ pub fn entry<F: ObjectFormat>() -> Definition {
     Definition {
         sym: Symbol {
             spelling: Spelling::Static(F::ENTRY_SYMBOL),
-            made: Made::C,
+            made: Made::Entry,
         },
-        origin: Origin::Entry,
         legacy_runtime_prefix: false,
     }
 }

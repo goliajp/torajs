@@ -88,7 +88,7 @@ impl Text {
         self.vtables
             .entries
             .iter()
-            .filter(|entry| entry.sym.origin() == crate::symbol::Origin::StandIn)
+            .filter(|entry| entry.sym.symbol().made() == crate::symbol::Made::StandIn)
             .map(|entry| {
                 (
                     entry.sym.symbol(),

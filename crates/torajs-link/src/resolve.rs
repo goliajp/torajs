@@ -51,7 +51,7 @@ impl SymTable {
     /// [`Self::define`] of a definition the caller is done with: its
     /// symbol moves into the table instead of being copied.
     pub fn define_owned(&mut self, definition: crate::symbol::Definition, address: u64) {
-        let source = by_origin(definition.origin());
+        let source = by_made(definition.symbol().made());
         self.0.insert(definition.into_symbol(), (address, source));
     }
 
@@ -138,9 +138,9 @@ pub struct SymIndex<'s> {
 /// Who defined a name of a [`SymIndex`]; kept beside the address, never read back from the text.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum By {
-    /// a program definition (`Origin::Program`)
+    /// a program definition (`Made::Program`)
     Program,
-    /// a stand-in (`Origin::StandIn`) or a name the link spells in C for its own tables
+    /// a stand-in or the entry (`Made::StandIn`, `Made::Entry`), or a name the link spells in C for its own tables
     StandIn,
     /// a runtime member's definition, a dyld stub, a TLV variable
     Member,
@@ -167,19 +167,20 @@ impl<'a> Defined<'a> {
 
     fn name_and_source(self) -> (&'a str, By) {
         match self {
-            Defined::Ours(def) => (def.spelled(), by_origin(def.origin())),
+            Defined::Ours(def) => (def.spelled(), by_made(def.symbol().made())),
             Defined::Member(name) => (name.text(), By::Member),
             Defined::Linker(name) => (name.spelled(), By::StandIn),
         }
     }
 }
 
-fn by_origin(origin: crate::symbol::Origin) -> By {
-    use crate::symbol::Origin;
-    match origin {
-        Origin::Program => By::Program,
-        Origin::StandIn | Origin::Entry => By::StandIn,
-        Origin::Placeholder => By::Image,
+fn by_made(made: crate::symbol::Made) -> By {
+    use crate::symbol::Made;
+    match made {
+        Made::Program(_) => By::Program,
+        Made::StandIn | Made::Entry => By::StandIn,
+        Made::Image => By::Image,
+        Made::C => unreachable!("a definition is never made by the C-name entry"),
     }
 }
 
@@ -462,6 +463,26 @@ mod tests {
         incoming.define(member, 3);
         table.merge(incoming);
         assert_eq!(observed(&table), (3, By::Member));
+    }
+
+    #[test]
+    fn every_definition_entry_maps_to_its_source() {
+        use crate::format::MachO;
+        use crate::symbol::{
+            Definition, ImageName, ProgramName, StandIn, entry, program_symbol, stand_in,
+        };
+
+        let source = |def: &Definition| Defined::Ours(def).name_and_source().1;
+        assert_eq!(source(&program_symbol(ProgramName::TopLevel)), By::Program);
+        assert_eq!(
+            source(&stand_in::<MachO>(StandIn::__torajs_then_twins)),
+            By::StandIn
+        );
+        assert_eq!(source(&entry::<MachO>()), By::StandIn);
+        assert_eq!(
+            source(&Definition::placeholder(ImageName::read("_x"))),
+            By::Image
+        );
     }
 
     use super::*;

@@ -14,7 +14,7 @@ pub use crate::member_record::{
     SymbolRecord, SymbolScope,
 };
 
-pub use crate::symbol::{Definition, Made, Origin, ProgramKind, ProgramName, StandIn, Symbol};
+pub use crate::symbol::{Definition, Made, ProgramKind, ProgramName, StandIn, Symbol};
 
 use crate::link_config::LinkConfig;
 use torajs_target::Isa;
