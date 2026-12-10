@@ -3,6 +3,7 @@
 //! too).
 
 use super::any_layout_slot;
+use super::held_any::store::{Hold, note, store_hold};
 use crate::ast::{Ast, Expr, ExprId};
 use crate::check::{Checker, DiagPush, Type};
 
@@ -34,12 +35,21 @@ pub(crate) fn apply_contextual_array_ann(
 ) {
     // an `any` element stays what it is: a struct slot would read its
     // box at the declared offsets, a heap type's slot as its pointer, so
-    // the literal keeps the dynamic layout its inference chose
+    // the literal keeps the dynamic layout its inference chose, and a
+    // nested one is laid out as its binding holds it, an array of `any`
     // (`any_layout_slot`)
-    if any_layout_slot::held_elem_literal(ann, eid, ast, &checker.expr_types) {
-        return;
+    let hold = store_hold(&ann, eid, ast, &checker.expr_types);
+    if let Hold::Elems(_) = hold {
+        note("literal", (eid, hold), ast, &checker.expr_types);
     }
-    apply_contextual_array_ann_store(checker, ast, eid, ann);
+    match hold {
+        Hold::None => apply_contextual_array_ann_store(checker, ast, eid, ann),
+        Hold::Elems(n) if n > 1 => {
+            let any_arr = Type::Array(Box::new(Type::Any));
+            apply_contextual_array_ann_store(checker, ast, eid, &any_arr);
+        }
+        Hold::Elems(_) | Hold::Whole => {}
+    }
 }
 
 /// [`apply_contextual_array_ann`] for a literal stored into a binding

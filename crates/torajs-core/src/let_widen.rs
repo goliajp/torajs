@@ -240,12 +240,15 @@ impl Walker<'_> {
         let (init, family) = match self.scopes.iter().rev().find_map(|s| s.get(name).cloned()) {
             Some(Binding::Tracked { init, family }) => (init, family),
             Some(Binding::Annotated { init }) => {
-                use crate::check_stmt_let_decl::any_layout_slot::has_dynamic_elem;
-                if let Some(types) = self.types
-                    && (has_dynamic_elem(value, self.ast, types)
-                        || types.get(&value) == Some(&Type::Any))
-                {
-                    self.out.insert(init);
+                use crate::check_stmt_let_decl::held_any::store::{Hold, Open, note, store_hold};
+                if let Some(types) = self.types {
+                    let hold = store_hold(&Open, value, self.ast, types);
+                    if hold != Hold::Whole {
+                        note("assign", (value, hold), self.ast, types);
+                    }
+                    if hold != Hold::None {
+                        self.out.insert(init);
+                    }
                 }
                 return;
             }
