@@ -54,37 +54,43 @@ pub(crate) fn heap_slot(t: &Type) -> bool {
     )
 }
 
-/// Whether `ann` is an array whose literal with an element of unknown
-/// type keeps the `any[]` its inference gave it
-/// (`super::super::any_layout_slot`): an array of an object type or a
-/// class, or of one of the heap types. A literal stores its elements as
-/// they are (§13.2.4.1) and the annotation converts none of them, so an
-/// element slot at the heap type's own layout would read whatever value
-/// is there as that type's pointer.
-pub(crate) fn held_elem_array(ann: &T) -> bool {
-    super::super::any_layout_slot::struct_elem_array(ann)
-        || matches!(ann, T::Array(el) if heap_family(el))
-}
-
-/// The lowering mirror of [`held_elem_array`]: the element layout of an
-/// array whose literal with an `any` element stays an `any` array.
-pub(crate) fn held_elem_layout(l: &Type) -> bool {
-    matches!(l, Type::Obj(_)) || heap_slot(l)
-}
-
 /// The element type a binding of type `ty` annotated `ann` keeps for
-/// the TypeScript rules when its literal made it `any[]`
-/// ([`held_elem_array`]) and the element is one of the heap types: its
-/// element reads (`Checker::note_held_elem_read`) are refused what the
-/// declared element type refuses.
+/// the TypeScript rules when its literal made it `any[]`, or `any[] |
+/// null` (`super::store`), and the element is one of the heap types or
+/// an array of them, with or without `| null` / `| undefined`: its
+/// element reads
+/// (`Checker::note_held_elem_read`) are refused what the declared
+/// element type refuses, as a typed element read is.
 pub(crate) fn held_elem_decl(c: &crate::check::Checker, ann: Option<&str>, ty: &T) -> Option<T> {
-    if !matches!(ty, T::Array(el) if **el == T::Any) {
+    let any_arr = |t: &T| matches!(t, T::Array(el) if **el == T::Any);
+    if !(any_arr(ty) || matches!(ty, T::Nullable(t, _) if any_arr(t))) {
         return None;
     }
     let (aliases, generic) = (&c.aliases, &c.generic_alias_decls);
-    match crate::check_type_ann::resolve_type_ann_decl(ann?, aliases, &[], generic)? {
-        T::Array(el) if heap_family(&el) => Some(*el),
+    let decl = crate::check_type_ann::resolve_type_ann_decl(ann?, aliases, &[], generic)?;
+    let arr = match decl {
+        T::Nullable(t, _) => *t,
+        t => t,
+    };
+    match arr {
+        T::Array(el) if heap_elem(&el) => Some(strip_nullable(&el).clone()),
         _ => None,
+    }
+}
+
+/// Whether `t` is one of the heap types, or an array of them some
+/// arrays down (the rows of a nested binding held one layer down).
+fn heap_elem(t: &T) -> bool {
+    match strip_nullable(t) {
+        T::Array(el) => heap_elem(el),
+        t => heap_family(t),
+    }
+}
+
+fn strip_nullable(t: &T) -> &T {
+    match t {
+        T::Nullable(t, _) => t,
+        t => t,
     }
 }
 
@@ -111,19 +117,25 @@ pub(crate) fn note_elem_decl(
         }
     })?;
     c.held_any.elems = true;
-    if c.scopes.len() == 1 {
+    if super::super::cast_slot::module_top(c) {
         (c.held_any.elem_globals).insert(name.to_string(), el.clone());
     }
     Some(el)
 }
 
-/// The element type [`held_elem_decl`] gave the binding `obj` names.
+/// The element type [`held_elem_decl`] gave the binding `obj` names,
+/// directly or through a non-null assertion (`xs![0]`).
 pub(crate) fn held_elem_of<'c>(
     c: &'c crate::check::Checker,
     ast: &crate::ast::Ast,
     obj: crate::ast::ExprId,
 ) -> Option<&'c T> {
-    let crate::ast::Expr::Ident(name) = ast.get_expr(obj) else {
+    use crate::ast::Expr;
+    let obj = match ast.get_expr(obj) {
+        Expr::As { expr, ty_ann } if crate::ast::type_ann::marker::is_nonnull(ty_ann) => *expr,
+        _ => obj,
+    };
+    let Expr::Ident(name) = ast.get_expr(obj) else {
         return None;
     };
     if !c.held_any.elems {

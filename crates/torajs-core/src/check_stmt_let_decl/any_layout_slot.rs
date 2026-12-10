@@ -18,55 +18,20 @@
 //! whose elements are all typed — even of different struct shapes
 //! (optional fields, another field order, a subclass first) — keeps
 //! the typed layout its annotation gives it. An array of one of the
-//! heap types (`super::held_any::family::held_elem_array`) keeps it for
-//! the same reason: its slot would read the box as the type's pointer.
+//! heap types keeps it for the same reason: its slot would read the box
+//! as the type's pointer. A binding a nested literal initializes holds
+//! its rows as `any`, and an outer `| null` changes none of this
+//! (`super::held_any::store`).
 
-use super::held_any::family::{held_elem_array, held_elem_layout};
+use super::cast_slot::Face;
+use super::held_any::store::{
+    Hold, Slot, SsaSlot, binding_layer, held, held_repr, held_ty, note, store_hold,
+};
 use crate::ast::type_ann::marker;
 use crate::ast::{Ast, Expr, ExprId};
 use crate::check::Type as T;
 use crate::ssa::Type;
 use std::collections::HashMap;
-
-/// Whether `lit` is an array literal with an element of unknown type:
-/// one typed `any` (an `any` value, or an `as` cast of one), or a
-/// spread of an `any` / `any[]` source.
-pub(crate) fn has_dynamic_elem(lit: ExprId, ast: &Ast, types: &HashMap<ExprId, T>) -> bool {
-    dynamic_elem(lit, (ast, types), false)
-}
-
-/// [`has_dynamic_elem`] for a literal of promise elements (`promise`):
-/// an element that can only make a promise is not unknown, whatever the
-/// checker typed it (`super::any_promise_slot::makes_promise`), as for
-/// a promise binding.
-fn dynamic_elem(lit: ExprId, (ast, types): (&Ast, &HashMap<ExprId, T>), promise: bool) -> bool {
-    let Expr::Array(els) = ast.get_expr(lit) else {
-        return false;
-    };
-    let any_arr = T::Array(Box::new(T::Any));
-    els.iter().any(|&el| match ast.get_expr(el) {
-        Expr::Spread { expr } => {
-            matches!(types.get(expr), Some(t) if *t == T::Any || *t == any_arr)
-        }
-        _ => {
-            types.get(&el) == Some(&T::Any)
-                && !(promise && super::any_promise_slot::makes_promise(el, ast))
-        }
-    })
-}
-
-/// Whether the array literal `lit` written where `ann` is expected keeps
-/// its `any[]`: `ann` is a [`held_elem_array`] and `lit` has an element
-/// of unknown type.
-pub(crate) fn held_elem_literal(
-    ann: &T,
-    lit: ExprId,
-    ast: &Ast,
-    types: &HashMap<ExprId, T>,
-) -> bool {
-    let promise = matches!(ann, T::Array(el) if matches!(**el, T::Promise(_)));
-    held_elem_array(ann) && dynamic_elem(lit, (ast, types), promise)
-}
 
 /// Whether `ann` is an array of a struct layout.
 pub(crate) fn struct_elem_array(ann: &T) -> bool {
@@ -86,10 +51,10 @@ pub(crate) fn declared_face(checker: &crate::check::Checker, ast: &Ast, init: Ex
         .unwrap_or(ann)
 }
 
-/// The checker type of a binding annotated `ann` — an array of a
-/// struct layout or of a heap type ([`held_elem_array`]) — whose
-/// initializer has an `any` element, or which a later assignment
-/// widened (`widened`); `None` keeps the annotation.
+/// The checker type of a binding annotated `ann` whose initializer
+/// hands it a value whose kind nothing proved some arrays down
+/// ([`store_hold`]), or which a later assignment widened (`widened`):
+/// its elements `any` ([`binding_layer`]). `None` keeps the annotation.
 fn checker_face(
     ann: &T,
     init: ExprId,
@@ -97,12 +62,18 @@ fn checker_face(
     types: &HashMap<ExprId, T>,
     widened: bool,
 ) -> Option<T> {
-    ((held_elem_array(ann) && widened) || held_elem_literal(ann, init, ast, types))
-        .then(|| T::Array(Box::new(T::Any)))
+    let mut hold = store_hold(&ann, init, ast, types);
+    if widened && (&ann).elem().is_some_and(|e| held(&e)) {
+        hold = hold.join(Hold::Elems(1));
+    }
+    if let Hold::Elems(_) = hold {
+        note("binding", (init, hold), ast, types);
+    }
+    binding_layer(hold).map(|n| held_ty(ann, n))
 }
 
-/// Whether `init` is `v as T` with `v: any`.
-fn any_cast(init: ExprId, ast: &Ast, types: &HashMap<ExprId, T>) -> bool {
+/// Whether `init` is `v as T` with `v: any`, whatever `T` is.
+pub(crate) fn any_cast(init: ExprId, ast: &Ast, types: &HashMap<ExprId, T>) -> bool {
     matches!(ast.get_expr(init), Expr::As { expr, .. } if types.get(expr) == Some(&T::Any))
 }
 
@@ -121,44 +92,30 @@ pub(super) fn any_read(init: ExprId, ast: &Ast, types: &HashMap<ExprId, T>) -> b
         }
 }
 
-/// Whether `init` is `v as A[]` with `v: any`.
-pub(crate) fn any_arr_cast(init: ExprId, ast: &Ast, types: &HashMap<ExprId, T>) -> bool {
-    matches!(ast.get_expr(init), Expr::As { expr, .. } if types.get(expr) == Some(&T::Any))
-}
-
-/// The checker type of a binding of struct, function or array type
-/// `ty` whose initializer is `v as A` with `v: any`: the cast keeps the
-/// box (an `as` converts nothing; a function slot may hold a callable
-/// that is no closure, a Proxy or a class object, an array slot
-/// `undefined` or an object that is no array), so the binding is
-/// `any`, with or without an annotation, as the lowering binds it —
-/// `None` keeps `ty`.
-pub(crate) fn cast_face(ty: &T, init: ExprId, ast: &Ast, types: &HashMap<ExprId, T>) -> Option<T> {
-    let held = match ty {
-        T::Struct(_) | T::ClassRef(_) | T::Function(..) => any_cast(init, ast, types),
-        T::Array(_) => any_arr_cast(init, ast, types),
-        _ => false,
-    };
-    held.then_some(T::Any)
-}
-
 /// Whether a binding of checker type `ty` (an object type, a class, a
 /// function type or an array) annotated `ann` holds the `any` value
 /// `init` reads, or one a later assignment stores into it (`widened`)
 /// (`super::held_any`). An array annotation converts nothing either: the
 /// value may be no array at all, and a typed or boxed-element layout
-/// could only hold one that is. So does a binding an array assertion
-/// out of `any` made `any` ([`cast_face`]): a function body reads the
-/// top-level one as a global declared with the asserted type.
+/// could only hold one that is. So does a binding typed `any` because
+/// its initializer asserts an `any` value to a layout
+/// ([`super::cast_slot::cast_keeps_box`] on `declared`, its type before
+/// that), since a function body reads the top-level one as a global of
+/// `declared`. A local unannotated one is read by its own scope only,
+/// as `any`, and holds the box only for an array assertion.
 pub(crate) fn holds_any(
-    ty: &T,
+    (ty, declared): (&T, &T),
     (ann, init): (Option<&str>, ExprId),
-    ast: &Ast,
-    types: &HashMap<ExprId, T>,
-    widened: bool,
+    (ast, types): (&Ast, &HashMap<ExprId, T>),
+    (widened, top): (bool, bool),
 ) -> bool {
     if *ty == T::Any {
-        return any_arr_cast(init, ast, types) && matches!(types.get(&init), Some(T::Array(_)));
+        return match ann {
+            None if !top => {
+                any_cast(init, ast, types) && matches!(types.get(&init), Some(T::Array(_)))
+            }
+            _ => super::cast_slot::cast_keeps_box(Face::Checked(declared), init, (ast, types)),
+        };
     }
     let inner = match ty {
         T::Nullable(t, _) => t,
@@ -241,7 +198,7 @@ fn any_call(init: ExprId, ast: &Ast, types: &HashMap<ExprId, T>) -> bool {
     matches!(ast.get_expr(init), Expr::Call { .. }) && types.get(&init) == Some(&T::Any)
 }
 
-/// The lowering mirror of [`checker_face`], [`cast_face`],
+/// The lowering mirror of [`checker_face`], [`super::cast_slot::cast_keeps_box`],
 /// [`holds_any`] and `any_scalar_slot::checker_face`: the SSA type a binding annotated `ann`, which parsed
 /// to `slot`, takes for `init` — `None` keeps the annotation's layout.
 pub(crate) fn value_repr(
@@ -252,8 +209,11 @@ pub(crate) fn value_repr(
     widened: bool,
     arr_layouts: &mut crate::ssa::ArrLayouts,
 ) -> Option<Type> {
+    if super::cast_slot::cast_keeps_box(Face::Slot(slot), init, (ast, types)) {
+        return Some(Type::Any);
+    }
     if matches!(slot, Type::Obj(_) | Type::Closure(_) | Type::FnSig(_))
-        && (any_cast(init, ast, types) || held_read(ann, init, (ast, types), widened))
+        && held_read(ann, init, (ast, types), widened)
     {
         return Some(Type::Any);
     }
@@ -264,12 +224,14 @@ pub(crate) fn value_repr(
     if let Some(t) = super::any_scalar_slot::value_repr(slot, widened) {
         return Some(t);
     }
-    let Type::Arr(id) = slot else { return None };
-    if any_arr_cast(init, ast, types) || held_read(ann, init, (ast, types), widened) {
+    let Type::Arr(_) = slot else { return None };
+    if held_read(ann, init, (ast, types), widened) {
         return Some(Type::Any);
     }
-    let elem = &arr_layouts[id.0 as usize];
-    let promise = *elem == Type::Promise;
-    (held_elem_layout(elem) && (widened || dynamic_elem(init, (ast, types), promise)))
-        .then(|| Type::Arr(crate::ssa_lower::intern_arr_layout(arr_layouts, Type::Any)))
+    let ssa = SsaSlot(slot, arr_layouts);
+    let mut hold = store_hold(&ssa, init, ast, types);
+    if widened && ssa.elem().is_some_and(|e| held(&e)) {
+        hold = hold.join(Hold::Elems(1));
+    }
+    binding_layer(hold).map(|n| held_repr(slot, n, arr_layouts))
 }

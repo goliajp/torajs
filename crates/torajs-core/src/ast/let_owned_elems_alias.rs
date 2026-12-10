@@ -182,11 +182,11 @@ pub(super) fn settle(
         }
     }
     for e in &ast.exprs {
-        for (t, value) in super::let_owned_elems_nest::edge_slot(ast, names, e) {
+        super::let_owned_elems_nest::edge_slot(ast, names, e, |t, value| {
             for leaf in alias_edge(ast, names, t, value).unwrap_or_default() {
                 classes.union(t, leaf);
             }
-        }
+        });
     }
     // a name the window walk saw fewer declarations of than the
     // program holds has a binding nobody ruled on

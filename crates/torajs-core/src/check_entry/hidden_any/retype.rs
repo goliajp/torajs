@@ -2,7 +2,7 @@
 //! binding, a function's return or an object literal field's value
 //! spelled `any`.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use crate::ast::type_ann::kw;
 use crate::ast::{Ast, Expr, ExprId, Stmt};
@@ -54,18 +54,43 @@ pub(super) fn retype_any(stmts: &mut [Stmt], inits: &HashSet<ExprId>) {
     }
 }
 
-/// Annotate `any` the return of every function in `fns`. It may hand
-/// back a value of any kind, which a `return` hands back as is.
-pub(super) fn retype_returns_any(stmts: &mut [Stmt], fns: &HashSet<String>) {
+/// Annotate the return of every function in `fns` as `fns` spells it:
+/// `any`, or an array of `any`. It may hand back a value of any kind,
+/// or an array of them, which a `return` hands back as is.
+pub(super) fn retype_returns_any(stmts: &mut [Stmt], fns: &HashMap<String, String>) {
     let mut stack: Vec<&mut Stmt> = stmts.iter_mut().collect();
     while let Some(s) = stack.pop() {
         if let Stmt::FnDecl {
             name, return_type, ..
         } = s
-            && fns.contains(name)
+            && let Some(ann) = fns.get(name)
         {
-            *return_type = Some(kw::any());
+            *return_type = Some(ann.clone());
         }
         crate::ast_closure_param_tag_retag::push_child_stmts_mut(s, &mut stack);
     }
+}
+
+/// Take the returns `found` asks to respell into `rets`; a function
+/// asked for both an array of `any` and `any` returns `any`. True when
+/// one was new or now holds more.
+pub(super) fn ask_rets(
+    rets: &mut HashMap<String, String>,
+    found: impl Iterator<Item = (String, String)>,
+) -> bool {
+    let mut grew = false;
+    for (f, ann) in found {
+        match rets.get_mut(&f) {
+            Some(a) if *a == ann || kw::is_any(a) => {}
+            Some(a) => {
+                *a = kw::any();
+                grew = true;
+            }
+            None => {
+                rets.insert(f, ann);
+                grew = true;
+            }
+        }
+    }
+    grew
 }

@@ -3,14 +3,17 @@
 use std::collections::{HashMap, HashSet};
 
 use super::fn_slots::{Guarded, SlotFlow, fn_slot_values};
-use crate::ast::type_ann::{kw, marker};
+use crate::ast::type_ann::{array, kw, marker};
 use crate::ast::{Ast, Expr, ExprId, Stmt};
+use crate::check::Type;
+use crate::check_stmt_let_decl::held_any::family::heap_family;
+use crate::check_stmt_let_decl::held_any::store::held;
 
 /// The functions whose return a round may retype `any`: a declaration,
-/// a static method or a lifted closure declared to return a `number`,
-/// `string`, `boolean` or an object type ([`retypable_ann`]), or with
-/// no annotation, and only ever called by name or
-/// handed to a fn-typed slot ([`called_by_name_only`]). A generator or
+/// a static method or a lifted closure declared with a return
+/// [`ObjectTypes::ret_held`] takes, or with no annotation, and only
+/// ever called by name or handed to a fn-typed slot
+/// ([`called_by_name_only`]). A generator or
 /// an async function answers an object of its own and keeps its face.
 pub(super) fn retypable_returns(
     ast: &Ast,
@@ -18,8 +21,6 @@ pub(super) fn retypable_returns(
 ) -> (HashSet<String>, SlotFlow) {
     let mut out = HashSet::new();
     let objects = ObjectTypes::of(ast);
-    let retypable_ann =
-        |ann: &str| matches!(ann, kw::NUMBER | kw::STRING | kw::BOOLEAN) || objects.holds(ann);
     crate::ast::walk_stmts(&ast.stmts, &mut |s| {
         if let Stmt::FnDecl {
             name,
@@ -31,7 +32,7 @@ pub(super) fn retypable_returns(
                 || name.starts_with("__closure_")
                 || name.starts_with("__sm_"))
             && !ast.async_fns.contains(name)
-            && return_type.as_deref().is_none_or(retypable_ann)
+            && return_type.as_deref().is_none_or(|a| objects.ret_held(a))
         {
             out.insert(name.clone());
         }
@@ -74,6 +75,49 @@ impl ObjectTypes {
         (name.len() == base.len() || base.ends_with('>')) && self.0.contains(name)
     }
 
+    /// Whether a return declared `ann` may be retyped to hold what it
+    /// returns: a `number`, a `string`, a `boolean`, an object type, one
+    /// of the heap types other than a promise, or an array of an object
+    /// type, a class or a heap type some arrays down
+    /// (`crate::check_stmt_let_decl::held_any::store`).
+    pub(super) fn ret_held(&self, ann: &str) -> bool {
+        if matches!(ann, kw::NUMBER | kw::STRING | kw::BOOLEAN) || self.holds(ann) {
+            return true;
+        }
+        let base = crate::ast::type_ann::nullish::strip_nullish(ann).trim();
+        let none = (&HashMap::new(), &HashMap::new());
+        match crate::check_type_ann::resolve_type_ann_decl(base, none.0, &[], none.1) {
+            Some(Type::Promise(_)) => false,
+            Some(t @ Type::Array(_)) => held(&&t) || self.holds_elem(base),
+            Some(t) => heap_family(&t),
+            None => self.holds_elem(base),
+        }
+    }
+
+    /// [`Self::ret_held`] for a method's return: as there, but a heap
+    /// type held whole only as an array of it, so a method answering a
+    /// heap value keeps its declared return.
+    pub(super) fn method_ret_held(&self, ann: &str) -> bool {
+        let base = crate::ast::type_ann::nullish::strip_nullish(ann).trim();
+        let array = array::array_elem_spelled(base.trim_start_matches("readonly ").trim());
+        self.ret_held(ann)
+            && (matches!(ann, kw::NUMBER | kw::STRING | kw::BOOLEAN)
+                || self.holds(ann)
+                || array.is_some())
+    }
+
+    /// Whether `base` spells an array of one of these some arrays down.
+    fn holds_elem(&self, base: &str) -> bool {
+        let Some(el) = array::array_elem_spelled(base.trim_start_matches("readonly ").trim())
+        else {
+            return false;
+        };
+        let el = el.trim();
+        let el = (el.strip_prefix('(').and_then(|e| e.strip_suffix(')'))).unwrap_or(el);
+        let el = crate::ast::type_ann::nullish::strip_nullish(el.trim()).trim();
+        self.holds(el) || self.holds_elem(el)
+    }
+
     /// Whether a member declared `ann` is held by a slot laid out by it:
     /// an object type, or a function type.
     pub(super) fn held(&self, ann: &str) -> bool {
@@ -83,12 +127,12 @@ impl ObjectTypes {
 
 /// The names the functions `fns` are read by: their own, and the
 /// binding with no annotation a closure among them initializes.
-pub(super) fn roots(ast: &Ast, fns: &HashSet<String>) -> Vec<String> {
-    let mut out: Vec<String> = fns.iter().cloned().collect();
+pub(super) fn roots(ast: &Ast, fns: &HashMap<String, String>) -> Vec<String> {
+    let mut out: Vec<String> = fns.keys().cloned().collect();
     crate::ast::walk_stmts(&ast.stmts, &mut |s| {
         if let Stmt::LetDecl { name, init, .. } = s
             && let Expr::Closure { fn_name, .. } = ast.get_expr(*init)
-            && fns.contains(fn_name)
+            && fns.contains_key(fn_name)
         {
             out.push(name.clone());
         }

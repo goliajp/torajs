@@ -260,6 +260,8 @@ pub mod num_width;
 pub mod parser;
 pub(crate) mod s0_admit;
 pub mod short_str_encode;
+#[cfg(torajs_slot_census)]
+mod slot_census;
 pub mod ssa;
 pub mod ssa_lower;
 pub(crate) mod ssa_lower_accessor;

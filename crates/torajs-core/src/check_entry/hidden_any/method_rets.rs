@@ -50,8 +50,7 @@ pub(super) struct Family {
 impl MethodRets {
     pub(super) fn of(ast: &Ast) -> Self {
         let objects = ObjectTypes::of(ast);
-        let retypable =
-            |ann: &str| matches!(ann, kw::NUMBER | kw::STRING | kw::BOOLEAN) || objects.holds(ann);
+        let retypable = |ann: &str| objects.method_ret_held(ann);
         let mut decls: Vec<(&str, bool)> = Vec::new();
         for s in &ast.stmts {
             if let Stmt::FnDecl {

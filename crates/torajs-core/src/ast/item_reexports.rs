@@ -134,7 +134,7 @@ pub use super::regex_replace_inline::analyze_regex_replace_inline;
 pub use super::regex_result_props::analyze_regex_result_props;
 pub use super::reparent_census::census_program_reparents;
 pub(crate) use super::scalar_alias_spell::canonical_unions;
-pub use super::scalar_lanes::analyze_scalar_lanes;
+pub use super::scalar_lanes::analyze_owned_elems_and_scalar_lanes;
 pub use super::scoped_type_decls::{resolve_type_decls, stream_names::StreamTypeNames};
 pub use super::script_global_fns::{
     mint_script_global_receiver_shells, synthesize_script_global_fns,

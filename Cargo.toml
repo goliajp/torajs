@@ -117,6 +117,7 @@ unexpected_cfgs = { level = "deny", check-cfg = [
   'cfg(torajs_alloc_guard)',
   'cfg(torajs_uaf_detect)',
   'cfg(torajs_panic_runtime_active)',
+  'cfg(torajs_slot_census)',
 ] }
 
 [workspace.lints.clippy]

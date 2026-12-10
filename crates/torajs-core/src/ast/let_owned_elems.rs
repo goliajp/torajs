@@ -86,7 +86,19 @@ use writes::{Query, stmt_writes};
 /// value, somewhere in their scope. Runs at the end of the desugar
 /// pipeline for the siblings' reason: the census has to see the final
 /// shape of every use of the binding.
-pub fn analyze_let_owned_elems(ast: &mut Ast) {
+///
+/// `split_named` says whether the arena spells a `split` member, an
+/// optional-chain member `split` or a `"split"` literal. A program that
+/// spells none has no split product, every reader of the three sets
+/// first asks for one, and the sets stay as the parser left them, empty.
+pub fn analyze_let_owned_elems(ast: &mut Ast, split_named: bool) {
+    if split_named {
+        owned_elems_census(ast);
+    }
+}
+
+#[inline(never)]
+fn owned_elems_census(ast: &mut Ast) {
     let names = alias::collect_names(ast);
     let mut found = Found::default();
     low_walk_stmts(ast, &ast.stmts, true, &names, &mut found);

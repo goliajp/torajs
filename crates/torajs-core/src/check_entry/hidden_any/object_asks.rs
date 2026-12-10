@@ -8,6 +8,7 @@ use std::collections::{HashMap, HashSet};
 
 use super::super::Round;
 use super::{extend_own, method_lits, method_rets, obj_fields, obj_rets, samename};
+use crate::ast::type_ann::kw;
 use crate::ast::{Ast, ExprId, PropKey};
 use crate::check::Type;
 
@@ -55,7 +56,8 @@ impl ObjectAsks {
     /// Take a round's answers (its types, its crossings, and the
     /// functions the width pass finds returning a value of any kind,
     /// and the stores `writes` it hands a value of any kind): the
-    /// functions found returning one, and whether an ask grew.
+    /// functions found returning one, each with the annotation its
+    /// return is spelled with, and whether an ask grew.
     /// Object literal values that a widened field name holds go to
     /// `fields`.
     pub(super) fn extend(
@@ -64,16 +66,18 @@ impl ObjectAsks {
         round: &Round,
         writes: &[ExprId],
         fields: &mut HashSet<ExprId>,
-    ) -> (Vec<String>, bool) {
+    ) -> (Vec<(String, String)>, bool) {
         let (types, mono) = (&round.0.1, &round.0.5);
-        let rets = &mono.widths.hidden_any.rets;
-        let obj = self.obj_rets.found(types);
-        let found: Vec<String> = rets.iter().chain(&obj).cloned().collect();
+        let rets = (mono.widths.hidden_any.rets.iter()).map(|f| (f.clone(), kw::any()));
+        let found: Vec<(String, String)> = rets.chain(self.obj_rets.found(ast, types)).collect();
         let (before, names_before) = (self.method_found.len(), self.found_names.len());
         self.pending = None;
         if !found.is_empty() {
             let methods = self.methods(ast);
-            let held: Vec<String> = found.iter().filter(|f| methods.holds(f)).cloned().collect();
+            let held: Vec<String> = (found.iter().map(|(f, _)| f))
+                .filter(|f| methods.holds(f))
+                .cloned()
+                .collect();
             (self.method_found).extend(held.iter().map(|f| method_rets::generic_of(f).to_string()));
             self.found_names.extend(held);
         }
