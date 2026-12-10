@@ -11,7 +11,7 @@ use torajs_core::ast::unit_marks::ERROR_UNIT;
 use torajs_core::ast::unit_marks::stub::init_name;
 use torajs_core::ast::unit_marks::tags::UnitTags;
 use torajs_target::Target;
-use torajs_unit_build::emit_names::OVERLAY_NAMES;
+use torajs_unit_build::emit_names::{OVERLAY_NAMES, SINGLE_INSTANCE};
 use torajs_unit_build::torajs_unit::{DepRow, ScanFactRow, UnitView};
 use torajs_unit_build::unit::Unit;
 
@@ -31,13 +31,17 @@ pub(super) fn default_tag_base(name: &str, target: Target) -> Result<u32, String
     Ok(tags.last)
 }
 
-/// The runtime names `unit` takes from an overlay, the units it
+/// The runtime names `unit` takes from an overlay, the exported
+/// generic classes a program reaches through one instance, the units it
 /// depends on, the classes of theirs it was compiled against with the
 /// init of each, and its own class inits in the order its source
 /// declares them.
 pub(super) fn print_deps(unit: &Unit) {
     for n in &unit.refs.overlay_names {
         println!("  overlay-name {n}");
+    }
+    for c in torajs_unit_build::lint::single_instance(&unit.surface) {
+        println!("  single-instance {c}");
     }
     let deps = unit.spec.deps;
     if deps.is_empty() {
@@ -60,8 +64,8 @@ pub(super) fn print_deps(unit: &Unit) {
     }
 }
 
-/// The units the unit file `view` depends on and the overlay names it
-/// records, as read back.
+/// The units the unit file `view` depends on, the overlay names it
+/// records and its single-instance generic classes, as read back.
 pub(super) fn print_read_back(view: &UnitView) {
     let deps: Vec<&str> = view.rows::<DepRow>().map(|d| d.name).collect();
     println!("  read back: deps [{}]", deps.join(","));
@@ -70,6 +74,11 @@ pub(super) fn print_read_back(view: &UnitView) {
         String::from_utf8_lossy(f.data).replace('\n', ",")
     });
     println!("  read back: {OVERLAY_NAMES} [{names}]");
+    let single = (view.rows::<ScanFactRow>()).find(|f| f.name == SINGLE_INSTANCE);
+    let single = single.map_or(String::new(), |f| {
+        String::from_utf8_lossy(f.data).replace('\n', ",")
+    });
+    println!("  read back: {SINGLE_INSTANCE} [{single}]");
 }
 
 /// Every relocation target of `unit` by its prefix ([`prefix`]).

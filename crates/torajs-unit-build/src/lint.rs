@@ -277,6 +277,7 @@ fn literal(ast: &Ast, e: ExprId) -> bool {
 }
 
 mod face_types;
+pub use face_types::single_instance;
 
 #[cfg(test)]
 mod tests;
