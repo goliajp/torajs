@@ -2,15 +2,6 @@
 //! See parent module doc (`user_class_layouts_layout.rs`) for the
 //! per-block layout diagram.
 
-/// Public sym names the link layer registers into the effective sym
-/// table after this layout's vaddr placement is known. Apple `_`-prefix
-/// form (the actual Mach-O on-disk name) so staticlib members that
-/// reference these via `extern "C"` resolve at the link layer; codegen
-/// callers (probe + tr build) emit `Page21`/`PageOff12` relocs against
-/// the same name.
-pub const CLASS_LAYOUTS_SYM: &str = "__torajs_class_layouts";
-pub const N_CLASS_LAYOUTS_SYM: &str = "__torajs_n_class_layouts";
-
 /// On-disk size of one outer-table entry. W-J Phase A2 extended
 /// 16 → 24 to carry a reserved `field_metadata_ptr` slot. W-J Phase
 /// A3b populates that slot with the vaddr of the per-class

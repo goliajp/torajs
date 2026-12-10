@@ -78,8 +78,7 @@ pub fn lay_pointer_tables<F>(cfg: &LinkConfig<F>, cursor: u32, vaddr: u64) -> Po
             fn_addr_sym: crate::symbol::program_symbol(crate::symbol::ProgramName::FnAddr(
                 e.func_id.0,
             ))
-            .symbol()
-            .clone(),
+            .into_symbol(),
             name_ptr_sym: e.name_ptr_sym.clone(),
             name_len: e.name_len,
             arity: e.arity,

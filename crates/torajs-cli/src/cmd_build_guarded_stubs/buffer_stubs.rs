@@ -15,19 +15,19 @@
 
 use std::sync::Arc;
 
-use torajs_link::format::{ObjectFormat, c_name};
+use torajs_link::format::ObjectFormat;
 use torajs_link::link_config::{Guard, GuardedStub, StubCode};
 use torajs_unit_build::back::glue::Glue;
 
 use crate::cmd_build_dispatch_stubs::is_printer_sym;
 
 /// The one writer of `Tag::ArrayBuffer`.
-const ALLOCATE: &str = "___torajs_arraybuffer_allocate";
+const ALLOCATE: MachoName = MachoName::literal("___torajs_arraybuffer_allocate");
 
 /// (kernel, answers an integer): an integer answer lands on the NULL
 /// pad, so the caller reads 0 with the TypeError pending; the others
 /// read `undefined`.
-use torajs_link::symbol::{StandIn, stand_in};
+use torajs_link::symbol::{MachoName, StandIn, c_symbol_static, stand_in};
 
 const BUFFER_STUBS: [(StandIn, bool); 51] = [
     (StandIn::__torajs_arraybuffer_byte_length, true),
@@ -93,9 +93,7 @@ const BUFFER_STUBS: [(StandIn, bool); 51] = [
 /// printer each), so the batch leaves them out. The batch shares its
 /// guard and its two bodies (an integer answer and the other).
 pub(crate) fn buffer_stubs<F: ObjectFormat, I: Glue>(printers: bool) -> Vec<GuardedStub> {
-    let guard = Arc::new(Guard::Symbols(vec![torajs_link::symbol::c_symbol::<F>(
-        c_name(ALLOCATE),
-    )]));
+    let guard = Arc::new(Guard::Symbols(vec![c_symbol_static::<F>(ALLOCATE)]));
     let body = |int: bool| {
         let (bytes, relocs) = torajs_unit_build::back::reject_stub::reject_stub_in::<F, I>(66, int);
         Arc::new(StubCode {

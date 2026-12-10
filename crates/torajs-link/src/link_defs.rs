@@ -6,7 +6,7 @@ use std::fmt::Write;
 use crate::format::ObjectFormat;
 use crate::link_config::LinkConfig;
 use crate::program_tables::PointerTables;
-use crate::user_class_layouts_layout::{CLASS_LAYOUTS_SYM, N_CLASS_LAYOUTS_SYM};
+use crate::symbol::StandIn;
 use crate::user_data_globals_layout::UserDataGlobalsLayout;
 use crate::user_regex_baked_layout::OUTER_META_SIZE;
 use crate::user_strings_layout::{STR_HEADER_SIZE, UserStringsLayout};
@@ -128,24 +128,28 @@ pub(crate) fn pointers<F: ObjectFormat>(
             class_layouts.total_size,
             [
                 (
-                    CLASS_LAYOUTS_SYM,
+                    StandIn::__torajs_class_layouts,
                     class_layouts.outer_vaddr,
                     class_layouts.count_vaddr - class_layouts.outer_vaddr,
                 ),
-                (N_CLASS_LAYOUTS_SYM, class_layouts.count_vaddr, 4),
+                (
+                    StandIn::__torajs_n_class_layouts,
+                    class_layouts.count_vaddr,
+                    4,
+                ),
             ],
         ),
         (
             fn_names.total_size,
             [
                 (
-                    "__torajs_fn_name_table",
+                    StandIn::__torajs_fn_name_table,
                     fn_names.table_vaddr,
                     fn_names.entries.len() as u64
                         * u64::from(crate::fn_name_table_layout::ENTRY_SIZE),
                 ),
                 (
-                    "__torajs_fn_name_table_count",
+                    StandIn::__torajs_fn_name_table_count,
                     fn_names.count_vaddr,
                     u64::from(crate::fn_name_table_layout::COUNT_SIZE),
                 ),
@@ -155,13 +159,13 @@ pub(crate) fn pointers<F: ObjectFormat>(
             class_names.total_size,
             [
                 (
-                    "__torajs_class_name_table",
+                    StandIn::__torajs_class_name_table,
                     class_names.table_vaddr,
                     class_names.entries.len() as u64
                         * u64::from(crate::class_name_table_layout::ENTRY_SIZE),
                 ),
                 (
-                    "__torajs_n_class_names",
+                    StandIn::__torajs_n_class_names,
                     class_names.count_vaddr,
                     u64::from(crate::class_name_table_layout::COUNT_SIZE),
                 ),
@@ -173,7 +177,8 @@ pub(crate) fn pointers<F: ObjectFormat>(
         .filter(|(total, _)| *total != 0)
         .flat_map(|(_, definitions)| definitions)
         .map(|(name, address, size)| {
-            PlacedDef::new(Kind::Table, F::c_symbol(name).to_string(), address, size)
+            let name = crate::symbol::c_symbol_static::<F>(name.into()).into_spelled();
+            PlacedDef::new(Kind::Table, name, address, size)
         })
         .chain(layout.regex.entries.iter().map(|entry| {
             PlacedDef::new(

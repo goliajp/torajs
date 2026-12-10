@@ -49,10 +49,6 @@ use super::{ElfLinkError, start_x86_64};
 use crate::elf::read::member_obj::ElfMachine;
 use crate::isa_arm64::patch_branch26;
 
-/// The link-defined word `_start` stores the auxiliary vector's address
-/// in, by its C name.
-pub const AUXV_SYM: &str = "__torajs_auxv";
-
 /// `msr tpidr_el0, x16`.
 const MSR_TPIDR_EL0_X16: u32 = 0xD51B_D050;
 /// `svc #0`.

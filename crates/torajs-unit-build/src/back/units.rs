@@ -219,16 +219,11 @@ pub(super) fn place<F: torajs_link::format::ObjectFormat>(
         });
         placed.fn_names.push(UserFnNameEntry {
             func_id: FuncId(slot as u32),
-            name_ptr_sym: program_symbol(ProgramName::StrLit(name as u32))
-                .symbol()
-                .clone(),
+            name_ptr_sym: program_symbol(ProgramName::StrLit(name as u32)).into_symbol(),
             name_len: n.name.chars().count() as u32,
             arity: n.arity,
-            src_ptr_sym: source.map(|(s, _)| {
-                program_symbol(ProgramName::StrLit(s as u32))
-                    .symbol()
-                    .clone()
-            }),
+            src_ptr_sym: source
+                .map(|(s, _)| program_symbol(ProgramName::StrLit(s as u32)).into_symbol()),
             src_len: source.map_or(0, |(_, len)| len),
         });
     }
@@ -344,29 +339,22 @@ fn reloc<F: torajs_link::format::ObjectFormat>(
         RelocKind::CallSite { target }
     } else {
         let sym = match r.target {
-            RelocTargetRef::Func(j) => program_symbol(ProgramName::FnAddr(slot(j) as u32))
-                .symbol()
-                .clone(),
+            RelocTargetRef::Func(j) => {
+                program_symbol(ProgramName::FnAddr(slot(j) as u32)).into_symbol()
+            }
             RelocTargetRef::BoxedEntry(j) => {
-                program_symbol(ProgramName::BoxedEntry(slot(j) as u32))
-                    .symbol()
-                    .clone()
+                program_symbol(ProgramName::BoxedEntry(slot(j) as u32)).into_symbol()
             }
             RelocTargetRef::StaticStr(s) => {
-                program_symbol(ProgramName::StrLit(strings.unit(view, s) as u32))
-                    .symbol()
-                    .clone()
+                program_symbol(ProgramName::StrLit(strings.unit(view, s) as u32)).into_symbol()
             }
             RelocTargetRef::DynStr(s) => {
-                program_symbol(ProgramName::StrDyn(strings.unit(view, s) as u32))
-                    .symbol()
-                    .clone()
+                program_symbol(ProgramName::StrDyn(strings.unit(view, s) as u32)).into_symbol()
             }
             RelocTargetRef::Data(d) => program_symbol(ProgramName::Data(SsaName::unit_data(
                 view.row::<DataRow>(d as usize),
             )))
-            .symbol()
-            .clone(),
+            .into_symbol(),
             RelocTargetRef::Runtime(name) => F::c_symbol(name),
             RelocTargetRef::Program(name) => unit_program_reference::<F>(name),
         };

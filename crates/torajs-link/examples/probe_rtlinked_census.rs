@@ -120,7 +120,7 @@ fn link_cfg(image: Vec<u8>, main: CompiledFunction, user: &BTreeSet<String>) -> 
         format: MachO::ARM64,
         user_loops: Default::default(),
         funcs: vec![main],
-        entry: entry::<MachO>().symbol().clone(),
+        entry: entry::<MachO>().into_symbol(),
         sym_table: SymTable::new(),
         codesign_ident: "census".into(),
         dead_strip: false,

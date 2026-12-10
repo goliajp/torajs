@@ -8,7 +8,7 @@ use torajs_codegen::isa::Complete;
 use torajs_core::ssa::{FuncId, Module};
 use torajs_link::format::ObjectFormat;
 use torajs_link::link_config::{LinkFn, UserLoops};
-use torajs_link::symbol::{ProgramName, SsaName, program_symbol};
+use torajs_link::symbol::{ProgramName, program_function, program_symbol};
 
 use super::extern_relocs::{lower_body_relocs, rewrite_extern_relocs};
 use super::glue::Glue;
@@ -81,10 +81,8 @@ pub fn compile_module_funcs<F: ObjectFormat, I: Complete + Glue>(
                 }
                 slots.push(Slot::Body(std::mem::take(&mut cf.relocs)));
                 LinkFn {
-                    name: program_symbol(ProgramName::Fn {
-                        name: SsaName::function(f),
-                        local: f.local,
-                    }),
+                    // the code generator's copy of `f.name`
+                    name: program_function(cf.name.name, f.local),
                     bytes: cf.bytes,
                     relocs: Vec::new(),
                     frame: cf.frame,
@@ -118,16 +116,30 @@ fn legacy_loop_slots(funcs: &[LinkFn], looped: Vec<(usize, Vec<(u32, u32)>)>) ->
     if looped.is_empty() {
         return Arc::default();
     }
+    // a record and how many slots still take it: the last one moves it
     let mut first = HashMap::with_capacity(looped.len());
     for (slot, loops) in looped {
-        first.entry(funcs[slot].name.symbol()).or_insert(loops);
+        first
+            .entry(funcs[slot].name.symbol())
+            .or_insert((loops, 0usize));
     }
-    funcs
-        .iter()
-        .enumerate()
+    let users: Vec<_> = (funcs.iter().enumerate())
         .filter_map(|(slot, func)| {
-            let loops = first.get(func.name.symbol())?;
-            Some((FuncId(slot as u32), loops.clone()))
+            let (_, n) = first.get_mut(func.name.symbol())?;
+            *n += 1;
+            Some((slot, func.name.symbol()))
+        })
+        .collect();
+    (users.into_iter())
+        .map(|(slot, name)| {
+            let (loops, n) = first.get_mut(name).expect("counted above");
+            *n -= 1;
+            let loops = if *n == 0 {
+                first.remove(name).expect("counted above").0
+            } else {
+                loops.clone()
+            };
+            (FuncId(slot as u32), loops)
         })
         .collect()
 }
@@ -135,6 +147,7 @@ fn legacy_loop_slots(funcs: &[LinkFn], looped: Vec<(usize, Vec<(u32, u32)>)>) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+    use torajs_link::symbol::SsaName;
 
     #[test]
     fn same_spelling_uses_the_first_loop_record() {

@@ -263,16 +263,12 @@ pub fn apply_fn_name_table_overrides<F: ObjectFormat>(
     // the format's spelling of Rust's `extern "C" static
     // __torajs_fn_name_table`: the member reloc encoder consults the
     // table with the strtab key directly
-    sym_table.define(
-        crate::resolve::Defined::Ours(&crate::symbol::stand_in::<F>(
-            crate::symbol::StandIn::__torajs_fn_name_table,
-        )),
+    sym_table.define_owned(
+        crate::symbol::stand_in::<F>(crate::symbol::StandIn::__torajs_fn_name_table),
         layout.table_vaddr,
     );
-    sym_table.define(
-        crate::resolve::Defined::Ours(&crate::symbol::stand_in::<F>(
-            crate::symbol::StandIn::__torajs_fn_name_table_count,
-        )),
+    sym_table.define_owned(
+        crate::symbol::stand_in::<F>(crate::symbol::StandIn::__torajs_fn_name_table_count),
         layout.count_vaddr,
     );
 }
@@ -291,8 +287,12 @@ pub fn fn_name_table_extra_defined_syms<F: ObjectFormat>(
     if !fn_name_globals.is_empty() || force_emit_globals {
         // the worklist closure compares against the strtab bytes
         // verbatim, so the names are the format's spelling
-        s.insert(crate::symbol::c_symbol::<F>("__torajs_fn_name_table"));
-        s.insert(crate::symbol::c_symbol::<F>("__torajs_fn_name_table_count"));
+        s.insert(crate::symbol::c_symbol_static::<F>(
+            crate::symbol::StandIn::__torajs_fn_name_table.into(),
+        ));
+        s.insert(crate::symbol::c_symbol_static::<F>(
+            crate::symbol::StandIn::__torajs_fn_name_table_count.into(),
+        ));
     }
     s
 }
@@ -402,10 +402,8 @@ pub fn fn_name_table_rebase_targets_from_layouts(
     }
     let mut sym_table = SymTable::new();
     for (fid, vaddr) in fn_vaddrs.iter().enumerate() {
-        sym_table.define(
-            crate::resolve::Defined::Ours(&crate::symbol::program_symbol(
-                crate::symbol::ProgramName::FnAddr(fid as u32),
-            )),
+        sym_table.define_owned(
+            crate::symbol::program_symbol(crate::symbol::ProgramName::FnAddr(fid as u32)),
             *vaddr,
         );
     }

@@ -189,16 +189,12 @@ pub fn apply_class_name_table_overrides<F: ObjectFormat>(
     if layout.total_size == 0 {
         return;
     }
-    sym_table.define(
-        crate::resolve::Defined::Ours(&crate::symbol::stand_in::<F>(
-            crate::symbol::StandIn::__torajs_class_name_table,
-        )),
+    sym_table.define_owned(
+        crate::symbol::stand_in::<F>(crate::symbol::StandIn::__torajs_class_name_table),
         layout.table_vaddr,
     );
-    sym_table.define(
-        crate::resolve::Defined::Ours(&crate::symbol::stand_in::<F>(
-            crate::symbol::StandIn::__torajs_n_class_names,
-        )),
+    sym_table.define_owned(
+        crate::symbol::stand_in::<F>(crate::symbol::StandIn::__torajs_n_class_names),
         layout.count_vaddr,
     );
 }
@@ -211,8 +207,12 @@ pub fn class_name_table_extra_defined_syms<F: ObjectFormat>(
 ) -> std::collections::BTreeSet<crate::symbol::Symbol> {
     let mut s = std::collections::BTreeSet::new();
     if !class_names.is_empty() || force_emit_globals {
-        s.insert(crate::symbol::c_symbol::<F>("__torajs_class_name_table"));
-        s.insert(crate::symbol::c_symbol::<F>("__torajs_n_class_names"));
+        s.insert(crate::symbol::c_symbol_static::<F>(
+            crate::symbol::StandIn::__torajs_class_name_table.into(),
+        ));
+        s.insert(crate::symbol::c_symbol_static::<F>(
+            crate::symbol::StandIn::__torajs_n_class_names.into(),
+        ));
     }
     s
 }

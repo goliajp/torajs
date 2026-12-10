@@ -161,7 +161,7 @@ use torajs_link::link_config::{
     CallReplacement, ElidableSite, Guard, GuardedStub, SiteShape, StubCode,
 };
 use torajs_link::symbol::lt::{CallTarget, CompiledFunction, RelocKind};
-use torajs_link::symbol::{StandIn, Symbol, stand_in};
+use torajs_link::symbol::{MachoName, StandIn, Symbol, c_symbol_static, stand_in};
 use torajs_unit_build::back::glue::Glue;
 use torajs_unit_build::back::synthesize::user_main;
 
@@ -215,10 +215,9 @@ fn guard<F: ObjectFormat>(prefix: &'static str, ignore: &[&'static str]) -> Guar
 }
 
 /// References to C names written in Mach-O's spelling.
-fn macho_refs<F: ObjectFormat>(machos: &[&str]) -> Vec<Symbol> {
-    machos
-        .iter()
-        .map(|m| torajs_link::symbol::c_symbol::<F>(c_name(m)))
+fn macho_refs<F: ObjectFormat>(machos: &[&'static str]) -> Vec<Symbol> {
+    (machos.iter())
+        .map(|&m| c_symbol_static::<F>(MachoName::literal(m)))
         .collect()
 }
 
@@ -250,9 +249,7 @@ fn drain_sites<F: ObjectFormat>(funcs: &[CompiledFunction]) -> Vec<ElidableSite>
             else {
                 return None;
             };
-            let (_, feeder, replacement) = SITES
-                .iter()
-                .find(|s| *name == torajs_link::symbol::c_symbol::<F>(c_name(s.0)))?;
+            let (_, feeder, replacement) = SITES.iter().find(|s| name.is_c::<F>(c_name(s.0)))?;
             Some(ElidableSite {
                 func: user_main.symbol().clone(),
                 guard: feeder.guard::<F>(),
@@ -266,7 +263,7 @@ fn drain_sites<F: ObjectFormat>(funcs: &[CompiledFunction]) -> Vec<ElidableSite>
 }
 
 fn adapter_mint_sites<F: ObjectFormat>(funcs: &[CompiledFunction]) -> Vec<ElidableSite> {
-    let guard = Guard::Symbols(vec![torajs_link::symbol::c_symbol::<F>(c_name(
+    let guard = Guard::Symbols(vec![c_symbol_static::<F>(MachoName::literal(
         BOXED_ENTRY_READER,
     ))]);
     funcs
@@ -355,7 +352,7 @@ pub(crate) fn url_inspect_install_stubs<F: ObjectFormat, I: Glue>(
             StandIn::__torajs_blob_inspect_install,
         ),
     ];
-    let hook_run = Guard::Symbols(vec![torajs_link::symbol::c_symbol::<F>(c_name(
+    let hook_run = Guard::Symbols(vec![c_symbol_static::<F>(MachoName::literal(
         "___torajs_struct_inspect_hook_run",
     ))]);
     (installs.into_iter().filter(|(declared, _)| *declared))

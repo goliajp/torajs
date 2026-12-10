@@ -16,7 +16,6 @@ use std::collections::HashSet;
 
 use crate::symbol::lt::CompiledFunction;
 
-use super::start::AUXV_SYM;
 use crate::class_name_table_layout::class_name_table_extra_defined_syms;
 use crate::fn_addr_syms::parse_fn_addr_alias;
 use crate::fn_name_table_layout::fn_name_table_extra_defined_syms;
@@ -68,7 +67,9 @@ impl UserNames {
                 &cfg.baked_regex_entries,
             ))
             .chain(cfg.sym_table.keys().cloned())
-            .chain([crate::symbol::c_symbol::<crate::format::Elf64>(AUXV_SYM)])
+            .chain([crate::symbol::linker_own_symbol(
+                crate::symbol::LinkerOwn::ElfAuxv,
+            )])
             .map(|s| s.spelled().as_bytes().to_vec())
             .collect();
         let defined = funcs.iter().filter(|f| !f.bytes.is_empty());

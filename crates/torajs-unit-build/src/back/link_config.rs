@@ -93,7 +93,7 @@ pub fn link_config<F: ObjectFormat, I: Complete + Glue, W: ClosedWorld>(
         format,
         funcs,
         user_loops,
-        entry: super::synthesize::entry::<F>().symbol().clone(),
+        entry: super::synthesize::entry::<F>().into_symbol(),
         sym_table: SymTable::new(),
         codesign_ident: "tora".into(),
         dead_strip,

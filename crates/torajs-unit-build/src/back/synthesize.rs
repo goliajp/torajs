@@ -25,7 +25,9 @@ use torajs_link::format::{ObjectFormat, c_name};
 use torajs_link::link_config::{ElidableSite, Guard, SiteShape};
 use torajs_link::symbol::lt::CompiledFunction;
 use torajs_link::symbol::lt::{CallTarget, RelocKind};
-use torajs_link::symbol::{Definition, ProgramName, StandIn, c_symbol, program_symbol, stand_in};
+use torajs_link::symbol::{
+    Definition, MachoName, ProgramName, StandIn, c_symbol_static, program_symbol, stand_in,
+};
 
 use super::glue::{Code, Glue};
 
@@ -69,17 +71,21 @@ pub fn entry_site<F: ObjectFormat, I: Glue>(funcs: &[CompiledFunction]) -> Optio
         f.relocs.iter().any(|r| match &r.kind {
             RelocKind::CallSite {
                 target: CallTarget::Extern(name),
-            } => readers.iter().any(|r| *name == c_symbol::<F>(c_name(r))),
+            } => readers.iter().any(|r| name.is_c::<F>(c_name(r))),
             _ => false,
         })
     };
     if funcs.iter().filter(|f| !f.bytes.is_empty()).any(called) {
         return None;
     }
-    let (bytes, relocs) = I::entry_wrapper(&[user_main().symbol().clone()]);
+    let (bytes, relocs) = I::entry_wrapper(&[user_main().into_symbol()]);
     Some(ElidableSite {
-        func: entry::<F>().symbol().clone(),
-        guard: Guard::Symbols(readers.iter().map(|r| c_symbol::<F>(c_name(r))).collect()),
+        func: entry::<F>().into_symbol(),
+        guard: Guard::Symbols(
+            (readers.iter())
+                .map(|&r| c_symbol_static::<F>(MachoName::literal(r)))
+                .collect(),
+        ),
         shape: SiteShape::Body { bytes, relocs },
     })
 }
@@ -90,10 +96,10 @@ pub fn entry_site<F: ObjectFormat, I: Glue>(funcs: &[CompiledFunction]) -> Optio
 /// takes no arguments ([`Glue::entry_wrapper`]); [`entry_site`] offers
 /// the link the same wrapper without that call.
 pub(crate) fn synthesize_main_argv_wrapper<F: ObjectFormat, I: Glue>() -> CompiledFunction {
-    let argv_init = c_symbol::<F>("__torajs_argv_init");
+    let argv_init = c_symbol_static::<F>(MachoName::literal("___torajs_argv_init"));
     hand_written(
         entry::<F>(),
-        I::entry_wrapper(&[argv_init, user_main().symbol().clone()]),
+        I::entry_wrapper(&[argv_init, user_main().into_symbol()]),
         I::ENTRY_FRAME,
         false,
     )
@@ -111,7 +117,7 @@ pub(crate) fn synthesize_main_argv_wrapper<F: ObjectFormat, I: Glue>() -> Compil
 pub(crate) fn synthesize_obj_drop_sized<F: ObjectFormat, I: Glue>() -> CompiledFunction {
     hand_written(
         stand_in::<F>(OBJ_DROP_SIZED),
-        I::tail_jump(c_symbol::<F>("__torajs_free")),
+        I::tail_jump(c_symbol_static::<F>(MachoName::literal("___torajs_free"))),
         FrameLayout::leaf_no_spill(),
         true,
     )
@@ -126,7 +132,7 @@ pub(crate) fn synthesize_obj_drop_sized<F: ObjectFormat, I: Glue>() -> CompiledF
 pub(crate) fn synthesize_obj_alloc<F: ObjectFormat, I: Glue>() -> CompiledFunction {
     hand_written(
         stand_in::<F>(OBJ_ALLOC),
-        I::tail_jump(c_symbol::<F>("__torajs_malloc")),
+        I::tail_jump(c_symbol_static::<F>(MachoName::literal("___torajs_malloc"))),
         FrameLayout::leaf_no_spill(),
         true,
     )
@@ -155,6 +161,7 @@ mod tests {
     use super::*;
     use torajs_codegen::isa::Arm64;
     use torajs_link::format::MachO;
+    use torajs_link::symbol::c_symbol;
     use torajs_link::symbol::lt::Reloc;
 
     fn calls(f: &CompiledFunction) -> Vec<&str> {

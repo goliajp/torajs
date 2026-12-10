@@ -50,7 +50,9 @@ impl Columns {
     /// The twin and the adapter column's evidence, spelled with the
     /// format's C symbol prefix `prefix`.
     pub(crate) fn guards<F: crate::format::ObjectFormat>() -> [Guard; 2] {
-        let c = |m: &&str| crate::symbol::c_symbol::<F>(crate::format::c_name(m));
+        let c = |&m: &&'static str| {
+            crate::symbol::c_symbol_static::<F>(crate::symbol::MachoName::literal(m))
+        };
         [
             Guard::Symbols([TWIN_READER].iter().map(c).collect()),
             Guard::Symbols(ADAPTER_READERS.iter().map(c).collect()),

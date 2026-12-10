@@ -158,7 +158,7 @@ pub(crate) fn link_cfg(
         format: MachO::ARM64,
         user_loops: Default::default(),
         funcs: vec![root],
-        entry: crate::symbol::entry::<MachO>().symbol().clone(),
+        entry: crate::symbol::entry::<MachO>().into_symbol(),
         sym_table: SymTable::new(),
         codesign_ident: "rtlinked".into(),
         dead_strip: false,

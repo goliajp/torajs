@@ -319,8 +319,7 @@ pub fn user_regex_baked_extra_defined_syms(
         .iter()
         .map(|e| {
             crate::symbol::program_symbol(crate::symbol::ProgramName::BakedRegex(e.index))
-                .symbol()
-                .clone()
+                .into_symbol()
         })
         .collect()
 }

@@ -3,7 +3,7 @@
 //! registers untouched and names the family it stands for.
 
 use torajs_link::format::ObjectFormat;
-use torajs_link::symbol::c_symbol;
+use torajs_link::symbol::{MachoName, c_symbol_static};
 
 use super::glue::{Code, Glue};
 
@@ -27,15 +27,16 @@ pub fn reject_stub_body_ptr<F: ObjectFormat, I: Glue>(fam_id: u32) -> Code {
 /// format whose C symbols carry `p`.
 pub fn reject_stub_in<F: ObjectFormat, I: Glue>(fam_id: u32, ptr: bool) -> Code {
     let pad = if ptr {
-        "__torajs_dispatch_stub_reject_ptr"
+        MachoName::literal("___torajs_dispatch_stub_reject_ptr")
     } else {
-        "__torajs_dispatch_stub_reject"
+        MachoName::literal("___torajs_dispatch_stub_reject")
     };
-    I::reject_stub(fam_id, &c_symbol::<F>(pad))
+    I::reject_stub(fam_id, &c_symbol_static::<F>(pad))
 }
 
 /// [`reject_stub_body`] landing on the trap pad, which writes one line
 /// and aborts: for a seam whose caller runs no throw check after it.
 pub fn trap_stub_in<F: ObjectFormat, I: Glue>(fam_id: u32) -> Code {
-    I::reject_stub(fam_id, &c_symbol::<F>("__torajs_dispatch_stub_reject_trap"))
+    let pad = MachoName::literal("___torajs_dispatch_stub_reject_trap");
+    I::reject_stub(fam_id, &c_symbol_static::<F>(pad))
 }

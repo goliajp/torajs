@@ -25,7 +25,7 @@ use torajs_link::format::ObjectFormat;
 use torajs_link::link_config::{Guard, GuardedStub, StubCode};
 use torajs_link::symbol::lt::CompiledFunction;
 use torajs_link::symbol::lt::{CallTarget, RelocKind};
-use torajs_link::symbol::{StandIn, Symbol, stand_in};
+use torajs_link::symbol::{MachoName, StandIn, Symbol, c_symbol_static, stand_in};
 use torajs_target::{Capability, CapabilitySet, Format, Target};
 use torajs_unit_build::back::glue::Glue;
 
@@ -33,53 +33,53 @@ use torajs_unit_build::back::glue::Glue;
 /// that refuses it. A socket's other kernels act on a handle only
 /// listen and connect (and their byte-stream twins) hand out, so
 /// refusing these refuses them.
-const KERNELS: [(Capability, StandIn, &str); 9] = [
+const KERNELS: [(Capability, StandIn, MachoName); 9] = [
     (
         Capability::NetOut,
         StandIn::__torajs_fetch_sync,
-        "__torajs_fetch_not_capable",
+        MachoName::literal("___torajs_fetch_not_capable"),
     ),
     // the refusal reads no argument, so it stands in for all three
     (
         Capability::NetOut,
         StandIn::__torajs_fetch_abortable,
-        "__torajs_fetch_not_capable",
+        MachoName::literal("___torajs_fetch_not_capable"),
     ),
     (
         Capability::NetOut,
         StandIn::__torajs_fetch_response,
-        "__torajs_fetch_not_capable",
+        MachoName::literal("___torajs_fetch_not_capable"),
     ),
     // no request was sent, so none is in flight to abort
     (
         Capability::NetOut,
         StandIn::__torajs_fetch_abort,
-        "__torajs_fetch_abort_not_capable",
+        MachoName::literal("___torajs_fetch_abort_not_capable"),
     ),
     (
         Capability::NetOut,
         StandIn::__torajs_fetch_body,
-        "__torajs_fetch_body_not_capable",
+        MachoName::literal("___torajs_fetch_body_not_capable"),
     ),
     (
         Capability::NetListen,
         StandIn::__torajs_net_listen,
-        "__torajs_net_not_capable",
+        MachoName::literal("___torajs_net_not_capable"),
     ),
     (
         Capability::NetOut,
         StandIn::__torajs_net_connect,
-        "__torajs_net_not_capable",
+        MachoName::literal("___torajs_net_not_capable"),
     ),
     (
         Capability::NetListen,
         StandIn::__torajs_net_stream_listen,
-        "__torajs_net_not_capable",
+        MachoName::literal("___torajs_net_not_capable"),
     ),
     (
         Capability::NetOut,
         StandIn::__torajs_net_stream_connect,
-        "__torajs_net_not_capable",
+        MachoName::literal("___torajs_net_not_capable"),
     ),
 ];
 
@@ -172,10 +172,10 @@ pub(crate) fn deny_stubs<F: ObjectFormat, I: Glue>(
         return Vec::new();
     }
     (KERNELS.iter())
-        .map(|(c, kernel, refusal)| (c, *kernel, F::c_symbol(kernel.c_name()), refusal))
+        .map(|(c, kernel, refusal)| (c, *kernel, c_symbol_static::<F>((*kernel).into()), refusal))
         .filter(|(c, _, kernel, _)| deny.contains(**c) && named(funcs, kernel))
         .map(|(_, kernel, _, refusal)| {
-            let (bytes, relocs) = I::tail_jump(torajs_link::symbol::c_symbol::<F>(refusal));
+            let (bytes, relocs) = I::tail_jump(c_symbol_static::<F>(*refusal));
             let code = StubCode {
                 bytes,
                 relocs,
@@ -212,8 +212,8 @@ pub(crate) fn retarget_denied<F: ObjectFormat>(
     }
     for (_, kernel, refusal) in KERNELS.iter().filter(|(c, _, _)| deny.contains(*c)) {
         let (kernel, refusal) = (
-            F::c_symbol(kernel.c_name()),
-            torajs_link::symbol::c_symbol::<F>(refusal),
+            c_symbol_static::<F>((*kernel).into()),
+            c_symbol_static::<F>(*refusal),
         );
         for r in funcs.iter_mut().flat_map(|f| &mut f.relocs) {
             if let Some(t) = target_mut(&mut r.kind)

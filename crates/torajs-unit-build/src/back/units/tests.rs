@@ -136,7 +136,7 @@ fn relocations_read_in_the_program_s_terms() {
                 target: CallTarget::Func(FuncId(20))
             },
             RelocKind::Page21 {
-                target_sym: program_symbol(LinkName::StrLit(1)).symbol().clone()
+                target_sym: program_symbol(LinkName::StrLit(1)).into_symbol()
             },
             RelocKind::PageOff12 {
                 target_sym: program_symbol(LinkName::Data(SsaName::data(&DataGlobal {
@@ -144,8 +144,7 @@ fn relocations_read_in_the_program_s_terms() {
                     ty: Type::I64,
                     kind: DataGlobalKind::Binding,
                 })))
-                .symbol()
-                .clone()
+                .into_symbol()
             },
         ])
     );
@@ -160,7 +159,7 @@ fn relocations_read_in_the_program_s_terms() {
     assert_eq!(
         all(2),
         spelled(vec![RelocKind::AbsPtr64 {
-            target_sym: program_symbol(LinkName::BoxedEntry(20)).symbol().clone()
+            target_sym: program_symbol(LinkName::BoxedEntry(20)).into_symbol()
         }])
     );
     // the string the unit added is the program's next, once

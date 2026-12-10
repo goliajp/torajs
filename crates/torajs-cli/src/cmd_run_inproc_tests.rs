@@ -43,7 +43,7 @@ fn link_calling(callee: &str) -> ProgramLinkError {
         format: MachO::ARM64,
         user_loops: Default::default(),
         funcs: vec![link_calls(&[callee])],
-        entry: torajs_link::symbol::entry::<MachO>().symbol().clone(),
+        entry: torajs_link::symbol::entry::<MachO>().into_symbol(),
         sym_table: Default::default(),
         codesign_ident: "tora".into(),
         dead_strip: false,

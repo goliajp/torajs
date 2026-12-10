@@ -1,19 +1,25 @@
 //! The names of a link's one namespace. A name is made only here, by one
-//! of four entries: [`program_symbol`] (a program's own definition),
-//! [`c_symbol`] (a reference to a C name), [`stand_in`] (a program
-//! definition that takes a runtime C name, only from [`StandIn::ALL`]), and
+//! of four entries: [`program_symbol`] (a program's own definition, or
+//! [`program_function`] for a function whose name is already owned),
+//! [`c_symbol`] (a reference to a C name, or [`c_symbol_static`] for one
+//! fixed when tr is compiled), [`stand_in`] (a program definition that
+//! takes a runtime C name, only from [`StandIn::ALL`]), and
 //! [`image_symbol`] (a name read out of the runtime image).
 
 use crate::format::ObjectFormat;
+use spelling::{Spelling, numbered, prefixed};
 use torajs_core::ssa::{DataGlobal, Function, GlobalTarget};
 use torajs_unit::{DataRow, FunctionRow, ProgramName as UnitProgramName};
 
 /// A name in a link's one namespace, spelled for the format.
 #[derive(Clone)]
 pub struct Symbol {
-    text: Box<str>,
+    spelling: Spelling,
     made: Made,
 }
+
+mod spelling;
+pub use spelling::MachoName;
 
 /// Which entry made a symbol; kept beside the text, never read back from it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -45,17 +51,32 @@ pub enum ProgramKind {
 }
 
 impl Symbol {
+    #[inline]
     pub fn spelled(&self) -> &str {
-        &self.text
+        self.spelling.text()
     }
     pub fn made(&self) -> Made {
         self.made
     }
+    /// The spelling, borrowed when it was fixed when tr was compiled.
+    pub(crate) fn into_spelled(self) -> std::borrow::Cow<'static, str> {
+        match self.spelling {
+            Spelling::Static(text) => text.into(),
+            Spelling::Owned(text) => String::from(text).into(),
+        }
+    }
+    /// Whether this names the C name `c_name` as `F` spells it:
+    /// `*self == c_symbol::<F>(c_name)` without making the symbol.
+    pub fn is_c<F: ObjectFormat>(&self, c_name: &str) -> bool {
+        self.spelled().strip_prefix(F::SYMBOL_PREFIX) == Some(c_name)
+    }
 }
 
+// equality, order and hash read the spelling alone, the same as `str`'s,
+// so a table keyed by symbols answers a lookup by text
 impl PartialEq for Symbol {
     fn eq(&self, o: &Self) -> bool {
-        self.text == o.text
+        self.spelled() == o.spelled()
     }
 }
 impl Eq for Symbol {}
@@ -66,23 +87,28 @@ impl PartialOrd for Symbol {
 }
 impl Ord for Symbol {
     fn cmp(&self, o: &Self) -> core::cmp::Ordering {
-        self.text.cmp(&o.text)
+        self.spelled().cmp(o.spelled())
     }
 }
 impl core::hash::Hash for Symbol {
     fn hash<H: core::hash::Hasher>(&self, h: &mut H) {
-        self.text.hash(h)
+        self.spelled().hash(h)
+    }
+}
+impl core::borrow::Borrow<str> for Symbol {
+    fn borrow(&self) -> &str {
+        self.spelled()
     }
 }
 impl core::fmt::Debug for Symbol {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        core::fmt::Debug::fmt(&self.text, f)
+        core::fmt::Debug::fmt(self.spelled(), f)
     }
 }
 
 impl core::fmt::Display for Symbol {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.write_str(&self.text)
+        f.write_str(self.spelled())
     }
 }
 
@@ -106,6 +132,9 @@ pub enum Origin {
 impl Definition {
     pub fn symbol(&self) -> &Symbol {
         &self.sym
+    }
+    pub fn into_symbol(self) -> Symbol {
+        self.sym
     }
     pub fn origin(&self) -> Origin {
         self.origin
@@ -144,7 +173,7 @@ impl Definition {
 #[cfg(any(test, feature = "test-support"))]
 pub fn test_symbol(text: &str) -> Symbol {
     Symbol {
-        text: text.into(),
+        spelling: Spelling::Owned(text.into()),
         made: Made::C,
     }
 }
@@ -210,7 +239,7 @@ pub fn program_data_reference(target: &GlobalTarget) -> Symbol {
         GlobalTarget::Data(_) | GlobalTarget::FnCell { .. }
     ));
     Symbol {
-        text: target.legacy_name().into_owned().into_boxed_str(),
+        spelling: Spelling::Owned(target.legacy_name().into_owned().into_boxed_str()),
         made: Made::Program(ProgramKind::Data),
     }
 }
@@ -219,14 +248,14 @@ pub fn program_data_reference(target: &GlobalTarget) -> Symbol {
 pub fn unit_program_reference<F: ObjectFormat>(target: UnitProgramName<&str>) -> Symbol {
     let (kind, spelling) = match target {
         UnitProgramName::Named(name) => (ProgramKind::Fn { local: false }, name.into()),
-        UnitProgramName::Vtable(class) => (ProgramKind::Vtable, format!("__vtable_{class}")),
+        UnitProgramName::Vtable(class) => (ProgramKind::Vtable, prefixed("__vtable_", class)),
         UnitProgramName::VdDecl(name) | UnitProgramName::LinkedUnit(name) => (
             ProgramKind::Fn { local: false },
-            [F::SYMBOL_PREFIX, name].concat(),
+            prefixed(F::SYMBOL_PREFIX, name),
         ),
     };
     Symbol {
-        text: spelling.into_boxed_str(),
+        spelling: Spelling::Owned(spelling),
         made: Made::Program(kind),
     }
 }
@@ -302,28 +331,43 @@ pub fn program_symbol(name: ProgramName<'_>) -> Definition {
         ProgramName::BakedRegexStates(i) => ProgramKind::BakedRegexStates(i),
         ProgramName::ClassNameStr(t) => ProgramKind::ClassNameStr(t),
     };
-    let s = match name {
-        ProgramName::Fn { name, .. } | ProgramName::Data(name) => name.0.to_string(),
-        ProgramName::Declared { c_name, .. } => c_name.to_string(),
-        ProgramName::Vtable(class) => format!("__vtable_{class}"),
-        ProgramName::FrameDesc(id) => format!("__frame_desc_{id}"),
-        ProgramName::TwinReject => "__torajs.twin_stripped".to_string(),
-        ProgramName::ThenTwins => "__torajs_then_twins".to_string(),
-        ProgramName::TopLevel => "_main_user".to_string(),
-        ProgramName::FnAddr(i) => format!("__torajs_fn_{i}"),
-        ProgramName::BoxedEntry(i) => format!("__torajs_boxed_{i}"),
-        ProgramName::StrLit(i) => format!("__torajs_str_lit_{i}"),
-        ProgramName::StrDyn(i) => format!("__torajs_str_dyn_{i}"),
-        ProgramName::RegexImage(i) => format!("__torajs_regex_image_{i}"),
-        ProgramName::BakedRegex(i) => format!("___torajs_baked_regex_{i}"),
-        ProgramName::BakedRegexStates(i) => format!("___torajs_baked_regex_states_{i}"),
-        ProgramName::ClassNameStr(t) => format!("__torajs_class_name_str_{t}"),
+    let spelling = match name {
+        ProgramName::Fn { name, .. } | ProgramName::Data(name) => Spelling::Owned(name.0.into()),
+        ProgramName::Declared { c_name, .. } => Spelling::Owned(c_name.into()),
+        ProgramName::Vtable(class) => Spelling::Owned(prefixed("__vtable_", class)),
+        ProgramName::FrameDesc(id) => Spelling::Owned(numbered("__frame_desc_", id)),
+        ProgramName::TwinReject => Spelling::Static("__torajs.twin_stripped"),
+        ProgramName::ThenTwins => Spelling::Static("__torajs_then_twins"),
+        ProgramName::TopLevel => Spelling::Static("_main_user"),
+        ProgramName::FnAddr(i) => Spelling::Owned(numbered("__torajs_fn_", i)),
+        ProgramName::BoxedEntry(i) => Spelling::Owned(numbered("__torajs_boxed_", i)),
+        ProgramName::StrLit(i) => Spelling::Owned(numbered("__torajs_str_lit_", i)),
+        ProgramName::StrDyn(i) => Spelling::Owned(numbered("__torajs_str_dyn_", i)),
+        ProgramName::RegexImage(i) => Spelling::Owned(numbered("__torajs_regex_image_", i)),
+        ProgramName::BakedRegex(i) => Spelling::Owned(numbered("___torajs_baked_regex_", i)),
+        ProgramName::BakedRegexStates(i) => {
+            Spelling::Owned(numbered("___torajs_baked_regex_states_", i))
+        }
+        ProgramName::ClassNameStr(t) => Spelling::Owned(numbered("__torajs_class_name_str_", t)),
     };
+    program_definition(spelling, kind)
+}
+
+/// Entry one for a function whose spelling the code generator already
+/// owns: the same definition as [`ProgramName::Fn`], without a copy.
+pub fn program_function(name: String, local: bool) -> Definition {
+    program_definition(
+        Spelling::Owned(name.into_boxed_str()),
+        ProgramKind::Fn { local },
+    )
+}
+
+fn program_definition(spelling: Spelling, kind: ProgramKind) -> Definition {
     let legacy_runtime_prefix =
-        matches!(kind, ProgramKind::Fn { .. }) && s.starts_with("___torajs_");
+        matches!(kind, ProgramKind::Fn { .. }) && spelling.text().starts_with("___torajs_");
     Definition {
         sym: Symbol {
-            text: s.into(),
+            spelling,
             made: Made::Program(kind),
         },
         origin: Origin::Program,
@@ -334,7 +378,16 @@ pub fn program_symbol(name: ProgramName<'_>) -> Definition {
 /// Entry two: a reference to the C name `c_name`, as `F` spells it.
 pub fn c_symbol<F: ObjectFormat>(c_name: &str) -> Symbol {
     Symbol {
-        text: [F::SYMBOL_PREFIX, c_name].concat().into(),
+        spelling: Spelling::Owned(prefixed(F::SYMBOL_PREFIX, c_name)),
+        made: Made::C,
+    }
+}
+
+/// Entry two for a C name fixed when tr is compiled: the same symbol as
+/// `c_symbol::<F>(macho.c_name())`, borrowing the spelling.
+pub fn c_symbol_static<F: ObjectFormat>(macho: MachoName) -> Symbol {
+    Symbol {
+        spelling: macho.spelling::<F>(),
         made: Made::C,
     }
 }
@@ -342,7 +395,7 @@ pub fn c_symbol<F: ObjectFormat>(c_name: &str) -> Symbol {
 /// Entry three: a program definition standing in for a runtime one.
 pub fn stand_in<F: ObjectFormat>(which: StandIn) -> Definition {
     Definition {
-        sym: c_symbol::<F>(which.c_name()),
+        sym: c_symbol_static::<F>(which.into()),
         origin: Origin::StandIn,
         legacy_runtime_prefix: false,
     }
@@ -352,7 +405,7 @@ pub fn stand_in<F: ObjectFormat>(which: StandIn) -> Definition {
 pub fn entry<F: ObjectFormat>() -> Definition {
     Definition {
         sym: Symbol {
-            text: F::ENTRY_SYMBOL.into(),
+            spelling: Spelling::Static(F::ENTRY_SYMBOL),
             made: Made::C,
         },
         origin: Origin::Entry,
@@ -360,87 +413,8 @@ pub fn entry<F: ObjectFormat>() -> Definition {
     }
 }
 
-/// Symbols the executable writer itself supplies.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum LinkerOwn {
-    ElfStart,
-    ElfAuxv,
-    CoffText,
-    CoffBss,
-    CoffRdata,
-    CoffXdata,
-    CoffChkstk,
-    CoffInitBegin,
-    CoffInitEnd,
-    CoffCtorBegin,
-    CoffCtorEnd,
-    CoffTlsCallbacksBegin,
-    CoffTlsCallbacksEnd,
-    CoffTlsEnd,
-    CoffFloatUsed,
-    CoffAtexitFunctions,
-    CoffAtexitCount,
-    CoffMainCrtStartup,
-    CoffFloor,
-    CoffImportGetEnvironmentStringsW,
-    CoffImportWideCharToMultiByte,
-    CoffStrlen,
-    CoffStrncmp,
-    CoffExit,
-    CoffImportGetProcessHeap,
-    CoffImportWriteFile,
-    CoffImportGetCommandLineW,
-    CoffImportGetStdHandle,
-    CoffAtexit,
-    CoffWrite,
-    CoffRound,
-    CoffTrunc,
-    CoffImportExitProcess,
-    CoffImportHeapAlloc,
-    CoffCeil,
-}
-
-impl LinkerOwn {
-    pub(crate) const fn spelled(self) -> &'static str {
-        match self {
-            Self::ElfStart => "_start",
-            Self::ElfAuxv => "__torajs_auxv",
-            Self::CoffText => ".text",
-            Self::CoffBss => ".bss",
-            Self::CoffRdata => ".rdata",
-            Self::CoffXdata => ".xdata",
-            Self::CoffChkstk => "__chkstk",
-            Self::CoffInitBegin => "__xi_a",
-            Self::CoffInitEnd => "__xi_z",
-            Self::CoffCtorBegin => "__xc_a",
-            Self::CoffCtorEnd => "__xc_z",
-            Self::CoffTlsCallbacksBegin => "__xl_a",
-            Self::CoffTlsCallbacksEnd => "__xl_z",
-            Self::CoffTlsEnd => "_tls_end",
-            Self::CoffFloatUsed => "_fltused",
-            Self::CoffAtexitFunctions => "__torajs_atexit_fns",
-            Self::CoffAtexitCount => "__torajs_atexit_count",
-            Self::CoffMainCrtStartup => "mainCRTStartup",
-            Self::CoffFloor => "floor",
-            Self::CoffImportGetEnvironmentStringsW => "__imp_GetEnvironmentStringsW",
-            Self::CoffImportWideCharToMultiByte => "__imp_WideCharToMultiByte",
-            Self::CoffStrlen => "strlen",
-            Self::CoffStrncmp => "strncmp",
-            Self::CoffExit => "exit",
-            Self::CoffImportGetProcessHeap => "__imp_GetProcessHeap",
-            Self::CoffImportWriteFile => "__imp_WriteFile",
-            Self::CoffImportGetCommandLineW => "__imp_GetCommandLineW",
-            Self::CoffImportGetStdHandle => "__imp_GetStdHandle",
-            Self::CoffAtexit => "atexit",
-            Self::CoffWrite => "write",
-            Self::CoffRound => "round",
-            Self::CoffTrunc => "trunc",
-            Self::CoffImportExitProcess => "__imp_ExitProcess",
-            Self::CoffImportHeapAlloc => "__imp_HeapAlloc",
-            Self::CoffCeil => "ceil",
-        }
-    }
-}
+mod linker_own;
+pub use linker_own::LinkerOwn;
 
 #[derive(Clone, Copy)]
 pub(crate) enum RowName<'a> {
@@ -461,7 +435,7 @@ impl<'a> RowName<'a> {
 
 pub(crate) fn linker_own_symbol(name: LinkerOwn) -> Symbol {
     Symbol {
-        text: name.spelled().into(),
+        spelling: Spelling::Static(name.spelled()),
         made: Made::C,
     }
 }
@@ -469,7 +443,7 @@ pub(crate) fn linker_own_symbol(name: LinkerOwn) -> Symbol {
 /// Entry four: a name the runtime image spells.
 pub fn image_symbol(name: ImageName<'_>) -> Symbol {
     Symbol {
-        text: name.0.into(),
+        spelling: Spelling::Owned(name.0.into()),
         made: Made::Image,
     }
 }
@@ -484,5 +458,7 @@ pub mod lt {
     pub type CallTarget = torajs_codegen::reloc::CallTarget<Symbol>;
 }
 
+#[cfg(test)]
+mod spelling_tests;
 #[cfg(all(test, target_os = "macos", target_arch = "aarch64"))]
 mod tests;

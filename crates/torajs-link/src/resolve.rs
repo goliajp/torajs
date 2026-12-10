@@ -48,6 +48,13 @@ impl SymTable {
         self.0.insert(definition.owned_name(), (address, source));
     }
 
+    /// [`Self::define`] of a definition the caller is done with: its
+    /// symbol moves into the table instead of being copied.
+    pub fn define_owned(&mut self, definition: crate::symbol::Definition, address: u64) {
+        let source = by_origin(definition.origin());
+        self.0.insert(definition.into_symbol(), (address, source));
+    }
+
     pub(crate) fn define_first(&mut self, definition: Defined<'_>, address: u64) {
         let (_, source) = definition.name_and_source();
         self.0
@@ -159,19 +166,20 @@ impl<'a> Defined<'a> {
     }
 
     fn name_and_source(self) -> (&'a str, By) {
-        use crate::symbol::Origin;
         match self {
-            Defined::Ours(def) => {
-                let by = match def.origin() {
-                    Origin::Program => By::Program,
-                    Origin::StandIn | Origin::Entry => By::StandIn,
-                    Origin::Placeholder => By::Image,
-                };
-                (def.spelled(), by)
-            }
+            Defined::Ours(def) => (def.spelled(), by_origin(def.origin())),
             Defined::Member(name) => (name.text(), By::Member),
             Defined::Linker(name) => (name.spelled(), By::StandIn),
         }
+    }
+}
+
+fn by_origin(origin: crate::symbol::Origin) -> By {
+    use crate::symbol::Origin;
+    match origin {
+        Origin::Program => By::Program,
+        Origin::StandIn | Origin::Entry => By::StandIn,
+        Origin::Placeholder => By::Image,
     }
 }
 
@@ -235,7 +243,7 @@ impl SymLookup for SymTable {
     }
 
     fn image_vaddr(&self, name: crate::symbol::ImageName<'_>) -> Option<u64> {
-        self.get(&crate::symbol::image_symbol(name)).copied()
+        self.0.get(name.text()).map(|(address, _)| *address)
     }
 }
 

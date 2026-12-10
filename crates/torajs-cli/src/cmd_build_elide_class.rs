@@ -74,9 +74,10 @@
 use torajs_core::ast::CLASS_PROLOGUE_FN;
 use torajs_core::ast::unit_marks::stub::is_error_class_init;
 use torajs_core::ssa::Module;
-use torajs_link::format::{ObjectFormat, c_name, names_macho};
+use torajs_link::format::{ObjectFormat, names_macho};
 use torajs_link::link_config::LinkFn as CompiledFunction;
 use torajs_link::link_config::{CallReplacement, ElidableSite, Guard, SiteShape};
+use torajs_link::symbol::MachoName;
 use torajs_link::symbol::lt::{CallTarget, RelocKind};
 use torajs_unit_build::class_cells::class_cells_stay_private;
 
@@ -112,7 +113,7 @@ pub(crate) fn class_register_sites<F: ObjectFormat>(
     let guard = Guard::Symbols(
         REGISTRY_READERS
             .iter()
-            .map(|name| F::c_symbol(c_name(name)))
+            .map(|&name| torajs_link::symbol::c_symbol_static::<F>(MachoName::literal(name)))
             .collect(),
     );
     funcs
@@ -154,6 +155,7 @@ mod tests {
         Type, ValueId,
     };
     use torajs_link::format::MachO;
+    use torajs_link::format::c_name;
     use torajs_link::symbol::lt::Reloc;
     use torajs_link::symbol::test_function;
 

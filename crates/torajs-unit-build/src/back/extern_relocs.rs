@@ -10,7 +10,7 @@ use torajs_core::ssa::{FuncId, GlobalTarget};
 use torajs_link::format::{MachO, ObjectFormat};
 use torajs_link::link_config::LinkFn;
 use torajs_link::symbol::lt::{CallTarget, RelocKind};
-use torajs_link::symbol::{ProgramName, program_data_reference, program_symbol};
+use torajs_link::symbol::{ProgramName, c_symbol_static, program_data_reference, program_symbol};
 
 use crate::emit_names::is_legacy_runtime_literal;
 
@@ -40,10 +40,10 @@ pub(super) fn lower_body_relocs<F: ObjectFormat>(compiled: &mut [LinkFn], slots:
                             bl_tmp_alias_text_rewrite(name)
                         }
                         CodeRef::Global(GlobalTarget::Runtime(slot)) => {
-                            return F::c_symbol(&slot.macho_name()[MachO::SYMBOL_PREFIX.len()..]);
+                            return c_symbol_static::<F>((*slot).into());
                         }
                         CodeRef::Helper(helper) => {
-                            return F::c_symbol(&helper.macho_name()[MachO::SYMBOL_PREFIX.len()..]);
+                            return c_symbol_static::<F>((*helper).into());
                         }
                         _ => None,
                     };
@@ -79,7 +79,7 @@ pub(super) fn lower_body_relocs<F: ObjectFormat>(compiled: &mut [LinkFn], slots:
                             unreachable!("spelled above")
                         }
                     };
-                    program_symbol(name).symbol().clone()
+                    program_symbol(name).into_symbol()
                 })
             })
             .collect();

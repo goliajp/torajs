@@ -64,7 +64,7 @@ fn cfg(funcs: Vec<CompiledFunction>) -> LinkConfig<MachO> {
         format: MachO::ARM64,
         user_loops: Default::default(),
         funcs,
-        entry: entry::<MachO>().symbol().clone(),
+        entry: entry::<MachO>().into_symbol(),
         sym_table: Default::default(),
         codesign_ident: "tora".into(),
         dead_strip: false,

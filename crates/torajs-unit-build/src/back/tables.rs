@@ -79,8 +79,9 @@ pub fn build_class_names(
         let shown = meta.shown.unwrap_or((0, 0));
         debug_assert!(shown.0 as usize + shown.1 as usize <= name_bytes.len());
         let sym = program_symbol(ProgramName::ClassNameStr(class_tag));
+        let name_ptr_sym = sym.symbol().clone();
         strings.push(UserStringEntry {
-            sym: sym.clone(),
+            sym,
             bytes: name_bytes,
             is_latin1: true,
             length: name_len,
@@ -89,7 +90,7 @@ pub fn build_class_names(
         });
         class_names.push(UserClassNameEntry {
             class_tag,
-            name_ptr_sym: sym.symbol().clone(),
+            name_ptr_sym,
             name_len,
             shown,
         });
@@ -106,14 +107,12 @@ pub fn build_fn_name_globals(ssa_module: &Module) -> Vec<UserFnNameEntry> {
         .iter()
         .map(|e| UserFnNameEntry {
             func_id: e.fn_id,
-            name_ptr_sym: program_symbol(ProgramName::StrLit(e.name_sid.0))
-                .symbol()
-                .clone(),
+            name_ptr_sym: program_symbol(ProgramName::StrLit(e.name_sid.0)).into_symbol(),
             name_len: e.name.code_points().count() as u32,
             arity: e.arity,
             src_ptr_sym: e
                 .src_sid
-                .map(|sid| program_symbol(ProgramName::StrLit(sid.0)).symbol().clone()),
+                .map(|sid| program_symbol(ProgramName::StrLit(sid.0)).into_symbol()),
             src_len: e.src_len,
         })
         .collect()
