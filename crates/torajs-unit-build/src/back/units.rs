@@ -27,24 +27,27 @@
 use std::collections::{HashMap, HashSet};
 
 use torajs_codegen::frame::FrameLayout;
-use torajs_codegen::reloc::{AsmCallTarget, AsmReloc, AsmRelocKind, CodeRef};
-use torajs_core::ssa::{FuncId, GlobalTarget, Module, StringLiteral};
+use torajs_codegen::reloc::AsmReloc;
+use torajs_core::ssa::{FuncId, Module, StringLiteral};
 use torajs_link::link_config::{LinkFn, UserDataGlobalEntry, UserFnNameEntry, UserStringEntry};
-use torajs_link::symbol::lt::{CallTarget, Reloc, RelocKind};
-use torajs_link::symbol::{ProgramName, SsaName, program_symbol, unit_program_reference};
+use torajs_link::symbol::{ProgramName, SsaName, program_symbol};
 use torajs_unit as fmt;
 use torajs_unit::{
     DataRow, FnNameRow, FunctionRow, RelocRow, RelocTargetRef, ScanFactRow, StringRow, UnitView,
 };
 
 use crate::class_cells::CELLS_ESCAPE;
-use crate::link_facts::{self, FnFacts};
+use crate::link_facts::FnFacts;
 
 mod check;
+mod convert;
+mod report;
 mod strings;
 #[cfg(test)]
 mod tests;
 
+use convert::{facts, frame, reloc};
+pub(super) use report::report_placement;
 use strings::Strings;
 
 /// Who defines a function slot in the program being linked.
@@ -52,63 +55,6 @@ pub(super) enum Slot<'m> {
     Body(Vec<AsmReloc>),
     Unit,
     External { c_name: &'m str },
-}
-
-/// Print the placement counts; the caller checks that a unit is linked
-/// and `TORAJS_UNIT_STUB_DIAG` is set.
-pub(super) fn report_placement(module: &Module, kinds: &[Slot<'_>]) {
-    let from_unit = |id: FuncId| matches!(kinds.get(id.0 as usize), Some(Slot::Unit));
-    let (declared, appended) = kinds.split_at(module.funcs.len());
-    let count = |slots: &[Slot<'_>]| {
-        slots
-            .iter()
-            .filter(|slot| matches!(slot, Slot::Unit))
-            .count()
-    };
-    let mut calls = 0;
-    let mut addrs = 0;
-    let mut boxed = 0;
-    for reloc in kinds
-        .iter()
-        .filter_map(|slot| match slot {
-            Slot::Body(relocs) => Some(relocs.as_slice()),
-            _ => None,
-        })
-        .flatten()
-    {
-        let address = match &reloc.kind {
-            AsmRelocKind::CallSite {
-                target: AsmCallTarget::Func(id),
-            } => {
-                let callee = module
-                    .vd_binds
-                    .iter()
-                    .find_map(|(decl, body)| (*id == *decl).then_some(*body))
-                    .unwrap_or(*id);
-                calls += usize::from(from_unit(callee));
-                continue;
-            }
-            AsmRelocKind::CallSite { .. } => continue,
-            AsmRelocKind::Page21 { target_sym }
-            | AsmRelocKind::PageOff12 { target_sym }
-            | AsmRelocKind::Pc32 { target_sym }
-            | AsmRelocKind::AbsPtr64 { target_sym } => target_sym,
-        };
-        match address {
-            CodeRef::FnAddr(id) | CodeRef::Global(GlobalTarget::FnAddr(id)) => {
-                addrs += usize::from(from_unit(*id));
-            }
-            CodeRef::BoxedEntry(id) | CodeRef::Global(GlobalTarget::BoxedEntry(id)) => {
-                boxed += usize::from(from_unit(*id));
-            }
-            _ => {}
-        }
-    }
-    eprintln!(
-        "unit-slots unit_declared={} unit_appended={} calls_to_unit={calls} addresses_of_unit={addrs} boxed_entries_of_unit={boxed}",
-        count(declared),
-        count(appended),
-    );
 }
 
 /// What placing a unit adds to the program's tables besides functions.
@@ -319,90 +265,4 @@ fn slots(view: &UnitView, module: &Module, funcs: &mut Vec<LinkFn>) -> Vec<Optio
             })
         })
         .collect()
-}
-
-/// The relocation `r` of the unit's code in the program's terms.
-fn reloc<F: torajs_link::format::ObjectFormat>(
-    view: &UnitView,
-    slots: &[Option<usize>],
-    strings: &mut Strings,
-    r: RelocRow,
-) -> Reloc {
-    let slot = |j: u32| slots[j as usize].expect("a reached function has a slot");
-    let kind = if r.kind == fmt::RelocKind::CallSite {
-        let target = match r.target {
-            RelocTargetRef::Func(j) => CallTarget::Func(torajs_core::ssa::FuncId(slot(j) as u32)),
-            RelocTargetRef::Runtime(name) => CallTarget::Extern(F::c_symbol(name)),
-            RelocTargetRef::Program(name) => CallTarget::Extern(unit_program_reference::<F>(name)),
-            other => stop(&format!("a call to {other:?}")),
-        };
-        RelocKind::CallSite { target }
-    } else {
-        let sym = match r.target {
-            RelocTargetRef::Func(j) => {
-                program_symbol(ProgramName::FnAddr(slot(j) as u32)).into_symbol()
-            }
-            RelocTargetRef::BoxedEntry(j) => {
-                program_symbol(ProgramName::BoxedEntry(slot(j) as u32)).into_symbol()
-            }
-            RelocTargetRef::StaticStr(s) => {
-                program_symbol(ProgramName::StrLit(strings.unit(view, s) as u32)).into_symbol()
-            }
-            RelocTargetRef::DynStr(s) => {
-                program_symbol(ProgramName::StrDyn(strings.unit(view, s) as u32)).into_symbol()
-            }
-            RelocTargetRef::Data(d) => program_symbol(ProgramName::Data(SsaName::unit_data(
-                view.row::<DataRow>(d as usize),
-            )))
-            .into_symbol(),
-            RelocTargetRef::Runtime(name) => F::c_symbol(name),
-            RelocTargetRef::Program(name) => unit_program_reference::<F>(name),
-        };
-        match r.kind {
-            fmt::RelocKind::Page21 => RelocKind::Page21 { target_sym: sym },
-            fmt::RelocKind::PageOff12 => RelocKind::PageOff12 { target_sym: sym },
-            fmt::RelocKind::Pc32 => RelocKind::Pc32 { target_sym: sym },
-            fmt::RelocKind::AbsPtr64 => RelocKind::AbsPtr64 { target_sym: sym },
-            fmt::RelocKind::CallSite => unreachable!("matched above"),
-        }
-    };
-    Reloc {
-        byte_offset: r.offset,
-        kind,
-    }
-}
-
-/// The judgment facts of each placed function the unit records.
-fn facts(view: &UnitView, slots: &[Option<usize>]) -> Vec<PlacedFacts> {
-    let Some(fact) = view
-        .rows::<ScanFactRow>()
-        .find(|f| f.name == link_facts::FACT)
-    else {
-        stop("it records no judgment facts");
-    };
-    let read = link_facts::decode(fact.data).unwrap_or_else(|e| stop(&e));
-    read.into_iter()
-        .filter_map(|(u, facts)| {
-            let slot = (*slots.get(u as usize)?)?;
-            let symbol = view.row::<FunctionRow>(u as usize).symbol.to_string();
-            Some(PlacedFacts {
-                slot,
-                symbol,
-                facts,
-            })
-        })
-        .collect()
-}
-
-fn frame(f: &fmt::Frame) -> FrameLayout {
-    FrameLayout {
-        alloca_bytes: f.alloca_bytes,
-        callee_saved_gpr_mask: f.callee_saved_gpr_mask,
-        callee_saved_fpr_mask: f.callee_saved_fpr_mask,
-        fpr_save_bytes: f.fpr_save_bytes,
-        uses_calls: f.uses_calls,
-        zeroed: (f.zeroed).map(|g| torajs_codegen::reg::Gpr::from_number(g as u8)),
-        in_slots: f.in_slots,
-        pops: f.pops,
-    }
 }
