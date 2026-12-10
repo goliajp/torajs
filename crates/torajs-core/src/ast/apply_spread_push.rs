@@ -38,7 +38,7 @@
 //! The EXPRESSION form (`const n = xs.push(...ys)`) keeps the
 //! checker's loud reject — the loop shape has no value position.
 
-use super::apply_spread_evidence::{ArrayEvidence, collect_array_evident};
+use super::apply_spread_evidence::{ArrayEvidence, evidence_for_spreads};
 use super::{Ast, BinOp, Expr, ExprId, Stmt};
 use crate::ast::type_ann::kw;
 use crate::builtin_proto_shadow::ShadowSet;
@@ -52,7 +52,7 @@ pub(super) fn apply_spread_push(ast: &mut Ast, shadowed: &ShadowSet) {
     // generator source so looped pushed nothing: its `.length` is
     // undefined and the loop never entered. The rest ride the
     // runtime method-spread lane, which iterates.
-    let evident = collect_array_evident(ast);
+    let evident = evidence_for_spreads(ast);
     let mut counter = 0usize;
     let mut stmts = std::mem::take(&mut ast.stmts);
     for s in &mut stmts {

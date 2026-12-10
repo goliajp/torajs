@@ -64,7 +64,7 @@
 //! it is rather than trading its answer for a worse one.
 
 use super::apply_args::peel_hidden_params;
-use super::apply_spread_evidence::collect_array_evident;
+use super::apply_spread_evidence::evidence_for_spreads;
 use super::arguments_object_method_argv::{decl_admits, old_signature_lane};
 use super::arguments_object_walkers::{body_has_bare_arguments_assign, fn_decl_reads_arguments};
 use super::forwarders_object::snapshot_fn_sigs;
@@ -76,7 +76,7 @@ pub fn demote_dynamic_spread_method_calls(ast: &mut Ast) {
         return;
     }
     let (fn_sigs, _, _) = snapshot_fn_sigs(ast);
-    let evident = collect_array_evident(ast);
+    let evident = evidence_for_spreads(ast);
     // (call node, restored shape, callee node to clear, callee name)
     let mut restores: Vec<(usize, ExprId, usize, String)> = Vec::new();
     for i in 0..ast.exprs.len() {

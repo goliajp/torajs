@@ -1,4 +1,4 @@
-use super::{ann_is_array, collect_array_evident};
+use super::{ann_is_array, collect_array_evident, evidence_for_spreads};
 use crate::ast::Ast;
 
 fn parsed(src: &str) -> Ast {
@@ -114,4 +114,17 @@ fn the_write_scan_waits_for_an_initializer_question() {
     assert!(ev.written.get().is_none());
     assert!(!ev.contains(&ast, "a"));
     assert!(ev.written.get().is_some());
+}
+
+#[test]
+fn evidence_for_spreads_is_empty_without_a_spread() {
+    let ast = parsed(
+        "const xs: number[] = [1, 2]\nfunction f(a: number[]) { return a.length }\nconsole.log(f(xs))\n",
+    );
+    assert!(collect_array_evident(&ast).contains(&ast, "xs"));
+    assert!(!evidence_for_spreads(&ast).contains(&ast, "xs"));
+    let ast = parsed(
+        "const xs: number[] = [1, 2]\nfunction f(a: number, b: number) { return a + b }\nconsole.log(f(...xs))\n",
+    );
+    assert!(evidence_for_spreads(&ast).contains(&ast, "xs"));
 }

@@ -149,7 +149,7 @@ pub fn apply_spread_args(ast: &mut Ast) {
     // which is only what a spread means for an ARRAY; a generator /
     // Set / string Ident so expanded never iterated (undefined per
     // slot, body never run). Only an evident array is expanded.
-    let evident = super::apply_spread_evidence::collect_array_evident(ast);
+    let evident = super::apply_spread_evidence::evidence_for_spreads(ast);
     // Collect rewrites first (see `Rewrite`), then expand.
     let mut rewrites: Vec<Rewrite> = Vec::new();
     for i in 0..ast.exprs.len() {
