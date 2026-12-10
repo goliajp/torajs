@@ -7,9 +7,9 @@
 //! reached through GOT slots the loader fills, so text needs no
 //! per-run rewrite.
 
-use torajs_codegen::CompiledFunction;
+use crate::symbol::lt::CompiledFunction;
+use crate::symbol::lt::{CallTarget, Reloc, RelocKind};
 use torajs_codegen::frame::FrameLayout;
-use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
 
 use crate::archive_link::{ArchiveLayout, ArchiveLayoutError, compute_archive_layout_with_merged};
 use crate::archives_merge::{MergedArchives, merge_archive_indexes};
@@ -29,22 +29,29 @@ use crate::{format::MachO, link_config::LinkConfig};
 /// first [`PROGRAM_ONLY_TABLES`] have no runtime copy; the rest carry
 /// an empty default in the runtime, which a program's own table
 /// overrides.
+pub const USER_TABLES: [crate::symbol::StandIn; 7] = [
+    crate::symbol::StandIn::__torajs_class_layouts,
+    crate::symbol::StandIn::__torajs_n_class_layouts,
+    crate::symbol::StandIn::__torajs_fn_name_table,
+    crate::symbol::StandIn::__torajs_fn_name_table_count,
+    crate::symbol::StandIn::__torajs_class_name_table,
+    crate::symbol::StandIn::__torajs_n_class_names,
+    crate::symbol::StandIn::__torajs_then_twins,
+];
+
 pub const USER_TABLE_NAMES: [&str; 7] = [
-    "___torajs_class_layouts",
-    "___torajs_n_class_layouts",
-    "___torajs_fn_name_table",
-    "___torajs_fn_name_table_count",
-    "___torajs_class_name_table",
-    "___torajs_n_class_names",
-    "___torajs_then_twins",
+    USER_TABLES[0].macho_name(),
+    USER_TABLES[1].macho_name(),
+    USER_TABLES[2].macho_name(),
+    USER_TABLES[3].macho_name(),
+    USER_TABLES[4].macho_name(),
+    USER_TABLES[5].macho_name(),
+    USER_TABLES[6].macho_name(),
 ];
 
 /// How many of [`USER_TABLE_NAMES`], from the front, every program
 /// lays out itself.
 pub const PROGRAM_ONLY_TABLES: usize = 6;
-
-/// Placeholder entry the closure walk starts from; never emitted.
-const ROOT_FN: &str = "_main";
 
 #[derive(Debug)]
 pub enum RtLinkedBuildError {
@@ -73,7 +80,7 @@ pub fn build_rtlinked_image(
         )));
     }
     let merged = merge_archive_indexes(runtime_image).map_err(ArchiveLayoutError::Merge)?;
-    let cfg = link_cfg(runtime_image, root_fn(&roots(&merged)), &USER_TABLE_NAMES);
+    let cfg = link_cfg(runtime_image, root_fn(&roots(&merged)), &USER_TABLES);
     let layout = compute_archive_layout_with_merged(&cfg, &merged, &Default::default())?;
     check_no_program_regions(&layout)?;
 
@@ -90,7 +97,7 @@ pub fn build_rtlinked_image(
     regions::imports(&layout, &got_slots, origin, &mut parts)?;
     parts.exports = sym_table
         .iter()
-        .map(|(n, &v)| Ok((n.clone(), regions::off(v, origin)?)))
+        .map(|(n, &v)| Ok((n.to_string(), regions::off(v, origin)?)))
         .collect::<Result<_, RtLinkedBuildError>>()?;
     Ok(encode_image(&parts))
 }
@@ -117,12 +124,14 @@ pub(crate) fn root_fn(roots: &[&str]) -> CompiledFunction {
         .map(|r| Reloc {
             byte_offset: 0,
             kind: RelocKind::CallSite {
-                target: CallTarget::Extern((*r).to_string()),
+                target: CallTarget::Extern(crate::symbol::image_symbol(
+                    crate::symbol::ImageName::read(r),
+                )),
             },
         })
         .collect();
     CompiledFunction {
-        name: ROOT_FN.into(),
+        name: crate::symbol::entry::<MachO>(),
         bytes: vec![0xC0, 0x03, 0x5F, 0xD6],
         relocs,
         frame: FrameLayout::leaf_no_spill(),
@@ -135,12 +144,12 @@ pub(crate) fn root_fn(roots: &[&str]) -> CompiledFunction {
 pub(crate) fn link_cfg(
     runtime_image: &[u8],
     root: CompiledFunction,
-    tables: &[&str],
+    tables: &[crate::symbol::StandIn],
 ) -> LinkConfig<MachO> {
     let data_globals = tables
         .iter()
         .map(|s| UserDataGlobalEntry {
-            sym: (*s).to_string(),
+            sym: crate::symbol::stand_in::<MachO>(*s),
             size: 8,
             align_log2: 3,
         })
@@ -149,7 +158,7 @@ pub(crate) fn link_cfg(
         format: MachO::ARM64,
         user_loops: Default::default(),
         funcs: vec![root],
-        entry: ROOT_FN.into(),
+        entry: crate::symbol::entry::<MachO>().into_symbol(),
         sym_table: SymTable::new(),
         codesign_ident: "rtlinked".into(),
         dead_strip: false,
@@ -206,19 +215,19 @@ fn sym_tables(
     let mut table = SymTable::new();
     insert_member_syms(layout, &mut table);
     for (name, stub) in &layout.stub_vaddrs {
-        table.insert(name.clone(), *stub);
+        table.define(
+            crate::resolve::Defined::Member(crate::symbol::ImageName::read(name)),
+            *stub,
+        );
     }
     apply_tlv_overrides(layout, merged, &mut table).map_err(ArchiveLayoutError::TlvOverride)?;
-    let got_slots: SymTable = layout
-        .user_data_globals_layout
-        .entries
-        .iter()
-        .map(|e| (e.sym.clone(), e.vaddr))
-        .collect();
-    if let Some(name) = USER_TABLE_NAMES[..PROGRAM_ONLY_TABLES]
-        .iter()
-        .find(|n| table.contains_key(**n))
-    {
+    let mut got_slots = SymTable::new();
+    for entry in &layout.user_data_globals_layout.entries {
+        got_slots.define(crate::resolve::Defined::Ours(&entry.sym), entry.vaddr);
+    }
+    if let Some(name) = USER_TABLE_NAMES[..PROGRAM_ONLY_TABLES].iter().find(|n| {
+        crate::resolve::SymLookup::image_vaddr(&table, crate::symbol::ImageName::read(n)).is_some()
+    }) {
         return Err(RtLinkedBuildError::Unsupported(format!(
             "user table {name} is also defined by the runtime"
         )));
@@ -227,7 +236,7 @@ fn sym_tables(
     // exports, so the runtime reads the slot; the loader points a slot
     // the program does not fill at an empty table
     for name in &USER_TABLE_NAMES[PROGRAM_ONLY_TABLES..] {
-        table.remove(*name);
+        table.retain(|k, _| k.spelled() != *name);
     }
     Ok((table, got_slots))
 }

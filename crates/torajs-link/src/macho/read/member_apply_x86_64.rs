@@ -301,9 +301,7 @@ mod tests {
         let ar = archive(&member(opcode_before_got_load));
         let obj = member_obj(&ar);
         let mut bytes = obj.payload(obj.text_section().unwrap().section_index);
-        let syms: SymTable = [("_ext", EXT), ("_tlv", DESC), ("_g", 0x1_0000_9000)]
-            .map(|(n, v)| (n.to_string(), v))
-            .into();
+        let syms = SymTable::test_addresses([("_ext", EXT), ("_tlv", DESC), ("_g", 0x1_0000_9000)]);
         apply_member_relocs_with_got(&mut bytes, &obj, TEXT_AT, &syms, got, &[cstring()], &[])?;
         Ok(bytes)
     }
@@ -323,7 +321,7 @@ mod tests {
     /// distance to the slot laid out for its symbol.
     #[test]
     fn every_x86_64_text_reloc_reaches_its_target() {
-        let got: SymTable = [("_g".to_string(), SLOT)].into();
+        let got = SymTable::test_addresses([("_g", SLOT)]);
         let b = patched(0x8b, &got).unwrap();
         assert_eq!(rel(&b, CALL), to(EXT, CALL));
         assert_eq!(rel(&b, LEA_EXT8), to(EXT + 8, LEA_EXT8));
@@ -342,7 +340,7 @@ mod tests {
     /// instruction.
     #[test]
     fn a_site_the_link_cannot_rewrite_is_refused() {
-        let got: SymTable = [("_g".to_string(), SLOT)].into();
+        let got = SymTable::test_addresses([("_g", SLOT)]);
         let r_address = CMP_GOT.0 as u32;
         let err = patched(0x8b, &SymTable::new()).unwrap_err();
         assert_eq!(
@@ -367,7 +365,7 @@ mod tests {
     /// reaches the symbol.
     #[test]
     fn a_got_load_of_a_slotted_symbol_reads_its_slot() {
-        let got: SymTable = [("_g".to_string(), SLOT), ("_ext".to_string(), SLOT + 8)].into();
+        let got = SymTable::test_addresses([("_g", SLOT), ("_ext", SLOT + 8)]);
         let b = patched(0x8b, &got).unwrap();
         assert_eq!((b[34], rel(&b, MOV_GOT)), (0x8b, to(SLOT + 8, MOV_GOT)));
         assert_eq!(rel(&b, CALL), to(EXT, CALL));

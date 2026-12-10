@@ -9,8 +9,8 @@
 //! PLT, so a call's `L` is its target. An [`RelocKind::AbsPtr64`] slot
 //! takes the target's address whole, as on aarch64.
 
-use torajs_codegen::CompiledFunction;
-use torajs_codegen::reloc::RelocKind;
+use crate::symbol::lt::CompiledFunction;
+use crate::symbol::lt::RelocKind;
 
 use crate::resolve::{NamedSlots, ResolvedFunction, SymLookup, apply_relocs_with};
 

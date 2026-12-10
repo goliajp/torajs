@@ -23,13 +23,14 @@
 
 use std::fs;
 
-use torajs_codegen::CompiledFunction;
 use torajs_codegen::frame::FrameLayout;
-use torajs_codegen::reloc::{Reloc, RelocKind};
+use torajs_link::symbol::lt::CompiledFunction;
+use torajs_link::symbol::lt::{Reloc, RelocKind};
 
 use torajs_link::link_config::{LinkConfig, UserClassLayoutEntry};
 use torajs_link::link_to_exec_with_archives;
 use torajs_link::resolve::SymTable;
+use torajs_link::symbol::entry;
 
 /// _main reads the first `child_offsets` value through the rebased
 /// outer-table inner-ptr slot and returns it as the process exit code.
@@ -54,19 +55,23 @@ fn build_main() -> CompiledFunction {
     bytes.extend_from_slice(&ret); // @16
 
     CompiledFunction {
-        name: "_main".into(),
+        name: entry::<torajs_link::format::MachO>(),
         bytes,
         relocs: vec![
             Reloc {
                 byte_offset: 0,
                 kind: RelocKind::Page21 {
-                    target_sym: "___torajs_class_layouts".into(),
+                    target_sym: torajs_link::symbol::c_symbol::<torajs_link::format::MachO>(
+                        "__torajs_class_layouts",
+                    ),
                 },
             },
             Reloc {
                 byte_offset: 4,
                 kind: RelocKind::PageOff12 {
-                    target_sym: "___torajs_class_layouts".into(),
+                    target_sym: torajs_link::symbol::c_symbol::<torajs_link::format::MachO>(
+                        "__torajs_class_layouts",
+                    ),
                 },
             },
         ],
@@ -80,7 +85,7 @@ fn main() {
         format: torajs_link::format::MachO::ARM64,
         user_loops: Default::default(),
         funcs: vec![build_main()],
-        entry: "_main".into(),
+        entry: entry::<torajs_link::format::MachO>().into_symbol(),
         sym_table: SymTable::new(),
         codesign_ident: "tora".into(),
         dead_strip: false,

@@ -1,6 +1,6 @@
 //! In-house linker for the torajs AOT pipeline.
 //!
-//! `torajs_link` is the bridge from `torajs_codegen::CompiledFunction`s
+//! `torajs_link` is the bridge from `crate::symbol::lt::CompiledFunction`s
 //! (for Mach-O already wrapped into `.o`s by `torajs_obj`) and the
 //! runtime staticlibs to a final executable: a Mach-O `MH_EXECUTE`
 //! that macOS dyld can load and run, or a static ELF for Linux
@@ -108,6 +108,7 @@ pub mod runtime_optional_check;
 pub mod runtime_prestrip;
 mod runtime_prestrip_pack;
 mod sym_rows;
+pub mod symbol;
 pub mod text_payload;
 pub mod user_class_layouts_layout;
 pub mod user_data_globals_layout;

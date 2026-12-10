@@ -47,7 +47,7 @@ pub const STR_HEADER_SIZE: u32 = torajs_abi::str::STR_HDR_SIZE as u32;
 pub struct UserStringEntryLayout {
     /// Extern sym codegen emits in reloc target — e.g.
     /// `__torajs_str_lit_0`.
-    pub sym: String,
+    pub sym: crate::symbol::Definition,
     /// Final vaddr the sym resolves to (points at the header u64).
     pub vaddr: u64,
     /// Absolute file offset of the entry's header byte.
@@ -57,7 +57,7 @@ pub struct UserStringEntryLayout {
     pub payload_size: u32,
     /// Carried from `UserStringEntry::payload_alias`; registered at
     /// `vaddr + STR_HEADER_SIZE` by `apply_user_string_overrides`.
-    pub payload_alias: Option<String>,
+    pub payload_alias: Option<crate::symbol::Definition>,
 }
 
 /// Aggregated layout for the user-string region. `entries[i]`
@@ -169,10 +169,13 @@ pub fn entry_body_size(e: &UserStringEntry) -> u32 {
 /// the e1 emit pass runs.
 pub fn user_strings_extra_defined_syms(
     strings: &[UserStringEntry],
-) -> std::collections::BTreeSet<String> {
+) -> std::collections::BTreeSet<crate::symbol::Symbol> {
     strings
         .iter()
-        .flat_map(|s| core::iter::once(s.sym.clone()).chain(s.payload_alias.clone()))
+        .flat_map(|s| {
+            core::iter::once(s.sym.symbol().clone())
+                .chain(s.payload_alias.as_ref().map(|a| a.symbol().clone()))
+        })
         .collect()
 }
 
@@ -199,7 +202,7 @@ mod tests {
 
     fn entry(sym: &str, bytes: &[u8], is_latin1: bool, length: u32) -> UserStringEntry {
         UserStringEntry {
-            sym: sym.into(),
+            sym: crate::symbol::test_function(sym),
             bytes: bytes.to_vec(),
             is_latin1,
             length,
@@ -210,7 +213,7 @@ mod tests {
 
     fn raw_entry(sym: &str, bytes: &[u8]) -> UserStringEntry {
         UserStringEntry {
-            sym: sym.into(),
+            sym: crate::symbol::test_function(sym),
             bytes: bytes.to_vec(),
             is_latin1: true,
             length: bytes.len() as u32,
@@ -237,7 +240,7 @@ mod tests {
         // body = 16 + 5 = 21; slot rounds up to 24 (next 8-aligned)
         // for the dynobj-bucket-tagging key-ptr alignment requirement.
         let e = &layout.entries[0];
-        assert_eq!(e.sym, "__torajs_str_lit_0");
+        assert_eq!(e.sym.spelled(), "__torajs_str_lit_0");
         assert_eq!(e.file_offset, 0x4100);
         assert_eq!(e.vaddr, 0x1_0000_4100);
         assert_eq!(e.payload_size, 24);

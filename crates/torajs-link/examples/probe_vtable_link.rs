@@ -25,13 +25,14 @@
 
 use std::fs;
 
-use torajs_codegen::CompiledFunction;
 use torajs_codegen::frame::FrameLayout;
-use torajs_codegen::reloc::{Reloc, RelocKind};
+use torajs_link::symbol::lt::CompiledFunction;
+use torajs_link::symbol::lt::{Reloc, RelocKind};
 
 use torajs_link::link_config::{LinkConfig, UserVtableEntry};
 use torajs_link::link_to_exec_with_archives;
 use torajs_link::resolve::SymTable;
+use torajs_link::symbol::{ProgramName, SsaName, entry, program_symbol};
 
 fn build_helper() -> CompiledFunction {
     let movz_x0_42: [u8; 4] = [0x40, 0x05, 0x80, 0xD2];
@@ -40,7 +41,13 @@ fn build_helper() -> CompiledFunction {
     bytes.extend_from_slice(&movz_x0_42);
     bytes.extend_from_slice(&ret);
     CompiledFunction {
-        name: "_helper".into(),
+        name: program_symbol(ProgramName::Fn {
+            name: SsaName::function(&torajs_core::ssa::Function::new(
+                "_helper",
+                torajs_core::ssa::Type::I64,
+            )),
+            local: false,
+        }),
         bytes,
         relocs: Vec::new(),
         frame: FrameLayout::leaf_no_spill(),
@@ -70,19 +77,19 @@ fn build_main() -> CompiledFunction {
     bytes.extend_from_slice(&br_x2); // @16  jump through x2
 
     CompiledFunction {
-        name: "_main".into(),
+        name: entry::<torajs_link::format::MachO>(),
         bytes,
         relocs: vec![
             Reloc {
                 byte_offset: 0,
                 kind: RelocKind::Page21 {
-                    target_sym: "__vtable_A".into(),
+                    target_sym: program_symbol(ProgramName::Vtable("A")).into_symbol(),
                 },
             },
             Reloc {
                 byte_offset: 4,
                 kind: RelocKind::PageOff12 {
-                    target_sym: "__vtable_A".into(),
+                    target_sym: program_symbol(ProgramName::Vtable("A")).into_symbol(),
                 },
             },
         ],
@@ -96,7 +103,7 @@ fn main() {
         format: torajs_link::format::MachO::ARM64,
         user_loops: Default::default(),
         funcs: vec![build_main(), build_helper()],
-        entry: "_main".into(),
+        entry: entry::<torajs_link::format::MachO>().into_symbol(),
         sym_table: SymTable::new(),
         codesign_ident: "tora".into(),
         dead_strip: false,
@@ -107,8 +114,8 @@ fn main() {
         strings: Vec::new(),
         data_globals: Vec::new(),
         vtable_globals: vec![UserVtableEntry {
-            sym: "__vtable_A".into(),
-            slot_syms: vec![Some("__torajs_fn_1".into())],
+            sym: program_symbol(ProgramName::Vtable("A")),
+            slot_fids: vec![Some(torajs_codegen::FuncId(1))],
         }],
         class_layouts: Vec::new(),
         force_emit_class_layouts_globals: false,

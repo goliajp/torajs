@@ -149,12 +149,20 @@ fn the_table_covers_std_and_the_runtime() {
 fn caller(f: &str) -> Vec<u8> {
     let mut o = Object::default();
     let s = o.section(".text", TEXT, 16, vec![0xff, 0x15, 0, 0, 0, 0, 0xc3]);
-    o.define("main", s, 0, true, true);
+    o.define(
+        crate::symbol::RowName::Ours(&crate::symbol::test_symbol("main")),
+        s,
+        0,
+        true,
+        true,
+    );
     o.reloc(
         s,
         2,
         IMAGE_REL_AMD64_REL32,
-        Target::Name(format!("__imp_{f}")),
+        Target::named(crate::symbol::RowName::Ours(&crate::symbol::test_symbol(
+            &format!("__imp_{f}"),
+        ))),
     );
     o.bytes()
 }

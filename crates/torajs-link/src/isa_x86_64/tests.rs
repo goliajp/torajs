@@ -1,12 +1,12 @@
 use super::*;
 use crate::resolve::SymTable;
+use crate::symbol::lt::{CallTarget, Reloc};
 use torajs_codegen::frame::FrameLayout;
-use torajs_codegen::reloc::{CallTarget, Reloc};
 use torajs_core::ssa::FuncId;
 
 fn func(name: &str, bytes: &[u8], relocs: Vec<Reloc>) -> CompiledFunction {
     CompiledFunction {
-        name: name.into(),
+        name: crate::symbol::test_function(name),
         bytes: bytes.to_vec(),
         relocs,
         frame: FrameLayout::leaf_no_spill(),
@@ -43,13 +43,13 @@ fn a_call_and_a_rip_relative_lea_reach_their_targets() {
             reloc(
                 8,
                 RelocKind::Pc32 {
-                    target_sym: "g".into(),
+                    target_sym: crate::symbol::test_symbol("g"),
                 },
             ),
         ],
     );
     let f1 = func("f1", &[0xC3], Vec::new());
-    let syms: SymTable = [("g".to_string(), 0x60_0010)].into_iter().collect();
+    let syms: SymTable = SymTable::test_addresses([("g", 0x60_0010)]);
     let out = apply_relocs(
         &[f0, f1],
         &[0x40_1000, 0x40_0000],
@@ -77,11 +77,11 @@ fn an_extern_call_resolves_through_the_symbol_table() {
         vec![reloc(
             1,
             RelocKind::CallSite {
-                target: CallTarget::Extern("fmod".into()),
+                target: CallTarget::Extern(crate::symbol::test_symbol("fmod")),
             },
         )],
     );
-    let syms: SymTable = [("fmod".to_string(), 0x40_2000)].into_iter().collect();
+    let syms: SymTable = SymTable::test_addresses([("fmod", 0x40_2000)]);
     let out = apply_relocs(&[f0], &[0x40_1000], &syms, NamedSlots::Defined);
     assert_eq!(lands(&out[0].bytes, 1, 0x40_1001), 0x40_2000);
 }
@@ -99,7 +99,7 @@ fn the_addend_in_the_field_carries_through() {
 fn an_absolute_slot_takes_the_address_whole() {
     let mut bytes = [0u8; 8];
     let kind = RelocKind::AbsPtr64 {
-        target_sym: "g".into(),
+        target_sym: crate::symbol::test_symbol("g"),
     };
     patch_reloc_site(&mut bytes, 0, 0x40_1000, &kind, 0x60_0010);
     assert_eq!(u64::from_le_bytes(bytes), 0x60_0010);
@@ -135,7 +135,7 @@ fn the_rel32_extremes_are_in_reach() {
 fn an_aarch64_relocation_is_refused() {
     let mut bytes = [0u8; 4];
     let kind = RelocKind::Page21 {
-        target_sym: "g".into(),
+        target_sym: crate::symbol::test_symbol("g"),
     };
     patch_reloc_site(&mut bytes, 0, 0, &kind, 0);
 }

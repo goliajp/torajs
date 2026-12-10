@@ -55,7 +55,7 @@ pub(super) const INNER_DFA_STATE_ALIGN: u32 = 4;
 pub struct UserBakedRegexEntryLayout {
     /// `__torajs_baked_regex_<index>` — public outer symbol the
     /// AOT-emitted call site references.
-    pub meta_sym: String,
+    pub meta_sym: crate::symbol::Definition,
     /// Absolute vaddr of the `BakedDfaMeta` outer struct.
     pub meta_vaddr: u64,
     /// File offset of the `BakedDfaMeta` outer struct.
@@ -64,7 +64,7 @@ pub struct UserBakedRegexEntryLayout {
     /// (rebase target only; never enters the public sym table). Reads
     /// happen through the chain-LC rebased `BakedDfaMeta::states_ptr`
     /// slot at runtime.
-    pub states_sym: String,
+    pub states_sym: crate::symbol::Definition,
     /// Absolute vaddr of the `[DfaState; N]` inner table.
     pub states_vaddr: u64,
     /// File offset of the `[DfaState; N]` inner table.
@@ -135,10 +135,14 @@ pub fn compute_user_regex_baked_layout(
         let meta_vaddr = vaddr_base + u64::from(running);
         let meta_file_offset = file_offset_base + running;
         placements.push(UserBakedRegexEntryLayout {
-            meta_sym: format!("___torajs_baked_regex_{}", e.index),
+            meta_sym: crate::symbol::program_symbol(crate::symbol::ProgramName::BakedRegex(
+                e.index,
+            )),
             meta_vaddr,
             meta_file_offset,
-            states_sym: format!("___torajs_baked_regex_states_{}", e.index),
+            states_sym: crate::symbol::program_symbol(
+                crate::symbol::ProgramName::BakedRegexStates(e.index),
+            ),
             states_vaddr,
             states_file_offset,
             states_len: e.states_len,
@@ -234,7 +238,10 @@ pub fn build_user_regex_baked_payload(
 /// through the chain-LC rebased `BakedDfaMeta::states_ptr` slot.
 pub fn apply_user_regex_baked_overrides(layout: &UserRegexBakedLayout, sym_table: &mut SymTable) {
     for entry in &layout.entries {
-        sym_table.insert(entry.meta_sym.clone(), entry.meta_vaddr);
+        sym_table.define(
+            crate::resolve::Defined::Ours(&entry.meta_sym),
+            entry.meta_vaddr,
+        );
     }
 }
 
@@ -307,10 +314,13 @@ pub fn build_user_regex_baked_region(
 /// `BakedDfaMeta::states_ptr` slot).
 pub fn user_regex_baked_extra_defined_syms(
     entries: &[UserBakedRegexEntry],
-) -> std::collections::BTreeSet<String> {
+) -> std::collections::BTreeSet<crate::symbol::Symbol> {
     entries
         .iter()
-        .map(|e| format!("___torajs_baked_regex_{}", e.index))
+        .map(|e| {
+            crate::symbol::program_symbol(crate::symbol::ProgramName::BakedRegex(e.index))
+                .into_symbol()
+        })
         .collect()
 }
 
@@ -375,8 +385,8 @@ mod tests {
             },
         ];
         let syms = user_regex_baked_extra_defined_syms(&entries);
-        assert!(syms.contains("___torajs_baked_regex_0"));
-        assert!(syms.contains("___torajs_baked_regex_7"));
+        assert!(syms.contains(&crate::symbol::test_symbol("___torajs_baked_regex_0")));
+        assert!(syms.contains(&crate::symbol::test_symbol("___torajs_baked_regex_7")));
         assert_eq!(syms.len(), 2);
     }
 
@@ -411,8 +421,8 @@ mod tests {
         let layout = compute_user_regex_baked_layout(&entries, 0x4_0000, 0x1_0001_0000);
         assert_eq!(layout.entries.len(), 1);
         let p = &layout.entries[0];
-        assert_eq!(p.meta_sym, "___torajs_baked_regex_0");
-        assert_eq!(p.states_sym, "___torajs_baked_regex_states_0");
+        assert_eq!(p.meta_sym.spelled(), "___torajs_baked_regex_0");
+        assert_eq!(p.states_sym.spelled(), "___torajs_baked_regex_states_0");
         assert_eq!(p.states_file_offset, 0x4_0000);
         assert_eq!(p.states_vaddr, 0x1_0001_0000);
         assert_eq!(p.states_len, 1);
@@ -445,8 +455,14 @@ mod tests {
         assert_eq!(layout.entries[0].meta_vaddr, 0x2_0000_0000 + 3216);
         assert_eq!(layout.entries[1].meta_file_offset, 0x10_0000 + 3248);
         assert_eq!(layout.entries[1].meta_vaddr, 0x2_0000_0000 + 3248);
-        assert_eq!(layout.entries[0].meta_sym, "___torajs_baked_regex_3");
-        assert_eq!(layout.entries[1].meta_sym, "___torajs_baked_regex_5");
+        assert_eq!(
+            layout.entries[0].meta_sym.spelled(),
+            "___torajs_baked_regex_3"
+        );
+        assert_eq!(
+            layout.entries[1].meta_sym.spelled(),
+            "___torajs_baked_regex_5"
+        );
         assert_eq!(layout.total_size, 3280);
     }
 
@@ -457,16 +473,20 @@ mod tests {
         let mut sym_table = SymTable::new();
         apply_user_regex_baked_overrides(&layout, &mut sym_table);
         assert_eq!(
-            sym_table.get("___torajs_baked_regex_0"),
+            sym_table.get(&crate::symbol::test_symbol("___torajs_baked_regex_0")),
             Some(&layout.entries[0].meta_vaddr),
         );
         assert_eq!(
-            sym_table.get("___torajs_baked_regex_1"),
+            sym_table.get(&crate::symbol::test_symbol("___torajs_baked_regex_1")),
             Some(&layout.entries[1].meta_vaddr),
         );
         // states_sym must not be in the public table.
-        assert!(!sym_table.contains_key("___torajs_baked_regex_states_0"));
-        assert!(!sym_table.contains_key("___torajs_baked_regex_states_1"));
+        assert!(!sym_table.contains_key(&crate::symbol::test_symbol(
+            "___torajs_baked_regex_states_0"
+        )));
+        assert!(!sym_table.contains_key(&crate::symbol::test_symbol(
+            "___torajs_baked_regex_states_1"
+        )));
     }
 
     #[test]

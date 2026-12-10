@@ -5,7 +5,25 @@
 //! whose field holds 0; [`ENTRY`] stands for the program's entry.
 
 /// The name the start code calls the program's entry by.
-pub(super) const ENTRY: &str = "main";
+pub(super) const ENTRY: CrtTarget = CrtTarget::ProgramEntry;
+
+use crate::symbol::LinkerOwn;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum CrtTarget {
+    ProgramEntry,
+    Linker(LinkerOwn),
+}
+
+impl CrtTarget {
+    #[cfg(test)]
+    pub(super) fn spelled(self) -> &'static str {
+        match self {
+            Self::ProgramEntry => "main",
+            Self::Linker(which) => which.spelled(),
+        }
+    }
+}
 
 /// A prologue that pushes the registers numbered `pushes` (rbx 3,
 /// rsi 6, rdi 7, r12..r15 12..15), in order, then one `sub rsp, alloc`.
@@ -20,14 +38,14 @@ pub(super) struct Frame {
 /// needs no unwind data).
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Code {
-    pub(super) name: &'static str,
+    pub(super) name: LinkerOwn,
     pub(super) bytes: &'static [u8],
-    pub(super) relocs: &'static [(u32, &'static str)],
+    pub(super) relocs: &'static [(u32, CrtTarget)],
     pub(super) frame: Option<Frame>,
 }
 
 pub(super) const CHKSTK: Code = Code {
-    name: "__chkstk",
+    name: LinkerOwn::CoffChkstk,
     bytes: &[
         0x4c, 0x8d, 0x54, 0x24, 0x08, 0x49, 0x89, 0xc3, 0x49, 0x81, 0xfb, 0x00, 0x10, 0x00, 0x00,
         0x72, 0x13, 0x49, 0x81, 0xea, 0x00, 0x10, 0x00, 0x00, 0x4d, 0x85, 0x12, 0x49, 0x81, 0xeb,
@@ -38,28 +56,28 @@ pub(super) const CHKSTK: Code = Code {
 };
 
 pub(super) const FLOOR: Code = Code {
-    name: "floor",
+    name: LinkerOwn::CoffFloor,
     bytes: &[0x66, 0x0f, 0x3a, 0x0b, 0xc0, 0x09, 0xc3],
     relocs: &[],
     frame: None,
 };
 
 pub(super) const CEIL: Code = Code {
-    name: "ceil",
+    name: LinkerOwn::CoffCeil,
     bytes: &[0x66, 0x0f, 0x3a, 0x0b, 0xc0, 0x0a, 0xc3],
     relocs: &[],
     frame: None,
 };
 
 pub(super) const TRUNC: Code = Code {
-    name: "trunc",
+    name: LinkerOwn::CoffTrunc,
     bytes: &[0x66, 0x0f, 0x3a, 0x0b, 0xc0, 0x0b, 0xc3],
     relocs: &[],
     frame: None,
 };
 
 pub(super) const ROUND: Code = Code {
-    name: "round",
+    name: LinkerOwn::CoffRound,
     bytes: &[
         0x66, 0x0f, 0x3a, 0x0b, 0xc8, 0x0b, 0x66, 0x0f, 0x28, 0xd0, 0xf2, 0x0f, 0x5c, 0xd1, 0x48,
         0xb8, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x7f, 0x66, 0x48, 0x0f, 0x6e, 0xd8, 0x66,
@@ -74,7 +92,7 @@ pub(super) const ROUND: Code = Code {
 };
 
 pub(super) const STRLEN: Code = Code {
-    name: "strlen",
+    name: LinkerOwn::CoffStrlen,
     bytes: &[
         0x48, 0x89, 0xc8, 0x80, 0x38, 0x00, 0x74, 0x05, 0x48, 0xff, 0xc0, 0xeb, 0xf6, 0x48, 0x29,
         0xc8, 0xc3,
@@ -84,7 +102,7 @@ pub(super) const STRLEN: Code = Code {
 };
 
 pub(super) const STRNCMP: Code = Code {
-    name: "strncmp",
+    name: LinkerOwn::CoffStrncmp,
     bytes: &[
         0x31, 0xc0, 0x4d, 0x85, 0xc0, 0x74, 0x1c, 0x0f, 0xb6, 0x01, 0x44, 0x0f, 0xb6, 0x0a, 0x44,
         0x29, 0xc8, 0x75, 0x10, 0x45, 0x85, 0xc9, 0x74, 0x0b, 0x48, 0xff, 0xc1, 0x48, 0xff, 0xc2,
@@ -95,22 +113,22 @@ pub(super) const STRNCMP: Code = Code {
 };
 
 pub(super) const ATEXIT: Code = Code {
-    name: "atexit",
+    name: LinkerOwn::CoffAtexit,
     bytes: &[
         0x8b, 0x05, 0x00, 0x00, 0x00, 0x00, 0x83, 0xf8, 0x20, 0x73, 0x16, 0x48, 0x8d, 0x15, 0x00,
         0x00, 0x00, 0x00, 0x48, 0x89, 0x0c, 0xc2, 0xff, 0xc0, 0x89, 0x05, 0x00, 0x00, 0x00, 0x00,
         0x31, 0xc0, 0xc3, 0xb8, 0xff, 0xff, 0xff, 0xff, 0xc3,
     ],
     relocs: &[
-        (0x2, "__torajs_atexit_count"),
-        (0xe, "__torajs_atexit_fns"),
-        (0x1a, "__torajs_atexit_count"),
+        (0x2, CrtTarget::Linker(LinkerOwn::CoffAtexitCount)),
+        (0xe, CrtTarget::Linker(LinkerOwn::CoffAtexitFunctions)),
+        (0x1a, CrtTarget::Linker(LinkerOwn::CoffAtexitCount)),
     ],
     frame: None,
 };
 
 pub(super) const EXIT: Code = Code {
-    name: "exit",
+    name: LinkerOwn::CoffExit,
     bytes: &[
         0x53, 0x48, 0x83, 0xec, 0x20, 0x89, 0xcb, 0x8b, 0x05, 0x00, 0x00, 0x00, 0x00, 0x85, 0xc0,
         0x74, 0x14, 0xff, 0xc8, 0x89, 0x05, 0x00, 0x00, 0x00, 0x00, 0x48, 0x8d, 0x0d, 0x00, 0x00,
@@ -118,10 +136,10 @@ pub(super) const EXIT: Code = Code {
         0xcc,
     ],
     relocs: &[
-        (0x9, "__torajs_atexit_count"),
-        (0x15, "__torajs_atexit_count"),
-        (0x1c, "__torajs_atexit_fns"),
-        (0x29, "__imp_ExitProcess"),
+        (0x9, CrtTarget::Linker(LinkerOwn::CoffAtexitCount)),
+        (0x15, CrtTarget::Linker(LinkerOwn::CoffAtexitCount)),
+        (0x1c, CrtTarget::Linker(LinkerOwn::CoffAtexitFunctions)),
+        (0x29, CrtTarget::Linker(LinkerOwn::CoffImportExitProcess)),
     ],
     frame: Some(Frame {
         pushes: &[3],
@@ -130,7 +148,7 @@ pub(super) const EXIT: Code = Code {
 };
 
 pub(super) const WRITE: Code = Code {
-    name: "write",
+    name: LinkerOwn::CoffWrite,
     bytes: &[
         0x48, 0x83, 0xec, 0x38, 0x48, 0x89, 0x54, 0x24, 0x48, 0xb8, 0xff, 0xff, 0xff, 0xff, 0x49,
         0x39, 0xc0, 0x4c, 0x0f, 0x47, 0xc0, 0x4c, 0x89, 0x44, 0x24, 0x50, 0x83, 0xf9, 0x02, 0x77,
@@ -140,7 +158,10 @@ pub(super) const WRITE: Code = Code {
         0x85, 0xc0, 0x74, 0x09, 0x8b, 0x44, 0x24, 0x28, 0x48, 0x83, 0xc4, 0x38, 0xc3, 0x48, 0xc7,
         0xc0, 0xff, 0xff, 0xff, 0xff, 0x48, 0x83, 0xc4, 0x38, 0xc3,
     ],
-    relocs: &[(0x26, "__imp_GetStdHandle"), (0x47, "__imp_WriteFile")],
+    relocs: &[
+        (0x26, CrtTarget::Linker(LinkerOwn::CoffImportGetStdHandle)),
+        (0x47, CrtTarget::Linker(LinkerOwn::CoffImportWriteFile)),
+    ],
     frame: Some(Frame {
         pushes: &[],
         alloc: 56,
@@ -148,7 +169,7 @@ pub(super) const WRITE: Code = Code {
 };
 
 pub(super) const MAIN_CRT_STARTUP: Code = Code {
-    name: "mainCRTStartup",
+    name: LinkerOwn::CoffMainCrtStartup,
     bytes: &[
         0x53, 0x56, 0x57, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57, 0x48, 0x83, 0xec, 0x40,
         0xff, 0x15, 0x00, 0x00, 0x00, 0x00, 0x48, 0x89, 0xc3, 0xff, 0x15, 0x00, 0x00, 0x00, 0x00,
@@ -203,24 +224,42 @@ pub(super) const MAIN_CRT_STARTUP: Code = Code {
         0xe8, 0x00, 0x00, 0x00, 0x00, 0xcc,
     ],
     relocs: &[
-        (0x11, "__imp_GetProcessHeap"),
-        (0x1a, "__imp_GetCommandLineW"),
-        (0x3f, "__imp_HeapAlloc"),
-        (0x163, "__imp_WideCharToMultiByte"),
-        (0x173, "__imp_HeapAlloc"),
-        (0x193, "__imp_WideCharToMultiByte"),
-        (0x1a9, "__imp_HeapAlloc"),
-        (0x1d0, "__imp_GetEnvironmentStringsW"),
-        (0x21c, "__imp_WideCharToMultiByte"),
-        (0x22c, "__imp_HeapAlloc"),
-        (0x24c, "__imp_WideCharToMultiByte"),
-        (0x262, "__imp_HeapAlloc"),
-        (0x292, "__xi_a"),
-        (0x299, "__xi_z"),
-        (0x2be, "__xc_a"),
-        (0x2c5, "__xc_z"),
-        (0x2e8, "main"),
-        (0x2ef, "exit"),
+        (0x11, CrtTarget::Linker(LinkerOwn::CoffImportGetProcessHeap)),
+        (
+            0x1a,
+            CrtTarget::Linker(LinkerOwn::CoffImportGetCommandLineW),
+        ),
+        (0x3f, CrtTarget::Linker(LinkerOwn::CoffImportHeapAlloc)),
+        (
+            0x163,
+            CrtTarget::Linker(LinkerOwn::CoffImportWideCharToMultiByte),
+        ),
+        (0x173, CrtTarget::Linker(LinkerOwn::CoffImportHeapAlloc)),
+        (
+            0x193,
+            CrtTarget::Linker(LinkerOwn::CoffImportWideCharToMultiByte),
+        ),
+        (0x1a9, CrtTarget::Linker(LinkerOwn::CoffImportHeapAlloc)),
+        (
+            0x1d0,
+            CrtTarget::Linker(LinkerOwn::CoffImportGetEnvironmentStringsW),
+        ),
+        (
+            0x21c,
+            CrtTarget::Linker(LinkerOwn::CoffImportWideCharToMultiByte),
+        ),
+        (0x22c, CrtTarget::Linker(LinkerOwn::CoffImportHeapAlloc)),
+        (
+            0x24c,
+            CrtTarget::Linker(LinkerOwn::CoffImportWideCharToMultiByte),
+        ),
+        (0x262, CrtTarget::Linker(LinkerOwn::CoffImportHeapAlloc)),
+        (0x292, CrtTarget::Linker(LinkerOwn::CoffInitBegin)),
+        (0x299, CrtTarget::Linker(LinkerOwn::CoffInitEnd)),
+        (0x2be, CrtTarget::Linker(LinkerOwn::CoffCtorBegin)),
+        (0x2c5, CrtTarget::Linker(LinkerOwn::CoffCtorEnd)),
+        (0x2e8, ENTRY),
+        (0x2ef, CrtTarget::Linker(LinkerOwn::CoffExit)),
     ],
     frame: Some(Frame {
         pushes: &[3, 6, 7, 12, 13, 14, 15],

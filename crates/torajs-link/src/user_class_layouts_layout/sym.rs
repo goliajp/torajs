@@ -2,12 +2,12 @@
 //! extra-defined-syms set for the class-layouts region.
 
 use super::types::{
-    CLASS_LAYOUTS_SYM, FIELD_META_NAME_PTR_OFFSET_IN_ELEM, INNER_FIELD_META_ELEM_SIZE,
-    INNER_FIELD_META_HEADER_SIZE, INNER_METHOD_META_ELEM_SIZE, INNER_METHOD_META_HEADER_SIZE,
+    FIELD_META_NAME_PTR_OFFSET_IN_ELEM, INNER_FIELD_META_ELEM_SIZE, INNER_FIELD_META_HEADER_SIZE,
+    INNER_METHOD_META_ELEM_SIZE, INNER_METHOD_META_HEADER_SIZE,
     METHOD_META_ADAPTER_PTR_OFFSET_IN_ELEM, METHOD_META_NAME_PTR_OFFSET_IN_ELEM,
-    METHOD_META_TWIN_PTR_OFFSET_IN_ELEM, N_CLASS_LAYOUTS_SYM,
-    OUTER_CHILD_OFFSETS_PTR_OFFSET_IN_ENTRY, OUTER_FIELD_META_PTR_OFFSET_IN_ENTRY,
-    OUTER_METHOD_TABLE_PTR_OFFSET_IN_ENTRY, UserClassLayoutsLayout,
+    METHOD_META_TWIN_PTR_OFFSET_IN_ELEM, OUTER_CHILD_OFFSETS_PTR_OFFSET_IN_ENTRY,
+    OUTER_FIELD_META_PTR_OFFSET_IN_ENTRY, OUTER_METHOD_TABLE_PTR_OFFSET_IN_ENTRY,
+    UserClassLayoutsLayout,
 };
 use crate::format::ObjectFormat;
 use crate::link_config::UserClassLayoutEntry;
@@ -23,8 +23,14 @@ pub fn apply_user_class_layouts_overrides<F: ObjectFormat>(
     if layout.total_size == 0 {
         return;
     }
-    sym_table.insert(F::c_symbol(CLASS_LAYOUTS_SYM), layout.outer_vaddr);
-    sym_table.insert(F::c_symbol(N_CLASS_LAYOUTS_SYM), layout.count_vaddr);
+    sym_table.define_owned(
+        crate::symbol::stand_in::<F>(crate::symbol::StandIn::__torajs_class_layouts),
+        layout.outer_vaddr,
+    );
+    sym_table.define_owned(
+        crate::symbol::stand_in::<F>(crate::symbol::StandIn::__torajs_n_class_layouts),
+        layout.count_vaddr,
+    );
 }
 
 /// Sym names to flag as link-defined so the worklist closure doesn't
@@ -32,11 +38,15 @@ pub fn apply_user_class_layouts_overrides<F: ObjectFormat>(
 pub fn user_class_layouts_extra_defined_syms<F: ObjectFormat>(
     class_layouts: &[UserClassLayoutEntry],
     force_emit_globals: bool,
-) -> std::collections::BTreeSet<String> {
+) -> std::collections::BTreeSet<crate::symbol::Symbol> {
     let mut out = std::collections::BTreeSet::new();
     if !class_layouts.is_empty() || force_emit_globals {
-        out.insert(F::c_symbol(CLASS_LAYOUTS_SYM));
-        out.insert(F::c_symbol(N_CLASS_LAYOUTS_SYM));
+        out.insert(crate::symbol::c_symbol_static::<F>(
+            crate::symbol::StandIn::__torajs_class_layouts.into(),
+        ));
+        out.insert(crate::symbol::c_symbol_static::<F>(
+            crate::symbol::StandIn::__torajs_n_class_layouts.into(),
+        ));
     }
     out
 }

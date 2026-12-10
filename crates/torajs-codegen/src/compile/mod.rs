@@ -65,8 +65,8 @@ pub use str_append::StrAppendLit;
 /// Output of `compile_function` — raw aarch64 bytes + per-function
 /// reloc table, ready to hand off to torajs-obj (#7).
 #[derive(Debug, Clone)]
-pub struct CompiledFunction<T = String> {
-    pub name: String,
+pub struct CompiledFunction<D = String, T = String> {
+    pub name: D,
     pub bytes: Vec<u8>,
     pub relocs: Vec<Reloc<T>>,
     pub frame: FrameLayout,
@@ -79,10 +79,29 @@ pub struct CompiledFunction<T = String> {
     pub exported: bool,
 }
 
-pub type AsmFunction = CompiledFunction<crate::reloc::CodeRef>;
+pub type AsmFunction = CompiledFunction<String, crate::reloc::CodeRef>;
 
-impl<T> CompiledFunction<T> {
-    pub fn map_symbols<U>(self, mut map: impl FnMut(T) -> U) -> CompiledFunction<U> {
+/// A compiled module function still carries its SSA identity and spelling.
+#[derive(Debug, Clone)]
+pub struct FnName {
+    pub id: torajs_core::ssa::FuncId,
+    pub name: String,
+}
+
+pub type ModuleFunction = CompiledFunction<FnName, crate::reloc::CodeRef>;
+
+impl<D, T> CompiledFunction<D, T> {
+    pub fn map_name<N>(self, map: impl FnOnce(D) -> N) -> CompiledFunction<N, T> {
+        CompiledFunction {
+            name: map(self.name),
+            bytes: self.bytes,
+            relocs: self.relocs,
+            frame: self.frame,
+            exported: self.exported,
+        }
+    }
+
+    pub fn map_symbols<U>(self, mut map: impl FnMut(T) -> U) -> CompiledFunction<D, U> {
         CompiledFunction {
             name: self.name,
             bytes: self.bytes,

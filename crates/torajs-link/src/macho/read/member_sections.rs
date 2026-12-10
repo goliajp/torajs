@@ -204,7 +204,7 @@ pub(crate) fn section_info(bytes: &[u8], sec: usize, section_index: u8) -> Membe
 mod tests {
     use super::*;
     use crate::macho::read::archive::{AR_HEADER_SIZE, AR_MAGIC};
-    use torajs_codegen::CompiledFunction;
+    use crate::symbol::lt::CompiledFunction;
     use torajs_codegen::frame::FrameLayout;
 
     const RET_BYTES: [u8; 4] = [0xC0, 0x03, 0x5F, 0xD6];
@@ -230,7 +230,7 @@ mod tests {
 
     fn fn_leaf(name: &str) -> CompiledFunction {
         CompiledFunction {
-            name: name.into(),
+            name: crate::symbol::test_function(name),
             bytes: RET_BYTES.to_vec(),
             relocs: Vec::new(),
             frame: FrameLayout::leaf_no_spill(),
@@ -252,7 +252,7 @@ mod tests {
     #[test]
     fn returns_text_for_leaf_member() {
         let foo = fn_leaf("_foo");
-        let obj = torajs_obj::write_object(std::slice::from_ref(&foo));
+        let obj = crate::symbol::write_test_object(std::slice::from_ref(&foo));
         let archive = build_short_name_archive("a.o", &obj);
         let members = crate::macho::read::archive::parse_archive(&archive).unwrap();
         let sections = collect_member_sections(&members[0]).expect("walk leaf member");
@@ -290,7 +290,7 @@ mod tests {
     fn indexes_are_contiguous() {
         let a = fn_leaf("_a");
         let b = fn_leaf("_b");
-        let obj = torajs_obj::write_object(&[a, b]);
+        let obj = crate::symbol::write_test_object(&[a, b]);
         let archive = build_short_name_archive("ab.o", &obj);
         let members = crate::macho::read::archive::parse_archive(&archive).unwrap();
         let sections = collect_member_sections(&members[0]).expect("walk");
@@ -307,7 +307,7 @@ mod tests {
     fn text_section_flags_match_torajs_obj_canonical() {
         use torajs_macho::{S_ATTR_PURE_INSTRUCTIONS, S_ATTR_SOME_INSTRUCTIONS, S_REGULAR};
         let foo = fn_leaf("_foo");
-        let obj = torajs_obj::write_object(std::slice::from_ref(&foo));
+        let obj = crate::symbol::write_test_object(std::slice::from_ref(&foo));
         let archive = build_short_name_archive("a.o", &obj);
         let members = crate::macho::read::archive::parse_archive(&archive).unwrap();
         let sections = collect_member_sections(&members[0]).expect("walk");

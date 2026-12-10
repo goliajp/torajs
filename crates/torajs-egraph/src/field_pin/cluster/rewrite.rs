@@ -16,6 +16,7 @@ use super::{aliases, passes_own, words};
 /// what `body` did.
 pub(super) fn entry(member: &Function, body: FuncId) -> Function {
     let mut f = Function::new(member.name.clone(), member.ret);
+    f.local = member.local;
     let params: Vec<Operand> = (member.params.iter())
         .map(|p| {
             let name = member.values[p.0 as usize].name.clone();

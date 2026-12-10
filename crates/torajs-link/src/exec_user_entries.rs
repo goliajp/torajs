@@ -20,7 +20,7 @@ pub enum UserStringKind {
 /// [`UserStringKind`].
 #[derive(Debug, Clone)]
 pub struct UserStringEntry {
-    pub sym: String,
+    pub sym: crate::symbol::Definition,
     /// Latin-1: 1 B / code unit; UTF-16: 2 B / unit LE.
     pub bytes: Vec<u8>,
     /// Drives `STR_FLAG_IS_LATIN1` (ignored when `kind = RawBytes`).
@@ -35,7 +35,7 @@ pub struct UserStringEntry {
     /// are exactly the ones already sitting behind `__torajs_str_lit_<i>`'s
     /// header, so the alias points into that entry instead of a
     /// second copy of the payload. `StaticStr` only.
-    pub payload_alias: Option<String>,
+    pub payload_alias: Option<crate::symbol::Definition>,
 }
 
 /// SD-4c-prereq+e7 / r506 — one `[N x i64]` vtable. `sym` is what
@@ -44,8 +44,8 @@ pub struct UserStringEntry {
 /// the dispatch adds the table base back.
 #[derive(Debug, Clone)]
 pub struct UserVtableEntry {
-    pub sym: String,
-    pub slot_syms: Vec<Option<String>>,
+    pub sym: crate::symbol::Definition,
+    pub slot_fids: Vec<Option<torajs_codegen::FuncId>>,
 }
 
 /// Fn-name registry Phase 2 Step 3b.2 — one row of the
@@ -54,7 +54,7 @@ pub struct UserVtableEntry {
 /// `__torajs_fn_print_inline` can binary-search a fn_addr into a
 /// `[Function: <name>]` print.
 ///
-/// `fn_addr_sym` is `__torajs_fn_<fid>` — the same alias codegen's
+/// The function ID selects the same address alias codegen's
 /// `FnAddr` targets. Resolves to the user fn's body vaddr
 /// (`fn_vaddrs[fid]`) at link time.
 ///
@@ -68,8 +68,8 @@ pub struct UserVtableEntry {
 /// chain-fixup-encoded `u64`s in the rodata entry.
 #[derive(Debug, Clone)]
 pub struct UserFnNameEntry {
-    pub fn_addr_sym: String,
-    pub name_ptr_sym: String,
+    pub func_id: torajs_codegen::FuncId,
+    pub name_ptr_sym: crate::symbol::Symbol,
     pub name_len: u32,
     /// ES-spec `Function.length` (chunk 716) — emitted into the
     /// entry's former `_pad: u32` slot.
@@ -79,7 +79,7 @@ pub struct UserFnNameEntry {
     /// same channel as `name_ptr_sym`). `None` emits a NULL
     /// `src_ptr` slot (no chain fixup) — synthesized decls with no
     /// user-written source.
-    pub src_ptr_sym: Option<String>,
+    pub src_ptr_sym: Option<crate::symbol::Symbol>,
     /// ES `String.length` of the erased source; 0 when
     /// `src_ptr_sym` is `None`.
     pub src_len: u32,
@@ -102,7 +102,7 @@ pub struct UserClassNameEntry {
     /// payload's vaddr (no 16-byte Str header). cmd_build.rs's
     /// SSA bridge interns each `ssa::ClassLayoutMeta.class_name`
     /// into `LinkConfig.strings` and records the resulting sid here.
-    pub name_ptr_sym: String,
+    pub name_ptr_sym: crate::symbol::Symbol,
     /// Byte length of the utf-8 name payload. Lives in the
     /// `name_len: u32` field (NOT a chain-fixup target).
     pub name_len: u32,
@@ -225,7 +225,7 @@ pub struct UserBakedRegexEntry {
 #[derive(Debug, Clone)]
 pub struct UserDataGlobalEntry {
     /// Codegen `Page21/PageOff12` target — matches `DataGlobal.name`.
-    pub sym: String,
+    pub sym: crate::symbol::Definition,
     /// I64/F64/ptr=8, I32=4, Bool=1.
     pub size: u32,
     /// 0=byte, 2=u32, 3=u64.

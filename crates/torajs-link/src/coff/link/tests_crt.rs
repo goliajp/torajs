@@ -106,7 +106,7 @@ impl Linked {
         let (bytes, relocs) = crt::code_of(name);
         let at = self.va(name);
         let mut image = self.bytes(at, bytes.len()).to_vec();
-        for &(site, t) in relocs {
+        for &(site, t) in &relocs {
             assert_eq!(self.rel32(at + u64::from(site)), target(t), "{name} -> {t}");
             image[site as usize..site as usize + 4].fill(0);
         }

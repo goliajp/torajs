@@ -174,7 +174,7 @@ pub fn place<'a>(cfg: &LinkConfig<Elf64>, pool: &Pool<'a>, live: &Live<'a>) -> L
     let ro = place_ro(cfg, pool, live, &text, &mut sections);
     let rw = place_rw(cfg, pool, live, has_tls, (&text, &ro), &mut sections);
     let mut syms = ro.tables.syms.clone();
-    syms.extend(rw.syms);
+    syms.merge(rw.syms);
     Layout {
         text_vaddr: text.vaddr,
         ro_vaddr: ro.vaddr,
@@ -270,7 +270,7 @@ pub(super) fn dump(pool: &Pool<'_>, live: &Live<'_>, layout: &Layout<'_>) {
             String::from_utf8_lossy(s.name)
         );
     }
-    for (name, v) in &layout.syms {
+    for (name, v) in layout.syms.iter() {
         eprintln!("{v:#x} sym {name}");
     }
     for (i, v) in layout.fn_vaddrs.iter().enumerate() {

@@ -15,7 +15,6 @@ use super::ro::RoPart;
 use super::{Placed, Seg, TextPart, TlsInfo, align_up, place_kind, tls_align};
 use crate::elf::link::pool::Pool;
 use crate::elf::link::reach::Live;
-use crate::elf::link::start::AUXV_SYM;
 use crate::elf::read::member_obj::ElfMachine;
 use crate::format::{Elf64, ObjectFormat};
 use crate::link_config::LinkConfig;
@@ -83,7 +82,10 @@ pub(super) fn place_rw<'a>(
     let auxv_vaddr = vaddr + align_up(cur, 8);
     let mut syms = SymTable::new();
     apply_user_data_global_overrides(&data_globals, &mut syms);
-    syms.insert(AUXV_SYM.into(), auxv_vaddr);
+    syms.define(
+        crate::resolve::Defined::Linker(crate::symbol::LinkerOwn::ElfAuxv),
+        auxv_vaddr,
+    );
     RwPart {
         vaddr,
         file_len,

@@ -249,7 +249,7 @@ pub fn link_pe_config(cfg: &LinkConfig<Pe>) -> Result<Vec<u8>, PeLinkError> {
     let input = PeLinkInput {
         objects: vec![("program", &program)],
         libs: PeLibs::Image(&cfg.image),
-        entry: &cfg.entry,
+        entry: cfg.entry.spelled(),
         crt_start: true,
     };
     link_pe_with_defs(&input, definitions.map(|records| (cfg, records)))?

@@ -27,7 +27,7 @@ fn shown_of(src: &str, name: &str) -> Vec<(u32, u32)> {
         .filter(|e| {
             strings
                 .iter()
-                .any(|s| s.sym == e.name_ptr_sym && s.bytes == name.as_bytes())
+                .any(|s| *s.sym.symbol() == e.name_ptr_sym && s.bytes == name.as_bytes())
         })
         .map(|e| e.shown)
         .collect()

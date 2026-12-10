@@ -13,7 +13,6 @@
 //! crate (as `force_emit_derive` names the table globals).
 
 use crate::dead_strip_elide::Guard;
-use crate::format::respell_all;
 use crate::link_config::UserClassLayoutEntry;
 
 /// The one runtime reader of a class-method row's twin slot, in
@@ -50,10 +49,13 @@ impl Columns {
     }
     /// The twin and the adapter column's evidence, spelled with the
     /// format's C symbol prefix `prefix`.
-    pub(crate) fn guards(prefix: &str) -> [Guard; 2] {
+    pub(crate) fn guards<F: crate::format::ObjectFormat>() -> [Guard; 2] {
+        let c = |&m: &&'static str| {
+            crate::symbol::c_symbol_static::<F>(crate::symbol::MachoName::literal(m))
+        };
         [
-            Guard::Symbols(respell_all(prefix, &[TWIN_READER])),
-            Guard::Symbols(respell_all(prefix, &ADAPTER_READERS)),
+            Guard::Symbols([TWIN_READER].iter().map(c).collect()),
+            Guard::Symbols(ADAPTER_READERS.iter().map(c).collect()),
         ]
     }
 }

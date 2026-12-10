@@ -220,11 +220,11 @@ fn name16_eq(slot: &[u8], name: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use torajs_codegen::CompiledFunction;
+    use crate::symbol::lt::CompiledFunction;
+    use crate::symbol::lt::{CallTarget, Reloc, RelocKind};
+    use crate::symbol::write_test_object as write_object;
     use torajs_codegen::frame::FrameLayout;
-    use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
     use torajs_macho::{ARM64_RELOC_BRANCH26, ARM64_RELOC_PAGE21};
-    use torajs_obj::write_object;
 
     const BL_PLACEHOLDER: [u8; 4] = [0x00, 0x00, 0x00, 0x94];
     const RET_BYTES: [u8; 4] = [0xC0, 0x03, 0x5F, 0xD6];
@@ -257,12 +257,12 @@ mod tests {
         bytes.extend_from_slice(&BL_PLACEHOLDER);
         bytes.extend_from_slice(&RET_BYTES);
         CompiledFunction {
-            name: "_foo".into(),
+            name: crate::symbol::test_function("_foo"),
             bytes,
             relocs: vec![Reloc {
                 byte_offset: 0,
                 kind: RelocKind::CallSite {
-                    target: CallTarget::Extern("_bar".into()),
+                    target: CallTarget::Extern(crate::symbol::test_symbol("_bar")),
                 },
             }],
             frame: FrameLayout::leaf_no_spill(),
@@ -273,7 +273,7 @@ mod tests {
     /// Leaf fn — no relocs.
     fn fn_leaf(name: &str) -> CompiledFunction {
         CompiledFunction {
-            name: name.into(),
+            name: crate::symbol::test_function(name),
             bytes: RET_BYTES.to_vec(),
             relocs: Vec::new(),
             frame: FrameLayout::leaf_no_spill(),
@@ -318,19 +318,19 @@ mod tests {
         bytes.extend_from_slice(&BL_PLACEHOLDER);
         bytes.extend_from_slice(&RET_BYTES);
         let foo = CompiledFunction {
-            name: "_foo".into(),
+            name: crate::symbol::test_function("_foo"),
             bytes,
             relocs: vec![
                 Reloc {
                     byte_offset: 0,
                     kind: RelocKind::CallSite {
-                        target: CallTarget::Extern("_bar".into()),
+                        target: CallTarget::Extern(crate::symbol::test_symbol("_bar")),
                     },
                 },
                 Reloc {
                     byte_offset: 4,
                     kind: RelocKind::CallSite {
-                        target: CallTarget::Extern("_baz".into()),
+                        target: CallTarget::Extern(crate::symbol::test_symbol("_baz")),
                     },
                 },
             ],

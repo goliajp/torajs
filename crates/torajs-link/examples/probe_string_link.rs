@@ -11,11 +11,13 @@
 //!
 //! Run: `cargo run --release -p torajs-link --example probe_string_link`
 
+use torajs_link::symbol::{ProgramName, c_symbol, entry, program_symbol};
+
 use std::fs;
 
-use torajs_codegen::CompiledFunction;
 use torajs_codegen::frame::FrameLayout;
-use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
+use torajs_link::symbol::lt::CompiledFunction;
+use torajs_link::symbol::lt::{CallTarget, Reloc, RelocKind};
 
 use torajs_link::link_config::{LinkConfig, UserStringEntry, UserStringKind};
 use torajs_link::link_to_exec_with_archives;
@@ -64,25 +66,25 @@ fn build_main() -> CompiledFunction {
     bytes.extend_from_slice(&ret); // @36
 
     CompiledFunction {
-        name: "_main".into(),
+        name: entry::<torajs_link::format::MachO>(),
         bytes,
         relocs: vec![
             Reloc {
                 byte_offset: 4,
                 kind: RelocKind::Page21 {
-                    target_sym: "__torajs_str_lit_0".into(),
+                    target_sym: program_symbol(ProgramName::StrLit(0)).into_symbol(),
                 },
             },
             Reloc {
                 byte_offset: 8,
                 kind: RelocKind::PageOff12 {
-                    target_sym: "__torajs_str_lit_0".into(),
+                    target_sym: program_symbol(ProgramName::StrLit(0)).into_symbol(),
                 },
             },
             Reloc {
                 byte_offset: 24,
                 kind: RelocKind::CallSite {
-                    target: CallTarget::Extern("_write".into()),
+                    target: CallTarget::Extern(c_symbol::<torajs_link::format::MachO>("write")),
                 },
             },
         ],
@@ -97,7 +99,7 @@ fn main() {
         format: torajs_link::format::MachO::ARM64,
         user_loops: Default::default(),
         funcs: vec![main_cf],
-        entry: "_main".into(),
+        entry: entry::<torajs_link::format::MachO>().into_symbol(),
         sym_table: SymTable::new(),
         codesign_ident: "tora".into(),
         dead_strip: false,
@@ -106,7 +108,7 @@ fn main() {
         guarded_stubs: Vec::new(),
         image: torajs_rtimage::image::build(&[]).unwrap().into(),
         strings: vec![UserStringEntry {
-            sym: "__torajs_str_lit_0".into(),
+            sym: program_symbol(ProgramName::StrLit(0)),
             bytes: b"hello".to_vec(),
             is_latin1: true,
             length: 5,

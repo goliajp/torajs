@@ -1,7 +1,8 @@
 use std::collections::HashMap;
 
-use torajs_codegen::reloc::{CallTarget, RelocKind};
-use torajs_core::ssa::{FuncId, Function, Module, Type};
+use torajs_core::ssa::{DataGlobal, DataGlobalKind, FuncId, Function, Module, Type};
+use torajs_link::symbol::lt::{CallTarget, RelocKind};
+use torajs_link::symbol::{ProgramName as LinkName, SsaName, program_symbol};
 use torajs_unit as fmt;
 use torajs_unit::{FunctionRow, RelocRow, UnitView};
 
@@ -126,7 +127,6 @@ fn relocations_read_in_the_program_s_terms() {
             })
             .collect::<Vec<_>>()
     };
-    let sym = |s: &str| s.to_string();
     let spelled =
         |kinds: Vec<RelocKind>| kinds.iter().map(|k| format!("{k:?}")).collect::<Vec<_>>();
     assert_eq!(
@@ -136,28 +136,35 @@ fn relocations_read_in_the_program_s_terms() {
                 target: CallTarget::Func(FuncId(20))
             },
             RelocKind::Page21 {
-                target_sym: sym("__torajs_str_lit_1")
+                target_sym: program_symbol(LinkName::StrLit(1)).into_symbol()
             },
             RelocKind::PageOff12 {
-                target_sym: sym("__tm.error.76d2739757769147.__fncell_naked_x")
+                target_sym: program_symbol(LinkName::Data(SsaName::data(&DataGlobal {
+                    name: "__tm.error.76d2739757769147.__fncell_naked_x".into(),
+                    ty: Type::I64,
+                    kind: DataGlobalKind::Binding,
+                })))
+                .into_symbol()
             },
         ])
     );
     assert_eq!(
         all(1),
         spelled(vec![RelocKind::CallSite {
-            target: CallTarget::Extern(sym("___torajs_x"))
+            target: CallTarget::Extern(
+                torajs_link::symbol::c_symbol::<torajs_link::format::MachO>("__torajs_x")
+            )
         }])
     );
     assert_eq!(
         all(2),
         spelled(vec![RelocKind::AbsPtr64 {
-            target_sym: sym("__torajs_boxed_20")
+            target_sym: program_symbol(LinkName::BoxedEntry(20)).into_symbol()
         }])
     );
     // the string the unit added is the program's next, once
     assert_eq!(strings.added.len(), 1);
-    assert_eq!(strings.added[0].sym, "__torajs_str_lit_1");
+    assert_eq!(strings.added[0].sym.spelled(), "__torajs_str_lit_1");
 }
 
 /// A filled declaration's parameters are checked against the unit's
@@ -205,7 +212,8 @@ fn check_external_targets<F: torajs_link::format::ObjectFormat>(
 ) {
     use fmt::ProgramName;
     use fmt::RelocTarget::Program;
-    use torajs_codegen::{CompiledFunction, frame::FrameLayout};
+    use torajs_codegen::frame::FrameLayout;
+    use torajs_link::link_config::LinkFn;
 
     let f = Function::new("__new_A", Type::Void);
     let mut module = Module {
@@ -258,8 +266,11 @@ fn check_external_targets<F: torajs_link::format::ObjectFormat>(
     let bytes = unit.write();
     assert_eq!(UnitView::parse(&bytes).unwrap().to_unit(), unit);
     module.linked_unit = Some(bytes.into());
-    let mut funcs = vec![CompiledFunction {
-        name: "__new_A".into(),
+    let mut funcs = vec![LinkFn {
+        name: program_symbol(LinkName::Declared {
+            fid: 0,
+            c_name: "__new_A",
+        }),
         bytes: Vec::new(),
         relocs: Vec::new(),
         frame: FrameLayout::leaf_no_spill(),
@@ -280,7 +291,7 @@ fn check_external_targets<F: torajs_link::format::ObjectFormat>(
                 target: CallTarget::Extern(name),
             }
             | RelocKind::Page21 { target_sym: name }
-            | RelocKind::Pc32 { target_sym: name } => name.as_str(),
+            | RelocKind::Pc32 { target_sym: name } => name.spelled(),
             other => panic!("unexpected relocation {other:?}"),
         })
         .collect::<Vec<_>>();

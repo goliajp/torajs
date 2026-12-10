@@ -20,10 +20,12 @@
 //! fails the day a runtime crate calls a kernel itself, since the
 //! program's code would then no longer show every way in.
 
-use torajs_codegen::CompiledFunction;
 use torajs_codegen::frame::FrameLayout;
-use torajs_codegen::reloc::{CallTarget, RelocKind};
+use torajs_link::format::ObjectFormat;
 use torajs_link::link_config::{Guard, GuardedStub, StubCode};
+use torajs_link::symbol::lt::CompiledFunction;
+use torajs_link::symbol::lt::{CallTarget, RelocKind};
+use torajs_link::symbol::{MachoName, StandIn, Symbol, c_symbol_static, stand_in};
 use torajs_target::{Capability, CapabilitySet, Format, Target};
 use torajs_unit_build::back::glue::Glue;
 
@@ -31,53 +33,53 @@ use torajs_unit_build::back::glue::Glue;
 /// that refuses it. A socket's other kernels act on a handle only
 /// listen and connect (and their byte-stream twins) hand out, so
 /// refusing these refuses them.
-const KERNELS: [(Capability, &str, &str); 9] = [
+const KERNELS: [(Capability, StandIn, MachoName); 9] = [
     (
         Capability::NetOut,
-        "__torajs_fetch_sync",
-        "__torajs_fetch_not_capable",
+        StandIn::__torajs_fetch_sync,
+        MachoName::literal("___torajs_fetch_not_capable"),
     ),
     // the refusal reads no argument, so it stands in for all three
     (
         Capability::NetOut,
-        "__torajs_fetch_abortable",
-        "__torajs_fetch_not_capable",
+        StandIn::__torajs_fetch_abortable,
+        MachoName::literal("___torajs_fetch_not_capable"),
     ),
     (
         Capability::NetOut,
-        "__torajs_fetch_response",
-        "__torajs_fetch_not_capable",
+        StandIn::__torajs_fetch_response,
+        MachoName::literal("___torajs_fetch_not_capable"),
     ),
     // no request was sent, so none is in flight to abort
     (
         Capability::NetOut,
-        "__torajs_fetch_abort",
-        "__torajs_fetch_abort_not_capable",
+        StandIn::__torajs_fetch_abort,
+        MachoName::literal("___torajs_fetch_abort_not_capable"),
     ),
     (
         Capability::NetOut,
-        "__torajs_fetch_body",
-        "__torajs_fetch_body_not_capable",
+        StandIn::__torajs_fetch_body,
+        MachoName::literal("___torajs_fetch_body_not_capable"),
     ),
     (
         Capability::NetListen,
-        "__torajs_net_listen",
-        "__torajs_net_not_capable",
+        StandIn::__torajs_net_listen,
+        MachoName::literal("___torajs_net_not_capable"),
     ),
     (
         Capability::NetOut,
-        "__torajs_net_connect",
-        "__torajs_net_not_capable",
+        StandIn::__torajs_net_connect,
+        MachoName::literal("___torajs_net_not_capable"),
     ),
     (
         Capability::NetListen,
-        "__torajs_net_stream_listen",
-        "__torajs_net_not_capable",
+        StandIn::__torajs_net_stream_listen,
+        MachoName::literal("___torajs_net_not_capable"),
     ),
     (
         Capability::NetOut,
-        "__torajs_net_stream_connect",
-        "__torajs_net_not_capable",
+        StandIn::__torajs_net_stream_connect,
+        MachoName::literal("___torajs_net_not_capable"),
     ),
 ];
 
@@ -145,7 +147,7 @@ pub(crate) fn format_places_stubs(deny: CapabilitySet, target: Target) -> Result
 }
 
 /// Whether some fn in `funcs` names `sym` in a reloc.
-fn named(funcs: &[CompiledFunction], sym: &str) -> bool {
+fn named(funcs: &[CompiledFunction], sym: &Symbol) -> bool {
     (funcs.iter().flat_map(|f| &f.relocs)).any(|r| match &r.kind {
         RelocKind::CallSite {
             target: CallTarget::Extern(name),
@@ -162,8 +164,7 @@ fn named(funcs: &[CompiledFunction], sym: &str) -> bool {
 /// user fns `funcs` name, its names spelled with the format's symbol
 /// prefix `p`: the instruction set's tail jump, so the arguments pass
 /// through to the refusal. Nothing denied, nothing scanned.
-pub(crate) fn deny_stubs<I: Glue>(
-    p: &str,
+pub(crate) fn deny_stubs<F: ObjectFormat, I: Glue>(
     deny: CapabilitySet,
     funcs: &[CompiledFunction],
 ) -> Vec<GuardedStub> {
@@ -171,22 +172,22 @@ pub(crate) fn deny_stubs<I: Glue>(
         return Vec::new();
     }
     (KERNELS.iter())
-        .map(|(c, kernel, refusal)| (c, [p, kernel].concat(), refusal))
-        .filter(|(c, kernel, _)| deny.contains(**c) && named(funcs, kernel))
-        .map(|(_, sym, refusal)| {
-            let (bytes, relocs) = I::tail_jump([p, refusal].concat());
+        .map(|(c, kernel, refusal)| (c, *kernel, c_symbol_static::<F>((*kernel).into()), refusal))
+        .filter(|(c, _, kernel, _)| deny.contains(**c) && named(funcs, kernel))
+        .map(|(_, kernel, _, refusal)| {
+            let (bytes, relocs) = I::tail_jump(c_symbol_static::<F>(*refusal));
             let code = StubCode {
                 bytes,
                 relocs,
                 frame: FrameLayout::leaf_no_spill(),
             };
-            GuardedStub::new(sym.into(), code, Guard::Symbols(Vec::new()))
+            GuardedStub::new(stand_in::<F>(kernel), code, Guard::Symbols(Vec::new()))
         })
         .collect()
 }
 
 /// The name `kind` reaches, if it names one.
-fn target_mut(kind: &mut RelocKind) -> Option<&mut String> {
+fn target_mut(kind: &mut RelocKind) -> Option<&mut Symbol> {
     match kind {
         RelocKind::CallSite {
             target: CallTarget::Extern(name),
@@ -202,12 +203,18 @@ fn target_mut(kind: &mut RelocKind) -> Option<&mut String> {
 /// [`deny_stubs`] for a runtime placed already: every reloc in the
 /// user fns `funcs` that names a kernel of a capability in `deny`
 /// names its refusal instead.
-pub(crate) fn retarget_denied(p: &str, deny: CapabilitySet, funcs: &mut [CompiledFunction]) {
+pub(crate) fn retarget_denied<F: ObjectFormat>(
+    deny: CapabilitySet,
+    funcs: &mut [CompiledFunction],
+) {
     if deny.is_empty() {
         return;
     }
     for (_, kernel, refusal) in KERNELS.iter().filter(|(c, _, _)| deny.contains(*c)) {
-        let (kernel, refusal) = ([p, kernel].concat(), [p, refusal].concat());
+        let (kernel, refusal) = (
+            c_symbol_static::<F>((*kernel).into()),
+            c_symbol_static::<F>(*refusal),
+        );
         for r in funcs.iter_mut().flat_map(|f| &mut f.relocs) {
             if let Some(t) = target_mut(&mut r.kind)
                 && *t == kernel
@@ -222,7 +229,7 @@ pub(crate) fn retarget_denied(p: &str, deny: CapabilitySet, funcs: &mut [Compile
 mod tests {
     use super::*;
     use torajs_codegen::isa::{Arm64, X86_64};
-    use torajs_codegen::reloc::Reloc;
+    use torajs_link::symbol::lt::Reloc;
 
     fn args(list: &[&str]) -> Vec<String> {
         list.iter().map(|s| s.to_string()).collect()
@@ -270,12 +277,14 @@ mod tests {
 
     fn caller_of(sym: &str) -> Vec<CompiledFunction> {
         vec![CompiledFunction {
-            name: "_main_user".to_string(),
+            name: torajs_unit_build::back::synthesize::user_main(),
             bytes: vec![0; 4],
             relocs: vec![Reloc {
                 byte_offset: 0,
                 kind: RelocKind::CallSite {
-                    target: CallTarget::Extern(sym.to_string()),
+                    target: CallTarget::Extern(torajs_link::symbol::c_symbol::<
+                        torajs_link::format::Elf64,
+                    >(sym)),
                 },
             }],
             frame: FrameLayout::leaf_no_spill(),
@@ -286,28 +295,37 @@ mod tests {
     #[test]
     fn nothing_denied_or_nothing_called_offers_no_stub() {
         let calls = caller_of("___torajs_fetch_sync");
-        assert!(deny_stubs::<Arm64>("_", CapabilitySet::empty(), &calls).is_empty());
+        assert!(
+            deny_stubs::<torajs_link::format::MachO, Arm64>(CapabilitySet::empty(), &calls)
+                .is_empty()
+        );
         let other = CapabilitySet::all().difference(DENY_NET);
-        assert!(deny_stubs::<Arm64>("_", other, &calls).is_empty());
+        assert!(deny_stubs::<torajs_link::format::MachO, Arm64>(other, &calls).is_empty());
         let elsewhere = caller_of("___torajs_str_concat");
-        assert!(deny_stubs::<Arm64>("_", DENY_NET, &elsewhere).is_empty());
+        assert!(deny_stubs::<torajs_link::format::MachO, Arm64>(DENY_NET, &elsewhere).is_empty());
     }
 
     #[test]
     fn a_denied_kernel_branches_to_its_refusal() {
-        let stubs = deny_stubs::<Arm64>("_", DENY_NET, &caller_of("___torajs_fetch_sync"));
+        let stubs = deny_stubs::<torajs_link::format::MachO, Arm64>(
+            DENY_NET,
+            &caller_of("___torajs_fetch_sync"),
+        );
         assert_eq!(stubs.len(), 1);
         let s = &stubs[0];
-        assert_eq!(s.sym, "___torajs_fetch_sync");
+        assert_eq!(s.sym.spelled(), "___torajs_fetch_sync");
         assert_eq!(s.code.bytes, [0x00, 0x00, 0x00, 0x14]);
         assert!(matches!(&*s.guard, Guard::Symbols(v) if v.is_empty()));
         assert!(matches!(
             &s.code.relocs[..],
             [Reloc { byte_offset: 0, kind: RelocKind::CallSite { target: CallTarget::Extern(t) } }]
-                if t == "___torajs_fetch_not_capable"
+                if t.spelled() == "___torajs_fetch_not_capable"
         ));
         // x86-64: `jmp rel32`, its field after the opcode holding the -4 addend
-        let s = &deny_stubs::<X86_64>("", DENY_NET, &caller_of("__torajs_fetch_sync"))[0];
+        let s = &deny_stubs::<torajs_link::format::Elf64, X86_64>(
+            DENY_NET,
+            &caller_of("__torajs_fetch_sync"),
+        )[0];
         assert_eq!(s.code.bytes, [0xE9, 0xFC, 0xFF, 0xFF, 0xFF]);
         assert!(matches!(&s.code.relocs[..], [Reloc { byte_offset: 1, .. }]));
     }
@@ -315,14 +333,31 @@ mod tests {
     #[test]
     fn a_placed_runtime_calls_the_refusal_only_when_denied() {
         let mut calls = caller_of("___torajs_fetch_sync");
-        retarget_denied("_", CapabilitySet::all().difference(DENY_NET), &mut calls);
-        assert!(named(&calls, "___torajs_fetch_sync"));
-        retarget_denied("_", DENY_NET, &mut calls);
-        assert!(!named(&calls, "___torajs_fetch_sync"));
-        assert!(named(&calls, "___torajs_fetch_not_capable"));
+        retarget_denied::<torajs_link::format::MachO>(
+            CapabilitySet::all().difference(DENY_NET),
+            &mut calls,
+        );
+        assert!(named(
+            &calls,
+            &torajs_link::symbol::c_symbol::<torajs_link::format::Elf64>("___torajs_fetch_sync")
+        ));
+        retarget_denied::<torajs_link::format::MachO>(DENY_NET, &mut calls);
+        assert!(!named(
+            &calls,
+            &torajs_link::symbol::c_symbol::<torajs_link::format::Elf64>("___torajs_fetch_sync")
+        ));
+        assert!(named(
+            &calls,
+            &torajs_link::symbol::c_symbol::<torajs_link::format::Elf64>(
+                "___torajs_fetch_not_capable"
+            )
+        ));
         let mut elsewhere = caller_of("___torajs_str_concat");
-        retarget_denied("_", DENY_NET, &mut elsewhere);
-        assert!(named(&elsewhere, "___torajs_str_concat"));
+        retarget_denied::<torajs_link::format::MachO>(DENY_NET, &mut elsewhere);
+        assert!(named(
+            &elsewhere,
+            &torajs_link::symbol::c_symbol::<torajs_link::format::Elf64>("___torajs_str_concat")
+        ));
     }
 
     /// Every source file under `dir`, recursively.
@@ -344,7 +379,7 @@ mod tests {
     #[test]
     fn only_the_program_calls_a_kernel() {
         let allowed = ["torajs-core", "torajs-cli", "torajs-fetch", "torajs-net-rt"];
-        let callers = naming(&allowed, &KERNELS.map(|(_, k, _)| k));
+        let callers = naming(&allowed, &KERNELS.map(|(_, kernel, _)| kernel.c_name()));
         assert!(
             callers.is_empty(),
             "a runtime crate names a host kernel: {callers:?}"
@@ -384,8 +419,10 @@ mod tests {
         let kernels = ["___torajs_net_listen", "___torajs_net_connect"];
         let calls: Vec<_> = kernels.iter().flat_map(|k| caller_of(k)).collect();
         let refused = |deny| {
-            let stubs = deny_stubs::<Arm64>("_", deny, &calls);
-            (stubs.iter()).map(|s| s.sym.clone()).collect::<Vec<_>>()
+            let stubs = deny_stubs::<torajs_link::format::MachO, Arm64>(deny, &calls);
+            (stubs.iter())
+                .map(|s| s.sym.spelled().to_string())
+                .collect::<Vec<_>>()
         };
         let listen = CapabilitySet::of(Capability::NetListen);
         assert_eq!(refused(listen), ["___torajs_net_listen"]);
@@ -393,10 +430,21 @@ mod tests {
         assert_eq!(refused(out), ["___torajs_net_connect"]);
         assert_eq!(refused(DENY_NET).len(), 2);
         let mut placed = calls.clone();
-        retarget_denied("_", listen, &mut placed);
-        assert!(!named(&placed, "___torajs_net_listen"));
-        assert!(named(&placed, "___torajs_net_connect"));
-        assert!(named(&placed, "___torajs_net_not_capable"));
+        retarget_denied::<torajs_link::format::MachO>(listen, &mut placed);
+        assert!(!named(
+            &placed,
+            &torajs_link::symbol::c_symbol::<torajs_link::format::Elf64>("___torajs_net_listen")
+        ));
+        assert!(named(
+            &placed,
+            &torajs_link::symbol::c_symbol::<torajs_link::format::Elf64>("___torajs_net_connect")
+        ));
+        assert!(named(
+            &placed,
+            &torajs_link::symbol::c_symbol::<torajs_link::format::Elf64>(
+                "___torajs_net_not_capable"
+            )
+        ));
     }
 
     /// The sources of every crate not in `allowed` that name any of
@@ -421,7 +469,22 @@ mod tests {
             .filter(|f| product(f))
             .filter(|f| {
                 let text = std::fs::read_to_string(f).unwrap();
-                syms.iter().any(|s| text.contains(s))
+                let is_roster = f.ends_with("torajs-link/src/symbol/stand_in.rs");
+                let mut in_roster = false;
+                text.lines().any(|line| {
+                    let trimmed = line.trim();
+                    if is_roster && trimmed == "stand_ins! {" {
+                        in_roster = true;
+                    } else if trimmed == "}" {
+                        in_roster = false;
+                    }
+                    // A stand-in declaration makes a name available; it has no call site.
+                    let roster_entry = in_roster
+                        && trimmed
+                            .strip_suffix(',')
+                            .is_some_and(|entry| syms.contains(&entry));
+                    !roster_entry && syms.iter().any(|symbol| line.contains(symbol))
+                })
             })
             .map(|f| f.display().to_string())
             .collect()

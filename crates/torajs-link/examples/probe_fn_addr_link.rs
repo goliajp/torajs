@@ -15,9 +15,10 @@
 
 use std::fs;
 
-use torajs_codegen::CompiledFunction;
 use torajs_codegen::frame::FrameLayout;
-use torajs_codegen::reloc::{Reloc, RelocKind};
+use torajs_link::symbol::lt::CompiledFunction;
+use torajs_link::symbol::lt::{Reloc, RelocKind};
+use torajs_link::symbol::{ProgramName, SsaName, entry, program_symbol};
 
 use torajs_link::link_config::LinkConfig;
 use torajs_link::link_to_exec_with_archives;
@@ -34,7 +35,13 @@ fn build_helper() -> CompiledFunction {
     bytes.extend_from_slice(&ret);
 
     CompiledFunction {
-        name: "_helper".into(),
+        name: program_symbol(ProgramName::Fn {
+            name: SsaName::function(&torajs_core::ssa::Function::new(
+                "_helper",
+                torajs_core::ssa::Type::I64,
+            )),
+            local: false,
+        }),
         bytes,
         relocs: Vec::new(),
         frame: FrameLayout::leaf_no_spill(),
@@ -69,19 +76,19 @@ fn build_main() -> CompiledFunction {
     bytes.extend_from_slice(&ret); // @20
 
     CompiledFunction {
-        name: "_main".into(),
+        name: entry::<torajs_link::format::MachO>(),
         bytes,
         relocs: vec![
             Reloc {
                 byte_offset: 4,
                 kind: RelocKind::Page21 {
-                    target_sym: "__torajs_fn_1".into(),
+                    target_sym: program_symbol(ProgramName::FnAddr(1)).into_symbol(),
                 },
             },
             Reloc {
                 byte_offset: 8,
                 kind: RelocKind::PageOff12 {
-                    target_sym: "__torajs_fn_1".into(),
+                    target_sym: program_symbol(ProgramName::FnAddr(1)).into_symbol(),
                 },
             },
         ],
@@ -95,7 +102,7 @@ fn main() {
         format: torajs_link::format::MachO::ARM64,
         user_loops: Default::default(),
         funcs: vec![build_main(), build_helper()],
-        entry: "_main".into(),
+        entry: entry::<torajs_link::format::MachO>().into_symbol(),
         sym_table: SymTable::new(),
         codesign_ident: "tora".into(),
         dead_strip: false,

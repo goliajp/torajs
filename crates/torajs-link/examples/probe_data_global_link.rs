@@ -12,11 +12,13 @@
 //!
 //! Run: `cargo run --release -p torajs-link --example probe_data_global_link`
 
+use torajs_link::symbol::{ProgramName, SsaName, c_symbol, entry, program_symbol};
+
 use std::fs;
 
-use torajs_codegen::CompiledFunction;
 use torajs_codegen::frame::FrameLayout;
-use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
+use torajs_link::symbol::lt::CompiledFunction;
+use torajs_link::symbol::lt::{CallTarget, Reloc, RelocKind};
 
 use torajs_link::link_config::{LinkConfig, UserDataGlobalEntry};
 use torajs_link::link_to_exec_with_archives;
@@ -42,6 +44,14 @@ use torajs_link::resolve::SymTable;
 ///
 /// We use a libSystem call to force the has_dyld path; we save X0 on
 /// the stack across the call to keep our 42 in the return register.
+fn global_x() -> torajs_core::ssa::DataGlobal {
+    torajs_core::ssa::DataGlobal {
+        name: "global_x".into(),
+        ty: torajs_core::ssa::Type::I64,
+        kind: torajs_core::ssa::DataGlobalKind::Binding,
+    }
+}
+
 fn build_main() -> CompiledFunction {
     // stp x29, x30, [sp, #-32]!  - reserve 32 B (16 for FP/LR, 16 for x0 spill)
     let stp_pre_32: [u8; 4] = [0xFD, 0x7B, 0xBE, 0xA9]; // 0xA9BE7BFD
@@ -76,25 +86,27 @@ fn build_main() -> CompiledFunction {
     bytes.extend_from_slice(&ret); // @40
 
     CompiledFunction {
-        name: "_main".into(),
+        name: entry::<torajs_link::format::MachO>(),
         bytes,
         relocs: vec![
             Reloc {
                 byte_offset: 4,
                 kind: RelocKind::Page21 {
-                    target_sym: "global_x".into(),
+                    target_sym: program_symbol(ProgramName::Data(SsaName::data(&global_x())))
+                        .into_symbol(),
                 },
             },
             Reloc {
                 byte_offset: 8,
                 kind: RelocKind::PageOff12 {
-                    target_sym: "global_x".into(),
+                    target_sym: program_symbol(ProgramName::Data(SsaName::data(&global_x())))
+                        .into_symbol(),
                 },
             },
             Reloc {
                 byte_offset: 28,
                 kind: RelocKind::CallSite {
-                    target: CallTarget::Extern("_getpid".into()),
+                    target: CallTarget::Extern(c_symbol::<torajs_link::format::MachO>("getpid")),
                 },
             },
         ],
@@ -108,7 +120,7 @@ fn main() {
         format: torajs_link::format::MachO::ARM64,
         user_loops: Default::default(),
         funcs: vec![build_main()],
-        entry: "_main".into(),
+        entry: entry::<torajs_link::format::MachO>().into_symbol(),
         sym_table: SymTable::new(),
         codesign_ident: "tora".into(),
         dead_strip: false,
@@ -118,7 +130,7 @@ fn main() {
         image: torajs_rtimage::image::build(&[]).unwrap().into(),
         strings: Vec::new(),
         data_globals: vec![UserDataGlobalEntry {
-            sym: "global_x".into(),
+            sym: program_symbol(ProgramName::Data(SsaName::data(&global_x()))),
             size: 8,
             align_log2: 3,
         }],

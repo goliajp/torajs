@@ -13,7 +13,7 @@
 //! every program carries about a thousand user fns).
 
 use crate::resolve::SymIndex;
-use torajs_codegen::CompiledFunction;
+use crate::symbol::lt::CompiledFunction;
 
 /// The two alias namespaces codegen takes a user fn's address
 /// under: `FnAddr` → `__torajs_fn_<i>`; `BoxedEntryAddr` (a closure
@@ -72,7 +72,11 @@ pub fn register_user_fn_syms<'s>(
         "funcs and fn_vaddrs must zip 1:1"
     );
     for (f, vaddr) in funcs.iter().zip(fn_vaddrs) {
-        sym_table.insert(&f.name, *vaddr);
+        sym_table.define(
+            crate::resolve::Defined::Ours(&f.name),
+            *vaddr,
+            crate::resolve::Dup::Replace,
+        );
     }
 }
 
@@ -96,8 +100,8 @@ mod tests {
     use crate::format::{MachO, ObjectFormat};
     use crate::link_config::LinkConfig;
     use crate::macho::read::archive::{AR_HEADER_SIZE, AR_MAGIC};
+    use crate::symbol::lt::{CallTarget, Reloc, RelocKind};
     use torajs_codegen::isa::Arm64;
-    use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
     use torajs_core::ssa::{
         BinOp, Block, BlockId, Function, Inst, InstKind, Operand, Terminator, Type, ValueId,
         ValueInfo,
@@ -167,7 +171,7 @@ mod tests {
             relocs.push(Reloc {
                 byte_offset: bytes.len() as u32,
                 kind: RelocKind::CallSite {
-                    target: CallTarget::Extern((*e).into()),
+                    target: CallTarget::Extern(crate::symbol::test_symbol(e)),
                 },
             });
             bytes.extend_from_slice(&bl);
@@ -175,7 +179,7 @@ mod tests {
         bytes.extend_from_slice(&ldp);
         bytes.extend_from_slice(&ret);
         CompiledFunction {
-            name: name.into(),
+            name: crate::symbol::test_function(name),
             bytes,
             relocs,
             frame: FrameLayout::leaf_no_spill(),
@@ -188,7 +192,7 @@ mod tests {
             format: MachO::ARM64,
             user_loops: Default::default(),
             funcs,
-            entry: "_main".into(),
+            entry: crate::symbol::test_symbol("_main"),
             sym_table: SymTable::new(),
             codesign_ident: "tora".into(),
             dead_strip: false,
@@ -231,7 +235,7 @@ mod tests {
         let seam = fn_calls_externs("_probe_seam", &["_probe_arm"]);
         let seam_a = build_short_name_archive(
             "seam.o",
-            &torajs_obj::write_object(std::slice::from_ref(&seam)),
+            &crate::symbol::write_test_object(std::slice::from_ref(&seam)),
         );
         let default_arm = Arm64::compile_function(&make_ret_const_fn("_probe_arm", 7));
         let default_a = build_short_name_archive(
@@ -240,7 +244,7 @@ mod tests {
         );
 
         let main_cf = fn_calls_externs("_main", &["_probe_seam"]);
-        let user_arm = Arm64::compile_function(&make_ret_const_fn("_probe_arm", 42));
+        let user_arm = crate::symbol::compile_test_function(&make_ret_const_fn("_probe_arm", 42));
         let cfg = probe_cfg(vec![main_cf, user_arm], vec![seam_a, default_a]);
 
         let bytes = crate::macho::write::archive_emit::link_to_exec_with_archives(&cfg)
@@ -275,7 +279,7 @@ mod tests {
         let seam = fn_calls_externs("_probe_seam", &["_probe_arm"]);
         let seam_a = build_short_name_archive(
             "seam.o",
-            &torajs_obj::write_object(std::slice::from_ref(&seam)),
+            &crate::symbol::write_test_object(std::slice::from_ref(&seam)),
         );
         let default_arm = Arm64::compile_function(&make_ret_const_fn("_probe_arm", 7));
         let other = Arm64::compile_function(&make_ret_const_fn("_probe_other", 9));
@@ -285,7 +289,7 @@ mod tests {
         // _main pulls BOTH the seam and (via _probe_other) the
         // default-arm member.
         let main_cf = fn_calls_externs("_main", &["_probe_seam", "_probe_other"]);
-        let user_arm = Arm64::compile_function(&make_ret_const_fn("_probe_arm", 42));
+        let user_arm = crate::symbol::compile_test_function(&make_ret_const_fn("_probe_arm", 42));
         let cfg = probe_cfg(vec![main_cf, user_arm], vec![seam_a, default_a]);
 
         let bytes = crate::macho::write::archive_emit::link_to_exec_with_archives(&cfg)

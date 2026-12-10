@@ -124,7 +124,8 @@ fn a_c_entry_and_its_body_get_one_entry_each() {
 fn each_distinct_unwind_info_is_written_once() {
     let calls = FrameLayout::from_alloca_bytes(0, true);
     let spills = FrameLayout::from_alloca_bytes(32, true);
-    let name = |n: &str| Target::Name(n.into());
+    let name =
+        |n: &str| Target::named(crate::symbol::RowName::Ours(&crate::symbol::test_symbol(n)));
     let mut t = FunctionTable::default();
     t.add(&name("a"), 0, &X86_64Win64::prologues(&calls, 10));
     t.add(

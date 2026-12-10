@@ -6,7 +6,7 @@ use std::fmt::Write;
 use crate::format::ObjectFormat;
 use crate::link_config::LinkConfig;
 use crate::program_tables::PointerTables;
-use crate::user_class_layouts_layout::{CLASS_LAYOUTS_SYM, N_CLASS_LAYOUTS_SYM};
+use crate::symbol::StandIn;
 use crate::user_data_globals_layout::UserDataGlobalsLayout;
 use crate::user_regex_baked_layout::OUTER_META_SIZE;
 use crate::user_strings_layout::{STR_HEADER_SIZE, UserStringsLayout};
@@ -62,7 +62,12 @@ pub(crate) fn functions<'a, F>(
         .zip(addresses)
         .filter(|(f, _)| !f.bytes.is_empty())
         .map(|(f, &vaddr)| {
-            PlacedDef::new(Kind::Function, f.name.as_str(), vaddr, f.bytes.len() as u64)
+            PlacedDef::new(
+                Kind::Function,
+                f.name.spelled(),
+                vaddr,
+                f.bytes.len() as u64,
+            )
         })
 }
 
@@ -70,7 +75,7 @@ pub(crate) fn data(layout: &UserDataGlobalsLayout) -> impl Iterator<Item = Place
     layout.entries.iter().map(|entry| {
         PlacedDef::new(
             Kind::Data,
-            entry.sym.as_str(),
+            entry.sym.spelled(),
             entry.vaddr,
             u64::from(entry.size),
         )
@@ -81,18 +86,22 @@ pub(crate) fn strings(layout: &UserStringsLayout) -> impl Iterator<Item = Placed
     layout.entries.iter().flat_map(|entry| {
         let storage = PlacedDef::new(
             Kind::String,
-            entry.sym.as_str(),
+            entry.sym.spelled(),
             entry.vaddr,
             u64::from(entry.payload_size),
         );
-        let alias = entry.payload_alias.as_deref().map(|name| {
-            PlacedDef::new(
-                Kind::String,
-                name,
-                entry.vaddr + u64::from(STR_HEADER_SIZE),
-                0,
-            )
-        });
+        let alias = entry
+            .payload_alias
+            .as_ref()
+            .map(|symbol| symbol.spelled())
+            .map(|name| {
+                PlacedDef::new(
+                    Kind::String,
+                    name,
+                    entry.vaddr + u64::from(STR_HEADER_SIZE),
+                    0,
+                )
+            });
         std::iter::once(storage).chain(alias)
     })
 }
@@ -101,7 +110,7 @@ pub(crate) fn vtables(layout: &UserVtablesLayout) -> impl Iterator<Item = Placed
     layout.entries.iter().map(|entry| {
         PlacedDef::new(
             Kind::Table,
-            entry.sym.as_str(),
+            entry.sym.spelled(),
             entry.vaddr,
             u64::from(entry.byte_size),
         )
@@ -119,24 +128,28 @@ pub(crate) fn pointers<F: ObjectFormat>(
             class_layouts.total_size,
             [
                 (
-                    CLASS_LAYOUTS_SYM,
+                    StandIn::__torajs_class_layouts,
                     class_layouts.outer_vaddr,
                     class_layouts.count_vaddr - class_layouts.outer_vaddr,
                 ),
-                (N_CLASS_LAYOUTS_SYM, class_layouts.count_vaddr, 4),
+                (
+                    StandIn::__torajs_n_class_layouts,
+                    class_layouts.count_vaddr,
+                    4,
+                ),
             ],
         ),
         (
             fn_names.total_size,
             [
                 (
-                    "__torajs_fn_name_table",
+                    StandIn::__torajs_fn_name_table,
                     fn_names.table_vaddr,
                     fn_names.entries.len() as u64
                         * u64::from(crate::fn_name_table_layout::ENTRY_SIZE),
                 ),
                 (
-                    "__torajs_fn_name_table_count",
+                    StandIn::__torajs_fn_name_table_count,
                     fn_names.count_vaddr,
                     u64::from(crate::fn_name_table_layout::COUNT_SIZE),
                 ),
@@ -146,13 +159,13 @@ pub(crate) fn pointers<F: ObjectFormat>(
             class_names.total_size,
             [
                 (
-                    "__torajs_class_name_table",
+                    StandIn::__torajs_class_name_table,
                     class_names.table_vaddr,
                     class_names.entries.len() as u64
                         * u64::from(crate::class_name_table_layout::ENTRY_SIZE),
                 ),
                 (
-                    "__torajs_n_class_names",
+                    StandIn::__torajs_n_class_names,
                     class_names.count_vaddr,
                     u64::from(crate::class_name_table_layout::COUNT_SIZE),
                 ),
@@ -163,11 +176,14 @@ pub(crate) fn pointers<F: ObjectFormat>(
         .into_iter()
         .filter(|(total, _)| *total != 0)
         .flat_map(|(_, definitions)| definitions)
-        .map(|(name, address, size)| PlacedDef::new(Kind::Table, F::c_symbol(name), address, size))
+        .map(|(name, address, size)| {
+            let name = crate::symbol::c_symbol_static::<F>(name.into()).into_spelled();
+            PlacedDef::new(Kind::Table, name, address, size)
+        })
         .chain(layout.regex.entries.iter().map(|entry| {
             PlacedDef::new(
                 Kind::Table,
-                entry.meta_sym.as_str(),
+                entry.meta_sym.spelled(),
                 entry.meta_vaddr,
                 u64::from(OUTER_META_SIZE),
             )

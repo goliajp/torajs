@@ -27,9 +27,9 @@
 //! hierarchy (`__torajs_proto_link_fresh` links a subclass prototype
 //! to its parent's) keeps every row as soon as any instance escapes.
 
-use torajs_codegen::CompiledFunction;
 use torajs_core::ssa::{ClassLayoutMeta, Module, reach};
 use torajs_link::format::ObjectFormat;
+use torajs_link::symbol::lt::CompiledFunction;
 
 use crate::back::glue::Glue;
 use crate::back::twin_rows_judge::Judgment;
@@ -37,11 +37,6 @@ use crate::back::twin_rows_judge::Judgment;
 /// The reject pad's fam id for a dropped twin column: the TypeError
 /// names a "class method twin".
 const TWIN_REJECT_FAM: u32 = 59;
-
-/// The stub a dropped twin column points at. The dot keeps it apart
-/// from every user fn name, and it is not exported, so only
-/// a row that points at it roots it for the link.
-const TWIN_REJECT_SYM: &str = "__torajs.twin_stripped";
 
 /// Per `module.class_layouts` row: `None` while its column stays, else
 /// the fn index its slots bake instead, for the adapter column and
@@ -79,7 +74,7 @@ pub(crate) fn replacements<F: ObjectFormat, I: Glue>(
     let stub = funcs.len() as u32;
     let (bytes, relocs) = crate::back::reject_stub::reject_stub_body::<F, I>(TWIN_REJECT_FAM);
     funcs.push(CompiledFunction {
-        name: TWIN_REJECT_SYM.into(),
+        name: torajs_link::symbol::program_symbol(torajs_link::symbol::ProgramName::TwinReject),
         bytes,
         relocs,
         frame: I::REJECT_FRAME,

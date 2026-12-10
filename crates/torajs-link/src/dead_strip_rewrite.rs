@@ -245,13 +245,13 @@ pub(crate) fn scan_load_commands(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use torajs_codegen::CompiledFunction;
+    use crate::symbol::lt::CompiledFunction;
     use torajs_codegen::frame::FrameLayout;
     use torajs_macho::{N_SECT, N_TYPE, NLIST_64_SIZE};
 
     fn leaf(name: &str, words: usize) -> CompiledFunction {
         CompiledFunction {
-            name: name.into(),
+            name: crate::symbol::test_function(name),
             bytes: [0xD5, 0x03, 0x20, 0x1F]
                 .repeat(words - 1)
                 .into_iter()
@@ -375,7 +375,7 @@ mod tests {
     #[test]
     fn dead_atom_length_does_not_move_later_runs() {
         let stripped = |dead_words: usize| {
-            let obj = torajs_obj::write_object(&[
+            let obj = crate::symbol::write_test_object(&[
                 leaf("_f0", 3),
                 leaf("_dead", dead_words),
                 leaf("_f2", 5),
@@ -395,7 +395,7 @@ mod tests {
     /// bytes: f0 0..12, f1 ..36, f2 ..44, f3 ..52, f4 ..60, f5 ..64,
     /// f6 64.., in a `__text` declared `1 << align`-aligned.
     fn packed_obj(align: u32) -> Vec<u8> {
-        let mut obj = torajs_obj::write_object(&[
+        let mut obj = crate::symbol::write_test_object(&[
             leaf("_f0", 32),
             leaf("_f1", 1),
             leaf("_f2", 1),

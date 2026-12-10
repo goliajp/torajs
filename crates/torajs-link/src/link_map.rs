@@ -257,10 +257,9 @@ mod tests {
     use crate::macho::read::archive::{AR_HEADER_SIZE, AR_MAGIC};
     use crate::macho::write::archive_emit::link_to_exec_with_archives;
     use crate::resolve::SymTable;
-    use torajs_codegen::CompiledFunction;
+    use crate::symbol::lt::CompiledFunction;
+    use crate::symbol::lt::{CallTarget, Reloc, RelocKind};
     use torajs_codegen::frame::FrameLayout;
-    use torajs_codegen::isa::Arm64;
-    use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
     use torajs_core::ssa::{
         BinOp, Block, BlockId, Function, Inst, InstKind, Operand, Terminator, Type, ValueId,
         ValueInfo,
@@ -268,7 +267,7 @@ mod tests {
 
     fn ret_7(name: &str) -> CompiledFunction {
         let v0 = ValueId(0);
-        Arm64::compile_function(&Function {
+        crate::symbol::compile_test_function(&Function {
             name: name.into(),
             params: Vec::new(),
             ret: Type::I64,
@@ -313,7 +312,7 @@ mod tests {
         let call = |byte_offset, target: &str| Reloc {
             byte_offset,
             kind: RelocKind::CallSite {
-                target: CallTarget::Extern(target.into()),
+                target: CallTarget::Extern(crate::symbol::test_symbol(target)),
             },
         };
         let words: [[u8; 4]; 5] = [
@@ -324,7 +323,7 @@ mod tests {
             [0xC0, 0x03, 0x5F, 0xD6],
         ];
         CompiledFunction {
-            name: "_main".into(),
+            name: crate::symbol::test_function("_main"),
             bytes: words.concat(),
             relocs: vec![call(4, "_foo"), call(8, "_malloc")],
             frame: FrameLayout::leaf_no_spill(),
@@ -338,12 +337,15 @@ mod tests {
     #[test]
     fn rows_tile_the_whole_file() {
         let foo = ret_7("_foo");
-        let archive = archive_of("a.o", &torajs_obj::write_object(std::slice::from_ref(&foo)));
+        let archive = archive_of(
+            "a.o",
+            &crate::symbol::write_test_object(std::slice::from_ref(&foo)),
+        );
         let cfg = LinkConfig {
             format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![main_calling_foo_and_malloc()],
-            entry: "_main".into(),
+            entry: crate::symbol::test_symbol("_main"),
             sym_table: SymTable::new(),
             codesign_ident: "tora".into(),
             dead_strip: false,
@@ -354,12 +356,12 @@ mod tests {
                 .unwrap()
                 .into(),
             strings: vec![UserStringEntry {
-                sym: "__torajs_str_lit_0".into(),
+                sym: crate::symbol::test_function("__torajs_str_lit_0"),
                 bytes: b"Point".to_vec(),
                 is_latin1: true,
                 length: 5,
                 kind: UserStringKind::StaticStr,
-                payload_alias: Some("__torajs_str_dyn_0".into()),
+                payload_alias: Some(crate::symbol::test_function("__torajs_str_dyn_0")),
             }],
             data_globals: Vec::new(),
             vtable_globals: Vec::new(),
@@ -377,7 +379,7 @@ mod tests {
         let merged = merge_archive_indexes(&cfg.image).expect("merge");
         let resolved: Vec<ResolvedFunction> = (cfg.funcs.iter().zip(&layout.fn_vaddrs))
             .map(|(f, &vaddr)| ResolvedFunction {
-                name: f.name.clone(),
+                name: f.name.to_string(),
                 vaddr,
                 bytes: f.bytes.clone(),
             })

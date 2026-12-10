@@ -241,19 +241,19 @@ pub(crate) fn symtab_name_error(e: MemberRelocApplyError, sym_index: usize) -> M
 mod tests {
     use crate::macho::read::archive::{ArMember, MemberSymtabError};
     use crate::macho::read::member_obj::{MemberObj, rd32};
-    use torajs_codegen::CompiledFunction;
+    use crate::symbol::lt::CompiledFunction;
     use torajs_codegen::frame::FrameLayout;
 
     #[test]
     fn a_short_symtab_command_is_reported_by_the_readers_of_the_table() {
         let f = CompiledFunction {
-            name: "_f".into(),
+            name: crate::symbol::test_function("_f"),
             bytes: vec![0xC0, 0x03, 0x5F, 0xD6],
             relocs: Vec::new(),
             frame: FrameLayout::leaf_no_spill(),
             exported: false,
         };
-        let mut bytes = torajs_obj::write_object(&[f]);
+        let mut bytes = crate::symbol::write_test_object(&[f]);
         let at = 184;
         assert_eq!(rd32(&bytes, at), torajs_macho::LC_SYMTAB);
         bytes[at + 4..at + 8].copy_from_slice(&16u32.to_le_bytes());

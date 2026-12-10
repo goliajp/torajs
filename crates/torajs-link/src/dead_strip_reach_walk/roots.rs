@@ -1,7 +1,7 @@
 //! The roots of one reach closure: the nodes the user fns' reloc
 //! targets make live, and the section-flag and no-dead-strip roots.
 
-use torajs_codegen::CompiledFunction;
+use crate::symbol::lt::CompiledFunction;
 use torajs_codegen::id_hash::HashMap;
 use torajs_macho::{
     S_ATTR_LIVE_SUPPORT, S_ATTR_NO_DEAD_STRIP, S_MOD_INIT_FUNC_POINTERS, S_TERM_FUNC_POINTERS,

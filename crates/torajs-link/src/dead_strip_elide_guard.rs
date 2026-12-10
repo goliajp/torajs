@@ -6,7 +6,6 @@ use torajs_codegen::id_hash::HashSet;
 
 use crate::dead_strip_elide::Guard;
 use crate::dead_strip_reach::{MemberReach, ReachResult, name_str};
-use crate::format::Spelled;
 
 /// A member key of the closure: `(archive_idx, member_idx)`.
 type Key = (usize, usize);
@@ -58,7 +57,7 @@ impl<'n> GuardIndex<'n> {
             let start = name_ids.len() as u32;
             if let Guard::Symbols(syms) = g {
                 for n in syms {
-                    name_ids.push(table.intern(&mut names, n));
+                    name_ids.push(table.intern(&mut names, n.spelled()));
                 }
             }
             spans.push((start, name_ids.len() as u32));
@@ -225,7 +224,7 @@ pub(crate) fn guard_live(reach: &ReachResult<'_>, idx: &GuardIndex<'_>, g: usize
                 .any(|m| {
                     at.clear();
                     for name in ignore {
-                        name_positions(m, name, &mut at);
+                        name_positions(m, name.spelled(), &mut at);
                     }
                     m.sections().enumerate().any(|(si, s)| {
                         let sect = (si + 1) as u8;
@@ -309,11 +308,16 @@ fn atom_names<'m>(
 /// ignore test — an atom is only "just the writer entry" when every
 /// name it carries is one; a merged non-writer body, or other code
 /// sharing the writer's one-atom section, counts as member liveness.
-fn atom_all_named(m: &MemberReach<'_>, n_sect: u8, atom: (u64, u64), names: &[Spelled]) -> bool {
+fn atom_all_named(
+    m: &MemberReach<'_>,
+    n_sect: u8,
+    atom: (u64, u64),
+    names: &[crate::symbol::Symbol],
+) -> bool {
     let mut any = false;
     for a in atom_names(m, n_sect, atom) {
         any = true;
-        if !names.iter().any(|i| i == a) {
+        if !names.iter().any(|i| i.spelled() == a) {
             return false;
         }
     }
@@ -327,12 +331,12 @@ mod tests {
 
     /// The `Symbols` judgment as it read before the index: every
     /// live member searched for every name.
-    fn scan_symbols(reach: &ReachResult<'_>, syms: &[Spelled]) -> bool {
+    fn scan_symbols(reach: &ReachResult<'_>, syms: &[crate::symbol::Symbol]) -> bool {
         let mut at: Vec<(u8, u64)> = Vec::new();
         reach.members.values().any(|m| {
             at.clear();
             for name in syms {
-                name_positions(m, name, &mut at);
+                name_positions(m, name.spelled(), &mut at);
             }
             at.iter().any(|&(sect, start)| row_live(m, sect, start))
         })
@@ -360,7 +364,7 @@ mod tests {
     }
 
     fn syms(n: &[&str]) -> Guard {
-        Guard::Symbols(n.iter().map(|s| s.to_string().into()).collect())
+        Guard::Symbols(n.iter().map(|s| crate::symbol::test_symbol(s)).collect())
     }
 
     /// One text member defining `rows`, its two atoms live as given.
@@ -465,7 +469,10 @@ mod tests {
         let mut one = GuardIndex::new([&gw]);
         for p in &probes {
             one.observe(p, [0]);
-            assert_eq!(guard_live(p, &one, 0), scan_symbols(p, &["_w".into()]));
+            assert_eq!(
+                guard_live(p, &one, 0),
+                scan_symbols(p, &[crate::symbol::test_symbol("_w")])
+            );
         }
     }
 
@@ -488,7 +495,7 @@ mod tests {
         assert!(guard_live(&second, &idx, 1));
         assert_eq!(
             guard_live(&second, &idx, 1),
-            scan_symbols(&second, &["_v".into()])
+            scan_symbols(&second, &[crate::symbol::test_symbol("_v")])
         );
         let w = idx.names_of(0)[0] as usize;
         assert!(idx.rows[w].iter().all(|r| r.0 == (0, 0)));
@@ -533,9 +540,14 @@ mod tests {
         m.member_name = crate::macho::read::archive::MemberName::new("rc.o");
         assert_eq!(m.sects[0].atoms.len(), 2);
         m.live_mut(0).unwrap().copy_from_slice(&[false, true]);
-        let closure: Vec<Spelled> = vec!["___torajs_closure_props_attach".into()];
-        let obj: Vec<Spelled> = vec!["___torajs_obj_props_attach".into()];
-        let all: Vec<Spelled> = names.iter().map(|&s| s.into()).collect();
+        let closure: Vec<crate::symbol::Symbol> =
+            vec![crate::symbol::test_symbol("___torajs_closure_props_attach")];
+        let obj: Vec<crate::symbol::Symbol> =
+            vec![crate::symbol::test_symbol("___torajs_obj_props_attach")];
+        let all: Vec<crate::symbol::Symbol> = names
+            .iter()
+            .map(|&s| crate::symbol::test_symbol(s))
+            .collect();
         // Ignore-list semantics: the atom is "just the writer" only
         // when every name it carries is ignored.
         assert!(!atom_all_named(&m, 1, (0x4800, 0x5000), &closure));
@@ -551,8 +563,11 @@ mod tests {
         };
         assert!(live(&reach, &Guard::Symbols(closure.clone())));
         assert!(live(&reach, &Guard::Symbols(obj)));
-        assert!(!live(&reach, &Guard::Symbols(vec!["other".into()])));
-        let member = |ignore: Vec<Spelled>| Guard::Member {
+        assert!(!live(
+            &reach,
+            &Guard::Symbols(vec![crate::symbol::test_symbol("other")])
+        ));
+        let member = |ignore: Vec<crate::symbol::Symbol>| Guard::Member {
             prefix: "rc".into(),
             ignore,
         };
@@ -575,10 +590,13 @@ mod tests {
             user_refs: Default::default(),
             preds: Default::default(),
         };
-        assert!(live(&reach, &Guard::Symbols(vec!["w".into()])));
+        assert!(live(
+            &reach,
+            &Guard::Symbols(vec![crate::symbol::test_symbol("w")])
+        ));
         let member = Guard::Member {
             prefix: "x".into(),
-            ignore: vec!["w".into()],
+            ignore: vec![crate::symbol::test_symbol("w")],
         };
         assert!(!live(&reach, &member));
     }
@@ -591,16 +609,16 @@ mod tests {
     fn a_name_inside_a_whole_section_atom_answers_for_it() {
         use crate::dead_strip_reach_build::build_member_reach;
         use crate::macho::read::archive::ArMember;
-        use torajs_codegen::CompiledFunction;
+        use crate::symbol::lt::CompiledFunction;
         use torajs_codegen::frame::FrameLayout;
         let leaf = |name: &str| CompiledFunction {
-            name: name.into(),
+            name: crate::symbol::test_function(name),
             bytes: vec![0xC0, 0x03, 0x5F, 0xD6],
             relocs: Vec::new(),
             frame: FrameLayout::leaf_no_spill(),
             exported: false,
         };
-        let obj = torajs_obj::write_object(&[leaf("_head"), leaf("_inner")]);
+        let obj = crate::symbol::write_test_object(&[leaf("_head"), leaf("_inner")]);
         let member = ArMember {
             name: crate::macho::read::archive::MemberName::new("x.o"),
             data: &obj,
@@ -619,8 +637,8 @@ mod tests {
         };
         let names = |n: &[&str]| {
             n.iter()
-                .map(|s| s.to_string().into())
-                .collect::<Vec<Spelled>>()
+                .map(|s| crate::symbol::test_symbol(s))
+                .collect::<Vec<crate::symbol::Symbol>>()
         };
         let member_guard = |ignore: &[&str]| Guard::Member {
             prefix: "x".into(),

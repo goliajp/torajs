@@ -41,12 +41,18 @@ impl<'l, 'a> Syms<'l, 'a> {
                 .zip(&layout.fn_vaddrs)
                 .filter(|(f, _)| !f.bytes.is_empty())
         };
-        let user_fns = defined().map(|(f, v)| (f.name.as_bytes(), *v)).collect();
+        let user_fns = defined()
+            .map(|(f, v)| (f.name.spelled().as_bytes(), *v))
+            .collect();
         let face_fns = defined()
             .filter(|(f, _)| f.exported)
-            .map(|(f, v)| (f.name.as_bytes(), *v))
+            .map(|(f, v)| (f.name.spelled().as_bytes(), *v))
             .collect();
-        let data_globals = cfg.data_globals.iter().map(|g| g.sym.as_bytes()).collect();
+        let data_globals = cfg
+            .data_globals
+            .iter()
+            .map(|g| g.sym.spelled().as_bytes())
+            .collect();
         Syms {
             pool,
             layout,
@@ -66,7 +72,10 @@ impl<'l, 'a> Syms<'l, 'a> {
         if let Some(i) = parse_fn_addr_alias(text) {
             return self.layout.fn_vaddrs.get(i).copied();
         }
-        self.layout.syms.get(text).copied()
+        crate::resolve::SymLookup::image_vaddr(
+            &self.layout.syms,
+            crate::symbol::ImageName::read(text),
+        )
     }
 
     /// What the program offers the runtime under the config's
@@ -78,10 +87,10 @@ impl<'l, 'a> Syms<'l, 'a> {
         if self.data_globals.contains(name) {
             return None;
         }
-        self.layout
-            .syms
-            .get(std::str::from_utf8(name).ok()?)
-            .copied()
+        crate::resolve::SymLookup::image_vaddr(
+            &self.layout.syms,
+            crate::symbol::ImageName::read(std::str::from_utf8(name).ok()?),
+        )
     }
 
     /// The winner of `name` among the members.
@@ -171,8 +180,13 @@ impl<'l, 'a> Syms<'l, 'a> {
 }
 
 impl SymLookup for Syms<'_, '_> {
-    fn vaddr(&self, name: &str) -> Option<u64> {
-        let b = name.as_bytes();
-        self.user(b).or_else(|| self.member(b))
+    fn vaddr(&self, name: &crate::symbol::Symbol) -> Option<u64> {
+        let bytes = name.spelled().as_bytes();
+        self.user(bytes).or_else(|| self.member(bytes))
+    }
+
+    fn image_vaddr(&self, name: crate::symbol::ImageName<'_>) -> Option<u64> {
+        let bytes = name.text().as_bytes();
+        self.user(bytes).or_else(|| self.member(bytes))
     }
 }

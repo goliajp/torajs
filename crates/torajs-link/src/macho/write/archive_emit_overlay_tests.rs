@@ -12,9 +12,9 @@ use crate::layout_types::ArchiveLayoutError;
 use crate::link_config::LinkConfig;
 use crate::macho::read::archive::{AR_HEADER_SIZE, AR_MAGIC};
 use crate::resolve::SymTable;
-use torajs_codegen::CompiledFunction;
+use crate::symbol::lt::CompiledFunction;
+use crate::symbol::lt::{CallTarget, Reloc, RelocKind};
 use torajs_codegen::frame::FrameLayout;
-use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
 use torajs_rtimage::image::{build, build_overlay};
 
 fn calls(name: &str, callees: &[&str]) -> CompiledFunction {
@@ -22,14 +22,14 @@ fn calls(name: &str, callees: &[&str]) -> CompiledFunction {
         .map(|(i, c)| Reloc {
             byte_offset: 4 * i as u32,
             kind: RelocKind::CallSite {
-                target: CallTarget::Extern((*c).into()),
+                target: CallTarget::Extern(crate::symbol::test_symbol(c)),
             },
         })
         .collect();
     let mut bytes = [0x00, 0x00, 0x00, 0x94].repeat(callees.len());
     bytes.extend_from_slice(&[0xC0, 0x03, 0x5F, 0xD6]);
     CompiledFunction {
-        name: name.into(),
+        name: crate::symbol::test_function(name),
         bytes,
         relocs,
         frame: FrameLayout::leaf_no_spill(),
@@ -38,7 +38,7 @@ fn calls(name: &str, callees: &[&str]) -> CompiledFunction {
 }
 
 fn archive(member: &str, funcs: &[CompiledFunction]) -> Vec<u8> {
-    let data = torajs_obj::write_object(funcs);
+    let data = crate::symbol::write_test_object(funcs);
     let mut out = AR_MAGIC.to_vec();
     let mut header = [b' '; AR_HEADER_SIZE];
     header[..member.len()].copy_from_slice(member.as_bytes());
@@ -69,7 +69,7 @@ fn config(image: &[u8], callees: &[&str], shape: usize) -> LinkConfig<MachO> {
     // shape 0: dead-strip off; 1: on; 2: on, with an elidable site
     let elidable_sites = match shape {
         2 => vec![ElidableSite {
-            func: "_main".into(),
+            func: crate::symbol::test_symbol("_main"),
             guard: Guard::Member {
                 prefix: "torajs_x-".into(),
                 ignore: Vec::new(),
@@ -85,7 +85,7 @@ fn config(image: &[u8], callees: &[&str], shape: usize) -> LinkConfig<MachO> {
         format: MachO::ARM64,
         user_loops: Default::default(),
         funcs: vec![calls("_main", callees)],
-        entry: "_main".into(),
+        entry: crate::symbol::test_symbol("_main"),
         sym_table: SymTable::new(),
         codesign_ident: "tora".into(),
         dead_strip: shape > 0,

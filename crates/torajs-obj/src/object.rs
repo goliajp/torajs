@@ -83,8 +83,12 @@ const SECTION_TEXT_INDEX: u8 = 1;
 /// the same input produce byte-identical `.o`s — important for
 /// reproducible builds and for caching downstream (`torajs-link`,
 /// `~/.torajs/cache`).
-fn collect_externs(funcs: &[CompiledFunction]) -> Vec<String> {
-    let defined: std::collections::HashSet<&str> = funcs.iter().map(|f| f.name.as_str()).collect();
+fn collect_externs<'a, D, R>(
+    funcs: &'a [CompiledFunction<D, R>],
+    name_of: &impl Fn(usize) -> &'a str,
+    reference_name: &impl Fn(&R) -> &str,
+) -> Vec<String> {
+    let defined: std::collections::HashSet<&str> = (0..funcs.len()).map(name_of).collect();
     let mut externs: BTreeMap<String, ()> = BTreeMap::new();
     for f in funcs {
         for r in &f.relocs {
@@ -94,11 +98,11 @@ fn collect_externs(funcs: &[CompiledFunction]) -> Vec<String> {
                 } => None,
                 RelocKind::CallSite {
                     target: CallTarget::Extern(name),
-                } => Some(name.as_str()),
+                } => Some(reference_name(name)),
                 RelocKind::Page21 { target_sym }
                 | RelocKind::PageOff12 { target_sym }
                 | RelocKind::Pc32 { target_sym }
-                | RelocKind::AbsPtr64 { target_sym } => Some(target_sym.as_str()),
+                | RelocKind::AbsPtr64 { target_sym } => Some(reference_name(target_sym)),
             };
             if let Some(name) = target_name
                 && !defined.contains(name)
@@ -118,10 +122,11 @@ fn collect_externs(funcs: &[CompiledFunction]) -> Vec<String> {
 /// `byte_offset`. `extern_idx` maps extern symbol names to their
 /// global `nlist_64` index (= `funcs.len() + extern_sort_pos`).
 /// Defined `FuncId(j)` maps directly to global index `j`.
-fn translate_reloc(
-    r: &torajs_codegen::reloc::Reloc,
+fn translate_reloc<R>(
+    r: &torajs_codegen::reloc::Reloc<R>,
     fn_offset: u32,
     extern_idx: &BTreeMap<&str, u32>,
+    reference_name: &impl Fn(&R) -> &str,
 ) -> RelocationInfo {
     let r_address = fn_offset + r.byte_offset;
     match &r.kind {
@@ -131,27 +136,45 @@ fn translate_reloc(
         RelocKind::CallSite {
             target: CallTarget::Extern(name),
         } => {
-            let idx = *extern_idx
-                .get(name.as_str())
-                .unwrap_or_else(|| panic!("extern symbol {name:?} not in extern_idx map"));
+            let idx = *extern_idx.get(reference_name(name)).unwrap_or_else(|| {
+                panic!(
+                    "extern symbol {:?} not in extern_idx map",
+                    reference_name(name)
+                )
+            });
             RelocationInfo::branch26(r_address, idx)
         }
         RelocKind::Page21 { target_sym } => {
             let idx = *extern_idx
-                .get(target_sym.as_str())
-                .unwrap_or_else(|| panic!("Page21 target {target_sym:?} not in extern_idx map"));
+                .get(reference_name(target_sym))
+                .unwrap_or_else(|| {
+                    panic!(
+                        "Page21 target {:?} not in extern_idx map",
+                        reference_name(target_sym)
+                    )
+                });
             RelocationInfo::page21(r_address, idx)
         }
         RelocKind::PageOff12 { target_sym } => {
             let idx = *extern_idx
-                .get(target_sym.as_str())
-                .unwrap_or_else(|| panic!("PageOff12 target {target_sym:?} not in extern_idx map"));
+                .get(reference_name(target_sym))
+                .unwrap_or_else(|| {
+                    panic!(
+                        "PageOff12 target {:?} not in extern_idx map",
+                        reference_name(target_sym)
+                    )
+                });
             RelocationInfo::pageoff12(r_address, idx)
         }
         RelocKind::AbsPtr64 { target_sym } => {
             let idx = *extern_idx
-                .get(target_sym.as_str())
-                .unwrap_or_else(|| panic!("AbsPtr64 target {target_sym:?} not in extern_idx map"));
+                .get(reference_name(target_sym))
+                .unwrap_or_else(|| {
+                    panic!(
+                        "AbsPtr64 target {:?} not in extern_idx map",
+                        reference_name(target_sym)
+                    )
+                });
             RelocationInfo::unsigned64(r_address, idx)
         }
         RelocKind::Pc32 { .. } => unreachable!("an x86-64 relocation in an aarch64 object"),
@@ -173,13 +196,22 @@ fn translate_reloc(
 ///     (defined fns must already start with `_`, extern call targets
 ///     emitted by codegen must already include the leading `_`).
 pub fn write_object(funcs: &[CompiledFunction]) -> Vec<u8> {
-    for f in funcs {
+    write_object_with_names(funcs, |index| funcs[index].name.as_str(), String::as_str)
+}
+
+/// Write an object using the caller's explicit symbol spelling.
+pub fn write_object_with_names<'a, D, R>(
+    funcs: &'a [CompiledFunction<D, R>],
+    name_of: impl Fn(usize) -> &'a str,
+    reference_name: impl Fn(&R) -> &str,
+) -> Vec<u8> {
+    for (index, f) in funcs.iter().enumerate() {
         debug_assert_eq!(
             f.bytes.len() % 4,
             0,
             "CompiledFunction.bytes must be 4-aligned (aarch64 fixed-width instructions); \
              function {:?} has {} bytes",
-            f.name,
+            name_of(index),
             f.bytes.len()
         );
     }
@@ -197,7 +229,7 @@ pub fn write_object(funcs: &[CompiledFunction]) -> Vec<u8> {
     // 2. Symbol partition:
     //    - defined externs in input order (= FuncId order)
     //    - undefined externs in lexicographic order (reproducible)
-    let extern_names = collect_externs(funcs);
+    let extern_names = collect_externs(funcs, &name_of, &reference_name);
     let mut extern_idx: BTreeMap<&str, u32> = BTreeMap::new();
     let local_count = funcs.len() as u32;
     for (j, name) in extern_names.iter().enumerate() {
@@ -209,8 +241,8 @@ pub fn write_object(funcs: &[CompiledFunction]) -> Vec<u8> {
     //    table — defined first, then undef).
     let mut strtab = StringTable::new();
     let mut defined_strx: Vec<u32> = Vec::with_capacity(funcs.len());
-    for f in funcs {
-        defined_strx.push(strtab.add(&f.name));
+    for index in 0..funcs.len() {
+        defined_strx.push(strtab.add(name_of(index)));
     }
     let mut extern_strx: Vec<u32> = Vec::with_capacity(extern_names.len());
     for name in &extern_names {
@@ -226,7 +258,12 @@ pub fn write_object(funcs: &[CompiledFunction]) -> Vec<u8> {
     let mut reloc_entries: Vec<RelocationInfo> = Vec::new();
     for (i, f) in funcs.iter().enumerate() {
         for r in &f.relocs {
-            reloc_entries.push(translate_reloc(r, fn_offsets[i], &extern_idx));
+            reloc_entries.push(translate_reloc(
+                r,
+                fn_offsets[i],
+                &extern_idx,
+                &reference_name,
+            ));
         }
     }
     let reloc_size = (reloc_entries.len() as u32) * RELOCATION_INFO_SIZE;

@@ -8,7 +8,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use torajs_codegen::CompiledFunction;
+use crate::symbol::lt::CompiledFunction;
 use torajs_codegen::id_hash::HashSet;
 
 use crate::class_name_table_layout::class_name_table_extra_defined_syms;
@@ -66,7 +66,7 @@ pub(crate) fn collect_extra_defined_syms<F>(cfg: &LinkConfig<F>) -> ExtraDefined
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct ExtraDefined {
     /// every one but the fn-address aliases
-    pub names: BTreeSet<String>,
+    pub names: BTreeSet<crate::symbol::Symbol>,
     /// both fn-address aliases of every user fn index below this; they
     /// are recognized rather than listed, since a list is two strings
     /// per fn, declarations included, built again on every walk
@@ -82,8 +82,8 @@ impl ExtraDefined {
     pub(crate) fn with_user_fns<'a>(&'a self, funcs: &'a [CompiledFunction]) -> UserDefined<'a> {
         let names = funcs
             .iter()
-            .map(|f| f.name.as_bytes())
-            .chain(self.names.iter().map(String::as_bytes))
+            .map(|f| f.name.spelled().as_bytes())
+            .chain(self.names.iter().map(|n| n.spelled().as_bytes()))
             .collect();
         UserDefined { names, extra: self }
     }

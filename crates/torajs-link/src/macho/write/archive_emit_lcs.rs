@@ -1,7 +1,6 @@
 //! The header, load commands and symtab/strtab halves of
 //! `emit_binary`.
 
-use torajs_codegen::is_local_label;
 use torajs_macho::{
     MH_MAGIC_64, MachHeader64, N_EXT, N_SECT, Nlist64, S_ATTR_PURE_INSTRUCTIONS,
     S_ATTR_SOME_INSTRUCTIONS, SECTION_64_SIZE, SEGMENT_COMMAND_64_SIZE, SYMTAB_COMMAND_SIZE,
@@ -20,6 +19,7 @@ use super::lc::{
 };
 use crate::archive_link::{ArchiveLayout, member_data_layouts};
 use crate::defined_extern_resolve::section_vaddr_for_sym;
+use crate::symbol::{ImageName, RowName};
 use crate::{format::MachO, format::MachOCpu, isa_ops::IsaOps, link_config::LinkConfig};
 use torajs_macho::{DYSYMTAB_CMDSIZE, LINKEDIT_DATA_CMDSIZE, MAIN_CMDSIZE, MH_EXECUTE};
 
@@ -236,7 +236,7 @@ pub(crate) fn write_symtab_and_strtab<F>(
             member_data_layouts(layout, mi),
         );
         let row = Nlist64 {
-            n_strx: strtab.add(name),
+            n_strx: strtab.add(RowName::Member(ImageName::read(name)).spelled()),
             n_type,
             n_sect: section_ordinal(sect_addrs, vaddr),
             n_desc: 0,
@@ -250,7 +250,7 @@ pub(crate) fn write_symtab_and_strtab<F>(
         }
     }
     let user: Vec<(usize, u32)> = symtab_rows(cfg)
-        .map(|(i, f)| (i, strtab.add(&f.name)))
+        .map(|(i, f)| (i, strtab.add(RowName::Ours(f.name.symbol()).spelled())))
         .collect();
     for (i, strx) in user {
         buf.extend_from_slice(&Nlist64::defined_extern(strx, 1, layout.fn_vaddrs[i]).to_bytes());
@@ -268,7 +268,7 @@ pub(crate) fn write_symtab_and_strtab<F>(
 fn write_user_symtab_only<F>(buf: &mut Vec<u8>, cfg: &LinkConfig<F>, layout: &ArchiveLayout) {
     let mut strtab = StringTable::new();
     let rows: Vec<(usize, u32)> = symtab_rows(cfg)
-        .map(|(i, f)| (i, strtab.add(&f.name)))
+        .map(|(i, f)| (i, strtab.add(RowName::Ours(f.name.symbol()).spelled())))
         .collect();
     for (i, strx) in rows {
         buf.extend_from_slice(&Nlist64::defined_extern(strx, 1, layout.fn_vaddrs[i]).to_bytes());
@@ -289,27 +289,22 @@ fn write_user_symtab_only<F>(buf: &mut Vec<u8>, cfg: &LinkConfig<F>, layout: &Ar
 /// with the member rows.
 pub(crate) fn symtab_rows<F>(
     cfg: &LinkConfig<F>,
-) -> impl Iterator<Item = (usize, &torajs_codegen::CompiledFunction)> {
+) -> impl Iterator<Item = (usize, &crate::symbol::lt::CompiledFunction)> {
     cfg.funcs.iter().enumerate().filter(|(_, f)| {
-        !f.bytes.is_empty()
-            && !(cfg.strip_member_symbols
-                && (is_local_label(&f.name) || f.name.starts_with(RUNTIME_SYM_PREFIX)))
+        !f.bytes.is_empty() && !(cfg.strip_member_symbols && f.name.stripped_build_drops_row())
     })
 }
-
-/// Mach-O spelling of the runtime's `__torajs_` symbol namespace.
-const RUNTIME_SYM_PREFIX: &str = "___torajs_";
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::resolve::SymTable;
-    use torajs_codegen::CompiledFunction;
+    use crate::symbol::lt::CompiledFunction;
     use torajs_codegen::frame::FrameLayout;
 
     fn leaf(name: &str) -> CompiledFunction {
         CompiledFunction {
-            name: name.into(),
+            name: crate::symbol::test_function(name),
             bytes: vec![0xc0, 0x03, 0x5f, 0xd6],
             relocs: Vec::new(),
             frame: FrameLayout::leaf_no_spill(),
@@ -325,7 +320,7 @@ mod tests {
             format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![leaf("_main"), leaf(".Lfib.int"), leaf("___torajs_hook")],
-            entry: "_main".into(),
+            entry: crate::symbol::test_symbol("_main"),
             sym_table: SymTable::new(),
             codesign_ident: "tora".into(),
             dead_strip: false,

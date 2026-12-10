@@ -1,8 +1,8 @@
 //! The program object read back with the COFF reader.
 
-use torajs_codegen::CompiledFunction;
+use crate::symbol::lt::CompiledFunction;
+use crate::symbol::lt::{CallTarget, Reloc, RelocKind};
 use torajs_codegen::frame::FrameLayout;
-use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
 use torajs_core::ssa::FuncId;
 use torajs_pe::{
     IMAGE_REL_AMD64_ADDR32NB, IMAGE_REL_AMD64_ADDR64, IMAGE_REL_AMD64_REL32,
@@ -26,7 +26,7 @@ use crate::user_strings_layout::STR_HEADER_SIZE;
 
 pub(crate) fn func(name: &str, bytes: &[u8], relocs: Vec<Reloc>) -> CompiledFunction {
     CompiledFunction {
-        name: name.into(),
+        name: crate::symbol::test_function(name),
         bytes: bytes.to_vec(),
         relocs,
         frame: FrameLayout::leaf_no_spill(),
@@ -46,7 +46,7 @@ pub(crate) fn pc32(byte_offset: u32, sym: &str) -> Reloc {
     reloc(
         byte_offset,
         RelocKind::Pc32 {
-            target_sym: sym.into(),
+            target_sym: crate::symbol::test_symbol(sym),
         },
     )
 }
@@ -65,7 +65,7 @@ pub(crate) fn config_in<F>(format: F, funcs: Vec<CompiledFunction>) -> LinkConfi
         format,
         user_loops: Default::default(),
         funcs,
-        entry: "main".into(),
+        entry: crate::symbol::test_symbol("main"),
         sym_table: SymTable::new(),
         codesign_ident: "tora".into(),
         dead_strip: false,
@@ -88,7 +88,7 @@ pub(crate) fn config_in<F>(format: F, funcs: Vec<CompiledFunction>) -> LinkConfi
 
 pub(crate) fn global(sym: &str) -> UserDataGlobalEntry {
     UserDataGlobalEntry {
-        sym: sym.into(),
+        sym: crate::symbol::test_function(sym),
         size: 8,
         align_log2: 3,
     }
@@ -98,12 +98,14 @@ pub(crate) fn global(sym: &str) -> UserDataGlobalEntry {
 /// `__torajs_str_dyn_<n>`.
 fn string(n: u32, bytes: &[u8]) -> UserStringEntry {
     UserStringEntry {
-        sym: format!("__torajs_str_lit_{n}"),
+        sym: crate::symbol::test_function(&format!("__torajs_str_lit_{n}")),
         bytes: bytes.to_vec(),
         is_latin1: true,
         length: bytes.len() as u32,
         kind: UserStringKind::StaticStr,
-        payload_alias: Some(format!("__torajs_str_dyn_{n}")),
+        payload_alias: Some(crate::symbol::test_function(&format!(
+            "__torajs_str_dyn_{n}"
+        ))),
     }
 }
 
@@ -152,10 +154,10 @@ fn two_functions() -> Vec<CompiledFunction> {
 #[test]
 fn a_relative_slot_holds_the_difference_of_offsets_and_needs_no_relocation() {
     let mut cfg = config(two_functions());
-    let slot = |i: u32| Some(format!("__torajs_fn_{i}"));
+    let slot = |i| Some(torajs_codegen::FuncId(i));
     cfg.vtable_globals = vec![UserVtableEntry {
-        sym: "__vtable_A".into(),
-        slot_syms: vec![slot(1), None, slot(0)],
+        sym: crate::symbol::test_function("__vtable_A"),
+        slot_fids: vec![slot(1), None, slot(0)],
     }];
     let bytes = write_program_object(&cfg);
     let o = parse(&bytes);
@@ -180,7 +182,7 @@ fn a_rel32_out_of_text_holds_the_elf_addend_plus_four_and_the_offset() {
         0xf8, 0xff, 0xff, 0xff, 0, 0, 0, 0, 0xc3,
     ];
     let relocs = vec![
-        call(1, CallTarget::Extern("far".into())),
+        call(1, CallTarget::Extern(crate::symbol::test_symbol("far"))),
         pc32(8, "__torajs_str_dyn_0"),
         pc32(15, "g2"),
     ];
@@ -224,8 +226,8 @@ fn each_pointer_slot_has_one_addr64_holding_its_target_offset() {
     let mut cfg = config(two_functions());
     cfg.strings = vec![string(0, b"main"), string(1, b"Point")];
     cfg.fn_name_globals = vec![UserFnNameEntry {
-        fn_addr_sym: "__torajs_fn_1".into(),
-        name_ptr_sym: "__torajs_str_dyn_0".into(),
+        func_id: torajs_codegen::FuncId(1),
+        name_ptr_sym: crate::symbol::test_symbol("__torajs_str_dyn_0"),
         name_len: 4,
         arity: 0,
         src_ptr_sym: None,
@@ -233,7 +235,7 @@ fn each_pointer_slot_has_one_addr64_holding_its_target_offset() {
     }];
     cfg.class_names = vec![UserClassNameEntry {
         class_tag: 1,
-        name_ptr_sym: "__torajs_str_dyn_1".into(),
+        name_ptr_sym: crate::symbol::test_symbol("__torajs_str_dyn_1"),
         name_len: 5,
         shown: (0, 0),
     }];
@@ -274,12 +276,14 @@ fn only_the_entry_exports_and_runtime_tables_are_external() {
     cfg.force_emit_fn_name_globals = true;
     cfg.vtable_globals = vec![
         UserVtableEntry {
-            sym: "__vtable_A".into(),
-            slot_syms: vec![Some("__torajs_fn_1".into())],
+            sym: crate::symbol::test_function("__vtable_A"),
+            slot_fids: vec![Some(torajs_codegen::FuncId(1))],
         },
         UserVtableEntry {
-            sym: "__torajs_then_twins".into(),
-            slot_syms: vec![Some("__torajs_fn_1".into())],
+            sym: crate::symbol::stand_in::<crate::format::Pe>(
+                crate::symbol::StandIn::__torajs_then_twins,
+            ),
+            slot_fids: vec![Some(torajs_codegen::FuncId(1))],
         },
     ];
     let bytes = write_program_object(&cfg);
@@ -326,12 +330,12 @@ fn the_table_names_follow_the_format_spelling() {
     let mut cfg = config_in(MachO::ARM64, two_functions());
     cfg.vtable_globals = vec![
         UserVtableEntry {
-            sym: "___torajs_then_twins".into(),
-            slot_syms: vec![None],
+            sym: crate::symbol::stand_in::<MachO>(crate::symbol::StandIn::__torajs_then_twins),
+            slot_fids: vec![None],
         },
         UserVtableEntry {
-            sym: "__torajs_then_twins".into(),
-            slot_syms: vec![None],
+            sym: crate::symbol::test_function("__torajs_then_twins"),
+            slot_fids: vec![None],
         },
     ];
     let bytes = write_program_object(&cfg);

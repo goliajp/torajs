@@ -17,11 +17,12 @@
 //! 2b proper; until then the default path appends nothing and the
 //! artifact is byte-identical.
 
-use torajs_codegen::CompiledFunction;
 use torajs_codegen::frame::FrameLayout;
 use torajs_core::ssa::{InstKind, Module, Operand};
 use torajs_link::format::ObjectFormat;
 use torajs_link::link_config::{Guard, GuardedStub, StubCode};
+use torajs_link::symbol::lt::CompiledFunction;
+use torajs_link::symbol::{StandIn, stand_in};
 use torajs_unit_build::back::glue::Glue;
 use torajs_unit_build::back::reject_stub::{reject_stub_body, reject_stub_body_ptr};
 
@@ -29,22 +30,22 @@ use torajs_unit_build::back::reject_stub::{reject_stub_body, reject_stub_body_pt
 /// `torajs-anyvalue/src/dispatch_seam.rs`); every name here is one,
 /// spelled for the format with `ObjectFormat::SYMBOL_PREFIX` where a
 /// stub defines or calls it.
-const FAMILY_ARMS: [&str; 15] = [
-    "__torajs_dispatch_str_arm",
-    "__torajs_dispatch_arr_arm",
-    "__torajs_dispatch_dynobj_arm",
-    "__torajs_dispatch_struct_arm",
-    "__torajs_dispatch_mapset_arm",
-    "__torajs_dispatch_iter_arm",
-    "__torajs_dispatch_buffer_arm",
-    "__torajs_dispatch_date_arm",
-    "__torajs_dispatch_promise_arm",
-    "__torajs_dispatch_regexp_arm",
-    "__torajs_dispatch_bigint_arm",
-    "__torajs_dispatch_symbol_arm",
-    "__torajs_dispatch_closure_arm",
-    "__torajs_dispatch_weak_arm",
-    "__torajs_dispatch_num_arm",
+const FAMILY_ARMS: [StandIn; 15] = [
+    StandIn::__torajs_dispatch_str_arm,
+    StandIn::__torajs_dispatch_arr_arm,
+    StandIn::__torajs_dispatch_dynobj_arm,
+    StandIn::__torajs_dispatch_struct_arm,
+    StandIn::__torajs_dispatch_mapset_arm,
+    StandIn::__torajs_dispatch_iter_arm,
+    StandIn::__torajs_dispatch_buffer_arm,
+    StandIn::__torajs_dispatch_date_arm,
+    StandIn::__torajs_dispatch_promise_arm,
+    StandIn::__torajs_dispatch_regexp_arm,
+    StandIn::__torajs_dispatch_bigint_arm,
+    StandIn::__torajs_dispatch_symbol_arm,
+    StandIn::__torajs_dispatch_closure_arm,
+    StandIn::__torajs_dispatch_weak_arm,
+    StandIn::__torajs_dispatch_num_arm,
 ];
 
 /// Per-family printer / inspect kernels (defined in their family's
@@ -55,27 +56,27 @@ const FAMILY_ARMS: [&str; 15] = [
 /// strips. Reaching a stub at runtime is impossible in a correctly
 /// judged program: a family that is stubbed has no values of that
 /// tag to print.
-const FAMILY_PRINTERS: [&str; 20] = [
-    "__torajs_regex_print_inline",
-    "__torajs_map_print",
-    "__torajs_set_print",
-    "__torajs_map_print_at",
-    "__torajs_set_print_at",
-    "__torajs_promise_print",
-    "__torajs_date_to_iso_string",
-    "__torajs_arraybuffer_print",
-    "__torajs_typedarray_print",
-    "__torajs_dataview_print",
-    "__torajs_bigint_print_inline",
-    "__torajs_symbol_print_inline",
-    "__torajs_fn_print_inline",
-    "__torajs_anyv_struct_print_inline",
-    "__torajs_anyv_struct_print_inline_at",
-    "__torajs_struct_put_own_rows_at",
-    "__torajs_arr_print_any",
-    "__torajs_arr_print_any_at",
-    "__torajs_obj_print_any",
-    "__torajs_obj_print_any_at",
+const FAMILY_PRINTERS: [StandIn; 20] = [
+    StandIn::__torajs_regex_print_inline,
+    StandIn::__torajs_map_print,
+    StandIn::__torajs_set_print,
+    StandIn::__torajs_map_print_at,
+    StandIn::__torajs_set_print_at,
+    StandIn::__torajs_promise_print,
+    StandIn::__torajs_date_to_iso_string,
+    StandIn::__torajs_arraybuffer_print,
+    StandIn::__torajs_typedarray_print,
+    StandIn::__torajs_dataview_print,
+    StandIn::__torajs_bigint_print_inline,
+    StandIn::__torajs_symbol_print_inline,
+    StandIn::__torajs_fn_print_inline,
+    StandIn::__torajs_anyv_struct_print_inline,
+    StandIn::__torajs_anyv_struct_print_inline_at,
+    StandIn::__torajs_struct_put_own_rows_at,
+    StandIn::__torajs_arr_print_any,
+    StandIn::__torajs_arr_print_any_at,
+    StandIn::__torajs_obj_print_any,
+    StandIn::__torajs_obj_print_any_at,
 ];
 
 /// The ns-static MINT seam (`torajs-anyvalue`'s minting sites call
@@ -85,20 +86,22 @@ const FAMILY_PRINTERS: [&str; 20] = [
 /// (boxed entry + DISPATCH table + every static's kernel)
 /// dead-strips. fam_id 15 (the free slot between the arm roster
 /// and the printers).
-const NS_STATIC_SEAM: &str = "__torajs_ns_static_cell";
+const NS_STATIC_SEAM: StandIn = StandIn::__torajs_ns_static_cell;
 
 /// True when `ssa_name` is one of the arm
 /// seams — the judgment scan refuses to stub a family whose seam
 /// the user `.o` somehow references directly.
 pub(crate) fn is_arm_sym(ssa_name: &str) -> bool {
-    FAMILY_ARMS.contains(&ssa_name)
+    FAMILY_ARMS.iter().any(|entry| entry.c_name() == ssa_name)
 }
 
 /// True when `ssa_name` is one of the printer kernels — a direct
 /// typed-lane reference (e.g. `console.log(d)` emitting
 /// `__torajs_date_to_iso_string`) keeps the whole print world.
 pub(crate) fn is_printer_sym(ssa_name: &str) -> bool {
-    FAMILY_PRINTERS.contains(&ssa_name)
+    FAMILY_PRINTERS
+        .iter()
+        .any(|entry| entry.c_name() == ssa_name)
 }
 
 /// One loud-reject stub per selected family arm (bit i of
@@ -123,7 +126,7 @@ pub(crate) fn append_dispatch_stubs<F: ObjectFormat, I: Glue>(
     // a program with no date values, so the arm shares the family's
     // judgment (and its landing-pad attribution).
     let ctor_date = (arm_bits & (1 << 7) != 0)
-        .then_some((7, "__torajs_ctor_date_call"))
+        .then_some((7, StandIn::__torajs_ctor_date_call))
         .into_iter();
     let printer_syms = if printers { &FAMILY_PRINTERS[..] } else { &[] };
     let printers_tagged = printer_syms.iter().enumerate().map(|(i, n)| (16 + i, *n));
@@ -138,7 +141,7 @@ pub(crate) fn append_dispatch_stubs<F: ObjectFormat, I: Glue>(
             reject_stub_body::<F, I>(fam_id as u32)
         };
         funcs.push(CompiledFunction {
-            name: [F::SYMBOL_PREFIX, name].concat(),
+            name: stand_in::<F>(name),
             bytes,
             relocs,
             frame: I::REJECT_FRAME,
@@ -175,29 +178,33 @@ pub(crate) fn regexp_world_stubs<F: ObjectFormat, I: Glue>(
     ctor: bool,
 ) -> Vec<GuardedStub> {
     [
-        (protocol, "__torajs_regexp_protocol_call"),
-        (algorithms && !protocol, "__torajs_regexp_protocol_run"),
-        (ctor, "__torajs_ctor_regexp_build"),
+        (protocol, StandIn::__torajs_regexp_protocol_call),
+        (
+            algorithms && !protocol,
+            StandIn::__torajs_regexp_protocol_run,
+        ),
+        (ctor, StandIn::__torajs_ctor_regexp_build),
     ]
     .into_iter()
     .filter(|(on, _)| *on)
     .map(|(_, sym)| {
-        let (bytes, relocs, frame) = if protocol_zero && sym == "__torajs_regexp_protocol_call" {
-            (
-                I::ANSWER_ZERO.to_vec(),
-                Vec::new(),
-                FrameLayout::leaf_no_spill(),
-            )
-        } else {
-            let (bytes, relocs) = reject_stub_body::<F, I>(9);
-            (bytes, relocs, I::REJECT_FRAME)
-        };
+        let (bytes, relocs, frame) =
+            if protocol_zero && sym == StandIn::__torajs_regexp_protocol_call {
+                (
+                    I::ANSWER_ZERO.to_vec(),
+                    Vec::new(),
+                    FrameLayout::leaf_no_spill(),
+                )
+            } else {
+                let (bytes, relocs) = reject_stub_body::<F, I>(9);
+                (bytes, relocs, I::REJECT_FRAME)
+            };
         let code = StubCode {
             bytes,
             relocs,
             frame,
         };
-        let sym = [F::SYMBOL_PREFIX, sym].concat().into();
+        let sym = stand_in::<F>(sym);
         GuardedStub::new(sym, code, Guard::Symbols(Vec::new()))
     })
     .collect()
@@ -210,6 +217,9 @@ pub(crate) fn regexp_world_stubs<F: ObjectFormat, I: Glue>(
 /// whose functions (a placed unit's in `unit` among them) makes such a
 /// store gets the stub, and the settle world (deletion records, the
 /// layout table walk) leaves with it.
+const ABSENT_SETTLE: torajs_link::symbol::StandIn =
+    torajs_link::symbol::StandIn::__torajs_obj_absent_settle;
+
 pub(crate) fn append_absent_settle_stub<F: ObjectFormat, I: Glue>(
     funcs: &mut Vec<CompiledFunction>,
     module: &Module,
@@ -224,7 +234,7 @@ pub(crate) fn append_absent_settle_stub<F: ObjectFormat, I: Glue>(
     if !mints {
         let (bytes, relocs) = reject_stub_body::<F, I>(58);
         funcs.push(CompiledFunction {
-            name: [F::SYMBOL_PREFIX, "__torajs_obj_absent_settle"].concat(),
+            name: torajs_link::symbol::stand_in::<F>(ABSENT_SETTLE),
             bytes,
             relocs,
             frame: I::REJECT_FRAME,
@@ -234,7 +244,7 @@ pub(crate) fn append_absent_settle_stub<F: ObjectFormat, I: Glue>(
 }
 
 /// The stubbed entries above that answer a pointer.
-const PTR_RETURNING: [&str; 2] = [NS_STATIC_SEAM, "__torajs_date_to_iso_string"];
+const PTR_RETURNING: [StandIn; 2] = [NS_STATIC_SEAM, StandIn::__torajs_date_to_iso_string];
 
 /// Pricing/diagnosis override — forces every family stubbed
 /// regardless of the judgment (see the module doc).
@@ -263,7 +273,7 @@ mod tests {
     fn protocol_stub(protocol_zero: bool) -> GuardedStub {
         regexp_world_stubs::<MachO, Arm64>(true, protocol_zero, false, false)
             .into_iter()
-            .find(|s| s.sym == "___torajs_regexp_protocol_call")
+            .find(|s| s.sym.spelled() == "___torajs_regexp_protocol_call")
             .unwrap()
     }
 

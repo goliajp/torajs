@@ -47,12 +47,16 @@ impl Strings {
         self.next += 1;
         self.index.insert((bytes.to_vec(), is_latin1), i);
         self.added.push(UserStringEntry {
-            sym: format!("__torajs_str_lit_{i}"),
+            sym: torajs_link::symbol::program_symbol(torajs_link::symbol::ProgramName::StrLit(
+                i as u32,
+            )),
             bytes: bytes.to_vec(),
             is_latin1,
             length,
             kind: UserStringKind::StaticStr,
-            payload_alias: Some(format!("__torajs_str_dyn_{i}")),
+            payload_alias: Some(torajs_link::symbol::program_symbol(
+                torajs_link::symbol::ProgramName::StrDyn(i as u32),
+            )),
         });
         i
     }

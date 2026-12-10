@@ -32,7 +32,7 @@ use crate::link_config::LinkConfig;
 use crate::macho::write::data_section_layout::DataSectionLayout;
 use crate::macho::write::non_text_layout::NonTextSectionLayout;
 use crate::macho::write::tlv_descriptor_layout::apply_tlv_overrides;
-use crate::resolve::{SymIndex, SymTable};
+use crate::resolve::{By, Dup, SymIndex, SymTable};
 use crate::user_data_globals_layout::apply_user_data_global_overrides;
 use crate::user_strings_emit::apply_user_string_overrides;
 use crate::user_vtables_layout::apply_user_vtable_overrides;
@@ -99,9 +99,15 @@ pub(crate) fn insert_member_syms(layout: &ArchiveLayout, effective_sym_table: &m
     for (m_idx, m) in layout.member_layouts.iter().enumerate() {
         member_sym_vaddrs(layout, m_idx, &m.defined_syms, &mut |name, vaddr, first| {
             if first {
-                effective_sym_table.entry(name.to_string()).or_insert(vaddr);
+                effective_sym_table.define_first(
+                    crate::resolve::Defined::Member(crate::symbol::ImageName::read(name)),
+                    vaddr,
+                );
             } else {
-                effective_sym_table.insert(name.to_string(), vaddr);
+                effective_sym_table.define(
+                    crate::resolve::Defined::Member(crate::symbol::ImageName::read(name)),
+                    vaddr,
+                );
             }
         });
     }
@@ -117,11 +123,12 @@ pub(crate) fn index_member_syms<'s>(
 ) {
     for (m_idx, defs) in syms.iter().enumerate() {
         member_sym_vaddrs(layout, m_idx, defs, &mut |name, vaddr, first| {
-            if first {
-                index.entry(name).or_insert(vaddr);
-            } else {
-                index.insert(name, vaddr);
-            }
+            let dup = if first { Dup::KeepFirst } else { Dup::Replace };
+            index.define(
+                crate::resolve::Defined::Member(crate::symbol::ImageName::read(name)),
+                vaddr,
+                dup,
+            );
         });
     }
 }
@@ -171,7 +178,10 @@ pub(crate) fn link_defined_syms(
 ) -> Result<SymTable, ArchiveLayoutError> {
     let mut syms = SymTable::new();
     for (name, stub_vaddr) in &layout.stub_vaddrs {
-        syms.insert(name.clone(), *stub_vaddr);
+        syms.define(
+            crate::resolve::Defined::Member(crate::symbol::ImageName::read(name)),
+            *stub_vaddr,
+        );
     }
     apply_tlv_overrides(layout, merged, &mut syms)?;
     apply_user_string_overrides(&layout.user_strings_layout, &mut syms);
@@ -200,10 +210,8 @@ pub(crate) fn effective_syms<'s, F>(
         + member_syms.iter().map(Vec::len).sum::<usize>()
         + cfg.funcs.len()
         + link_defined.len();
-    let mut index = SymIndex::with_capacity_and_hasher(n, Default::default());
-    for (name, &vaddr) in &cfg.sym_table {
-        index.insert(name, vaddr);
-    }
+    let mut index = SymIndex::with_capacity(n);
+    index.add_resolved(&cfg.sym_table, Some(By::Image));
     index_member_syms(layout, member_syms, &mut index);
     // S2-5 blade 2 prereq — user-fn names shadow member
     // defined-externs (user-first, matching the required-members walk
@@ -212,9 +220,7 @@ pub(crate) fn effective_syms<'s, F>(
     // same-named archive definition kept alive by an unrelated export
     // cannot win the vaddr table.
     register_user_fn_syms(&cfg.funcs, &layout.fn_vaddrs, &mut index);
-    for (name, &vaddr) in link_defined {
-        index.insert(name, vaddr);
-    }
+    index.add_resolved(link_defined, None);
     index
 }
 

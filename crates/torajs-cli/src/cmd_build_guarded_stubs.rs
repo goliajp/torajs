@@ -25,10 +25,9 @@ pub(crate) fn collect<F: ObjectFormat, I: Glue>(
     ssa_module: &Module,
     unit: &[PlacedFacts],
 ) -> Vec<GuardedStub> {
-    let mut stubs = crate::cmd_build_elide::guarded_stubs::<I>(F::SYMBOL_PREFIX);
+    let mut stubs = crate::cmd_build_elide::guarded_stubs::<F, I>();
     stubs.extend(judged);
-    stubs.extend(crate::cmd_build_elide::url_inspect_install_stubs::<I>(
-        F::SYMBOL_PREFIX,
+    stubs.extend(crate::cmd_build_elide::url_inspect_install_stubs::<F, I>(
         ssa_module,
     ));
     if !stub_off() {
@@ -47,7 +46,7 @@ pub(crate) fn judged<F: ObjectFormat, I: Glue>(j: &DispatchJudgment) -> Vec<Guar
         j.stub_ctor_regexp,
     );
     if j.offer_buffer_stubs {
-        stubs.extend(buffer_stubs::<I>(F::SYMBOL_PREFIX, j.stub_printers));
+        stubs.extend(buffer_stubs::<F, I>(j.stub_printers));
     }
     stubs
 }
@@ -56,11 +55,13 @@ pub(crate) fn judged<F: ObjectFormat, I: Glue>(j: &DispatchJudgment) -> Vec<Guar
 /// `__torajs_genfn_ctor` answer a generator or async generator
 /// function's [[Prototype]] / `constructor`, `__torajs_asyncfn_proto` /
 /// `__torajs_asyncfn_ctor` an async function's.
-const FN_KIND_SEAMS: [&str; 4] = [
-    "__torajs_genfn_proto",
-    "__torajs_genfn_ctor",
-    "__torajs_asyncfn_proto",
-    "__torajs_asyncfn_ctor",
+use torajs_link::symbol::{StandIn, stand_in};
+
+const FN_KIND_SEAMS: [StandIn; 4] = [
+    StandIn::__torajs_genfn_proto,
+    StandIn::__torajs_genfn_ctor,
+    StandIn::__torajs_asyncfn_proto,
+    StandIn::__torajs_asyncfn_ctor,
 ];
 
 /// The runtime enters the generator pair of [`FN_KIND_SEAMS`] only for
@@ -86,7 +87,7 @@ fn fn_kind_stubs<F: ObjectFormat, I: Glue>(
     // that name, so a program calling no seam walks no declaration list
     let seam_of = |f: usize| {
         let name = module.funcs[f].name.as_str();
-        let k = FN_KIND_SEAMS.iter().position(|s| *s == name)?;
+        let k = FN_KIND_SEAMS.iter().position(|s| s.c_name() == name)?;
         (module.funcs.iter().position(|g| g.name == name) == Some(f)).then_some(k)
     };
     // per pair (generator, async): some function mints the kind or
@@ -118,7 +119,7 @@ fn fn_kind_stubs<F: ObjectFormat, I: Glue>(
         }
     }
     let unit_calls = unit.iter().flat_map(|p| &p.facts.calls);
-    for k in unit_calls.filter_map(|c| FN_KIND_SEAMS.iter().position(|s| *s == c.callee)) {
+    for k in unit_calls.filter_map(|c| FN_KIND_SEAMS.iter().position(|s| s.c_name() == c.callee)) {
         kept[k / 2] = true;
     }
     let mut stubs = Vec::new();
@@ -132,7 +133,7 @@ fn fn_kind_stubs<F: ObjectFormat, I: Glue>(
             relocs,
             frame: I::REJECT_FRAME,
         };
-        let sym = [F::SYMBOL_PREFIX, sym].concat().into();
+        let sym = stand_in::<F>(sym);
         stubs.push(GuardedStub::new(sym, code, Guard::Symbols(Vec::new())));
     }
     stubs
@@ -165,13 +166,18 @@ mod tests {
     fn stubbed_with(src: &str, unit: &[PlacedFacts]) -> Vec<String> {
         fn_kind_stubs::<MachO, Arm64>(&lower(src), unit)
             .into_iter()
-            .map(|s| s.sym.trim_start_matches('_').to_string())
+            .map(|s| s.sym.spelled().trim_start_matches('_').to_string())
             .collect()
     }
 
     fn seams(pair: &[usize]) -> Vec<String> {
         pair.iter()
-            .map(|&i| FN_KIND_SEAMS[i].trim_start_matches('_').to_string())
+            .map(|&i| {
+                FN_KIND_SEAMS[i]
+                    .c_name()
+                    .trim_start_matches('_')
+                    .to_string()
+            })
             .collect()
     }
 
@@ -217,7 +223,7 @@ mod tests {
         assert_eq!(stubbed_with("console.log(1)\n", &[mint]), seams(&[2, 3]));
         let call = placed(FnFacts {
             calls: vec![Call {
-                callee: FN_KIND_SEAMS[2].to_string(),
+                callee: FN_KIND_SEAMS[2].c_name().to_string(),
                 has_body: false,
                 args: Vec::new(),
             }],

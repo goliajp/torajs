@@ -19,6 +19,7 @@ use crate::elf::read::member_obj::SymSection;
 use crate::elf::write::symtab::ElfSym;
 use crate::format::Elf64;
 use crate::link_config::LinkConfig;
+use crate::symbol::{LinkerOwn, RowName};
 
 pub fn rows(
     cfg: &LinkConfig<Elf64>,
@@ -35,7 +36,7 @@ pub fn rows(
     };
     let start = layout.text_vaddr + layout.start_off;
     let mut out = vec![sym(
-        b"_start",
+        RowName::Linker(LinkerOwn::ElfStart).spelled().as_bytes(),
         start,
         start_size(cfg.format.machine),
         STT_FUNC,
@@ -44,11 +45,23 @@ pub fn rows(
     for (f, &v) in cfg.funcs.iter().zip(&layout.fn_vaddrs) {
         if !f.bytes.is_empty() {
             let size = f.bytes.len() as u64;
-            out.push(sym(f.name.as_bytes(), v, size, STT_FUNC, f.exported));
+            out.push(sym(
+                RowName::Ours(f.name.symbol()).spelled().as_bytes(),
+                v,
+                size,
+                STT_FUNC,
+                f.exported,
+            ));
         }
     }
-    for (name, &v) in &layout.syms {
-        out.push(sym(name.as_bytes(), v, 0, STT_OBJECT, true));
+    for (name, &v) in layout.syms.iter() {
+        out.push(sym(
+            RowName::Ours(name).spelled().as_bytes(),
+            v,
+            0,
+            STT_OBJECT,
+            true,
+        ));
     }
     // by name: the map's order differs from run to run
     let mut commons: Vec<(&[u8], u64)> = layout.commons.iter().map(|(n, v)| (*n, *v)).collect();

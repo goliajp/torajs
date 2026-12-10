@@ -9,11 +9,11 @@
 //! `target/<build triple>/release`, `crates/torajs-runtime-image/src/lib.rs`,
 //! the file `runtime_staticlib_envs!` is in).
 
+use torajs_link::symbol::{ProgramName, SsaName, c_symbol, entry, program_symbol};
+
 use std::collections::{BTreeMap, BTreeSet};
 
-use torajs_codegen::CompiledFunction;
 use torajs_codegen::frame::FrameLayout;
-use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
 use torajs_link::archive_link::{ArchiveLayout, compute_archive_layout_with_merged};
 use torajs_link::archives_merge::{
     ArchiveLinkError, MergedArchives, compute_required_members, merge_archive_indexes,
@@ -28,6 +28,8 @@ use torajs_link::macho::read::member_sections::is_tlv_descriptor;
 use torajs_link::macho::read::member_symtab::{parse_member_symtab, read_nlist_name};
 use torajs_link::macho::write::dyld_syms::dyld_lib_for;
 use torajs_link::resolve::SymTable;
+use torajs_link::symbol::lt::CompiledFunction;
+use torajs_link::symbol::lt::{CallTarget, Reloc, RelocKind};
 
 const RELOC_NAMES: [&str; 11] = [
     "UNSIGNED",
@@ -82,12 +84,14 @@ fn root_fn(roots: &[&str]) -> CompiledFunction {
         .map(|r| Reloc {
             byte_offset: 0,
             kind: RelocKind::CallSite {
-                target: CallTarget::Extern((*r).to_string()),
+                target: CallTarget::Extern(c_symbol::<torajs_link::format::MachO>(
+                    torajs_link::format::c_name(r),
+                )),
             },
         })
         .collect();
     CompiledFunction {
-        name: "_main".into(),
+        name: entry::<MachO>(),
         bytes: vec![0xC0, 0x03, 0x5F, 0xD6],
         relocs,
         frame: FrameLayout::leaf_no_spill(),
@@ -101,7 +105,13 @@ fn link_cfg(image: Vec<u8>, main: CompiledFunction, user: &BTreeSet<String>) -> 
     let data_globals = user
         .iter()
         .map(|s| UserDataGlobalEntry {
-            sym: s.clone(),
+            sym: program_symbol(ProgramName::Data(SsaName::data(
+                &torajs_core::ssa::DataGlobal {
+                    name: s.clone(),
+                    ty: torajs_core::ssa::Type::I64,
+                    kind: torajs_core::ssa::DataGlobalKind::Binding,
+                },
+            ))),
             size: 8,
             align_log2: 3,
         })
@@ -110,7 +120,7 @@ fn link_cfg(image: Vec<u8>, main: CompiledFunction, user: &BTreeSet<String>) -> 
         format: MachO::ARM64,
         user_loops: Default::default(),
         funcs: vec![main],
-        entry: "_main".into(),
+        entry: entry::<MachO>().into_symbol(),
         sym_table: SymTable::new(),
         codesign_ident: "census".into(),
         dead_strip: false,

@@ -107,9 +107,9 @@ pub(crate) fn compute_archive_layout_with_required<'a, F: ObjectFormat>(
     let entry_idx = cfg
         .funcs
         .iter()
-        .position(|f| f.name == cfg.entry)
+        .position(|f| *f.name.symbol() == cfg.entry)
         .ok_or_else(|| ArchiveLayoutError::EntryNotInUserFuncs {
-            entry: cfg.entry.clone(),
+            entry: cfg.entry.to_string(),
         })?;
 
     let mut tp =
@@ -179,7 +179,7 @@ pub(crate) fn compute_archive_layout_with_required<'a, F: ObjectFormat>(
     // strtab: "\0" + user fn names + member defined-sym names.
     let mut strsize: u32 = 1;
     for (_, f) in symtab_rows(cfg) {
-        strsize += f.name.len() as u32 + 1;
+        strsize += f.name.spelled().len() as u32 + 1;
     }
     if !cfg.strip_member_symbols {
         for m in &member_layouts {
@@ -274,9 +274,9 @@ mod tests {
     use crate::macho::read::archive::{AR_HEADER_SIZE, AR_MAGIC};
     use crate::macho::write::stubs::LA_PTR_SLOT_SIZE;
     use crate::resolve::SymTable;
-    use torajs_codegen::CompiledFunction;
+    use crate::symbol::lt::CompiledFunction;
+    use crate::symbol::lt::{CallTarget, Reloc, RelocKind};
     use torajs_codegen::frame::FrameLayout;
-    use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
 
     const BL_PLACEHOLDER: [u8; 4] = [0x00, 0x00, 0x00, 0x94];
     const RET_BYTES: [u8; 4] = [0xC0, 0x03, 0x5F, 0xD6];
@@ -309,13 +309,13 @@ mod tests {
             relocs.push(Reloc {
                 byte_offset,
                 kind: RelocKind::CallSite {
-                    target: CallTarget::Extern((*ext).into()),
+                    target: CallTarget::Extern(crate::symbol::test_symbol(ext)),
                 },
             });
         }
         bytes.extend_from_slice(&RET_BYTES);
         CompiledFunction {
-            name: name.into(),
+            name: crate::symbol::test_function(name),
             bytes,
             relocs,
             frame: FrameLayout::leaf_no_spill(),
@@ -325,7 +325,7 @@ mod tests {
 
     fn fn_leaf(name: &str) -> CompiledFunction {
         CompiledFunction {
-            name: name.into(),
+            name: crate::symbol::test_function(name),
             bytes: RET_BYTES.to_vec(),
             relocs: Vec::new(),
             frame: FrameLayout::leaf_no_spill(),
@@ -338,7 +338,7 @@ mod tests {
     #[test]
     fn parse_member_text_section_round_trips() {
         let foo = fn_leaf("_foo");
-        let obj = torajs_obj::write_object(std::slice::from_ref(&foo));
+        let obj = crate::symbol::write_test_object(std::slice::from_ref(&foo));
         let archive = build_short_name_archive("a.o", &obj);
         let members = crate::macho::read::archive::parse_archive(&archive).unwrap();
         let (offset, size) = parse_member_text_section(&members[0]).unwrap();
@@ -357,7 +357,7 @@ mod tests {
             format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![main],
-            entry: "_main".into(),
+            entry: crate::symbol::test_symbol("_main"),
             sym_table: SymTable::new(),
             codesign_ident: "tora".into(),
             dead_strip: false,
@@ -412,7 +412,7 @@ mod tests {
             format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![main.clone()],
-            entry: "_main".into(),
+            entry: crate::symbol::test_symbol("_main"),
             sym_table: SymTable::new(),
             codesign_ident: "tora".into(),
             dead_strip: false,
@@ -482,7 +482,7 @@ mod tests {
             format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![main],
-            entry: "_main".into(),
+            entry: crate::symbol::test_symbol("_main"),
             sym_table: SymTable::new(),
             codesign_ident: "tora".into(),
             dead_strip: false,
@@ -526,14 +526,16 @@ mod tests {
     #[test]
     fn layout_includes_integrated_member() {
         let foo = fn_leaf("_foo");
-        let archive =
-            build_short_name_archive("a.o", &torajs_obj::write_object(std::slice::from_ref(&foo)));
+        let archive = build_short_name_archive(
+            "a.o",
+            &crate::symbol::write_test_object(std::slice::from_ref(&foo)),
+        );
         let main = fn_with_extern_calls("_main", &["_foo"]);
         let cfg = LinkConfig {
             format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![main.clone()],
-            entry: "_main".into(),
+            entry: crate::symbol::test_symbol("_main"),
             sym_table: SymTable::new(),
             codesign_ident: "tora".into(),
             dead_strip: false,
@@ -578,7 +580,10 @@ mod tests {
         // nsyms = 1 (_main) + 1 (_foo) = 2.
         assert_eq!(layout.nsyms, 2);
         // strsize covers "\0" + "_main\0" + "_foo\0" = 1 + 6 + 5 = 12.
-        assert_eq!(layout.strsize, 1 + (main.name.len() as u32 + 1) + 5);
+        assert_eq!(
+            layout.strsize,
+            1 + (main.name.spelled().len() as u32 + 1) + 5
+        );
 
         // member_defined_syms contains _foo at n_value 0 (foo is
         // the only fn in its .o so it lands at section-offset 0).
@@ -593,14 +598,16 @@ mod tests {
     #[test]
     fn layout_strips_member_symbols() {
         let foo = fn_leaf("_foo");
-        let archive =
-            build_short_name_archive("a.o", &torajs_obj::write_object(std::slice::from_ref(&foo)));
+        let archive = build_short_name_archive(
+            "a.o",
+            &crate::symbol::write_test_object(std::slice::from_ref(&foo)),
+        );
         let main = fn_with_extern_calls("_main", &["_foo"]);
         let mut cfg = LinkConfig {
             format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![main.clone()],
-            entry: "_main".into(),
+            entry: crate::symbol::test_symbol("_main"),
             sym_table: SymTable::new(),
             codesign_ident: "tora".into(),
             dead_strip: false,
@@ -628,7 +635,7 @@ mod tests {
         assert_eq!(stripped.text_size, full.text_size);
         assert_eq!(stripped.member_layouts.len(), 1);
         assert_eq!(stripped.nsyms, 1);
-        assert_eq!(stripped.strsize, 1 + (main.name.len() as u32 + 1));
+        assert_eq!(stripped.strsize, 1 + (main.name.spelled().len() as u32 + 1));
         assert_eq!(full.nsyms - stripped.nsyms, 1);
         assert_eq!(full.strsize - stripped.strsize, 5);
         // The saving lands in __LINKEDIT: one nlist row + "_foo\0"
@@ -641,7 +648,7 @@ mod tests {
     #[test]
     fn declaration_slots_get_no_symtab_row() {
         let decl = CompiledFunction {
-            name: "__torajs_decl".into(),
+            name: crate::symbol::test_function("__torajs_decl"),
             bytes: Vec::new(),
             relocs: Vec::new(),
             frame: FrameLayout::leaf_no_spill(),
@@ -652,7 +659,7 @@ mod tests {
             format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![main.clone(), decl],
-            entry: "_main".into(),
+            entry: crate::symbol::test_symbol("_main"),
             sym_table: SymTable::new(),
             codesign_ident: "tora".into(),
             dead_strip: false,
@@ -675,7 +682,7 @@ mod tests {
             cfg.strip_member_symbols = strip;
             let layout = compute_archive_layout(&cfg).unwrap();
             assert_eq!(layout.nsyms, 1);
-            assert_eq!(layout.strsize, 1 + (main.name.len() as u32 + 1));
+            assert_eq!(layout.strsize, 1 + (main.name.spelled().len() as u32 + 1));
             assert_eq!(layout.fn_vaddrs.len(), 2);
         }
     }
@@ -688,16 +695,20 @@ mod tests {
     fn layout_integrates_transitive_chain() {
         let foo = fn_with_extern_calls("_foo", &["_bar"]);
         let bar = fn_leaf("_bar");
-        let archive_a =
-            build_short_name_archive("a.o", &torajs_obj::write_object(std::slice::from_ref(&foo)));
-        let archive_b =
-            build_short_name_archive("b.o", &torajs_obj::write_object(std::slice::from_ref(&bar)));
+        let archive_a = build_short_name_archive(
+            "a.o",
+            &crate::symbol::write_test_object(std::slice::from_ref(&foo)),
+        );
+        let archive_b = build_short_name_archive(
+            "b.o",
+            &crate::symbol::write_test_object(std::slice::from_ref(&bar)),
+        );
         let main = fn_with_extern_calls("_main", &["_foo"]);
         let cfg = LinkConfig {
             format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![main.clone()],
-            entry: "_main".into(),
+            entry: crate::symbol::test_symbol("_main"),
             sym_table: SymTable::new(),
             codesign_ident: "tora".into(),
             dead_strip: false,
@@ -750,7 +761,7 @@ mod tests {
             format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![main],
-            entry: "_main".into(),
+            entry: crate::symbol::test_symbol("_main"),
             sym_table: SymTable::new(),
             codesign_ident: "tora".into(),
             dead_strip: false,
@@ -784,14 +795,16 @@ mod tests {
     #[test]
     fn entry_must_be_user_func() {
         let foo = fn_leaf("_foo");
-        let archive =
-            build_short_name_archive("a.o", &torajs_obj::write_object(std::slice::from_ref(&foo)));
+        let archive = build_short_name_archive(
+            "a.o",
+            &crate::symbol::write_test_object(std::slice::from_ref(&foo)),
+        );
         let main = fn_with_extern_calls("_main", &["_foo"]);
         let cfg = LinkConfig {
             format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![main],
-            entry: "_foo".into(), // wrong — _foo isn't a user fn
+            entry: crate::symbol::test_symbol("_foo"), // wrong — _foo isn't a user fn
             sym_table: SymTable::new(),
             codesign_ident: "tora".into(),
             dead_strip: false,

@@ -51,9 +51,11 @@ mod value_map;
 mod vec_homes;
 mod zext_load;
 
+pub use torajs_core::ssa::FuncId;
+
 pub use compile::{
-    AsmFunction, CellOps, CompiledFunction, InlineSites, LOOKED_UP_BY_NAME, ModuleFacts,
-    StrAppendLit,
+    AsmFunction, CellOps, CompiledFunction, FnName, InlineSites, LOOKED_UP_BY_NAME, ModuleFacts,
+    ModuleFunction, StrAppendLit,
 };
 pub use reloc::{Reloc, RelocKind};
-pub use torajs_core::ssa::{id_hash, is_local_label};
+pub use torajs_core::ssa::id_hash;

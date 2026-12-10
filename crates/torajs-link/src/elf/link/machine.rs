@@ -7,7 +7,7 @@
 //! ([`crate::isa_ops::IsaOps`]), the ones a Mach-O link of the same
 //! instruction set goes through.
 
-use torajs_codegen::CompiledFunction;
+use crate::symbol::lt::CompiledFunction;
 
 use crate::dead_strip_elide_patch::ShapePatcher;
 use crate::elf::read::member_obj::ElfMachine;
@@ -38,8 +38,8 @@ pub(super) fn user_relocs(
 
 #[cfg(test)]
 mod tests {
+    use crate::symbol::lt::{CallTarget, Reloc, RelocKind};
     use torajs_codegen::frame::FrameLayout;
-    use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
     use torajs_core::ssa::FuncId;
 
     use super::*;
@@ -52,7 +52,7 @@ mod tests {
 
     fn call_f1(bytes: &[u8], byte_offset: u32) -> [CompiledFunction; 2] {
         let f = |name: &str, bytes: &[u8], relocs| CompiledFunction {
-            name: name.into(),
+            name: crate::symbol::test_function(name),
             bytes: bytes.to_vec(),
             relocs,
             frame: FrameLayout::leaf_no_spill(),
@@ -89,7 +89,7 @@ mod tests {
             format,
             user_loops: Default::default(),
             funcs,
-            entry: "f0".into(),
+            entry: crate::symbol::test_symbol("f0"),
             sym_table: SymTable::new(),
             codesign_ident: "tora".into(),
             dead_strip: false,
@@ -118,7 +118,7 @@ mod tests {
         x86[0].relocs.push(Reloc {
             byte_offset: 3,
             kind: RelocKind::Pc32 {
-                target_sym: "t".into(),
+                target_sym: crate::symbol::test_symbol("t"),
             },
         });
         let arm64 = Elf64 {
@@ -139,7 +139,7 @@ mod tests {
         }
         let mut arm = call_f1(&0x9000_0000u32.to_le_bytes(), 0);
         arm[0].relocs[0].kind = RelocKind::Page21 {
-            target_sym: "t".into(),
+            target_sym: crate::symbol::test_symbol("t"),
         };
         let x86_64 = Elf64 {
             machine: ElfMachine::X86_64,

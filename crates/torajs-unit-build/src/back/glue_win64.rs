@@ -13,6 +13,7 @@
 
 use torajs_codegen::frame::FrameLayout;
 use torajs_codegen::isa::X86_64Win64;
+use torajs_link::symbol::Symbol;
 use torajs_x86::Gpr::{R10, Rbp, Rsp};
 use torajs_x86::{
     Mem, add_ri, call_rel32, jmp_rel32, mov_mi32, mov_mr, mov_rm, mov_rr, pop_r, push_r, ret,
@@ -71,7 +72,7 @@ impl Glue for X86_64Win64 {
     /// The start code calls the entry with rsp 16-byte aligned, so the
     /// push and the home area leave it aligned for each call; rcx, rdx
     /// and r8 (argc, argv, envp) are untouched.
-    fn entry_wrapper(callees: &[String]) -> Code {
+    fn entry_wrapper(callees: &[Symbol]) -> Code {
         let mut bytes = Vec::with_capacity(14 + 5 * callees.len());
         let mut relocs = Vec::with_capacity(callees.len());
         open(&mut bytes, &Self::ENTRY_FRAME);
@@ -83,7 +84,7 @@ impl Glue for X86_64Win64 {
     }
 
     /// `jmp <target>`.
-    fn tail_jump(target: String) -> Code {
+    fn tail_jump(target: Symbol) -> Code {
         let (mut bytes, mut relocs) = (Vec::with_capacity(5), Vec::with_capacity(1));
         put_to(&mut bytes, &mut relocs, jmp_rel32(), &target);
         (bytes, relocs)
@@ -113,7 +114,7 @@ impl Glue for X86_64Win64 {
     /// push realigns it and the pad is called aligned; rcx, rdx, r8 and
     /// r9 pass through, and r10 is volatile and carries no argument. The
     /// seventh slot, `[rsp+48]`, is one the pad never reads.
-    fn reject_stub(fam: u32, pad: &str) -> Code {
+    fn reject_stub(fam: u32, pad: &Symbol) -> Code {
         let fam = i32::try_from(fam).expect("a family id fits an imm32");
         let frame = Self::REJECT_FRAME;
         // the caller's stack arguments, past this frame, the saved rbp,
@@ -152,8 +153,8 @@ impl Glue for X86_64Win64 {
 
 #[cfg(test)]
 mod tests {
-    use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
     use torajs_codegen::unwind::{Prologue, Step};
+    use torajs_link::symbol::lt::{CallTarget, Reloc, RelocKind};
 
     use super::*;
 
@@ -165,7 +166,7 @@ mod tests {
             .map(|r| match &r.kind {
                 RelocKind::CallSite {
                     target: CallTarget::Extern(n),
-                } => (r.byte_offset, n.as_str()),
+                } => (r.byte_offset, n.spelled()),
                 k => panic!("the glue only calls by name, not {k:?}"),
             })
             .collect()
@@ -199,7 +200,10 @@ mod tests {
     // which hold -4, the addend each call's relocation is recorded with
     #[test]
     fn the_entry_calls_each_callee_above_a_home_area() {
-        let (bytes, relocs) = X86_64Win64::entry_wrapper(&["a".into(), "b".into()]);
+        let (bytes, relocs) = X86_64Win64::entry_wrapper(&[
+            torajs_link::symbol::c_symbol::<torajs_link::format::Elf64>("a"),
+            torajs_link::symbol::c_symbol::<torajs_link::format::Elf64>("b"),
+        ]);
         #[rustfmt::skip]
         let want = [
             0x55,                                // push rbp
@@ -216,20 +220,29 @@ mod tests {
         assert_described(&bytes, &X86_64Win64::ENTRY_FRAME, 32);
         // the link may swap in the one-call wrapper under the entry's
         // frame, so it opens that frame too
-        let (plain, _) = X86_64Win64::entry_wrapper(&["b".into()]);
+        let (plain, _) = X86_64Win64::entry_wrapper(&[torajs_link::symbol::c_symbol::<
+            torajs_link::format::Elf64,
+        >("b")]);
         assert_described(&plain, &X86_64Win64::ENTRY_FRAME, 32);
     }
 
     #[test]
     fn a_tail_jump_is_one_jmp_rel32() {
-        let (bytes, relocs) = X86_64Win64::tail_jump("__torajs_free".into());
+        let (bytes, relocs) = X86_64Win64::tail_jump(torajs_link::symbol::c_symbol::<
+            torajs_link::format::Elf64,
+        >("__torajs_free"));
         assert_eq!(bytes, [0xE9, 0xFC, 0xFF, 0xFF, 0xFF]);
         assert_eq!(calls(&relocs), [(1, "__torajs_free")]);
     }
 
     #[test]
     fn a_reject_stub_copies_the_stack_arguments_and_passes_its_family_eighth() {
-        let (bytes, relocs) = X86_64Win64::reject_stub(65, "__torajs_dispatch_stub_reject");
+        let (bytes, relocs) = X86_64Win64::reject_stub(
+            65,
+            &torajs_link::symbol::c_symbol::<torajs_link::format::Elf64>(
+                "__torajs_dispatch_stub_reject",
+            ),
+        );
         #[rustfmt::skip]
         let want = [
             0x55,                                           // push rbp

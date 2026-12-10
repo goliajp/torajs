@@ -8,7 +8,7 @@
 
 use std::collections::BTreeSet;
 
-use torajs_codegen::CompiledFunction;
+use crate::symbol::lt::CompiledFunction;
 use torajs_target::Isa;
 
 use crate::dead_strip_elide_patch::ShapePatcher;
@@ -141,11 +141,11 @@ mod tests {
     }
 
     fn x86_config() -> crate::LinkConfig<crate::format::MachO> {
-        use torajs_codegen::CompiledFunction;
+        use crate::symbol::lt::CompiledFunction;
+        use crate::symbol::lt::{CallTarget, Reloc, RelocKind};
         use torajs_codegen::frame::FrameLayout;
-        use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
         let f = |name: &str, bytes: &[u8], relocs| CompiledFunction {
-            name: name.into(),
+            name: crate::symbol::test_function(name),
             bytes: bytes.to_vec(),
             relocs,
             frame: FrameLayout::leaf_no_spill(),
@@ -167,7 +167,7 @@ mod tests {
             },
             user_loops: Default::default(),
             funcs,
-            entry: "_f0".into(),
+            entry: crate::symbol::test_symbol("_f0"),
             sym_table: Default::default(),
             codesign_ident: "tora".into(),
             dead_strip: false,

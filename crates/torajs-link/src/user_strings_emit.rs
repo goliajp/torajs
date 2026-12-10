@@ -97,9 +97,12 @@ pub fn build_user_strings_payload(
 /// already absorbed member `defined_syms` + stub vaddrs.
 pub fn apply_user_string_overrides(layout: &UserStringsLayout, sym_table: &mut SymTable) {
     for entry in &layout.entries {
-        sym_table.insert(entry.sym.clone(), entry.vaddr);
+        sym_table.define(crate::resolve::Defined::Ours(&entry.sym), entry.vaddr);
         if let Some(alias) = &entry.payload_alias {
-            sym_table.insert(alias.clone(), entry.vaddr + u64::from(STR_HEADER_SIZE));
+            sym_table.define(
+                crate::resolve::Defined::Ours(alias),
+                entry.vaddr + u64::from(STR_HEADER_SIZE),
+            );
         }
     }
 }
@@ -111,7 +114,7 @@ mod tests {
 
     fn make_entry(sym: &str, bytes: &[u8], is_latin1: bool, length: u32) -> UserStringEntry {
         UserStringEntry {
-            sym: sym.into(),
+            sym: crate::symbol::test_function(sym),
             bytes: bytes.to_vec(),
             is_latin1,
             length,
@@ -122,7 +125,7 @@ mod tests {
 
     fn make_raw_entry(sym: &str, bytes: &[u8]) -> UserStringEntry {
         UserStringEntry {
-            sym: sym.into(),
+            sym: crate::symbol::test_function(sym),
             bytes: bytes.to_vec(),
             is_latin1: true,
             length: bytes.len() as u32,
@@ -137,14 +140,17 @@ mod tests {
     #[test]
     fn payload_alias_registers_at_header_end() {
         let mut e = make_entry("__torajs_str_lit_0", b"hello", true, 5);
-        e.payload_alias = Some("__torajs_str_dyn_0".into());
+        e.payload_alias = Some(crate::symbol::test_function("__torajs_str_dyn_0"));
         let strings = [e];
         let layout = compute_user_strings_layout(&strings, 0x4100, 0x1_0000_4100);
         let mut table = SymTable::new();
         apply_user_string_overrides(&layout, &mut table);
-        assert_eq!(table.get("__torajs_str_lit_0"), Some(&0x1_0000_4100));
         assert_eq!(
-            table.get("__torajs_str_dyn_0"),
+            table.get(&crate::symbol::test_symbol("__torajs_str_lit_0")),
+            Some(&0x1_0000_4100)
+        );
+        assert_eq!(
+            table.get(&crate::symbol::test_symbol("__torajs_str_dyn_0")),
             Some(&(0x1_0000_4100 + u64::from(STR_HEADER_SIZE)))
         );
         let payload = build_user_strings_payload(&strings, &layout);
@@ -287,8 +293,14 @@ mod tests {
         let layout = compute_user_strings_layout(&strings, 0x4000, 0x1_0000_4000);
         let mut sym_table = SymTable::new();
         apply_user_string_overrides(&layout, &mut sym_table);
-        assert_eq!(sym_table.get("__torajs_str_lit_0"), Some(&0x1_0000_4000));
+        assert_eq!(
+            sym_table.get(&crate::symbol::test_symbol("__torajs_str_lit_0")),
+            Some(&0x1_0000_4000)
+        );
         // Entry 1 starts at entry 0's 8-aligned slot end (= 24).
-        assert_eq!(sym_table.get("__torajs_str_lit_1"), Some(&0x1_0000_4018),);
+        assert_eq!(
+            sym_table.get(&crate::symbol::test_symbol("__torajs_str_lit_1")),
+            Some(&0x1_0000_4018),
+        );
     }
 }

@@ -26,19 +26,18 @@
 //!    `fn_vaddrs[fid]` and the difference to the table base is
 //!    written in a single LE-i64 store.
 
-use crate::fn_addr_syms::parse_fn_addr_alias;
 use crate::link_config::UserVtableEntry;
 use crate::resolve::SymTable;
 
 /// Per-vtable placement.
 #[derive(Debug, Clone)]
 pub struct UserVtableEntryLayout {
-    pub sym: String,
+    pub sym: crate::symbol::Definition,
     pub vaddr: u64,
     pub file_offset: u32,
-    /// Total bytes the entry occupies = 8 * slot_syms.len().
+    /// Total bytes the entry occupies = 8 * slot_fids.len().
     pub byte_size: u32,
-    pub slot_syms: Vec<Option<String>>,
+    pub slot_fids: Vec<Option<torajs_codegen::FuncId>>,
 }
 
 /// Aggregated layout for one user-vtable set.
@@ -90,13 +89,13 @@ pub fn compute_user_vtables_layout(
     let mut entries = Vec::with_capacity(vtables.len());
     let mut running: u32 = 0;
     for v in vtables {
-        let byte_size = (v.slot_syms.len() as u32) * SLOT_SIZE;
+        let byte_size = (v.slot_fids.len() as u32) * SLOT_SIZE;
         entries.push(UserVtableEntryLayout {
             sym: v.sym.clone(),
             vaddr: vaddr_base + u64::from(running),
             file_offset: cursor + running,
             byte_size,
-            slot_syms: v.slot_syms.clone(),
+            slot_fids: v.slot_fids.clone(),
         });
         running += byte_size;
     }
@@ -118,15 +117,13 @@ pub fn build_user_vtables_payload(layout: &UserVtablesLayout, fn_vaddrs: &[u64])
     let leading_pad = layout.total_size as usize - slot_bytes_total;
     buf.resize(leading_pad, 0);
     for entry in &layout.entries {
-        for slot in &entry.slot_syms {
+        for slot in &entry.slot_fids {
             let rel: i64 = match slot {
-                Some(name) => {
-                    let fid = parse_fn_addr_alias(name).unwrap_or_else(|| {
-                        panic!("vtable slot sym {name:?} is not a `__torajs_fn_<fid>` alias")
-                    });
+                Some(id) => {
+                    let fid = id.0 as usize;
                     let target = *fn_vaddrs.get(fid).unwrap_or_else(|| {
                         panic!(
-                            "vtable slot {name:?} names fn {fid} but fn_vaddrs has {} entries",
+                            "vtable slot {fid} exceeds {} function addresses",
                             fn_vaddrs.len()
                         )
                     });
@@ -144,15 +141,15 @@ pub fn build_user_vtables_payload(layout: &UserVtablesLayout, fn_vaddrs: &[u64])
 /// Register each vtable's `sym → vaddr` into the effective sym table.
 pub fn apply_user_vtable_overrides(layout: &UserVtablesLayout, sym_table: &mut SymTable) {
     for entry in &layout.entries {
-        sym_table.insert(entry.sym.clone(), entry.vaddr);
+        sym_table.define(crate::resolve::Defined::Ours(&entry.sym), entry.vaddr);
     }
 }
 
 /// Sym names to flag as link-defined in the worklist closure.
 pub fn user_vtables_extra_defined_syms(
     vtables: &[UserVtableEntry],
-) -> std::collections::BTreeSet<String> {
-    vtables.iter().map(|v| v.sym.clone()).collect()
+) -> std::collections::BTreeSet<crate::symbol::Symbol> {
+    vtables.iter().map(|v| v.sym.symbol().clone()).collect()
 }
 
 /// Pipeline helper — given `text_vmaddr_base` + `file_offset` cursor,
@@ -173,10 +170,13 @@ pub fn build_user_vtables_region(
 mod tests {
     use super::*;
 
-    fn entry(sym: &str, slots: Vec<Option<&str>>) -> UserVtableEntry {
+    fn entry(sym: &str, slots: Vec<Option<u32>>) -> UserVtableEntry {
         UserVtableEntry {
-            sym: sym.into(),
-            slot_syms: slots.into_iter().map(|s| s.map(String::from)).collect(),
+            sym: crate::symbol::test_function(sym),
+            slot_fids: slots
+                .into_iter()
+                .map(|slot| slot.map(torajs_codegen::FuncId))
+                .collect(),
         }
     }
 
@@ -189,7 +189,7 @@ mod tests {
 
     #[test]
     fn single_vtable_two_slots() {
-        let vtables = [entry("__vtable_A", vec![Some("__torajs_fn_0"), None])];
+        let vtables = [entry("__vtable_A", vec![Some(0), None])];
         let layout = compute_user_vtables_layout(&vtables, 0x4000, 0x1_0000_4000);
         assert_eq!(layout.entries.len(), 1);
         assert_eq!(layout.entries[0].byte_size, 16);
@@ -200,11 +200,8 @@ mod tests {
     #[test]
     fn multi_vtable_cumulative_offsets() {
         let vtables = [
-            entry(
-                "__vtable_A",
-                vec![Some("__torajs_fn_0"), Some("__torajs_fn_1")],
-            ),
-            entry("__vtable_B", vec![Some("__torajs_fn_2")]),
+            entry("__vtable_A", vec![Some(0), Some(1)]),
+            entry("__vtable_B", vec![Some(2)]),
         ];
         let layout = compute_user_vtables_layout(&vtables, 0x4000, 0x1_0000_4000);
         assert_eq!(layout.entries[0].vaddr, 0x1_0000_4000);
@@ -214,7 +211,7 @@ mod tests {
 
     #[test]
     fn unaligned_cursor_pads_and_counts_the_pad() {
-        let vtables = [entry("__vtable_A", vec![Some("__torajs_fn_0")])];
+        let vtables = [entry("__vtable_A", vec![Some(0)])];
         let layout = compute_user_vtables_layout(&vtables, 0x4003, 0x1_0000_4003);
         assert_eq!(layout.entries[0].vaddr, 0x1_0000_4008);
         assert_eq!(layout.entries[0].file_offset, 0x4008);
@@ -231,10 +228,7 @@ mod tests {
         // sits ABOVE it, fn_1 BELOW it (user text precedes the
         // rodata region in practice — negative offsets are the
         // common case).
-        let vtables = [entry(
-            "__vtable_A",
-            vec![Some("__torajs_fn_0"), None, Some("__torajs_fn_1")],
-        )];
+        let vtables = [entry("__vtable_A", vec![Some(0), None, Some(1)])];
         let layout = compute_user_vtables_layout(&vtables, 0x4000, 0x1_0000_4000);
         let fn_vaddrs = [0x1_0000_4100u64, 0x1_0000_3F80u64];
 
@@ -250,8 +244,8 @@ mod tests {
     #[test]
     fn second_table_measures_from_its_own_base() {
         let vtables = [
-            entry("__vtable_A", vec![Some("__torajs_fn_0")]),
-            entry("__vtable_B", vec![Some("__torajs_fn_0")]),
+            entry("__vtable_A", vec![Some(0)]),
+            entry("__vtable_B", vec![Some(0)]),
         ];
         let layout = compute_user_vtables_layout(&vtables, 0x4000, 0x1_0000_4000);
         let payload = build_user_vtables_payload(&layout, &[0x1_0000_4200]);
@@ -262,10 +256,13 @@ mod tests {
 
     #[test]
     fn apply_overrides_inserts_vtable_sym() {
-        let vtables = [entry("__vtable_A", vec![Some("__torajs_fn_0")])];
+        let vtables = [entry("__vtable_A", vec![Some(0)])];
         let layout = compute_user_vtables_layout(&vtables, 0x4000, 0x1_0000_4000);
         let mut sym_table = SymTable::new();
         apply_user_vtable_overrides(&layout, &mut sym_table);
-        assert_eq!(sym_table.get("__vtable_A"), Some(&0x1_0000_4000));
+        assert_eq!(
+            sym_table.get(&crate::symbol::test_symbol("__vtable_A")),
+            Some(&0x1_0000_4000)
+        );
     }
 }

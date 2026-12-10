@@ -65,7 +65,7 @@
 
 use std::sync::Arc;
 
-use torajs_codegen::CompiledFunction;
+use crate::symbol::lt::CompiledFunction;
 use torajs_codegen::frame::FrameLayout;
 
 use crate::archives_merge::{ExtraDefined, MergedArchives, compute_required_members_cached};
@@ -89,20 +89,27 @@ pub enum Guard {
     /// un-assumed, the safe direction.
     Member {
         prefix: Spelled,
-        ignore: Vec<Spelled>,
+        ignore: Vec<crate::symbol::Symbol>,
     },
     /// Any live text atom, in any member, that holds one of these
     /// defined symbols, spelled as the link's format spells them. For
     /// a slow path whose only enablers are a few named entries of an
     /// otherwise-live member.
-    Symbols(Vec<Spelled>),
+    Symbols(Vec<crate::symbol::Symbol>),
 }
 
 impl core::fmt::Display for Guard {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Guard::Member { prefix, .. } => write!(f, "member:{prefix}"),
-            Guard::Symbols(syms) => write!(f, "syms:{}", syms.join("|")),
+            Guard::Symbols(syms) => write!(
+                f,
+                "syms:{}",
+                syms.iter()
+                    .map(|s| s.spelled())
+                    .collect::<Vec<_>>()
+                    .join("|")
+            ),
         }
     }
 }
@@ -134,13 +141,16 @@ pub enum SiteShape {
     /// `Pc32` field it is. Elided: the register set to 0, the relocs
     /// dropped, and the alias's fn stripped if nothing else references
     /// it.
-    FnAddr { addr_offset: u32, target: String },
+    FnAddr {
+        addr_offset: u32,
+        target: crate::symbol::Symbol,
+    },
     /// The whole fn: elided, its code and relocs become `bytes` and
     /// `relocs`, a shape the caller built in the same instruction set
     /// (the entry wrapper without the environment capture).
     Body {
         bytes: Vec<u8>,
-        relocs: Vec<torajs_codegen::reloc::Reloc>,
+        relocs: Vec<crate::symbol::lt::Reloc>,
     },
 }
 
@@ -160,7 +170,7 @@ impl core::fmt::Display for SiteShape {
 /// One conditional site in user fn `func`.
 #[derive(Debug, Clone)]
 pub struct ElidableSite {
-    pub func: String,
+    pub func: crate::symbol::Symbol,
     pub guard: Guard,
     pub shape: SiteShape,
 }
@@ -172,7 +182,7 @@ pub struct ElidableSite {
 /// the judgment leaves uncalled costs its name and two counts.
 #[derive(Debug, Clone)]
 pub struct GuardedStub {
-    pub sym: Spelled,
+    pub sym: crate::symbol::Definition,
     pub code: Arc<StubCode>,
     pub guard: Arc<Guard>,
 }
@@ -182,13 +192,13 @@ pub struct GuardedStub {
 #[derive(Debug)]
 pub struct StubCode {
     pub bytes: Vec<u8>,
-    pub relocs: Vec<torajs_codegen::reloc::Reloc>,
+    pub relocs: Vec<crate::symbol::lt::Reloc>,
     pub frame: FrameLayout,
 }
 
 impl GuardedStub {
     /// A stub with a body and a guard of its own.
-    pub fn new(sym: Spelled, code: StubCode, guard: Guard) -> Self {
+    pub fn new(sym: crate::symbol::Definition, code: StubCode, guard: Guard) -> Self {
         GuardedStub {
             sym,
             code: Arc::new(code),
@@ -203,9 +213,8 @@ impl GuardedStub {
 /// changes. The reachability of that shape comes along when the last
 /// probe computed it, so the strip does not walk the same closure
 /// again.
-pub(crate) fn judge_and_patch<'a>(
+pub(crate) fn judge_and_patch<'a, F: crate::format::ObjectFormat>(
     cfg: &ElideInput<'_>,
-    prefix: &str,
     merged: &MergedArchives<'a>,
     extra_defined_syms: &ExtraDefined,
     cache: &mut ReachCache<'a>,
@@ -214,7 +223,7 @@ pub(crate) fn judge_and_patch<'a>(
         return Ok(None);
     }
     let diag = std::env::var_os("TORAJS_LINK_ELIDE_DIAG").is_some();
-    let columns = Columns::guards(prefix);
+    let columns = Columns::guards::<F>();
     let guards = guard_list(cfg, &columns);
     let mut probe = MachOProbe {
         merged,
@@ -290,7 +299,14 @@ impl ElideProbe for MachOProbe<'_, '_, '_> {
 /// `TORAJS_LINK_DEADSTRIP_WHY`.
 fn explain_live(reach: &ReachResult<'_>, guard: &Guard) -> String {
     match guard {
-        Guard::Symbols(syms) => crate::dead_strip_diag::render_why(reach, &syms.join(",")),
+        Guard::Symbols(syms) => crate::dead_strip_diag::render_why(
+            reach,
+            &syms
+                .iter()
+                .map(|s| s.spelled())
+                .collect::<Vec<_>>()
+                .join(","),
+        ),
         Guard::Member { prefix, .. } => {
             crate::dead_strip_diag::render_live_dump(reach, &[prefix.to_string()])
         }
@@ -303,7 +319,7 @@ mod tests {
     use crate::dead_strip_elide_columns::columns_present;
     use crate::dead_strip_elide_work::{StubShape, Working};
     use crate::link_config::LinkConfig;
-    use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
+    use crate::symbol::lt::{CallTarget, Reloc, RelocKind};
 
     fn assume(
         cfg: &LinkConfig<crate::format::MachO>,
@@ -328,12 +344,12 @@ mod tests {
         bytes.extend_from_slice(&0xD503_201Fu32.to_le_bytes());
         bytes.extend_from_slice(&0x9400_0000u32.to_le_bytes());
         CompiledFunction {
-            name: name.into(),
+            name: crate::symbol::test_function(name),
             bytes,
             relocs: vec![Reloc {
                 byte_offset: 4,
                 kind: RelocKind::CallSite {
-                    target: CallTarget::Extern(callee.into()),
+                    target: CallTarget::Extern(crate::symbol::test_symbol(callee)),
                 },
             }],
             frame: FrameLayout::leaf_no_spill(),
@@ -348,18 +364,20 @@ mod tests {
         bytes.extend_from_slice(&(0x9100_0000u32 | (9 << 5) | 9).to_le_bytes());
         let target = format!("__torajs_boxed_{i}");
         CompiledFunction {
-            name: name.into(),
+            name: crate::symbol::test_function(name),
             bytes,
             relocs: vec![
                 Reloc {
                     byte_offset: 0,
                     kind: RelocKind::Page21 {
-                        target_sym: target.clone(),
+                        target_sym: crate::symbol::test_symbol(&target.clone()),
                     },
                 },
                 Reloc {
                     byte_offset: 4,
-                    kind: RelocKind::PageOff12 { target_sym: target },
+                    kind: RelocKind::PageOff12 {
+                        target_sym: crate::symbol::test_symbol(&target),
+                    },
                 },
             ],
             frame: FrameLayout::leaf_no_spill(),
@@ -376,7 +394,7 @@ mod tests {
 
     fn site(func: &str, off: u32) -> ElidableSite {
         ElidableSite {
-            func: func.into(),
+            func: crate::symbol::test_symbol(func),
             guard: guard(),
             shape: SiteShape::Call {
                 byte_offset: off,
@@ -393,14 +411,14 @@ mod tests {
             format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs,
-            entry: "_main_user".into(),
+            entry: crate::symbol::test_symbol("_main_user"),
             sym_table: crate::resolve::SymTable::new(),
             codesign_ident: "tora".into(),
             dead_strip: true,
             strip_member_symbols: false,
             elidable_sites: sites,
             guarded_stubs: vec![GuardedStub::new(
-                "___torajs_hook".into(),
+                crate::symbol::test_function("___torajs_hook"),
                 StubCode {
                     bytes: 0xD65F_03C0u32.to_le_bytes().to_vec(),
                     relocs: Vec::new(),
@@ -436,7 +454,7 @@ mod tests {
         let taken = assume(&cfg, &[true], &[true], Columns::NONE).unwrap().funcs;
         assert_eq!(taken.len(), 2);
         assert!(taken[0].relocs.is_empty());
-        assert_eq!(taken[1].name, "___torajs_hook");
+        assert_eq!(taken[1].name.spelled(), "___torajs_hook");
         assert!(taken[1].relocs.is_empty());
     }
 
@@ -446,14 +464,14 @@ mod tests {
         // second fn takes the adapter's address the plain way and is
         // itself dead (unreferenced), so it must not keep it.
         let mut adapter = fn_with_bl("__boxed_f", "___torajs_anyv_unbox");
-        adapter.name = "__boxed_f".into();
+        adapter.name = crate::symbol::test_function("__boxed_f");
         let funcs = vec![fn_with_mint("_main_user", 1), adapter];
         let mint = ElidableSite {
-            func: "_main_user".into(),
+            func: crate::symbol::test_symbol("_main_user"),
             guard: guard(),
             shape: SiteShape::FnAddr {
                 addr_offset: 0,
-                target: "__torajs_boxed_1".into(),
+                target: crate::symbol::test_symbol("__torajs_boxed_1"),
             },
         };
         let cfg = cfg_with(funcs, vec![mint]);
@@ -522,7 +540,7 @@ mod tests {
         // main; the mono adapter (row 1); the twin adapter (row 2)
         // whose reloc is the any-world seed.
         let mut twin = fn_with_bl("__boxed___cmany_A__m", "___torajs_any_member_get_tag");
-        twin.name = "__boxed___cmany_A__m".into();
+        twin.name = crate::symbol::test_function("__boxed___cmany_A__m");
         let funcs = vec![
             fn_with_bl("_main_user", "___torajs_print_i64"),
             fn_with_bl("__boxed___cm_A__m", "___torajs_anyv_box_from_pair"),

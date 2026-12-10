@@ -7,7 +7,7 @@
 //! in a section of its own, so a live text section is a live function
 //! the way a live atom is one in a Mach-O member.
 
-use torajs_codegen::CompiledFunction;
+use crate::symbol::lt::CompiledFunction;
 
 use super::ElfLinkError;
 use super::pool::Pool;
@@ -18,7 +18,7 @@ use crate::dead_strip_elide_columns::Columns;
 use crate::dead_strip_elide_judge::{ElideProbe, elide_wanted, guard_list, judge};
 use crate::dead_strip_elide_patch::ShapePatcher;
 use crate::dead_strip_elide_work::Assumed;
-use crate::format::{Elf64, ObjectFormat, Spelled};
+use crate::format::Elf64;
 use crate::link_config::LinkConfig;
 use crate::member_record::{SectionKind, SymbolPlace};
 
@@ -35,7 +35,7 @@ pub(super) fn judge_elide(
         return Ok(None);
     }
     let diag = std::env::var_os("TORAJS_LINK_ELIDE_DIAG").is_some();
-    let columns = Columns::guards(Elf64::SYMBOL_PREFIX);
+    let columns = Columns::guards::<Elf64>();
     let guards = guard_list(&input, &columns);
     let mut probe = ElfProbe {
         cfg,
@@ -67,7 +67,7 @@ impl ElideProbe for ElfProbe<'_, '_, '_> {
 
     fn probe(&mut self, funcs: &[CompiledFunction]) -> Result<(), String> {
         let user = UserNames::collect(self.cfg, funcs);
-        match reach(&self.cfg.entry, funcs, self.pool, &user) {
+        match reach(self.cfg.entry.spelled(), funcs, self.pool, &user) {
             Ok(live) => {
                 self.live = Some(live);
                 Ok(())
@@ -115,7 +115,7 @@ fn guard_live(pool: &Pool<'_>, live: &Live<'_>, guard: &Guard) -> bool {
                 .any(|&(m, o)| named[m as usize] && text(m, o) && !only_ignored(pool, m, o, ignore))
         }
         Guard::Symbols(names) => names.iter().any(|n| {
-            pool.find(n.as_bytes())
+            pool.find(n.spelled().as_bytes())
                 .is_some_and(|r| match pool.symbol(r).place {
                     SymbolPlace::Section { ordinal, .. } => {
                         live.holds(r.member, ordinal) && text(r.member, ordinal)
@@ -129,14 +129,14 @@ fn guard_live(pool: &Pool<'_>, live: &Live<'_>, guard: &Guard) -> bool {
 /// Whether section `o` of member `m` defines a symbol and every one it
 /// defines is in `ignore`. Mapping symbols (`$x`, `$d`) and the
 /// section's own unnamed row say nothing about what the code is.
-fn only_ignored(pool: &Pool<'_>, m: u32, o: u32, ignore: &[Spelled]) -> bool {
+fn only_ignored(pool: &Pool<'_>, m: u32, o: u32, ignore: &[crate::symbol::Symbol]) -> bool {
     let mut any = false;
     for s in &pool.members[m as usize].symbols {
         let here = matches!(s.place, SymbolPlace::Section { ordinal, .. } if ordinal == o);
         if !here || s.name.is_empty() || s.name.starts_with(b"$") {
             continue;
         }
-        if !ignore.iter().any(|i| i.as_bytes() == s.name) {
+        if !ignore.iter().any(|i| i.spelled().as_bytes() == s.name) {
             return false;
         }
         any = true;
