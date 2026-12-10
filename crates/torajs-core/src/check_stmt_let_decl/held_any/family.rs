@@ -117,7 +117,7 @@ pub(crate) fn note_elem_decl(
         }
     })?;
     c.held_any.elems = true;
-    if c.scopes.len() == 1 {
+    if super::super::cast_slot::module_top(c) {
         (c.held_any.elem_globals).insert(name.to_string(), el.clone());
     }
     Some(el)

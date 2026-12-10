@@ -84,6 +84,6 @@ pub(super) fn register(
 /// stack's depth alone cannot tell; every body entry (named function,
 /// method, lifted closure, surviving arrow) pushes a capture frame,
 /// which the module scope has none of.
-fn module_top(checker: &Checker) -> bool {
+pub(crate) fn module_top(checker: &Checker) -> bool {
     checker.scopes.len() == 1 && checker.toplevel_captures.is_empty()
 }

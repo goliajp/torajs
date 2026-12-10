@@ -102,7 +102,7 @@ pub(crate) fn note_held(checker: &mut Checker, name: &str, held: Option<&T>) {
     if matches!(t, T::Number | T::String | T::Boolean) || super::held_any::family::heap_family(t) {
         checker.held_any.scalars = true;
     }
-    if checker.scopes.len() == 1 {
+    if super::cast_slot::module_top(checker) {
         (checker.held_any.scalar_globals).insert(name.to_string(), t.clone());
     }
 }
