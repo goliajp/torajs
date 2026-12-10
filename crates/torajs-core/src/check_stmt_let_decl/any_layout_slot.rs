@@ -23,6 +23,7 @@
 //! its rows as `any`, and an outer `| null` changes none of this
 //! (`super::held_any::store`).
 
+use super::cast_slot::Face;
 use super::held_any::store::{
     Hold, Slot, SsaSlot, binding_layer, held, held_repr, held_ty, note, store_hold,
 };
@@ -91,42 +92,29 @@ pub(super) fn any_read(init: ExprId, ast: &Ast, types: &HashMap<ExprId, T>) -> b
         }
 }
 
-/// The checker type of a binding of struct, function or array type
-/// `ty` whose initializer is `v as A` with `v: any`: the cast keeps the
-/// box (an `as` converts nothing; a function slot may hold a callable
-/// that is no closure, a Proxy or a class object, an array slot
-/// `undefined` or an object that is no array), so the binding is
-/// `any`, with or without an annotation, as the lowering binds it —
-/// `None` keeps `ty`.
-pub(crate) fn cast_face(ty: &T, init: ExprId, ast: &Ast, types: &HashMap<ExprId, T>) -> Option<T> {
-    let held = match ty {
-        T::Struct(_) | T::ClassRef(_) | T::Function(..) | T::Array(_) => any_cast(init, ast, types),
-        _ => false,
-    };
-    held.then_some(T::Any)
-}
-
 /// Whether a binding of checker type `ty` (an object type, a class, a
 /// function type or an array) annotated `ann` holds the `any` value
 /// `init` reads, or one a later assignment stores into it (`widened`)
 /// (`super::held_any`). An array annotation converts nothing either: the
 /// value may be no array at all, and a typed or boxed-element layout
-/// could only hold one that is. So does a binding [`cast_face`] made
-/// `any`, since a function body reads the top-level one as a global of
-/// another type: unannotated, of the asserted type, so only an array
-/// assertion counts; annotated, of `declared`, the type the annotation
-/// gave before [`cast_face`], so any assertion of an `any` value to a
-/// binding the lowering holds as `any` ([`value_repr`]) counts.
+/// could only hold one that is. So does a binding typed `any` because
+/// its initializer asserts an `any` value to a layout
+/// ([`super::cast_slot::cast_keeps_box`] on `declared`, its type before
+/// that), since a function body reads the top-level one as a global of
+/// `declared`. A local unannotated one is read by its own scope only,
+/// as `any`, and holds the box only for an array assertion.
 pub(crate) fn holds_any(
     (ty, declared): (&T, &T),
     (ann, init): (Option<&str>, ExprId),
     (ast, types): (&Ast, &HashMap<ExprId, T>),
-    widened: bool,
+    (widened, top): (bool, bool),
 ) -> bool {
     if *ty == T::Any {
         return match ann {
-            None => any_cast(init, ast, types) && matches!(types.get(&init), Some(T::Array(_))),
-            Some(_) => cast_face(declared, init, ast, types).is_some(),
+            None if !top => {
+                any_cast(init, ast, types) && matches!(types.get(&init), Some(T::Array(_)))
+            }
+            _ => super::cast_slot::cast_keeps_box(Face::Checked(declared), init, (ast, types)),
         };
     }
     let inner = match ty {
@@ -210,7 +198,7 @@ fn any_call(init: ExprId, ast: &Ast, types: &HashMap<ExprId, T>) -> bool {
     matches!(ast.get_expr(init), Expr::Call { .. }) && types.get(&init) == Some(&T::Any)
 }
 
-/// The lowering mirror of [`checker_face`], [`cast_face`],
+/// The lowering mirror of [`checker_face`], [`super::cast_slot::cast_keeps_box`],
 /// [`holds_any`] and `any_scalar_slot::checker_face`: the SSA type a binding annotated `ann`, which parsed
 /// to `slot`, takes for `init` — `None` keeps the annotation's layout.
 pub(crate) fn value_repr(
@@ -221,8 +209,11 @@ pub(crate) fn value_repr(
     widened: bool,
     arr_layouts: &mut crate::ssa::ArrLayouts,
 ) -> Option<Type> {
+    if super::cast_slot::cast_keeps_box(Face::Slot(slot), init, (ast, types)) {
+        return Some(Type::Any);
+    }
     if matches!(slot, Type::Obj(_) | Type::Closure(_) | Type::FnSig(_))
-        && (any_cast(init, ast, types) || held_read(ann, init, (ast, types), widened))
+        && held_read(ann, init, (ast, types), widened)
     {
         return Some(Type::Any);
     }
@@ -234,7 +225,7 @@ pub(crate) fn value_repr(
         return Some(t);
     }
     let Type::Arr(_) = slot else { return None };
-    if any_cast(init, ast, types) || held_read(ann, init, (ast, types), widened) {
+    if held_read(ann, init, (ast, types), widened) {
         return Some(Type::Any);
     }
     let ssa = SsaSlot(slot, arr_layouts);

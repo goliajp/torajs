@@ -43,6 +43,7 @@ use std::collections::{HashMap, HashSet};
 
 use crate::ast::{Ast, ExprId, Stmt};
 use crate::check::{Checker, LocalInfo, Type};
+use crate::check_stmt_let_decl::cast_slot::checked_keeps_box;
 use collect::collect;
 
 /// A binding hoisted ahead of its declaration.
@@ -167,7 +168,8 @@ fn enter_frame(
 }
 
 /// The type an ordinary captured binding hoists with, `any` when its
-/// initializer does not type yet.
+/// initializer does not type yet, or asserts an `any` value to a layout
+/// (`check_stmt_let_decl::cast_slot::cast_keeps_box`).
 fn plain_ty(checker: &mut Checker, ast: &Ast, type_ann: &Option<String>, init: ExprId) -> Type {
     let ty = match type_ann {
         Some(ann) => annotated_ty(checker, ast, ann, init),
@@ -179,15 +181,15 @@ fn plain_ty(checker: &mut Checker, ast: &Ast, type_ann: &Option<String>, init: E
             checker.speculative_depth += 1;
             let t = checker.type_of(ast, init).ok();
             checker.speculative_depth -= 1;
-            t
+            t.filter(|t| !checked_keeps_box(checker, ast, t, init))
         }
     };
     ty.unwrap_or(Type::Any)
 }
 
 /// The type a binding annotated `ann` hoists with: the annotation, or
-/// `any` when it holds the `any` value `init` answers, as its own
-/// declaration will (`check_stmt_let_decl::any_layout_slot::holds_any`).
+/// `any` when it holds the `any` value `init` answers or asserts, as its
+/// own declaration will (`check_stmt_let_decl::any_layout_slot::holds_any`).
 fn annotated_ty(checker: &mut Checker, ast: &Ast, ann: &str, init: ExprId) -> Option<Type> {
     let ty = crate::check_type_ann::resolve_type_ann_full(
         ann,
@@ -201,12 +203,13 @@ fn annotated_ty(checker: &mut Checker, ast: &Ast, ann: &str, init: ExprId) -> Op
     checker.speculative_depth -= 1;
     let widened = checker.cross_type_widened.contains(&init);
     let held = typed
-        && crate::check_stmt_let_decl::any_layout_slot::holds_any(
-            (&ty, &ty),
-            (Some(ann), init),
-            (ast, &checker.expr_types),
-            widened,
-        );
+        && (checked_keeps_box(checker, ast, &ty, init)
+            || crate::check_stmt_let_decl::any_layout_slot::holds_any(
+                (&ty, &ty),
+                (Some(ann), init),
+                (ast, &checker.expr_types),
+                (widened, false),
+            ));
     Some(if held { Type::Any } else { ty })
 }
 

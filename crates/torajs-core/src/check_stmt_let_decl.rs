@@ -32,7 +32,7 @@ mod annotated;
 pub(crate) mod any_layout_slot;
 pub(crate) mod any_promise_slot;
 pub(crate) mod any_scalar_slot;
-mod cast_slot;
+pub(crate) mod cast_slot;
 pub(crate) mod contextual_array;
 mod empty_array;
 pub(crate) mod fn_face_slot;
@@ -267,8 +267,8 @@ pub(crate) fn widen_binding_ty(
         // main home would route to mono sigs the boxed slot value
         // can never satisfy.
         Type::Any
-    } else if let Some(t) = any_layout_slot::cast_face(&ty, init, ast, &checker.expr_types) {
-        t
+    } else if cast_slot::checked_keeps_box(checker, ast, &ty, init) {
+        Type::Any
     } else if ann.is_none() && checker.cross_type_widened.contains(&init) {
         // RFC 20260804-mutable-let-widen — a later reassign of a
         // different syntactic family (JS `let it = new C();

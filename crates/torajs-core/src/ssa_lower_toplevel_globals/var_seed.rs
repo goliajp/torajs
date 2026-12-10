@@ -112,7 +112,7 @@ pub(crate) fn asserted_from_any(
 }
 
 /// The type an un-annotated top-level binding's initializer asserts an
-/// `any` value into, when that is an object or array layout
+/// `any` value into, when that is an object, array or function layout
 /// (`const f = raw as Foo`, `JSON.parse(s) as Foo[]`).
 pub(crate) fn asserted_layout_ann(
     ast: &crate::ast::Ast,
@@ -124,7 +124,10 @@ pub(crate) fn asserted_layout_ann(
         return None;
     };
     (!marker::is_nonnull(ty_ann)
-        && matches!(slot, Type::Obj(_) | Type::Arr(_))
+        && matches!(
+            slot,
+            Type::Obj(_) | Type::Arr(_) | Type::Closure(_) | Type::FnSig(_)
+        )
         && matches!(expr_types.get(expr), Some(crate::check::Type::Any)))
     .then(|| ty_ann.clone())
 }
@@ -147,41 +150,20 @@ pub(crate) fn asserted_holds_box(
 }
 
 /// Whether such a binding's slot holds the `any` box rather than the
-/// layout. A copy into the layout would detach the binding from writes
-/// through the value's other holders (`raw.v = 9` is visible through
-/// `f`), so only a value nothing else holds (`JSON.parse(s) as Foo[]`,
-/// [`crate::ssa_lower_any_cast::asserted::fresh_value`]) is cast into an
-/// object layout, or an array of object or scalar elements decoded, at
-/// the store, where the copy is unobservable. Any other object stays
-/// boxed, as the same declaration's local binding does, and its reads
-/// take the any lane. An array assertion of any value but a decoder
-/// call's (`any_layout_slot::any_cast`) is boxed too, since the
-/// value may be no array at all; a fresh array of other elements keeps
-/// the box.
+/// layout: an assertion of an `any` value to an object, function or
+/// array layout converts nothing, so the binding holds the value as it
+/// is, as the checker types it
+/// (`check_stmt_let_decl::cast_slot::cast_keeps_box`), and its reads take
+/// the any lane.
 pub(crate) fn asserted_stays_boxed(
     ast: &crate::ast::Ast,
     expr_types: &std::collections::HashMap<ExprId, crate::check::Type>,
-    arr_layouts: &crate::ssa::ArrLayouts,
     init: ExprId,
     slot: Type,
 ) -> bool {
-    if asserted_layout_ann(ast, expr_types, init, slot).is_none() {
-        return false;
-    }
-    let fresh = crate::ssa_lower_any_cast::asserted::fresh_value(ast, init);
-    let (mut elem, mut depth) = (slot, 0);
-    while let Type::Arr(id) = elem {
-        (elem, depth) = (arr_layouts[id.0 as usize], depth + 1);
-    }
-    let scalar = matches!(
-        elem,
-        Type::I64 | Type::I32 | Type::F64 | Type::Bool | Type::Str
-    );
-    match slot {
-        Type::Obj(_) => !fresh,
-        _ if crate::check_stmt_let_decl::any_layout_slot::any_cast(init, ast, expr_types) => true,
-        _ => fresh && !(matches!(elem, Type::Obj(_)) || scalar && depth == 1),
-    }
+    use crate::check_stmt_let_decl::cast_slot::{Face, cast_keeps_box};
+    asserted_layout_ann(ast, expr_types, init, slot).is_some()
+        && cast_keeps_box(Face::Slot(&slot), init, (ast, expr_types))
 }
 
 /// A read of a seeded slot, which may be holding the sentinel: the

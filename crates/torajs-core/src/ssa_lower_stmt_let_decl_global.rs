@@ -16,8 +16,6 @@ use crate::ssa::GlobalTarget;
 use crate::ssa::{InstKind, Operand, Type};
 use crate::ssa_lower::LowerCtx;
 
-use crate::ssa_lower_toplevel_globals::var_seed;
-
 mod fn_addr;
 mod settle;
 mod var_cell;
@@ -76,21 +74,11 @@ pub(crate) fn lower_global_init(
     // Chunk 698 — general-path mirror: an `Array<Any>` init bound
     // to a typed `Array<T>` global decode-copies into a fresh typed
     // block (the global slot takes the fresh cell's only stake, so
-    // the borrow-inc below is skipped for converted inits).
-    // an un-annotated assertion into a layout is cast as the same
-    // annotation would cast it only over a fresh value; an array
-    // something else holds keeps its cell (`var_seed::asserted_stays_boxed`)
-    let asserted = (type_ann.is_none())
-        .then(|| var_seed::asserted_layout_ann(ctx.ast, ctx.expr_types, init, slot_ty))
-        .flatten();
-    let held =
-        asserted.is_some() && !crate::ssa_lower_any_cast::asserted::fresh_value(ctx.ast, init);
-    let cast_ann = type_ann.map(String::as_str).or(asserted.as_deref());
-    let (init_val, converted) = if held {
-        (init_val, false)
-    } else {
-        ctx.any_init_into_slot(init, slot_ty, init_val, cast_ann)
-    };
+    // the borrow-inc below is skipped for converted inits). An
+    // un-annotated assertion of an `any` value to a layout binds an `any`
+    // slot (`var_seed::asserted_stays_boxed`), which takes the box as it is.
+    let (init_val, converted) =
+        ctx.any_init_into_slot(init, slot_ty, init_val, type_ann.map(String::as_str));
     let init_val = if converted {
         init_val
     } else {
@@ -169,8 +157,8 @@ pub(crate) fn lower_global_init(
 /// cell's pointer for a heap value; the `undefined` box takes the slot's
 /// undefined cell, which a reader tests for as it does for every other
 /// pointer slot. So is an array something else holds, whose box holds
-/// the array's cell. An object layout is not one: its box holds a plain
-/// object, cast above, or the slot holds the box itself
+/// the array's cell. An object layout is not one: an assertion to it
+/// binds an `any` slot, which holds the box itself
 /// (`var_seed::asserted_stays_boxed`).
 fn asserted_any_into_heap(ctx: &mut LowerCtx, init: ExprId, slot_ty: Type, v: Operand) -> Operand {
     if !matches!(ctx.ast.get_expr(init), Expr::As { .. })
