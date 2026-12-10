@@ -201,7 +201,7 @@ pub(crate) fn declare(module: &mut Module, fn_table: &mut crate::ssa::FnTable) -
         // the immortal Substr-shaped undefined sentinel on OOB
         // (unlike charAt / slice which answer ""/empty view per
         // spec); identity-compare emit sites materialize the
-        // sentinel via `GlobalRef(SUBSTR_UNDEF_CELL_SYM)`.
+        // sentinel via `GlobalRef` of `RuntimeStatic::SubstrUndefCell`.
         str_index_view: declare_intrinsic(
             module,
             fn_table,

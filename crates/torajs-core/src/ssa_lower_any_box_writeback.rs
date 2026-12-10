@@ -41,7 +41,7 @@ impl<'a> LowerCtx<'a> {
         } else if self.globals.get(name) == Some(&Type::Any) {
             let ptr = self.f.append_inst(
                 self.cur_block,
-                InstKind::GlobalRef(GlobalTarget::Data(name.to_string())),
+                InstKind::GlobalRef(GlobalTarget::Data(self.globals.id(name))),
                 Type::Ptr,
                 None,
             );

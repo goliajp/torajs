@@ -284,7 +284,7 @@ mod tests {
                 insts: vec![
                     Inst {
                         result: Some(v0),
-                        kind: InstKind::GlobalRef(GlobalTarget::Data("foo_ptr".to_string())),
+                        kind: InstKind::GlobalRef(GlobalTarget::Data(torajs_core::ssa::DataId(0))),
                         origin: None,
                     },
                     Inst {
@@ -322,11 +322,11 @@ mod tests {
         // itself doesn't reloc.
         assert_eq!(compiled.relocs.len(), 2);
         match &compiled.relocs[0].kind {
-            RelocKind::Page21 { target_sym } => assert_eq!(target_sym.legacy_name(), "foo_ptr"),
+            RelocKind::Page21 { target_sym } => assert_eq!(target_sym.legacy_name(), "%%data.0"),
             other => panic!("expected Page21, got {other:?}"),
         }
         match &compiled.relocs[1].kind {
-            RelocKind::PageOff12 { target_sym } => assert_eq!(target_sym.legacy_name(), "foo_ptr"),
+            RelocKind::PageOff12 { target_sym } => assert_eq!(target_sym.legacy_name(), "%%data.0"),
             other => panic!("expected PageOff12, got {other:?}"),
         }
 

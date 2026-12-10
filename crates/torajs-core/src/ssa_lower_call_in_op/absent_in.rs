@@ -69,10 +69,6 @@ pub(super) fn absent_member_in(
     Operand::Value(v)
 }
 
-/// The C symbol of torajs-rc's builtin prototype slots, one pointer per
-/// tag, 0 until the singleton is minted.
-pub(crate) use crate::ssa::consts::BUILTIN_PROTO_SLOTS_SYM;
-
 /// HasProperty of `k` past the own face of the struct cell `obj`, which
 /// lacks the declared member: the rest of the chain. Leaves `cur_block`
 /// on the block holding the answer; `skip` is where a `false` answer

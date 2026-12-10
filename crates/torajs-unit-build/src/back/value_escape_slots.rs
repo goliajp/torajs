@@ -3,14 +3,14 @@
 
 use std::collections::HashMap;
 
-use torajs_core::ssa::{Function, InstKind, Operand, Type, ValueId};
+use torajs_core::ssa::{DataGlobal, Function, InstKind, Operand, Type, ValueId};
 
 /// The slot type of every local slot (`Alloca`) and global address
 /// (`GlobalRef`) of `f`; `None` for an untyped one (`AllocaBytes`, a
-/// global the module does not declare).
+/// global that is no data global of the module).
 pub(crate) fn slot_types(
     f: &Function,
-    global_ty: &HashMap<&str, Type>,
+    data_globals: &[DataGlobal],
 ) -> HashMap<ValueId, Option<Type>> {
     f.blocks
         .iter()
@@ -19,7 +19,7 @@ pub(crate) fn slot_types(
             let ty = match &i.kind {
                 InstKind::Alloca(ty) => Some(*ty),
                 InstKind::AllocaBytes(_) => None,
-                InstKind::GlobalRef(name) => global_ty.get(name.legacy_name().as_ref()).copied(),
+                InstKind::GlobalRef(target) => target.data_id().map(|d| data_globals[d.index()].ty),
                 _ => return None,
             };
             i.result.map(|r| (r, ty))

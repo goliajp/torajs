@@ -62,10 +62,9 @@ fn try_bind(ctx: &mut LowerCtx<'_>, tag: u32, name_op: Operand, slot: ExprId) ->
     else {
         return false;
     };
-    let slot = slot.clone();
     let ptr = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::GlobalRef(GlobalTarget::Data(slot)),
+        InstKind::GlobalRef(GlobalTarget::Data(ctx.globals.id(slot))),
         Type::Ptr,
         None,
     );

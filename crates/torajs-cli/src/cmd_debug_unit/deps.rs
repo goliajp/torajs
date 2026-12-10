@@ -86,7 +86,9 @@ pub(super) fn print_reloc_groups(unit: &Unit) {
             RelocKind::Page21 { target_sym }
             | RelocKind::PageOff12 { target_sym }
             | RelocKind::Pc32 { target_sym }
-            | RelocKind::AbsPtr64 { target_sym } => target_sym.legacy_name().into_owned(),
+            | RelocKind::AbsPtr64 { target_sym } => {
+                torajs_unit_build::emit_names::printed_name(m, target_sym)
+            }
         };
         for watched in WATCHED {
             if target == *watched {

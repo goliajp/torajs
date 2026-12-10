@@ -71,7 +71,7 @@ fn lower_ident_global(
     let cur_block = ctx.cur_block;
     let ptr = ctx.f.append_inst(
         cur_block,
-        InstKind::GlobalRef(GlobalTarget::Data(name)),
+        InstKind::GlobalRef(GlobalTarget::Data(ctx.globals.id(&name))),
         Type::Ptr,
         None,
     );

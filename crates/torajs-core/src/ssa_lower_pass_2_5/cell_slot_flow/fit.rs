@@ -182,8 +182,8 @@ impl Scan<'_> {
             if let Some(ty) = self.allocas.get(&id) {
                 return Some(*ty);
             }
-            if let Some(name) = self.global_refs.get(&id) {
-                return self.globals.get(name.as_ref()).copied();
+            if let Some(data) = self.global_refs.get(&id) {
+                return data.map(|d| self.module.data_globals[d.index()].ty);
             }
         }
         if let Some(a) = self.data_of.get(&id) {

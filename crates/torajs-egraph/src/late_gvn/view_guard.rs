@@ -44,8 +44,6 @@ use crate::branch_fold::sweep_unreachable_blocks;
 use scan::{defs_and_uses, predecessors};
 use test_run::{holds_at_end, tested_view, walk};
 
-const UNDEF_CELL: &str = "___TORAJS_UNDEF_CELL";
-
 /// Bound on test blocks walked from one join.
 const MAX_STEPS: usize = 8;
 /// Largest join copied, in instructions.

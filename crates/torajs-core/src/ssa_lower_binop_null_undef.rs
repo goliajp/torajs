@@ -32,11 +32,6 @@ pub(crate) use undef_cell::{undef_box_cell, undef_cell_sym, undef_or_raw};
 
 mod undef_cell;
 
-/// RFC 20260710 C2b — the generic immortal `undefined` oddball for
-/// pointer-shaped struct slots (Obj / Arr / Closure), a bare
-/// `Tag::Undefined` header block in torajs-rc (`undef_cell.rs`).
-pub(crate) use crate::ssa::consts::UNDEF_CELL_SYM;
-
 /// §7.1.4 — ToNumber(undefined) is NaN. Substitute the constant for
 /// an Undefined-typed operand before the lane decision, so the whole
 /// downstream (int-vs-float pick, the bool/null coercion arm, the

@@ -61,7 +61,7 @@ impl LowerCtx<'_> {
         let key = self.intern_string_literal(fname);
         let ptr = self.f.append_inst(
             self.cur_block,
-            InstKind::GlobalRef(GlobalTarget::Data(local.clone())),
+            InstKind::GlobalRef(GlobalTarget::Data(self.globals.id(&local))),
             Type::Ptr,
             None,
         );
@@ -79,7 +79,7 @@ impl LowerCtx<'_> {
         let init = if self.globals.contains_key(&flag) {
             Operand::Value(self.f.append_inst(
                 self.cur_block,
-                InstKind::GlobalRef(GlobalTarget::Data(flag)),
+                InstKind::GlobalRef(GlobalTarget::Data(self.globals.id(&flag))),
                 Type::Ptr,
                 None,
             ))

@@ -1,41 +1,5 @@
 //! Runtime constants the SSA spells inline.
 
-/// The two runtime statics user code reads INLINE
-/// (`GlobalRef` + `Load`) instead of calling an accessor — rotation
-/// 470, each such call was a measurable slice of a method-call loop:
-/// the in-flight-throw flag `torajs_throw::__torajs_throw_active`
-/// (read after every call that may raise; the e-graph's
-/// self-tail-call matcher anchors on it) and the live-WeakRef-
-/// observer count `torajs_rc::__torajs_weakref_active` (read before
-/// a class instance dies).
-pub const THROW_ACTIVE_SYM: &str = super::RuntimeStatic::ThrowActive.macho_name();
-pub const WEAKREF_ACTIVE_SYM: &str = super::RuntimeStatic::WeakrefActive.macho_name();
-/// A tail-position any call (`ssa_lower_tail_call`) stores its
-/// arguments in the runtime's argv and calls its resolver through
-/// the address, so a module without such a call declares nothing
-/// new (`torajs_anyvalue::tail_call`).
-pub const TAIL_ARGV_SYM: &str = super::RuntimeStatic::TailArgv.macho_name();
-pub const TAIL_ENTRY_SYM: &str = super::RuntimeStatic::TailEntry.macho_name();
-pub const TAIL_ENTRY_OWN_SYM: &str = super::RuntimeStatic::TailEntryOwn.macho_name();
-/// A tail-position method call's resolver, and the shim that makes the
-/// ordinary call when the resolver found nothing to enter.
-pub const TAIL_METHOD_SYM: &str = super::RuntimeStatic::TailMethod.macho_name();
-pub const TAIL_METHOD_SHIM_SYM: &str = super::RuntimeStatic::TailMethodShim.macho_name();
-/// The immortal `undefined` cells of torajs-rc (an `any` / object
-/// slot), torajs-collections (a Str slot) and torajs-str (a Substr
-/// slot), compared against by address.
-pub(crate) const UNDEF_CELL_SYM: &str = super::RuntimeStatic::UndefCell.macho_name();
-pub(crate) const STR_UNDEF_CELL_SYM: &str = super::RuntimeStatic::StrUndefCell.macho_name();
-pub(crate) const SUBSTR_UNDEF_CELL_SYM: &str = super::RuntimeStatic::SubstrUndefCell.macho_name();
-/// torajs-str's Latin-1 whitespace table the inline trim scan reads.
-pub(crate) const LATIN1_TRIM_WS_SYM: &str = super::RuntimeStatic::Latin1TrimWs.macho_name();
-/// torajs-rc's builtin prototype slots, one pointer per tag.
-pub(crate) const BUILTIN_PROTO_SLOTS_SYM: &str =
-    super::RuntimeStatic::BuiltinProtoSlots.macho_name();
-/// torajs-rc's class-touched table, one u32 of bits per class tag
-/// (`torajs_abi::dynobj::CLASS_TOUCHED_*`).
-pub(crate) const CLASS_TOUCHED_SYM: &str = super::RuntimeStatic::ClassTouched.macho_name();
-
 /// The name prefix of a function's owned copy and its adapter
 /// (`ssa_lower_tail_call::own`). The adapter's call of the copy is its tail
 /// call, so the copy never inlines into it: the splice would turn the

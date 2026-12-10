@@ -104,7 +104,7 @@ mod tests {
                 insts: vec![
                     Inst {
                         result: Some(v0),
-                        kind: InstKind::GlobalRef(GlobalTarget::Data("global_x".to_string())),
+                        kind: InstKind::GlobalRef(GlobalTarget::Data(torajs_core::ssa::DataId(3))),
                         origin: None,
                     },
                     Inst {
@@ -136,16 +136,16 @@ mod tests {
         assert_eq!(compiled.bytes.len(), 16, "4 inst × 4 bytes");
 
         // Two relocs: Page21 at byte 0, PageOff12 at byte 4. Both
-        // carry the same target_sym (`global_x`).
+        // carry the same target_sym (data global 3).
         assert_eq!(compiled.relocs.len(), 2);
         assert_eq!(compiled.relocs[0].byte_offset, 0);
         match &compiled.relocs[0].kind {
-            RelocKind::Page21 { target_sym } => assert_eq!(target_sym.legacy_name(), "global_x"),
+            RelocKind::Page21 { target_sym } => assert_eq!(target_sym.legacy_name(), "%%data.3"),
             other => panic!("expected Page21 at byte 0, got {other:?}"),
         }
         assert_eq!(compiled.relocs[1].byte_offset, 4);
         match &compiled.relocs[1].kind {
-            RelocKind::PageOff12 { target_sym } => assert_eq!(target_sym.legacy_name(), "global_x"),
+            RelocKind::PageOff12 { target_sym } => assert_eq!(target_sym.legacy_name(), "%%data.3"),
             other => panic!("expected PageOff12 at byte 4, got {other:?}"),
         }
 

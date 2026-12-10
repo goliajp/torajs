@@ -421,11 +421,11 @@ fn try_k3_global_data(
     eid: crate::ast::ExprId,
     name: &str,
 ) -> Option<Operand> {
-    let ty = ctx.globals.get(name).copied()?;
+    let (data, ty) = ctx.globals.slot(name)?;
     let cur_block = ctx.cur_block;
     let ptr = ctx.f.append_inst(
         cur_block,
-        InstKind::GlobalRef(GlobalTarget::Data(name.to_string())),
+        InstKind::GlobalRef(GlobalTarget::Data(data)),
         Type::Ptr,
         None,
     );

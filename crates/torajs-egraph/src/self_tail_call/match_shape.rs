@@ -8,7 +8,7 @@
 use crate::id_hash::HashMap;
 
 use torajs_core::ssa::{
-    BlockId, FuncId, Function, IPred, Inst, InstKind, Module, Operand, THROW_ACTIVE_SYM,
+    BlockId, FuncId, Function, GlobalTarget, IPred, Inst, InstKind, Module, Operand, RuntimeStatic,
     Terminator, Type, ValueId,
 };
 
@@ -207,8 +207,8 @@ fn tail_probe(insts: &[Inst], throw_fid: Option<FuncId>) -> Option<(usize, Value
     let n = insts.len();
     if n >= 4 {
         let (g, ld) = (&insts[n - 3], &insts[n - 2]);
-        if let (InstKind::GlobalRef(sym), Some(gv)) = (&g.kind, g.result)
-            && sym.legacy_name() == THROW_ACTIVE_SYM
+        if let (InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::ThrowActive)), Some(gv)) =
+            (&g.kind, g.result)
             && let (InstKind::Load(Type::I64, Operand::Value(p), 0), Some(t)) =
                 (&ld.kind, ld.result)
             && *p == gv

@@ -9,7 +9,7 @@
 //! `target/<build triple>/release`, `crates/torajs-runtime-image/src/lib.rs`,
 //! the file `runtime_staticlib_envs!` is in).
 
-use torajs_link::symbol::{ProgramName, SsaName, c_symbol, entry, program_symbol};
+use torajs_link::symbol::{ProgramName, c_symbol, entry, program_symbol};
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -105,13 +105,9 @@ fn link_cfg(image: Vec<u8>, main: CompiledFunction, user: &BTreeSet<String>) -> 
     let data_globals = user
         .iter()
         .map(|s| UserDataGlobalEntry {
-            sym: program_symbol(ProgramName::Data(SsaName::data(
-                &torajs_core::ssa::DataGlobal {
-                    name: s.clone(),
-                    ty: torajs_core::ssa::Type::I64,
-                    kind: torajs_core::ssa::DataGlobalKind::Binding,
-                },
-            ))),
+            // a program spells its own data globals by index; these
+            // keep the names the image asks for
+            sym: program_symbol(ProgramName::Declared { fid: 0, c_name: s }),
             size: 8,
             align_log2: 3,
         })

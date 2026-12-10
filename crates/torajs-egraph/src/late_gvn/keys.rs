@@ -98,13 +98,13 @@ pub(super) fn global_ref_twins(
     func: &Function,
     multi: &HashSet<ValueId>,
 ) -> HashMap<ValueId, ValueId> {
-    let mut first: HashMap<std::borrow::Cow<'_, str>, ValueId> = HashMap::default();
+    let mut first: HashMap<&torajs_core::ssa::GlobalTarget, ValueId> = HashMap::default();
     let mut twin = HashMap::default();
     for inst in func.blocks.iter().flat_map(|b| &b.insts) {
-        if let (InstKind::GlobalRef(sym), Some(r)) = (&inst.kind, inst.result)
+        if let (InstKind::GlobalRef(target), Some(r)) = (&inst.kind, inst.result)
             && !multi.contains(&r)
         {
-            twin.insert(r, *first.entry(sym.legacy_name()).or_insert(r));
+            twin.insert(r, *first.entry(target).or_insert(r));
         }
     }
     twin

@@ -43,7 +43,7 @@ pub(crate) fn seed_slots(ctx: &mut LowerCtx<'_>) {
         };
         let ptr = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::GlobalRef(GlobalTarget::Data(name)),
+            InstKind::GlobalRef(GlobalTarget::Data(ctx.globals.id(&name))),
             Type::Ptr,
             None,
         );

@@ -28,10 +28,9 @@ impl<'a> LowerCtx<'a> {
             if let Some(info) = self.locals.get(n) {
                 Operand::Value(info.slot)
             } else if self.globals.contains_key(n) {
-                let name = n.clone();
                 let gref = self.f.append_inst(
                     self.cur_block,
-                    crate::ssa::InstKind::GlobalRef(GlobalTarget::Data(name)),
+                    crate::ssa::InstKind::GlobalRef(GlobalTarget::Data(self.globals.id(n))),
                     Type::Ptr,
                     None,
                 );

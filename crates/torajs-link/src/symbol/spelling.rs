@@ -74,9 +74,8 @@ impl From<torajs_core::ssa::RuntimeStatic> for MachoName {
     }
 }
 
-/// `prefix` then the decimal digits of `n`, allocated once.
-pub(super) fn numbered(prefix: &str, n: u32) -> Box<str> {
-    let mut digits = [0u8; 10];
+/// The decimal digits of `n`, at the end of `digits`: where they start.
+fn decimal(n: u32, digits: &mut [u8; 10]) -> usize {
     let mut at = digits.len();
     let mut rest = n;
     loop {
@@ -87,9 +86,30 @@ pub(super) fn numbered(prefix: &str, n: u32) -> Box<str> {
             break;
         }
     }
+    at
+}
+
+/// `prefix` then the decimal digits of `n`, allocated once.
+pub(super) fn numbered(prefix: &str, n: u32) -> Box<str> {
+    let mut digits = [0u8; 10];
+    let at = decimal(n, &mut digits);
     let mut text = String::with_capacity(prefix.len() + digits.len() - at);
     text.push_str(prefix);
     text.extend(digits[at..].iter().map(|&d| char::from(d)));
+    text.into_boxed_str()
+}
+
+/// `prefix`, the decimal digits of `a`, a dot, those of `b`, allocated
+/// once.
+pub(super) fn numbered_pair(prefix: &str, a: u32, b: u32) -> Box<str> {
+    let (mut first, mut second) = ([0u8; 10], [0u8; 10]);
+    let (at, bt) = (decimal(a, &mut first), decimal(b, &mut second));
+    let len = prefix.len() + first.len() - at + 1 + second.len() - bt;
+    let mut text = String::with_capacity(len);
+    text.push_str(prefix);
+    text.extend(first[at..].iter().map(|&d| char::from(d)));
+    text.push('.');
+    text.extend(second[bt..].iter().map(|&d| char::from(d)));
     text.into_boxed_str()
 }
 

@@ -72,7 +72,7 @@ impl Fusions {
             select_incs: selinc::fusible_select_incs(func, &uses),
             store_pairs: store_pair::plan(func, alloc),
             dead_refs: dead_refs(func, &uses),
-            globals: global_access::plan(func, &uses, &facts.aligned8_syms),
+            globals: global_access::plan(func, &uses, &facts.aligned8),
             throw_probes,
             low32,
             jscvt: facts.jscvt,
@@ -126,7 +126,7 @@ mod tests {
         let b = f.add_block();
         let g = f.append_inst(
             b,
-            InstKind::GlobalRef(GlobalTarget::Data("g".into())),
+            InstKind::GlobalRef(GlobalTarget::Data(torajs_core::ssa::DataId(0))),
             Type::Ptr,
             None,
         );

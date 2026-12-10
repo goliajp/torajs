@@ -307,7 +307,7 @@ fn register_toplevel_globals(
     inst_memo: &mut crate::ssa_lower_parse_type::InstMemo,
     num_f64_slots: &crate::num_width::WidthTable,
     module: &mut Module,
-) -> HashMap<String, Type> {
+) -> crate::ssa_lower::GlobalSlots {
     // Pass 1.5 (K.3) — register top-level data globals. Promotion
     // policy (annotation parsing, the K.3b ast_refs gate, and the
     // localize gate that keeps main-only primitive bindings out of
@@ -353,9 +353,11 @@ fn register_toplevel_globals(
         .collect();
     crate::ast_closure_param_tag::fn_repr::today::sigs(ast, module, fn_table, &globals);
     push_fncell_slots(ast, &mut data_globals_out);
-    data_globals_out.sort_by(|a, b| a.name.cmp(&b.name));
+    // the order is the data layout's; ids are indices of it
+    ssa::sort_data_globals(&mut data_globals_out);
+    let slots = crate::ssa_lower::GlobalSlots::of(globals, &data_globals_out, fn_table);
     module.data_globals = data_globals_out;
-    globals
+    slots
 }
 
 /// RFC 20260717-namedfn-canonical-cell chunk 1 — one hidden

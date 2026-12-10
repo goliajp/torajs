@@ -8,7 +8,7 @@
 use std::cell::{Cell, RefCell};
 use std::panic::Location;
 
-use super::{BlockId, Callee, FuncId, Function, InstKind, THROW_ACTIVE_SYM};
+use super::{BlockId, Callee, FuncId, Function, GlobalTarget, InstKind, RuntimeStatic};
 
 /// A function body's calls of the user's side and where each went.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -310,7 +310,12 @@ impl Function {
             } => (*then_blk, *else_blk),
             _ => (at, at),
         };
-        let is_probe = |k: &InstKind| matches!(k, InstKind::GlobalRef(s) if s.legacy_name() == THROW_ACTIVE_SYM);
+        let is_probe = |k: &InstKind| {
+            matches!(
+                k,
+                InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::ThrowActive))
+            )
+        };
         let tail = self.blocks[at.0 as usize].insts[insts..].iter();
         let made = self.blocks[before..].iter().flat_map(|b| b.insts.iter());
         let probes = tail.chain(made).filter(|i| is_probe(&i.kind)).count() as u32;

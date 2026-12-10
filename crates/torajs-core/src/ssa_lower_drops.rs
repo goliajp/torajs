@@ -145,7 +145,7 @@ impl LowerCtx<'_> {
                 ty == Type::Any && crate::ssa_lower_closure::class_sentinel_name(self, &name);
             let ptr = self.f.append_inst(
                 self.cur_block,
-                InstKind::GlobalRef(GlobalTarget::Data(name)),
+                InstKind::GlobalRef(GlobalTarget::Data(self.globals.id(&name))),
                 Type::Ptr,
                 None,
             );

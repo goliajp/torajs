@@ -56,10 +56,7 @@ pub(crate) fn canonical_cell(
 ) -> Operand {
     let gref = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::GlobalRef(GlobalTarget::FnCell {
-            of: fn_name.to_string(),
-            naked: false,
-        }),
+        InstKind::GlobalRef(GlobalTarget::FnCell(ctx.globals.fn_cell(fid, false))),
         Type::Ptr,
         None,
     );

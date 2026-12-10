@@ -22,7 +22,7 @@ use crate::ssa_lower::{LocalInfo, LowerCtx};
 pub(super) struct LeafNames<'a> {
     frame: HashMap<String, bool>,
     locals: &'a HashMap<String, LocalInfo>,
-    globals: &'a HashMap<String, Type>,
+    globals: &'a crate::ssa_lower::GlobalSlots,
 }
 
 impl LeafNames<'_> {

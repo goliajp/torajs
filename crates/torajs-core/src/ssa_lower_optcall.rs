@@ -196,10 +196,9 @@ fn lower_member_opt(ctx: &mut LowerCtx<'_>, obj: ExprId, name: &str, args: &[Exp
         if let Some(info) = ctx.locals.get(n) {
             Operand::Value(info.slot)
         } else if ctx.globals.contains_key(n) {
-            let gname = n.clone();
             let gref = ctx.f.append_inst(
                 ctx.cur_block,
-                InstKind::GlobalRef(GlobalTarget::Data(gname)),
+                InstKind::GlobalRef(GlobalTarget::Data(ctx.globals.id(n))),
                 Type::Ptr,
                 None,
             );

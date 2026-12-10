@@ -302,7 +302,9 @@ mod tests {
             let bb = BlockId(0);
             let g = main.append_inst(
                 bb,
-                InstKind::GlobalRef(torajs_core::ssa::GlobalTarget::Data("__torajs_g".into())),
+                InstKind::GlobalRef(torajs_core::ssa::GlobalTarget::Data(
+                    torajs_core::ssa::DataId(0),
+                )),
                 Type::Ptr,
                 None,
             );

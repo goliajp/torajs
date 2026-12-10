@@ -194,7 +194,7 @@ fn a_foreign_layout_in_a_field_a_global_and_an_element_opens_each() {
         f.append_void(entry, InstKind::Store(foreign, holder, OBJ_HEADER_SIZE));
         let g = f.append_inst(
             entry,
-            InstKind::GlobalRef(GlobalTarget::Data("g".into())),
+            InstKind::GlobalRef(GlobalTarget::Data(crate::ssa::DataId(0))),
             Type::Ptr,
             None,
         );

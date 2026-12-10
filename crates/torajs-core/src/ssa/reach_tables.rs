@@ -20,7 +20,6 @@ use super::{GlobalTarget, InstKind, Module, VtableGlobal};
 pub(super) fn class_of(target: &GlobalTarget) -> Option<&str> {
     match target {
         GlobalTarget::Vtable(class) => Some(class),
-        GlobalTarget::Data(name) => legacy_class(name),
         _ => None,
     }
 }

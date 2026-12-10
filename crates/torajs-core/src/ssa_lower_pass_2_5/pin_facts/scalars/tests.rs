@@ -5,8 +5,8 @@ use super::census;
 use crate::ast::PropKey;
 use crate::ssa::GlobalTarget;
 use crate::ssa::{
-    ArrId, BlockId, DataGlobal, FuncId, Function, Inst, InstKind, Module, Operand, PinScalar,
-    StructId, Terminator, Type,
+    ArrId, BlockId, DataGlobal, DataId, FuncId, Function, Inst, InstKind, Module, Operand,
+    PinScalar, StructId, Terminator, Type,
 };
 use crate::ssa_lower::OBJ_HEADER_SIZE;
 use crate::ssa_lower_pass_2_5::cell_release::Slots;
@@ -29,7 +29,7 @@ fn pos() -> PinScalar {
 
 fn nodes() -> PinScalar {
     PinScalar::Global {
-        sym: "nodes".into(),
+        data: DataId(0),
         ty: Type::I64,
     }
 }
@@ -80,7 +80,7 @@ fn bump(f: &mut Function, b: BlockId, cell: &Operand, off: u64, ty: Type) {
 fn count(f: &mut Function, b: BlockId) {
     let g = f.append_inst(
         b,
-        InstKind::GlobalRef(GlobalTarget::Data("nodes".into())),
+        InstKind::GlobalRef(GlobalTarget::Data(DataId(0))),
         Type::Ptr,
         None,
     );
@@ -192,7 +192,7 @@ fn a_helper_reading_the_global_keeps_it_in_memory() {
     fs.push(func("seen", &[], |f, b, _| {
         let g = f.append_inst(
             b,
-            InstKind::GlobalRef(GlobalTarget::Data("nodes".into())),
+            InstKind::GlobalRef(GlobalTarget::Data(DataId(0))),
             Type::Ptr,
             None,
         );
@@ -214,7 +214,7 @@ fn the_globals_address_passed_anywhere_keeps_it_in_memory() {
     fs.push(func("main", &[], |f, b, _| {
         let g = f.append_inst(
             b,
-            InstKind::GlobalRef(GlobalTarget::Data("nodes".into())),
+            InstKind::GlobalRef(GlobalTarget::Data(DataId(0))),
             Type::Ptr,
             None,
         );
@@ -236,7 +236,7 @@ fn a_global_address_value_with_another_def_keeps_it_in_memory() {
     fs.push(func("main", &[], |f, b, _| {
         let g = f.append_inst(
             b,
-            InstKind::GlobalRef(GlobalTarget::Data("nodes".into())),
+            InstKind::GlobalRef(GlobalTarget::Data(DataId(0))),
             Type::Ptr,
             None,
         );

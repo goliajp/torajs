@@ -50,17 +50,17 @@ pub use call_target::{
 };
 pub use consts::{
     ANY_SLOT_TAG_HEAP, DEFAULT_NAN_BITS, HEADER_FLAGS_COLLECTOR, HEADER_WORD_ARR_ANY,
-    HEADER_WORD_ARR_ANY_HOLEY, TAIL_ARGV_SYM, TAIL_COPY_PREFIX, TAIL_ENTRY_OWN_SYM, TAIL_ENTRY_SYM,
-    TAIL_METHOD_SHIM_SYM, TAIL_METHOD_SYM, THROW_ACTIVE_SYM, WEAKREF_ACTIVE_SYM, fold_f64_result,
+    HEADER_WORD_ARR_ANY_HOLEY, TAIL_COPY_PREFIX, fold_f64_result,
 };
 pub use fn_sigs::FnSigs;
-pub use global_target::{GlobalTarget, RuntimeStatic};
+pub use global_target::{DataId, GlobalTarget, RuntimeStatic};
 pub use ids::{ArrId, BlockId, FnName, FnTable, FuncId, SigId, StringId, StructId, ValueId};
 pub use module_class_layouts::{ClassLayoutMeta, FieldMetaSpec, MethodMetaSpec, field_type_tag_of};
 pub use module_extras::{LOCAL_LABEL_PREFIX, THEN_TWINS_TABLE, demo_fib40};
 pub use module_methods::{
     BakedDfa, BakedRegexEntry, DataGlobal, DataGlobalKind, FnNameEntry, Module, PinFact, PinRegs,
-    PinScalar, PinWord, StringLiteral, TableKind, TargetFacts, VtableGlobal,
+    PinScalar, PinWord, StringLiteral, TableKind, TargetFacts, VtableGlobal, remap_data_ids,
+    sort_data_globals,
 };
 pub use op_impls::{BinOp, FPred, IPred, Operand};
 pub use shape_text::{ShapeTables, shape_text, type_text};

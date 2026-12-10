@@ -26,7 +26,7 @@ use std::collections::{HashMap, HashSet};
 use dump::{Out, callees};
 
 use crate::ssa::throw_ledger::{self, ThrowCheck};
-use crate::ssa::{FnTable, InstKind, Module, THROW_ACTIVE_SYM, ThrowLedger};
+use crate::ssa::{FnTable, GlobalTarget, InstKind, Module, RuntimeStatic, ThrowLedger};
 use crate::ssa_lower::throw_calls::Predicted;
 use crate::ssa_lower_intrinsics_obj_capture::TAG_GATE_MARK_SYM;
 
@@ -92,8 +92,12 @@ fn probes(module: &Module) -> usize {
         .iter()
         .flat_map(|f| f.blocks.iter())
         .flat_map(|b| &b.insts);
-    let is_probe =
-        |k: &InstKind| matches!(k, InstKind::GlobalRef(s) if s.legacy_name() == THROW_ACTIVE_SYM);
+    let is_probe = |k: &InstKind| {
+        matches!(
+            k,
+            InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::ThrowActive))
+        )
+    };
     insts.filter(|i| is_probe(&i.kind)).count()
 }
 

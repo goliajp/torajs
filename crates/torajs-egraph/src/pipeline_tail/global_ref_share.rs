@@ -8,12 +8,10 @@
 //! kept across one would need a callee-saved register or a spill,
 //! which costs more than the `ADRP` it saves.
 
-use std::borrow::Cow;
-
 use crate::id_hash::HashMap;
 
 use torajs_core::ssa::{
-    Function, InstKind, Module, Operand, Terminator, ValueId, lowers_to_call,
+    Function, GlobalTarget, InstKind, Module, Operand, Terminator, ValueId, lowers_to_call,
     rewrite_value_operands,
 };
 
@@ -39,31 +37,30 @@ fn share_in(func: &mut Function) -> u32 {
     }
     let multi = multi_def_values(func);
     let mut to: HashMap<ValueId, ValueId> = HashMap::default();
+    let mut shared: Vec<bool> = Vec::new();
     for block in &mut func.blocks {
-        let mut first: HashMap<String, ValueId> = HashMap::default();
-        block.insts.retain(|inst| {
+        shared.clear();
+        let mut first: HashMap<&GlobalTarget, ValueId> = HashMap::default();
+        for inst in &block.insts {
+            let mut again = false;
             if lowers_to_call(&inst.kind) {
                 first.clear();
-                return true;
-            }
-            let (InstKind::GlobalRef(sym), Some(r)) = (&inst.kind, inst.result) else {
-                return true;
-            };
-            if multi.contains(&r) {
-                return true;
-            }
-            let name = sym.legacy_name();
-            match first.get(name.as_ref()) {
-                Some(&f) => {
+            } else if let (InstKind::GlobalRef(target), Some(r)) = (&inst.kind, inst.result)
+                && !multi.contains(&r)
+            {
+                if let Some(&f) = first.get(target) {
                     to.insert(r, f);
-                    false
-                }
-                None => {
-                    first.insert(name.into_owned(), r);
-                    true
+                    again = true;
+                } else {
+                    first.insert(target, r);
                 }
             }
-        });
+            shared.push(again);
+        }
+        let mut shared = shared.iter();
+        block
+            .insts
+            .retain(|_| !shared.next().expect("one flag an instruction"));
     }
     if to.is_empty() {
         return 0;
@@ -88,18 +85,17 @@ fn share_in(func: &mut Function) -> u32 {
 /// Whether some run takes one symbol's address twice: the only shape
 /// [`share_in`] rewrites, found without its def index.
 fn repeats_a_symbol(func: &Function) -> bool {
-    let mut run: Vec<Cow<'_, str>> = Vec::new();
+    let mut run: Vec<&GlobalTarget> = Vec::new();
     for block in &func.blocks {
         run.clear();
         for inst in &block.insts {
             if lowers_to_call(&inst.kind) {
                 run.clear();
-            } else if let (InstKind::GlobalRef(sym), Some(_)) = (&inst.kind, inst.result) {
-                let name = sym.legacy_name();
-                if run.contains(&name) {
+            } else if let (InstKind::GlobalRef(target), Some(_)) = (&inst.kind, inst.result) {
+                if run.contains(&target) {
                     return true;
                 }
-                run.push(name);
+                run.push(target);
             }
         }
     }
@@ -110,9 +106,7 @@ fn repeats_a_symbol(func: &Function) -> bool {
 mod tests {
     use super::*;
     use crate::test_support::{call_through, call_to};
-    use torajs_core::ssa::{
-        BinOp, Block, BlockId, FuncId, GlobalTarget, Inst, SigId, Type, ValueInfo,
-    };
+    use torajs_core::ssa::{BinOp, Block, BlockId, DataId, FuncId, Inst, SigId, Type, ValueInfo};
 
     fn val(r: u32, kind: InstKind) -> Inst {
         Inst {
@@ -135,7 +129,7 @@ mod tests {
     }
 
     fn sym(s: &str) -> InstKind {
-        InstKind::GlobalRef(GlobalTarget::Data(s.into()))
+        InstKind::GlobalRef(GlobalTarget::Data(DataId(u32::from(s.as_bytes()[0]))))
     }
 
     fn load(p: u32) -> InstKind {

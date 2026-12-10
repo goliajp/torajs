@@ -44,11 +44,10 @@ impl<'m> Names<'m> {
     }
 
     pub(super) fn resolve_global(&self, target: &GlobalTarget, out: &mut Vec<usize>) {
-        self.resolve_name(
-            &target.legacy_name(),
-            super::reach_tables::class_of(target),
-            out,
-        );
+        // a data global addresses no body and no table
+        if let Some(name) = target.legacy_name() {
+            self.resolve_name(&name, super::reach_tables::class_of(target), out);
+        }
     }
 
     fn resolve_name(&self, name: &str, class: Option<&str>, out: &mut Vec<usize>) {

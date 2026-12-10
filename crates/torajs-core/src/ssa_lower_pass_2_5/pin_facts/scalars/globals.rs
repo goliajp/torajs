@@ -1,19 +1,19 @@
 //! The module globals a cluster could keep as scalars: which value
 //! names which global, and G1 / G3 over every function that runs.
 
-use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
 use crate::ssa::{
-    Function, InstKind, Module, Operand, PinScalar, Terminator, Type, ValueId, visit_value_operands,
+    DataId, Function, InstKind, Module, Operand, PinScalar, Terminator, Type, ValueId,
+    visit_value_operands,
 };
 
 use super::{Cand, ty, word};
 
-/// The values of `f` that `global_ref` defines and nothing else does,
-/// by symbol: a value with another def holds some other address on the
-/// path through that def.
-pub(super) fn global_refs(f: &Function) -> HashMap<ValueId, Cow<'_, str>> {
+/// The values of `f` that a `global_ref` of a data global defines and
+/// nothing else does, with the global: a value with another def holds
+/// some other address on the path through that def.
+pub(super) fn global_refs(f: &Function) -> HashMap<ValueId, DataId> {
     let mut refs = refs_of(f);
     if !refs.is_empty() {
         let again = redefined(f, &refs);
@@ -22,18 +22,19 @@ pub(super) fn global_refs(f: &Function) -> HashMap<ValueId, Cow<'_, str>> {
     refs
 }
 
-/// Every value of `f` that `global_ref` defines, by symbol.
-fn refs_of(f: &Function) -> HashMap<ValueId, Cow<'_, str>> {
+/// Every value of `f` that a `global_ref` of a data global defines,
+/// with the global.
+fn refs_of(f: &Function) -> HashMap<ValueId, DataId> {
     (f.blocks.iter().flat_map(|b| &b.insts))
         .filter_map(|i| match (&i.kind, i.result) {
-            (InstKind::GlobalRef(sym), Some(r)) => Some((r, sym.legacy_name())),
+            (InstKind::GlobalRef(target), Some(r)) => Some((r, target.data_id()?)),
             _ => None,
         })
         .collect()
 }
 
 /// The values of `refs` that `f` defines more than once.
-fn redefined(f: &Function, refs: &HashMap<ValueId, Cow<'_, str>>) -> HashSet<ValueId> {
+fn redefined(f: &Function, refs: &HashMap<ValueId, DataId>) -> HashSet<ValueId> {
     let mut seen: HashSet<ValueId> = HashSet::new();
     (f.blocks.iter().flat_map(|b| &b.insts))
         .filter_map(|i| i.result.filter(|r| refs.contains_key(r)))
@@ -43,13 +44,10 @@ fn redefined(f: &Function, refs: &HashMap<ValueId, Cow<'_, str>>) -> HashSet<Val
 
 /// The global a load or a store of `kind` accesses through one of
 /// `refs`.
-pub(super) fn global_access<'r>(
-    refs: &'r HashMap<ValueId, Cow<'_, str>>,
-    kind: &InstKind,
-) -> Option<&'r str> {
+pub(super) fn global_access(refs: &HashMap<ValueId, DataId>, kind: &InstKind) -> Option<DataId> {
     match kind {
         InstKind::Load(_, Operand::Value(p), _) | InstKind::Store(_, Operand::Value(p), _) => {
-            refs.get(p).map(Cow::as_ref)
+            refs.get(p).copied()
         }
         _ => None,
     }
@@ -59,26 +57,26 @@ pub(super) fn global_access<'r>(
 /// runs; a global that holds gets its type.
 pub(super) fn globals_held(module: &Module, skip: &[bool], cands: &mut [Cand]) {
     for c in cands.iter_mut().filter(|c| c.no.is_none()) {
-        let PinScalar::Global { sym, ty: held } = &mut c.scalar else {
+        let PinScalar::Global { data, ty: held } = &mut c.scalar else {
             continue;
         };
-        let decl = module.data_globals.iter().find(|g| g.name == *sym);
-        let Some(t) = decl.map(|g| g.ty).filter(|t| word(*t)) else {
+        let t = module.data_globals[data.index()].ty;
+        if !word(t) {
             c.no = Some("not a global of one integer word".into());
             continue;
-        };
+        }
         let mut run = (module.funcs.iter().enumerate()).filter(|(i, _)| !skip[*i]);
-        c.no = run.find_map(|(_, f)| global_escapes(f, sym, t));
+        c.no = run.find_map(|(_, f)| global_escapes(f, *data, t));
         *held = t;
     }
 }
 
-/// Why `f` takes global `sym` of type `t` out of G1 or G3. A
-/// `global_ref` of `sym` whose result has another def is an address
+/// Why `f` takes global `data` of type `t` out of G1 or G3. A
+/// `global_ref` of `data` whose result has another def is an address
 /// that escapes.
-fn global_escapes(f: &Function, sym: &str, t: Type) -> Option<String> {
+fn global_escapes(f: &Function, data: DataId, t: Type) -> Option<String> {
     let mut refs = refs_of(f);
-    refs.retain(|_, s| *s == sym);
+    refs.retain(|_, d| *d == data);
     if refs.is_empty() {
         return None;
     }

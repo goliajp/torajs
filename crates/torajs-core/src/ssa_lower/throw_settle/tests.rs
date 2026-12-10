@@ -130,10 +130,10 @@ fn probe(f: &mut Function, b: BlockId) -> Operand {
     Operand::Value(f.append_inst(b, ne, Type::Bool, None))
 }
 
-fn mark(f: &mut Function, b: BlockId, name: &str) {
+fn mark(f: &mut Function, b: BlockId, data: u32) {
     f.append_inst(
         b,
-        InstKind::GlobalRef(GlobalTarget::Data(name.into())),
+        InstKind::GlobalRef(GlobalTarget::Data(crate::ssa::DataId(data))),
         Type::Ptr,
         None,
     );
@@ -169,7 +169,7 @@ fn shaped(checks: bool) -> Function {
         record(&mut f, start);
         cur = clear;
     }
-    mark(&mut f, b0, "slot");
+    mark(&mut f, b0, 0);
     let (then, join) = (f.add_block(), f.add_block());
     let cond = Operand::ConstBool(true);
     let term = Terminator::CondBr {
@@ -191,7 +191,7 @@ fn shaped(checks: bool) -> Function {
             else_blk: next,
         };
         f.set_term(then, term);
-        mark(&mut f, raise, "rethrow");
+        mark(&mut f, raise, 1);
         let cond = probe(&mut f, raise);
         let (normal, thrown) = (f.add_block(), f.add_block());
         let term = Terminator::CondBr {
@@ -206,7 +206,7 @@ fn shaped(checks: bool) -> Function {
         record(&mut f, start);
         cur = next;
     }
-    mark(&mut f, cur, "yield");
+    mark(&mut f, cur, 2);
     f.set_term(cur, Terminator::Br(join));
     f.set_term(join, Terminator::Ret(None));
     f
@@ -227,7 +227,7 @@ fn record(f: &mut Function, start: (BlockId, usize, usize)) {
 /// the values left out.
 fn shape(f: &Function) -> Vec<(Vec<String>, String)> {
     let text = |k: &InstKind| match k {
-        InstKind::GlobalRef(s) => s.legacy_name().into_owned(),
+        InstKind::GlobalRef(s) => format!("{s:?}"),
         k => format!("{k:?}"),
     };
     let mut out: Vec<(Vec<String>, String)> = (f.blocks.iter())

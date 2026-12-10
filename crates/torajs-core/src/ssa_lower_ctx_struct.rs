@@ -336,7 +336,7 @@ pub(crate) struct LowerCtx<'a> {
     /// are NOT in this map yet — they fall through to the existing
     /// implicit-main-local path; lifting them requires a destructor at
     /// program exit and is deferred to a later phase.
-    pub(crate) globals: &'a HashMap<String, Type>,
+    pub(crate) globals: &'a crate::ssa_lower::GlobalSlots,
     /// Phase K.3 — true while lowering the synthesized `main` fn. The
     /// LetDecl arm uses this to decide whether a top-level let in
     /// `globals` should write to the global slot (in main) or skip

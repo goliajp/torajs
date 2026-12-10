@@ -326,8 +326,8 @@ impl Function {
             InstKind::StaticStrRef(s) => {
                 write!(w, "static_str_ref @str{}", s.0)?;
             }
-            InstKind::GlobalRef(name) => {
-                write!(w, "global_ref @{}", name.legacy_name())?;
+            InstKind::GlobalRef(target) => {
+                write!(w, "global_ref @{}", m.global_name(target))?;
             }
             InstKind::FnAddr(fid) => {
                 write!(w, "fn_addr {}", m.func_name(*fid))?;

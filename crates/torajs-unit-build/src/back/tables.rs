@@ -22,7 +22,7 @@ use torajs_link::link_config::{
     UserStringEntry, UserStringKind, UserVtableEntry,
 };
 
-use torajs_link::symbol::{Definition, ProgramName, SsaName, program_symbol};
+use torajs_link::symbol::{Definition, ProgramName, program_symbol};
 
 use super::glue::Glue;
 
@@ -124,10 +124,11 @@ pub fn build_data_globals(ssa_module: &Module) -> Vec<UserDataGlobalEntry> {
     ssa_module
         .data_globals
         .iter()
-        .map(|dg| {
+        .enumerate()
+        .map(|(i, dg)| {
             let (size, align_log2) = type_slot_size_align(dg.ty);
             UserDataGlobalEntry {
-                sym: program_symbol(ProgramName::Data(SsaName::data(dg))),
+                sym: program_symbol(ProgramName::Data(i as u32)),
                 size,
                 align_log2,
             }

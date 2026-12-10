@@ -30,16 +30,6 @@ use crate::ssa::Kernel;
 use crate::ssa::{Module, Type};
 use crate::ssa_lower::declare_intrinsic;
 
-/// Mach-O symbol of the immortal Str `undefined` sentinel cell
-/// (`#[unsafe(no_mangle)] pub static __TORAJS_STR_UNDEF_CELL` in
-/// torajs-str `undef_sentinel.rs`; the leading `_` is the Mach-O
-/// C-symbol prefix, matching the archive nlist key verbatim).
-/// Emit sites materialize the sentinel address with
-/// `InstKind::GlobalRef(...)` — ADRP+ADD, zero calls — resolved by
-/// the linker's member defined-extern table, which indexes DATA
-/// symbols alongside text ones.
-pub(crate) use crate::ssa::consts::STR_UNDEF_CELL_SYM;
-
 pub(crate) struct StrBIds {
     pub str_slice: Kernel,
     pub str_char_code_at: Kernel,

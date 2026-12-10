@@ -3,7 +3,7 @@
 //! throw: its callers check after the call.
 
 use super::lower;
-use torajs_core::ssa::{InstKind, Module, THROW_ACTIVE_SYM};
+use torajs_core::ssa::{GlobalTarget, InstKind, Module, RuntimeStatic};
 
 /// Whether every call `caller` makes to `callee` is followed by a read
 /// of the pending-throw flag; None when it makes no such call.
@@ -20,8 +20,12 @@ fn checked_after(m: &Module, caller: &str, callee: &str) -> Option<bool> {
             if m.funcs[fid.0 as usize].name != callee {
                 continue;
             }
-            let read = matches!(b.insts.get(at + 1).map(|n| &n.kind),
-                Some(InstKind::GlobalRef(s)) if s.legacy_name() == THROW_ACTIVE_SYM);
+            let read = matches!(
+                b.insts.get(at + 1).map(|n| &n.kind),
+                Some(InstKind::GlobalRef(GlobalTarget::Runtime(
+                    RuntimeStatic::ThrowActive
+                )))
+            );
             seen = Some(seen.unwrap_or(true) && read);
         }
     }

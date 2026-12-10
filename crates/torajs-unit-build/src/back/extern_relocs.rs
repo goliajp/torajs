@@ -6,7 +6,7 @@
 //! same treatment — FnAddr of an extern becomes an external sym ref.
 
 use torajs_codegen::reloc::CodeRef;
-use torajs_core::ssa::{FuncId, GlobalTarget};
+use torajs_core::ssa::{DataGlobal, FuncId, GlobalTarget};
 use torajs_link::format::{MachO, ObjectFormat};
 use torajs_link::link_config::LinkFn;
 use torajs_link::symbol::lt::{CallTarget, RelocKind};
@@ -17,7 +17,11 @@ use crate::emit_names::is_legacy_runtime_literal;
 use super::units::Slot;
 
 /// Spell generated addresses once placement has identified external functions.
-pub(super) fn lower_body_relocs<F: ObjectFormat>(compiled: &mut [LinkFn], slots: &mut [Slot<'_>]) {
+pub(super) fn lower_body_relocs<F: ObjectFormat>(
+    compiled: &mut [LinkFn],
+    slots: &mut [Slot<'_>],
+    data_globals: &[DataGlobal],
+) {
     for i in 0..slots.len() {
         let Slot::Body(relocs) = &mut slots[i] else {
             continue;
@@ -31,13 +35,14 @@ pub(super) fn lower_body_relocs<F: ObjectFormat>(compiled: &mut [LinkFn], slots:
                         CodeRef::FnAddr(id) | CodeRef::Global(GlobalTarget::FnAddr(id)) => {
                             Some(id.0 as usize)
                         }
-                        CodeRef::Global(GlobalTarget::Data(name)) => {
+                        CodeRef::Global(GlobalTarget::Data(data)) => {
+                            let name = &data_globals[data.index()].name;
                             if F::SYMBOL_PREFIX != MachO::SYMBOL_PREFIX
                                 && is_legacy_runtime_literal(name)
                             {
                                 return F::c_symbol(&name[MachO::SYMBOL_PREFIX.len()..]);
                             }
-                            bl_tmp_alias_text_rewrite(name)
+                            None
                         }
                         CodeRef::Global(GlobalTarget::Runtime(slot)) => {
                             return c_symbol_static::<F>((*slot).into());
@@ -70,10 +75,8 @@ pub(super) fn lower_body_relocs<F: ObjectFormat>(compiled: &mut [LinkFn], slots:
                         CodeRef::Global(GlobalTarget::RegexImage(id)) => {
                             ProgramName::RegexImage(*id)
                         }
-                        CodeRef::Global(
-                            data @ (GlobalTarget::Data(_) | GlobalTarget::FnCell { .. }),
-                        ) => {
-                            return program_data_reference(data);
+                        CodeRef::Global(GlobalTarget::Data(data) | GlobalTarget::FnCell(data)) => {
+                            return program_data_reference(*data);
                         }
                         CodeRef::Helper(_) | CodeRef::Global(GlobalTarget::Runtime(_)) => {
                             unreachable!("spelled above")
@@ -131,13 +134,4 @@ fn bind_vd_calls(compiled: &mut [LinkFn], binds: &[(FuncId, FuncId)]) {
             *fid = body;
         }
     }
-}
-
-/// Parse `"__torajs_fn_<n>"` → `<n>` (the original FuncId index), or
-/// `None` for any other sym name. Matches the codegen FnAddr convention
-/// in `crates/torajs-codegen/src/compile/refs.rs:106`.
-#[inline]
-fn bl_tmp_alias_text_rewrite(sym: &str) -> Option<usize> {
-    sym.strip_prefix("__torajs_fn_")
-        .and_then(|tail| tail.parse().ok())
 }

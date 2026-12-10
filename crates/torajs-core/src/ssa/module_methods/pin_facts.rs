@@ -1,7 +1,7 @@
 //! What the e-graph's last pass decided about keeping a pinned array
 //! field, and the scalars beside it, in registers (`InstKind::Pinned`).
 
-use crate::ssa::{ArrId, FuncId, StructId, Type};
+use crate::ssa::{ArrId, DataId, FuncId, StructId, Type};
 
 /// The functions that find a pinned array field's length in x27 and
 /// its data pointer in x28 (`InstKind::Pinned`), as the e-graph's last
@@ -53,8 +53,8 @@ pub struct PinFact {
 pub enum PinScalar {
     /// The field at `off` of the receiver's cell, of type `ty`.
     Field { off: u64, ty: Type },
-    /// The module global `sym`, a `DataGlobal` of type `ty`.
-    Global { sym: String, ty: Type },
+    /// The module's data global `data`, of type `ty`.
+    Global { data: DataId, ty: Type },
 }
 
 /// A word a cluster member reads as `InstKind::Pinned`: a header word

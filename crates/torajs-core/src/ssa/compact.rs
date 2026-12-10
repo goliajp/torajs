@@ -26,8 +26,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use super::id_hash::HashSet;
 use super::{FuncId, Function, GlobalTarget, InstKind, Module};
 
-const FN_ADDR_ALIAS_PREFIXES: [&str; 2] = ["__torajs_fn_", "__torajs_boxed_"];
-
 static DIAG: AtomicBool = AtomicBool::new(false);
 
 thread_local! {
@@ -71,16 +69,8 @@ pub fn compact_declarations(
             | InstKind::GlobalRef(GlobalTarget::FnAddr(g) | GlobalTarget::BoxedEntry(g)) => {
                 kept[g.0 as usize] = true;
             }
-            InstKind::GlobalRef(target) => {
-                let name = target.legacy_name();
-                if let Some((_, i)) = alias_index(&name) {
-                    if let Some(k) = kept.get_mut(i) {
-                        *k = true;
-                    }
-                } else {
-                    named.insert(name);
-                }
-            }
+            // a data global is no function, whatever it is called
+            InstKind::GlobalRef(target) => named.extend(target.legacy_name()),
             _ => {}
         }
     }
@@ -137,14 +127,6 @@ fn renumber(module: &mut Module, remap: &[u32]) {
             | InstKind::GlobalRef(GlobalTarget::FnAddr(g) | GlobalTarget::BoxedEntry(g)) => {
                 g.0 = remap[g.0 as usize];
             }
-            InstKind::GlobalRef(GlobalTarget::Data(name)) => {
-                if let Some((prefix, i)) = alias_index(name)
-                    && let Some(&j) = remap.get(i)
-                    && j as usize != i
-                {
-                    *name = format!("{prefix}{j}");
-                }
-            }
             _ => {}
         }
     }
@@ -156,7 +138,6 @@ fn renumber(module: &mut Module, remap: &[u32]) {
 /// every target.
 #[cfg(debug_assertions)]
 fn targets(module: &mut Module) -> Vec<String> {
-    let n = module.funcs.len();
     let mut ids = Vec::new();
     for inst in module
         .funcs
@@ -170,11 +151,6 @@ fn targets(module: &mut Module) -> Vec<String> {
             | InstKind::BoxedEntryAddr(g)
             | InstKind::GlobalRef(GlobalTarget::FnAddr(g) | GlobalTarget::BoxedEntry(g)) => {
                 ids.push(*g);
-            }
-            InstKind::GlobalRef(GlobalTarget::Data(name)) => {
-                if let Some((_, i)) = alias_index(name).filter(|&(_, i)| i < n) {
-                    ids.push(FuncId(i as u32));
-                }
             }
             _ => {}
         }
@@ -268,16 +244,6 @@ fn each_side_fid(module: &mut Module, f: &mut impl FnMut(&mut FuncId)) {
         f(b);
     }
     regs.scalars.iter_mut().for_each(|(g, _)| f(g));
-}
-
-/// The prefix and index of a `__torajs_fn_<i>` / `__torajs_boxed_<i>`
-/// alias, `<i>` spelled as the link spells it (no leading zero).
-fn alias_index(name: &str) -> Option<(&'static str, usize)> {
-    FN_ADDR_ALIAS_PREFIXES.iter().find_map(|p| {
-        let digits = name.strip_prefix(p)?;
-        let i = digits.parse::<usize>().ok()?;
-        (i.to_string() == digits).then_some((*p, i))
-    })
 }
 
 #[cfg(test)]

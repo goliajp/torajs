@@ -1,9 +1,12 @@
 //! The run of tests below a join, and what each arm's definition of
 //! the view makes them answer.
 
-use torajs_core::ssa::{Block, BlockId, IPred, Inst, InstKind, Operand, Terminator, Type, ValueId};
+use torajs_core::ssa::{
+    Block, BlockId, GlobalTarget, IPred, Inst, InstKind, Operand, RuntimeStatic, Terminator, Type,
+    ValueId,
+};
 
-use super::{Facts, Holds, MAX_STEPS, UNDEF_CELL};
+use super::{Facts, Holds, MAX_STEPS};
 
 /// The view a test `icmp eq|ne view, NULL|cell` reads.
 pub(super) fn tested_view(facts: &Facts<'_>, kind: &InstKind) -> Option<ValueId> {
@@ -27,7 +30,10 @@ pub(super) fn tested_view(facts: &Facts<'_>, kind: &InstKind) -> Option<ValueId>
 
 fn is_cell_ref(facts: &Facts<'_>, g: ValueId) -> bool {
     facts.single.get(&g).is_some_and(|&(b, i)| {
-        matches!(&facts.func.blocks[b].insts[i].kind, InstKind::GlobalRef(s) if s.legacy_name() == UNDEF_CELL)
+        matches!(
+            &facts.func.blocks[b].insts[i].kind,
+            InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::UndefCell))
+        )
     })
 }
 

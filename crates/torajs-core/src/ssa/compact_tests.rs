@@ -1,8 +1,8 @@
 use super::*;
 use crate::ssa::GlobalTarget;
 use crate::ssa::{
-    ClassLayoutMeta, FnNameEntry, Function, MethodMetaSpec, PinFact, SigId, StringId, StructId,
-    SuspendFn, SuspendRuntime, Terminator, Type, VtableGlobal,
+    ClassLayoutMeta, DataId, FnNameEntry, Function, MethodMetaSpec, PinFact, SigId, StringId,
+    StructId, SuspendFn, SuspendRuntime, Terminator, Type, VtableGlobal,
 };
 
 fn body(name: &str, insts: Vec<InstKind>) -> Function {
@@ -96,24 +96,27 @@ fn addresses_and_aliases_are_renumbered() {
             vec![
                 InstKind::FnAddr(FuncId(1)),
                 InstKind::BoxedEntryAddr(FuncId(3)),
-                InstKind::GlobalRef(GlobalTarget::Data("__torajs_boxed_4".into())),
-                InstKind::GlobalRef(GlobalTarget::Data("named".into())),
-                // not the link's spelling of index 1: not an alias
-                InstKind::GlobalRef(GlobalTarget::Data("__torajs_fn_01".into())),
+                InstKind::GlobalRef(GlobalTarget::BoxedEntry(FuncId(4))),
+                // a data global of a declaration's name keeps nothing
+                InstKind::GlobalRef(GlobalTarget::Data(DataId(0))),
             ],
         ),
     ]);
+    m.data_globals.push(crate::ssa::DataGlobal {
+        name: "named".into(),
+        ty: crate::ssa::Type::I64,
+        kind: crate::ssa::DataGlobalKind::Binding,
+    });
     let removed = compact(&mut m, &[]);
-    assert_eq!(removed, ["gone0", "gone1"]);
-    assert_eq!(names(&m), ["taken", "boxed", "aliased", "named", "main"]);
+    assert_eq!(removed, ["gone0", "gone1", "named"]);
+    assert_eq!(names(&m), ["taken", "boxed", "aliased", "main"]);
     assert_eq!(
-        insts(&m, 4),
+        insts(&m, 3),
         [
             InstKind::FnAddr(FuncId(0)),
             InstKind::BoxedEntryAddr(FuncId(1)),
-            InstKind::GlobalRef(GlobalTarget::Data("__torajs_boxed_2".into())),
-            InstKind::GlobalRef(GlobalTarget::Data("named".into())),
-            InstKind::GlobalRef(GlobalTarget::Data("__torajs_fn_01".into())),
+            InstKind::GlobalRef(GlobalTarget::BoxedEntry(FuncId(2))),
+            InstKind::GlobalRef(GlobalTarget::Data(DataId(0))),
         ]
     );
 }

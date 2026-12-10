@@ -107,10 +107,9 @@ pub(crate) fn recv_slot(ctx: &mut LowerCtx<'_>, obj: ExprId) -> Operand {
     if let Some(info) = ctx.locals.get(n) {
         Operand::Value(info.slot)
     } else if ctx.globals.contains_key(n) {
-        let name = n.clone();
         let gref = ctx.f.append_inst(
             ctx.cur_block,
-            InstKind::GlobalRef(GlobalTarget::Data(name)),
+            InstKind::GlobalRef(GlobalTarget::Data(ctx.globals.id(n))),
             Type::Ptr,
             None,
         );

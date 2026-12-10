@@ -40,14 +40,15 @@ fn an_uncalled_body_goes_and_keeps_its_slot() {
 
 #[test]
 fn address_names_and_aliases_are_edges() {
-    let m = module(vec![
+    let mut m = module(vec![
         body(
             "main",
             vec![
                 InstKind::FnAddr(FuncId(1)),
                 InstKind::BoxedEntryAddr(FuncId(2)),
-                InstKind::GlobalRef(GlobalTarget::Data("named".into())),
-                InstKind::GlobalRef(GlobalTarget::Data("__torajs_fn_4".into())),
+                // a data global, whatever body shares its name
+                InstKind::GlobalRef(GlobalTarget::Data(crate::ssa::DataId(0))),
+                InstKind::GlobalRef(GlobalTarget::FnAddr(FuncId(4))),
                 call(5),
             ],
         ),
@@ -60,8 +61,16 @@ fn address_names_and_aliases_are_edges() {
         body("_spelled", Vec::new()),
         body("dead", Vec::new()),
     ]);
+    m.data_globals.push(crate::ssa::DataGlobal {
+        name: "named".into(),
+        ty: Type::I64,
+        kind: crate::ssa::DataGlobalKind::Binding,
+    });
     let live = reachable(&m, &[], &[]);
-    assert_eq!(live, vec![true, true, true, true, true, false, true, false]);
+    assert_eq!(
+        live,
+        vec![true, true, true, false, true, false, true, false]
+    );
 }
 
 #[test]
@@ -69,7 +78,7 @@ fn table_roots_survive_and_a_dropped_twin_goes() {
     let mut m = module(vec![
         body(
             "main",
-            vec![InstKind::GlobalRef(GlobalTarget::Data("__vtable_C".into()))],
+            vec![InstKind::GlobalRef(GlobalTarget::Vtable("C".into()))],
         ),
         body("slot", Vec::new()),
         body("adapter", Vec::new()),
@@ -111,9 +120,7 @@ fn an_unnamed_vtable_roots_nothing_and_goes() {
     let mut m = module(vec![
         body(
             "main",
-            vec![InstKind::GlobalRef(GlobalTarget::Data(
-                "__vtable_Made".into(),
-            ))],
+            vec![InstKind::GlobalRef(GlobalTarget::Vtable("Made".into()))],
         ),
         body("made_slot", Vec::new()),
         body("never_made_slot", Vec::new()),
@@ -143,11 +150,11 @@ fn a_vtable_named_from_a_slot_body_is_reached_too() {
     let mut m = module(vec![
         body(
             "main",
-            vec![InstKind::GlobalRef(GlobalTarget::Data("__vtable_A".into()))],
+            vec![InstKind::GlobalRef(GlobalTarget::Vtable("A".into()))],
         ),
         body(
             "a_slot",
-            vec![InstKind::GlobalRef(GlobalTarget::Data("__vtable_B".into()))],
+            vec![InstKind::GlobalRef(GlobalTarget::Vtable("B".into()))],
         ),
         body("b_slot", Vec::new()),
     ]);

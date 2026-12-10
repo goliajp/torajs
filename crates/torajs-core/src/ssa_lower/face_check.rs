@@ -22,7 +22,7 @@
 //! `FACECHECK fn` line per checked function; a violating call prints
 //! `-(7770000000000000000 + site * 1000000 + callee)`.
 
-use crate::ssa::GlobalTarget;
+use crate::ssa::{DataId, GlobalTarget};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::ssa::{
@@ -47,10 +47,17 @@ pub(crate) fn instrument(module: &mut Module) {
             .kernel_named(n)
             .unwrap_or_else(|| panic!("face check: `{n}` is not declared"))
     };
+    // the four globals go in last; until they are sorted in with the
+    // rest, these are the ids they are pushed at
+    let cell = |k: u32| DataId(module.data_globals.len() as u32 + k);
     let rt = Runtime {
         print: find("__torajs_print_i64"),
         to_err: find("__torajs_io_sink_to_stderr"),
         to_out: find("__torajs_io_sink_to_stdout"),
+        addr: cell(0),
+        class: cell(1),
+        site: cell(2),
+        count: cell(3),
     };
     let callees = address_taken(module);
     let sites = call_sites(module);
@@ -122,7 +129,7 @@ pub(crate) fn instrument(module: &mut Module) {
     }
     for (n, s) in sites.iter().enumerate().rev() {
         let k = classes[&(s.sig, s.discards)];
-        mark_site(&mut module.funcs[s.func], s, (k, n as i64 + 1));
+        mark_site(&mut module.funcs[s.func], s, (k, n as i64 + 1), &rt);
     }
     for (fid, addr_ty, check) in entries {
         open_with_check(&mut module.funcs[fid.0 as usize], fid, addr_ty, check);
@@ -134,7 +141,8 @@ pub(crate) fn instrument(module: &mut Module) {
             ty: Type::I64,
         });
     }
-    module.data_globals.sort_by(|a, b| a.name.cmp(&b.name));
+    let perm = crate::ssa::sort_data_globals(&mut module.data_globals);
+    crate::ssa::remap_data_ids(module, &perm);
     eprint!("{report}");
 }
 
@@ -142,6 +150,11 @@ struct Runtime {
     print: crate::ssa::Kernel,
     to_err: crate::ssa::Kernel,
     to_out: crate::ssa::Kernel,
+    /// the data globals named `ADDR`, `CLASS`, `SITE` and `COUNT`
+    addr: DataId,
+    class: DataId,
+    site: DataId,
+    count: DataId,
 }
 
 struct Site {
@@ -224,11 +237,11 @@ fn compatible(
     ret && params
 }
 
-fn global(f: &mut Function, b: BlockId, idx: usize, name: &str) -> ValueId {
+fn global(f: &mut Function, b: BlockId, idx: usize, data: DataId) -> ValueId {
     f.insert_inst(
         b,
         idx,
-        InstKind::GlobalRef(GlobalTarget::Data(name.to_string())),
+        InstKind::GlobalRef(GlobalTarget::Data(data)),
         Type::Ptr,
     )
 }
@@ -245,7 +258,7 @@ fn insert_void(f: &mut Function, b: BlockId, idx: usize, kind: InstKind) {
 }
 
 /// Ahead of the site's call: its callee address, class and number.
-fn mark_site(f: &mut Function, s: &Site, (class, site): (i64, i64)) {
+fn mark_site(f: &mut Function, s: &Site, (class, site): (i64, i64), rt: &Runtime) {
     let b = BlockId(s.block as u32);
     let InstKind::CallIndirect(_, _, callee, _) = &f.blocks[s.block].insts[s.idx].kind else {
         unreachable!("face check: site moved");
@@ -253,15 +266,15 @@ fn mark_site(f: &mut Function, s: &Site, (class, site): (i64, i64)) {
     let callee = *callee;
     let at = s.idx;
     // inserted back to front at `at`, so they run in reverse order
-    for (name, value) in [
-        (SITE, Operand::ConstI64(site)),
-        (CLASS, Operand::ConstI64(class)),
+    for (data, value) in [
+        (rt.site, Operand::ConstI64(site)),
+        (rt.class, Operand::ConstI64(class)),
     ] {
-        let g = global(f, b, at, name);
+        let g = global(f, b, at, data);
         insert_void(f, b, at + 1, InstKind::Store(value, Operand::Value(g), 0));
     }
     let addr = f.insert_inst(b, at, InstKind::PtrToInt(callee), Type::I64);
-    let g = global(f, b, at + 1, ADDR);
+    let g = global(f, b, at + 1, rt.addr);
     let op = Operand::Value(addr);
     insert_void(f, b, at + 2, InstKind::Store(op, Operand::Value(g), 0));
 }
@@ -286,7 +299,7 @@ fn check_fn(name: String, ok: &[i64], rt: &Runtime) -> Function {
     f.set_term(ret, Terminator::Ret(None));
     let g = f.append_inst(
         entry,
-        InstKind::GlobalRef(GlobalTarget::Data(ADDR.into())),
+        InstKind::GlobalRef(GlobalTarget::Data(rt.addr)),
         Type::Ptr,
         None,
     );
@@ -310,7 +323,7 @@ fn check_fn(name: String, ok: &[i64], rt: &Runtime) -> Function {
     );
     let gk = f.append_inst(
         judge,
-        InstKind::GlobalRef(GlobalTarget::Data(CLASS.into())),
+        InstKind::GlobalRef(GlobalTarget::Data(rt.class)),
         Type::Ptr,
         None,
     );
@@ -334,7 +347,7 @@ fn check_fn(name: String, ok: &[i64], rt: &Runtime) -> Function {
     }
     let gn = f.append_inst(
         at,
-        InstKind::GlobalRef(GlobalTarget::Data(COUNT.into())),
+        InstKind::GlobalRef(GlobalTarget::Data(rt.count)),
         Type::Ptr,
         None,
     );
@@ -362,7 +375,7 @@ fn check_fn(name: String, ok: &[i64], rt: &Runtime) -> Function {
     );
     let gs = f.append_inst(
         print,
-        InstKind::GlobalRef(GlobalTarget::Data(SITE.into())),
+        InstKind::GlobalRef(GlobalTarget::Data(rt.site)),
         Type::Ptr,
         None,
     );

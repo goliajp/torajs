@@ -8,7 +8,7 @@
 use crate::id_hash::{HashMap, HashSet};
 
 use torajs_core::ssa::{
-    BlockId, Function, IPred, InstKind, Operand, THROW_ACTIVE_SYM, Terminator, ValueId,
+    BlockId, Function, GlobalTarget, IPred, InstKind, Operand, RuntimeStatic, Terminator, ValueId,
 };
 
 /// Some read of the pending-throw flag in `body` may lead back into
@@ -68,7 +68,12 @@ fn is_flag_load(kind: &InstKind, defs: &HashMap<ValueId, &InstKind>) -> bool {
     let InstKind::Load(_, Operand::Value(addr), 0) = kind else {
         return false;
     };
-    matches!(defs.get(addr), Some(InstKind::GlobalRef(s)) if s.legacy_name() == THROW_ACTIVE_SYM)
+    matches!(
+        defs.get(addr),
+        Some(InstKind::GlobalRef(GlobalTarget::Runtime(
+            RuntimeStatic::ThrowActive
+        )))
+    )
 }
 
 /// For a probe `icmp ne|eq flag, 0` the arm taken when a throw is

@@ -415,7 +415,10 @@ mod tests {
                 blk(
                     3,
                     vec![
-                        mk(2, InstKind::GlobalRef(GlobalTarget::Data("U".into()))),
+                        mk(
+                            2,
+                            InstKind::GlobalRef(GlobalTarget::Data(torajs_core::ssa::DataId(0))),
+                        ),
                         mk(3, InstKind::ICmp(IPred::Eq, v(0), v(2))),
                     ],
                     cbr(3, 2, 4),

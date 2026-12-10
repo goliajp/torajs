@@ -74,12 +74,12 @@ impl<'a> LowerCtx<'a> {
             );
             return Some((Operand::Value(cur_arr), info.ty));
         }
-        if let Some(gty) = self.globals.get(recv_name).copied()
+        if let Some((gid, gty)) = self.globals.slot(recv_name)
             && matches!(gty, Type::Arr(_))
         {
             let gref = self.f.append_inst(
                 self.cur_block,
-                InstKind::GlobalRef(GlobalTarget::Data(recv_name.to_string())),
+                InstKind::GlobalRef(GlobalTarget::Data(gid)),
                 Type::Ptr,
                 None,
             );
