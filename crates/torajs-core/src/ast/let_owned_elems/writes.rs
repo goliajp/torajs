@@ -33,12 +33,12 @@ impl Query<'_> {
     /// container's own methods.
     fn alias_store(&self, ast: &Ast, e: ExprId) -> Option<Vec<ExprId>> {
         let names = self.aliases?;
-        let edges = nest::edge_slot(ast, names, ast.get_expr(e));
-        (!edges.is_empty()
-            && edges
-                .iter()
-                .all(|(t, v)| alias_edge(ast, names, t, *v).is_some()))
-        .then(|| edges.into_iter().map(|(_, v)| v).collect())
+        let (mut stored, mut all) = (Vec::new(), true);
+        nest::edge_slot(ast, names, ast.get_expr(e), |t, v| {
+            all &= alias_edge(ast, names, t, v).is_some();
+            stored.push(v);
+        });
+        (all && !stored.is_empty()).then_some(stored)
     }
 }
 

@@ -122,36 +122,34 @@ fn elem_store<'a>(
     Some((*obj, name, args, written_positions(ast, name, args)))
 }
 
-/// The slots a node stores a bare value into, by name, and the values:
-/// `t = v`, `C[e] = v`, and every stored argument of `C.push(...)`,
-/// `C.unshift(...)`, `C.fill(v, ...)` and `C.splice(i, n, ...)`. An
-/// empty `[]` among those needs no class of its own, so it gives no
-/// edge.
+/// Hand `f` each slot a node stores a bare value into, by name, and the
+/// value: `t = v`, `C[e] = v`, and every stored argument of `C.push`,
+/// `C.unshift`, `C.fill(v, ...)` and `C.splice(i, n, ...)`, the last
+/// only when some container was admitted. An empty `[]` among those
+/// needs no class of its own, so it gives no edge.
 pub(super) fn edge_slot<'a>(
     ast: &'a Ast,
     names: &'a AliasNames,
     e: &'a Expr,
-) -> Vec<(&'a str, ExprId)> {
+    mut f: impl FnMut(&'a str, ExprId),
+) {
     match e {
         Expr::Assign { target, value } => match ast.get_expr(*target) {
-            Expr::Ident(t) => vec![(t.as_str(), *value)],
+            Expr::Ident(t) => f(t.as_str(), *value),
             _ => element_class(ast, names, *target)
-                .map(|c| (c, *value))
                 .into_iter()
-                .collect(),
+                .for_each(|c| f(c, *value)),
         },
+        _ if names.containers.is_empty() => {}
         _ => {
-            let Some((obj, _, args, written)) = elem_store(ast, e) else {
-                return Vec::new();
-            };
-            let Some(c) = container(ast, names, obj) else {
-                return Vec::new();
-            };
-            args[written]
-                .iter()
-                .filter(|a| !is_empty_array(ast, **a))
-                .map(|a| (c, *a))
-                .collect()
+            if let Some((obj, _, args, written)) = elem_store(ast, e)
+                && let Some(c) = container(ast, names, obj)
+            {
+                args[written]
+                    .iter()
+                    .filter(|a| !is_empty_array(ast, **a))
+                    .for_each(|a| f(c, *a));
+            }
         }
     }
 }
