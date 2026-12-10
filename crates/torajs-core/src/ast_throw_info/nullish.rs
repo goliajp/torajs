@@ -109,7 +109,9 @@ impl Scan<'_> {
                 }
                 Expr::Member { obj, name } => match name.as_str() {
                     "exec" | "match" => f |= NULL,
-                    "find" | "findLast" | "pop" | "shift" | "at" if self.cell_elem_array(*obj) => {
+                    m if crate::ast::elem_call_miss::elem_call_may_miss(m)
+                        && self.cell_elem_array(*obj) =>
+                    {
                         f |= UNDEF
                     }
                     "toJSON" if matches!(self.expr_types.get(obj), Some(Type::Date)) => f |= NULL,

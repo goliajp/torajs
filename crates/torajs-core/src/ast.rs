@@ -162,6 +162,7 @@ mod desugar_using;
 pub(crate) mod dflt_param_tdz;
 pub(crate) mod dynamic_code;
 mod early_label_errors;
+pub(crate) mod elem_call_miss;
 mod enum_fold;
 mod escape_analyze;
 mod export_names;
@@ -345,155 +346,14 @@ mod var_hoist_recurse;
 mod variadic_closure_bindings;
 mod view_homes;
 pub(crate) mod vtable_slot;
-pub use apply_args::apply_default_args;
-pub use apply_args_builtin::apply_builtin_short_args;
-pub(crate) use apply_args_materialize::{VALUE_ENTRY, is_absent_default, value_entry_target};
-pub use apply_args_materialize::{materialize_expr_defaults, split_param_scope};
-pub(crate) use apply_args_table::{binds_undefined, peel_hidden_params, source_argc};
-pub use apply_rest_args::apply_rest_args;
-pub use apply_spread::apply_spread_args;
-pub(crate) use arguments_object_walkers::{
-    body_has_non_length_arguments_touch, fn_decl_reads_arguments,
-};
-pub use arrow_arguments_alias::alias_arrow_arguments;
-pub(crate) use build_factory::build_factory_body;
-pub use builtin_global_assign::demote_assigned_builtin_globals;
-pub use class_globals::{
-    CLASS_PROLOGUE_FN, class_display_name, is_class_prologue, rewrite_class_expr_self_names,
-    synthesize_class_globals,
-};
-pub(crate) use class_globals_shadow::rewrite_class_expr_self_names_in;
-pub use class_heritage_tdz::raise_dead_class_heritage;
-pub use class_private_touch::collect_private_touch_fns;
-pub(crate) use clone_body_tables::carry_pairs;
-pub(crate) use closure_capture_anns::{SiteAnns, collect_closure_capture_anns};
-pub(crate) use closure_capture_anns_outer::collect_outer_binds;
-pub use closure_tdz_flag::flag_closure_tdz;
-pub use const_write_throw::rewrite_const_writes_in_functions;
-pub(crate) use control_flow::body_always_terminates;
-pub(crate) use control_flow_never::{Completion, body_never_completes, list_completion};
-pub use dedupe_fn_decls::dedupe_fn_decls;
-pub use delete_arr_widen::widen_deleted_array_bindings;
-pub use delete_bare_name::triage_delete_bare_names;
 pub use desugar_reexports::*;
-pub use early_label_errors::{early_label_errors, early_label_errors_in};
-pub use escape_analyze::escape_analyze_array_literals;
-pub use export_names::triage_duplicate_exports;
-pub use expr::{BinOp, Expr, ExprId, Param, UnaryOp};
-pub use fn_constructor::synthesize_fn_constructors;
-pub use fn_ident_binding_wrap::{escaping_fn_aliases, wrap_escaping_fn_ident_bindings};
-pub use fn_proto_recv_alias::canonicalize_fn_proto_receivers;
-pub use fn_shadowed_new::mark_fn_shadowed_new;
-pub use fndecl_rebound::widen_rebound_fn_decls;
-pub use fnexpr_bind_this::{
-    normalize_function_bind_call, promote_bind_receiver_this, register_bind_receiver_recv_fns,
-};
-pub use fnexpr_this_default::bind_fnexpr_this_default;
-pub use fnexpr_this_unclaimed::unclaimed_fnexpr_this;
-pub use fold_fromentries::fold_fromentries;
-pub(crate) use forwarder_synth::{
-    ShellFace, is_shell, shell_names, shell_target, synth_forwarder_decl,
-};
-pub use forwarders::synthesize_forwarders;
-pub(crate) use forwarders::{push_gen_argv_spread, split_gen_argv_tail};
-pub use forwarders_object::{synthesize_fn_to_closure_forwarders, tag_struct_field_closure_types};
-pub(crate) use free_vars::is_global_name as free_vars_is_global_name;
-pub(crate) use free_vars::{foreign_ref_sites, free_idents_of_stmt, top_ref_frames, top_ref_sites};
-pub use gen_fn_expr::{GenEnvInfo, GenFnExprInfo, GenFnExprKind, gen_env_methods_by_wrapper};
-pub use globalthis_member::{
-    builtin_shadow::rename_builtin_shadows, desugar_globalthis_members,
-    self_global::rewrite_self_reads,
-};
-pub use goal_triage::{
-    triage_annexb_fn_decls, triage_annexb_forin_init, triage_await_idents, triage_duplicate_params,
-    triage_strict_reserved_idents, triage_yield_idents,
-};
-pub use hof_len_shrink::{HofLenShrinks, collect_hof_len_shrinks};
-pub use hoist_gen_fn_exprs::hoist_gen_fn_exprs;
-pub(crate) use hoist_gen_fn_exprs_self_write::rewrite_const_loop_writes;
-pub(crate) use implicit_generics_infer::{
-    AstExprsView, binds_to_params, infer_expr_ann_with, infer_return_ann, infer_return_ann_seeded,
-};
-pub(crate) use implicit_generics_value_return::body_has_value_return;
-pub use infer_closure_params::infer_anonymous_closure_params;
-pub use inject_array_from_async::inject_array_from_async;
-pub use inject_builtin_classes::{
-    ErrorClassVerdict, error_hierarchy, inject_builtin_classes, references_error_class,
-    unclaimed_error_class_references,
-};
-pub(crate) use inject_builtin_classes::{class_reaches_error, names_error_class};
-pub use inject_disposable_stack::inject_disposable_stack;
-pub use inject_promise_finally::inject_promise_finally;
-pub use injected_globals::inject_web_globals;
-pub use interface_extends::flatten_interface_extends;
-pub use jsx::{
-    JsxAttr, JsxAttrValue, JsxChild, JsxConfig, JsxElement, JsxName, JsxOrigin, JsxRuntime, JsxStr,
-    clean_jsx_text, collect_jsx_pragmas, decode_jsx, desugar_jsx,
-};
-pub use let_owned_elems::analyze_let_owned_elems;
-pub use lift_arrow_fns::lift_arrow_fns;
-pub(crate) use lift_arrow_fns::{
-    default_init_for_field, default_init_for_type, is_fn_arr_ann, is_fn_like_ann,
-    method_owner_is_in_chain, retag_field_fn_ann, rewrite_this_in_ann,
-};
-pub use module_ns_members::desugar_module_ns_members;
-pub use module_passes::{
-    inject_process, lower_builtin_wrapper_calls, rename_user_main, unwrap_exports,
-};
-pub(crate) use named_eval::collect_named_eval_positions;
-pub use namedfn_this_value::promote_this_fn_values;
-pub use nested_fns::desugar_nested_fns;
-pub use nested_fns_capture::desugar_capturing_nested_fns;
-pub(crate) use nested_fns_idents::rename_fn_self_refs;
-pub use ns_alias::desugar_ns_alias_members;
-pub(crate) use ns_alias::walk_stmts;
-pub use ns_tdz_flag::{NS_INIT_FLAG_PREFIX, flag_dyn_init_tdz, flag_ns_tdz, is_dyn_init_raise_fn};
-pub use optchain_call::{desugar_optchain_calls, distribute_spelled_callees};
-pub use prop_key::{GenericStructDecls, PropKey, literal_prop_key, number_prop_key, own_key_order};
-pub use prop_key_mangle::{mangle_key, unmangle_key};
-pub use prototype_call::desugar_prototype_call;
-pub use readonly_globals::{resolve_readonly_global_writes, resolve_readonly_ns_prop_writes};
-pub(crate) use regex_bound_name::{toplevel_regex_init, toplevel_regex_literal};
-pub use regex_replace_inline::analyze_regex_replace_inline;
-pub use regex_result_props::analyze_regex_result_props;
-pub use reparent_census::census_program_reparents;
-pub(crate) use scalar_alias_spell::canonical_unions;
-pub use scalar_lanes::analyze_scalar_lanes;
-pub use scoped_type_decls::{resolve_type_decls, stream_names::StreamTypeNames};
-pub use script_global_fns::{mint_script_global_receiver_shells, synthesize_script_global_fns};
-pub use sfi_pass::rewrite_split_for_i_to_iter;
-pub use sig_thunk::synthesize_sig_thunks;
-pub use sloppy_implicit_globals::synthesize_sloppy_implicit_globals;
-pub use source_dunder_idents::{is_synthesized_dunder, record_source_spellings};
-pub use spread_callee_wrap::wrap_dynamic_spread_callees;
-pub use spread_method_demote::demote_dynamic_spread_method_calls;
-pub use stmt::{ExportStar, Stmt, SwitchCase};
-pub(crate) use stmt::{GEN_ARGV_PARAM, GEN_METHOD_PREFIX, GEN_RECV_PARAM};
-pub use stmt_class::{AccessorKind, ClassCtor, ClassMethod, StaticField, StaticInit, Visibility};
-pub use uncallable_builtins::resolve_uncallable_builtin_calls;
-pub use {arguments_object::desugar_arguments_object, objlit_nominal_settle::collect_argv_slots};
+pub use item_reexports::*;
 pub(crate) mod desugar_with;
-pub(crate) use desugar_with::{WITH_OBJ_FN, WITH_OBJ_PREFIX};
+mod item_reexports;
 mod number_template_sites;
 mod promise_then_store_widen;
 mod with_object_widen;
 pub(crate) mod written_call;
-pub use desugar_with::{WithReject, desugar_with};
-pub use enum_fold::{ENUM_CONST_ANN, ENUM_MERGE_ANN, ENUM_OBJECT_ANN, desugar_enums};
-pub use legacy_octal_sites::{record_legacy_octal_sites, triage_legacy_octal};
-pub use new_target_param::{bind_new_target_param, synthesize_new_target_ctor_faces};
-pub use number_template_sites::number_template_sites;
-pub use promise_then_store_widen::widen_promise_then_store_bindings;
-pub use stmt_flat::{stmts_flat, toplevel_binds, toplevel_stmts_flat};
-pub use tdz_reads::mark_tdz_reads;
-pub use this_param::bind_this_param;
-pub use toplevel_this::rewrite_toplevel_this;
-pub use uninit_let::desugar_uninit_let;
-pub use var_hoist::{ScriptGlobalVar, desugar_var_hoist, keeps_type_early};
-pub use vtable_slot::{
-    hierarchy_root, join_vtable_slot_params, join_vtable_slot_returns, move_disagreeing_defaults,
-};
-pub use with_object_widen::widen_with_object_bindings;
 
 mod ast_def;
 mod ast_def_impl;

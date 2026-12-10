@@ -229,12 +229,11 @@ pub(crate) fn is_nullable_str_shape(ctx: &LowerCtx<'_>, eid: ExprId) -> bool {
             Expr::Member { obj, name } if name == "stringify" => {
                 matches!(ctx.ast.get_expr(*obj), Expr::Ident(n) if n == "JSON")
             }
-            // rotation 216 — `pop` / `shift` on an empty array answer
-            // undefined too (§23.1.3.20 step 4.a / §23.1.3.25 step 3.a),
-            // and the Str slot spells that as the same immortal cell.
-            Expr::Member { obj, name }
-                if matches!(name.as_str(), "find" | "findLast" | "pop" | "shift") =>
-            {
+            // `at` out of range, a `find` miss and `pop` / `shift` on an
+            // empty array answer undefined too (§23.1.3.1 step 6,
+            // §23.1.3.20 step 4.a, §23.1.3.25 step 3.a), and the Str
+            // slot spells that as the same immortal cell.
+            Expr::Member { obj, name } if crate::ast::elem_call_miss::elem_call_may_miss(name) => {
                 matches!(
                     ctx.expr_types.get(obj),
                     Some(crate::check::Type::Array(elem)) if **elem == crate::check::Type::String

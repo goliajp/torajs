@@ -10,7 +10,8 @@
 //! Returns `Some(op)` on the `JSON.parse(x)` / `JSON.parse(x,
 //! reviver)` Member-Ident shapes (blade 3 — a 0-arg call parses
 //! `"undefined"`, the runtime SyntaxError; args past slot 2 evaluate
-//! for side effects and drop, the S311 stringify shape).
+//! for side effects and only an owned temp among them is released,
+//! a borrowed binding keeps its reference).
 
 use crate::ast::{Expr, ExprId};
 use crate::ssa::{InstKind, Operand, Type};
@@ -65,8 +66,7 @@ pub(crate) fn try_lower(
     };
     for &extra in args.iter().skip(2) {
         let op = ctx.lower_expr(extra);
-        let ty = ctx.operand_ty(&op);
-        ctx.emit_drop_value(op, ty);
+        ctx.release_owned_temp(extra, &op);
     }
     let out = ctx
         .f

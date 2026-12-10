@@ -192,10 +192,7 @@ pub(super) fn is_sentinel_source(
         // printed NaN.
         Expr::Call { callee, .. } => match a.ast.get_expr(*callee) {
             Expr::Member { name, .. } => {
-                matches!(
-                    name.as_str(),
-                    "find" | "findLast" | "at" | "pop" | "shift" | "get"
-                )
+                crate::ast::elem_call_miss::elem_call_may_miss(name) || name == "get"
             }
             Expr::Ident(f) => t.fns.contains(f),
             _ => false,
