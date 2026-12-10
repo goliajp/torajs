@@ -248,8 +248,7 @@ pub fn run_ast_desugar_pipeline(ast: &mut ast::Ast) -> Result<(), ()> {
     // late: it verifies the final shape of every use of a binding, so
     // every rewrite that could introduce one has to have happened.
     ast::analyze_regex_result_props(ast);
-    ast::analyze_let_owned_elems(ast);
-    ast::analyze_scalar_lanes(ast);
+    ast::analyze_owned_elems_and_scalar_lanes(ast);
     ast::analyze_regex_replace_inline(ast);
     // Truly last: it reads TOP-LEVEL STATEMENT POSITION, so it has to
     // see the order the lowerer will walk. Every pass above may append

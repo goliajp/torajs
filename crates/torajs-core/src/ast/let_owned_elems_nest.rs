@@ -310,7 +310,7 @@ mod tests {
     fn census(src: &str) -> (bool, usize) {
         let tokens = tokenize(src).expect("lex");
         let mut ast = parse(src, &tokens).expect("parse");
-        crate::ast::analyze_let_owned_elems(&mut ast);
+        crate::ast::analyze_let_owned_elems(&mut ast, true);
         let rows = crate::ast::stmts_flat(&ast.stmts)
             .into_iter()
             .find_map(|s| match s {
