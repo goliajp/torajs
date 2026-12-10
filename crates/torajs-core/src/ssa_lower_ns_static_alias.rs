@@ -17,6 +17,8 @@ impl LowerCtx<'_> {
     ) {
         self.note_binding_ann(name, outer, ann);
         note_binding(self, name, outer, init);
+        #[cfg(torajs_slot_census)]
+        crate::slot_census::note_slot(self, name, ann, init);
     }
 }
 

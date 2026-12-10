@@ -26,5 +26,7 @@ pub(super) fn register(
     if held_any && checker.scopes.len() == 1 {
         checker.held_any.globals.insert(name.to_string());
     }
+    #[cfg(torajs_slot_census)]
+    crate::slot_census::note_checked(checker, ast, (name, init), (ty, declared), held_any);
     held_any
 }
