@@ -46,6 +46,23 @@ pub(crate) fn cell_ty(t: Option<&Type>, promise: bool) -> bool {
     }
 }
 
+/// Whether a call through a callee of the checked type `callee` hands
+/// one of `args`, an `any` value, to a parameter of a single-family
+/// heap type (a `Promise` parameter is not tested). The parameter's
+/// kind is read off the callee's type; an argument's type is a lookup,
+/// asked only for such a parameter.
+pub(crate) fn passes_any_to_cell(
+    expr_types: &HashMap<ExprId, Type>,
+    callee: Option<&Type>,
+    args: &[ExprId],
+) -> bool {
+    let Some(Type::Function(ps, _)) = callee else {
+        return false;
+    };
+    (args.iter().zip(ps))
+        .any(|(a, p)| cell_ty(Some(p), false) && expr_types.get(a) == Some(&Type::Any))
+}
+
 /// The checked type of the field `name` of a receiver of the object
 /// type `recv`.
 pub(crate) fn field_ty<'t>(recv: Option<&'t Type>, name: &str) -> Option<&'t Type> {
@@ -113,6 +130,34 @@ mod tests {
         assert!(cell_ann(&ast, "symbol", false) && cell_ann(&ast, "bigint", false));
         assert!(!cell_ann(&ast, "P", false) && cell_ann(&ast, "P", true));
         assert!(!cell_ann(&ast, "O", true) && !cell_ann(&ast, "string", true));
+    }
+
+    #[test]
+    fn passes_any_to_cell_asks_the_parameter_kind_then_the_argument() {
+        let f = |ps: Vec<Type>| Type::Function(ps, Box::new(Type::Number));
+        let (a, n) = (ExprId(0), ExprId(1));
+        let types: HashMap<ExprId, Type> =
+            [(a, Type::Any), (n, Type::Number)].into_iter().collect();
+        assert!(passes_any_to_cell(&types, Some(&f(vec![Type::Date])), &[a]));
+        assert!(passes_any_to_cell(
+            &types,
+            Some(&f(vec![Type::Number, Type::Set])),
+            &[n, a]
+        ));
+        assert!(!passes_any_to_cell(
+            &types,
+            Some(&f(vec![Type::Date])),
+            &[n]
+        ));
+        assert!(!passes_any_to_cell(
+            &types,
+            Some(&f(vec![Type::String])),
+            &[a]
+        ));
+        let promise = Type::Promise(Box::new(Type::Number));
+        assert!(!passes_any_to_cell(&types, Some(&f(vec![promise])), &[a]));
+        assert!(!passes_any_to_cell(&types, Some(&Type::Any), &[a]));
+        assert!(!passes_any_to_cell(&types, None, &[a]));
     }
 
     #[test]

@@ -87,10 +87,7 @@ impl Scan<'_> {
             },
             Expr::As { expr, ty_ann } => lit(ty_ann, *expr),
             Expr::Call { callee, args } => {
-                let tested = |ps: &[Type]| {
-                    (args.iter().zip(ps)).any(|(a, p)| any(a) && cell_ty(Some(p), false))
-                };
-                matches!(types.get(callee), Some(Type::Function(ps, _)) if tested(ps))
+                super::super::obj_cast::passes_any_to_cell(types, types.get(callee), args)
                     || matches!(ast.get_expr(*callee), Expr::Ident(n)
                         if super::super::obj_cast::lit_arg_casts_member(
                             ast, types, (n, args), Leaf::Cell))
