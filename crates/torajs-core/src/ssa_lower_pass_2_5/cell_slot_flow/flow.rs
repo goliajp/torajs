@@ -6,7 +6,7 @@
 use std::cell::RefCell;
 
 use crate::ssa::id_hash::HashMap;
-use crate::ssa::{FuncId, Module, StructId, Type};
+use crate::ssa::{FuncId, Module, StructId};
 
 use super::super::any_holds::AnyHolds;
 use super::super::pin_facts::Watch;
@@ -161,7 +161,6 @@ pub(super) struct Flow<'a> {
     module: &'a Module,
     envs: &'a EnvLayouts,
     holds: &'a AnyHolds<'a>,
-    globals: HashMap<&'a str, Type>,
     alloc: Option<usize>,
     box_alloc: [Option<usize>; 3],
     /// by function index: an adapter's layout test, an exact answer
@@ -174,9 +173,6 @@ pub(super) struct Flow<'a> {
 
 impl<'a> Flow<'a> {
     pub(super) fn new(module: &'a Module, envs: &'a EnvLayouts, holds: &'a AnyHolds<'a>) -> Self {
-        let globals = (module.data_globals.iter())
-            .map(|g| (g.name.as_str(), g.ty))
-            .collect();
         let n = module.funcs.len();
         let (mut alloc, mut box_alloc) = (None, [None; 3]);
         let (mut fits, mut exact) = (vec![false; n], vec![false; n]);
@@ -196,7 +192,6 @@ impl<'a> Flow<'a> {
             module,
             envs,
             holds,
-            globals,
             alloc,
             box_alloc,
             fits,
@@ -229,7 +224,6 @@ impl<'a> Flow<'a> {
                 f,
                 fid: FuncId(i as u32),
                 holds: self.holds,
-                globals: &self.globals,
                 envs: self.envs,
                 alloc: self.alloc,
                 box_alloc: self.box_alloc,

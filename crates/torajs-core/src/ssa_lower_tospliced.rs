@@ -117,14 +117,14 @@ fn try_lower_global(ctx: &mut LowerCtx, callee_eid: ExprId, args: &[ExprId]) -> 
     if ctx.locals.contains_key(recv_name) {
         return None;
     }
-    let slot_ty = ctx.globals.get(recv_name).copied()?;
+    let (slot_id, slot_ty) = ctx.globals.slot(recv_name)?;
     let Type::Arr(arr_id) = slot_ty else {
         return None;
     };
     let arr_ty = slot_ty;
     let slot_ptr = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::GlobalRef(GlobalTarget::Data(recv_name.clone())),
+        InstKind::GlobalRef(GlobalTarget::Data(slot_id)),
         Type::Ptr,
         None,
     );

@@ -37,7 +37,7 @@ pub(super) fn program_reloc(m: &Module, r: &Reloc, boxed: bool) -> Norm {
             }
             CodeRef::StaticStr(id) => lit(id.0 as usize, "str"),
             CodeRef::Str(id) => lit(id.0 as usize, "dstr"),
-            _ => target.legacy_name().into_owned(),
+            _ => torajs_unit_build::emit_names::printed_name(m, target),
         }
     };
     let (kind, target) = match &r.kind {

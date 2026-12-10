@@ -13,7 +13,7 @@ use std::collections::HashMap;
 use torajs_codegen::reloc::{
     AsmCallTarget as CallTarget, AsmReloc, AsmRelocKind as RelocKind, CodeRef,
 };
-use torajs_core::ssa::{ClassLayoutMeta, FuncId, GlobalTarget, Module, Type};
+use torajs_core::ssa::{ClassLayoutMeta, FuncId, GlobalTarget, Module};
 use torajs_unit as fmt;
 
 use crate::emit_rows::{Rows, anon};
@@ -30,8 +30,7 @@ use convert::{data_global, format, frame, isa};
 pub fn emit(unit: &Unit, (image, overlays): (&[u8], &[&[u8]])) -> Result<fmt::Unit, String> {
     let m = &unit.module;
     let names = Names::of(m, image, overlays);
-    let cells = crate::emit_names::fn_cells(unit, &names)?;
-    let at = Ids::of(unit, &cells);
+    let at = Ids::of(unit);
     let mut functions = Vec::with_capacity(unit.funcs.len());
     for ((id, cf), loops) in unit.funcs.iter().zip(&unit.loops) {
         let relocs = (cf.relocs.iter())
@@ -53,9 +52,8 @@ pub fn emit(unit: &Unit, (image, overlays): (&[u8], &[&[u8]])) -> Result<fmt::Un
     let rows_of = |e: String| format!("a class or method row: {e}");
     let (classes, methods) = rows.classes(owned, base as u32).map_err(rows_of)?;
     let key = &unit.spec.key;
-    let data = (m.data_globals.iter().map(|g| (g.name.as_str(), g.ty)))
-        .chain(cells.iter().map(|c| (c.as_str(), Type::Ptr)))
-        .map(|(name, ty)| data_global(&mut rows, key.local(name), ty))
+    let data = (m.data_globals.iter())
+        .map(|g| data_global(&mut rows, key.local(&g.name), g.ty))
         .collect();
     let signatures = crate::emit_sigs::signatures(unit, &at.kept, &mut rows)?;
     let exports = (rows.exports(&classes)).map_err(|e| format!("an export row: {e}"))?;
@@ -111,15 +109,11 @@ pub(crate) struct Ids<'a> {
     /// The functions that keep their names.
     pub(crate) kept: Vec<bool>,
     key: torajs_core::modules::symbol::ModuleKey,
-    /// Each function-value cell the unit defines, by the name its code
-    /// spells → its data global.
-    cells: HashMap<String, u32>,
 }
 
 impl<'a> Ids<'a> {
-    fn of(unit: &'a Unit, cells: &[String]) -> Self {
+    fn of(unit: &'a Unit) -> Self {
         let m = &unit.module;
-        let base = m.data_globals.len() as u32;
         let index: HashMap<FuncId, u32> = (unit.funcs.iter().enumerate())
             .map(|(k, (id, _))| (*id, k as u32))
             .collect();
@@ -140,9 +134,6 @@ impl<'a> Ids<'a> {
             by_name,
             kept,
             key: unit.spec.key.clone(),
-            cells: (cells.iter().enumerate())
-                .map(|(i, c)| (c.clone(), base + i as u32))
-                .collect(),
         }
     }
 
@@ -212,18 +203,9 @@ impl<'a> Ids<'a> {
             }
             CodeRef::StaticStr(id) => fmt::RelocTarget::StaticStr(id.0),
             CodeRef::Str(id) => fmt::RelocTarget::DynStr(id.0),
-            CodeRef::Global(GlobalTarget::Data(_) | GlobalTarget::FnCell { .. }) => {
-                let name = target.legacy_name();
-                let i = if class == RefClass::FnCell {
-                    self.cells[name.as_ref()]
-                } else {
-                    self.module
-                        .data_globals
-                        .iter()
-                        .position(|global| global.name == name)
-                        .expect("the census found it") as u32
-                };
-                fmt::RelocTarget::Data(i)
+            // the data rows are the module's data globals, in order
+            CodeRef::Global(GlobalTarget::Data(data) | GlobalTarget::FnCell(data)) => {
+                fmt::RelocTarget::Data(data.0)
             }
             CodeRef::Global(GlobalTarget::Vtable(class)) => {
                 fmt::RelocTarget::Program(fmt::ProgramName::Vtable(class.clone()))

@@ -216,7 +216,7 @@ fn a_fn_holding_only_a_tracked_global_slot_is_still_walked() {
     );
     let g = a.append_inst(
         b,
-        InstKind::GlobalRef(GlobalTarget::Data("G".into())),
+        InstKind::GlobalRef(GlobalTarget::Data(torajs_core::ssa::DataId(0))),
         Type::Ptr,
         None,
     );
@@ -232,7 +232,7 @@ fn a_fn_holding_only_a_tracked_global_slot_is_still_walked() {
     let b = h.add_block();
     let g = h.append_inst(
         b,
-        InstKind::GlobalRef(GlobalTarget::Data("G".into())),
+        InstKind::GlobalRef(GlobalTarget::Data(torajs_core::ssa::DataId(0))),
         Type::Ptr,
         None,
     );

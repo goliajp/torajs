@@ -2,14 +2,14 @@
 //! its body, which a probe of the throw flag may look past.
 
 use torajs_core::ssa::id_hash::{HashMap, HashSet};
-use torajs_core::ssa::{Function, InstKind, Operand, PinWord, ValueId};
+use torajs_core::ssa::{DataId, Function, InstKind, Operand, PinWord, ValueId};
 
 /// Where an entry loaded a scalar from: the field at an offset of its
 /// receiver, or a module global.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Slot {
     Field(u64),
-    Global(String),
+    Global(DataId),
 }
 
 /// A cluster entry's write-back of its scalars in `func`, which neither
@@ -18,8 +18,8 @@ enum Slot {
 pub(super) struct WriteBack {
     this: Option<ValueId>,
     reads: HashMap<ValueId, Slot>,
-    globals: HashSet<String>,
-    refs: HashMap<ValueId, String>,
+    globals: HashSet<DataId>,
+    refs: HashMap<ValueId, DataId>,
 }
 
 impl WriteBack {
@@ -34,9 +34,9 @@ impl WriteBack {
                 refs: HashMap::default(),
             };
         }
-        let mut all_refs: HashMap<ValueId, String> = (insts())
+        let mut all_refs: HashMap<ValueId, DataId> = (insts())
             .filter_map(|i| match (&i.kind, i.result) {
-                (InstKind::GlobalRef(sym), Some(r)) => Some((r, sym.legacy_name().into_owned())),
+                (InstKind::GlobalRef(target), Some(r)) => Some((r, target.data_id()?)),
                 _ => None,
             })
             .collect();
@@ -54,7 +54,7 @@ impl WriteBack {
                     Some((r, Slot::Field(*off)))
                 }
                 (InstKind::Load(_, Operand::Value(b), 0), Some(r)) => {
-                    all_refs.get(b).map(|s| (r, Slot::Global(s.clone())))
+                    all_refs.get(b).map(|d| (r, Slot::Global(*d)))
                 }
                 _ => None,
             })
@@ -75,15 +75,14 @@ impl WriteBack {
                 _ => None,
             })
             .collect();
-        let globals: HashSet<String> = (slots.values())
+        let globals: HashSet<DataId> = (slots.values())
             .filter_map(|s| match s {
-                Slot::Global(sym) => Some(sym.clone()),
+                Slot::Global(data) => Some(*data),
                 Slot::Field(_) => None,
             })
             .collect();
         let refs = (all_refs.into_iter())
-            .filter(|(_, s)| globals.contains(s))
-            .map(|(r, s)| (r, s.clone()))
+            .filter(|(_, d)| globals.contains(d))
             .collect();
         WriteBack {
             this,
@@ -99,10 +98,12 @@ impl WriteBack {
     pub(super) fn contains(&self, kind: &InstKind) -> bool {
         match kind {
             InstKind::Pinned(PinWord::Scalar(_)) => true,
-            InstKind::GlobalRef(sym) => self.globals.contains(sym.legacy_name().as_ref()),
+            InstKind::GlobalRef(target) => {
+                (target.data_id()).is_some_and(|d| self.globals.contains(&d))
+            }
             InstKind::Store(Operand::Value(v), Operand::Value(b), off) => match self.reads.get(v) {
                 Some(Slot::Field(o)) => Some(*b) == self.this && o == off,
-                Some(Slot::Global(sym)) => *off == 0 && self.refs.get(b) == Some(sym),
+                Some(Slot::Global(data)) => *off == 0 && self.refs.get(b) == Some(data),
                 None => false,
             },
             _ => false,
@@ -115,8 +116,8 @@ mod tests {
     use super::super::ProbedCalls;
     use crate::test_support::call_to;
     use torajs_core::ssa::{
-        BlockId, FuncId, Function, GlobalTarget, IPred, InstKind, Operand, PinWord, RuntimeStatic,
-        StructId, Terminator, Type, ValueId,
+        BlockId, DataId, FuncId, Function, GlobalTarget, IPred, InstKind, Operand, PinWord,
+        RuntimeStatic, StructId, Terminator, Type, ValueId,
     };
 
     fn v(x: ValueId) -> Operand {
@@ -126,13 +127,13 @@ mod tests {
     /// An entry that loads global `nodes` into scalar 0, calls its body,
     /// stores the scalar back into `back` (a global) and probes the
     /// throw flag.
-    fn entry(back: &str) -> Function {
+    fn entry(back: u32) -> Function {
         let mut f = Function::new("__cm_P__e", Type::I64);
         let p = f.add_param(Type::Obj(StructId(0)), "p");
         let (b0, ok, thrown) = (f.add_block(), f.add_block(), f.add_block());
         let g = f.append_inst(
             b0,
-            InstKind::GlobalRef(GlobalTarget::Data("nodes".into())),
+            InstKind::GlobalRef(GlobalTarget::Data(DataId(0))),
             Type::Ptr,
             None,
         );
@@ -142,7 +143,7 @@ mod tests {
         let q = f.append_inst(b0, InstKind::Pinned(PinWord::Scalar(0)), Type::I64, None);
         let h = f.append_inst(
             b0,
-            InstKind::GlobalRef(GlobalTarget::Data(back.into())),
+            InstKind::GlobalRef(GlobalTarget::Data(DataId(back))),
             Type::Ptr,
             None,
         );
@@ -174,11 +175,11 @@ mod tests {
 
     #[test]
     fn a_probe_looks_past_the_store_back_of_a_global_scalar() {
-        assert!(call_probed(&entry("nodes")));
+        assert!(call_probed(&entry(0)));
     }
 
     #[test]
     fn a_store_into_another_global_after_the_call_is_not_a_write_back() {
-        assert!(!call_probed(&entry("other")));
+        assert!(!call_probed(&entry(1)));
     }
 }

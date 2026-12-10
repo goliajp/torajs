@@ -103,19 +103,24 @@ pub(crate) fn live_funcs<'m>(
 
 /// The mid slots of the tail-position method calls in `f` (torajs-core
 /// `ssa_lower_tail_call::method`), each an argument of a call of the
-/// resolver `TAIL_METHOD_SYM` names, at the slot
+/// resolver `RuntimeStatic::TailMethod` names, at the slot
 /// [`crate::cmd_build_dispatch_judge::MID_CARRIERS`] uses. Such a site
 /// sits only in a function that has an owned copy, and the copy, which
 /// the function's site keeps live, holds the same sites, so only copies
 /// are read.
 pub(crate) fn tail_method_slots(f: &Function) -> Vec<Option<&Operand>> {
-    use torajs_core::ssa::{InstKind, TAIL_COPY_PREFIX, TAIL_METHOD_SYM};
+    use torajs_core::ssa::{GlobalTarget, InstKind, RuntimeStatic, TAIL_COPY_PREFIX};
     if !f.name.starts_with(TAIL_COPY_PREFIX) {
         return Vec::new();
     }
     let insts = || f.blocks.iter().flat_map(|b| &b.insts);
     let resolvers: Vec<_> = insts()
-        .filter(|i| matches!(&i.kind, InstKind::GlobalRef(s) if s.legacy_name() == TAIL_METHOD_SYM))
+        .filter(|i| {
+            matches!(
+                &i.kind,
+                InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::TailMethod))
+            )
+        })
         .filter_map(|i| i.result)
         .collect();
     insts()

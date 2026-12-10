@@ -1,8 +1,8 @@
 use std::collections::HashMap;
 
-use torajs_core::ssa::{DataGlobal, DataGlobalKind, FuncId, Function, Module, Type};
+use torajs_core::ssa::{FuncId, Function, Module, Type};
 use torajs_link::symbol::lt::{CallTarget, RelocKind};
-use torajs_link::symbol::{ProgramName as LinkName, SsaName, program_symbol};
+use torajs_link::symbol::{ProgramName as LinkName, program_symbol};
 use torajs_unit as fmt;
 use torajs_unit::{FunctionRow, RelocRow, UnitView};
 
@@ -139,12 +139,7 @@ fn relocations_read_in_the_program_s_terms() {
                 target_sym: program_symbol(LinkName::StrLit(1)).into_symbol()
             },
             RelocKind::PageOff12 {
-                target_sym: program_symbol(LinkName::Data(SsaName::data(&DataGlobal {
-                    name: "__tm.error.76d2739757769147.__fncell_naked_x".into(),
-                    ty: Type::I64,
-                    kind: DataGlobalKind::Binding,
-                })))
-                .into_symbol()
+                target_sym: program_symbol(LinkName::UnitData { unit: 0, row: 0 }).into_symbol()
             },
         ])
     );

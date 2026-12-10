@@ -4,6 +4,8 @@
 #[cfg(test)]
 mod class_names_tests;
 pub mod compile;
+#[cfg(test)]
+mod data_ids_tests;
 mod extern_relocs;
 pub mod glue;
 mod glue_win64;

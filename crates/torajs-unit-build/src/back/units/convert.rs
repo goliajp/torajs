@@ -3,14 +3,20 @@
 
 use torajs_codegen::frame::FrameLayout;
 use torajs_link::symbol::lt::{CallTarget, Reloc, RelocKind};
-use torajs_link::symbol::{ProgramName, SsaName, program_symbol, unit_program_reference};
+use torajs_link::symbol::{ProgramName, program_symbol, unit_program_reference};
 use torajs_unit as fmt;
-use torajs_unit::{DataRow, FunctionRow, RelocRow, RelocTargetRef, ScanFactRow, UnitView};
+use torajs_unit::{FunctionRow, RelocRow, RelocTargetRef, ScanFactRow, UnitView};
 
 use crate::link_facts;
 
 use super::strings::Strings;
 use super::{PlacedFacts, stop};
+
+/// Data row `row` of the unit: a link places one unit, its first. The
+/// row's name takes no part, so two rows of one name are two symbols.
+pub(super) fn unit_data(row: u32) -> ProgramName<'static> {
+    ProgramName::UnitData { unit: 0, row }
+}
 
 /// The relocation `r` of the unit's code in the program's terms.
 pub(super) fn reloc<F: torajs_link::format::ObjectFormat>(
@@ -42,10 +48,7 @@ pub(super) fn reloc<F: torajs_link::format::ObjectFormat>(
             RelocTargetRef::DynStr(s) => {
                 program_symbol(ProgramName::StrDyn(strings.unit(view, s) as u32)).into_symbol()
             }
-            RelocTargetRef::Data(d) => program_symbol(ProgramName::Data(SsaName::unit_data(
-                view.row::<DataRow>(d as usize),
-            )))
-            .into_symbol(),
+            RelocTargetRef::Data(d) => program_symbol(unit_data(d)).into_symbol(),
             RelocTargetRef::Runtime(name) => F::c_symbol(name),
             RelocTargetRef::Program(name) => unit_program_reference::<F>(name),
         };

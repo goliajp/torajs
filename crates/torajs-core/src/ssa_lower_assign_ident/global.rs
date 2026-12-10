@@ -161,7 +161,7 @@ pub(super) fn global_ref(ctx: &mut LowerCtx<'_>, name: &str) -> ValueId {
     let cur_block = ctx.cur_block;
     ctx.f.append_inst(
         cur_block,
-        InstKind::GlobalRef(GlobalTarget::Data(name.to_string())),
+        InstKind::GlobalRef(GlobalTarget::Data(ctx.globals.id(name))),
         Type::Ptr,
         None,
     )

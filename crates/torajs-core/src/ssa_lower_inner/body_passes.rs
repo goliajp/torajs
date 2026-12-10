@@ -44,7 +44,7 @@ pub(crate) fn run(
     facts: &crate::ssa_lower::proofs::ProgramFactsRc,
     class_name_to_tag: &HashMap<String, u32>,
     anon_stamp_pool: &crate::ssa_lower_anon_stamp::AnonStampPoolCell,
-    globals: &HashMap<String, Type>,
+    globals: &crate::ssa_lower::GlobalSlots,
     expr_types: &HashMap<ExprId, crate::check::Type>,
     arity_pad_count: &HashMap<ExprId, usize>,
     contextual_any: &std::collections::HashSet<ExprId>,

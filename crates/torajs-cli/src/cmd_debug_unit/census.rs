@@ -24,15 +24,14 @@ pub(super) fn target_counts(view: &UnitView) -> [usize; 5] {
     out
 }
 
-/// [`target_counts`] as the census kinds predict it; the unit defines
-/// a data global for each function-value cell its code addresses.
+/// [`target_counts`] as the census kinds predict it.
 pub(super) fn census_targets(unit: &Unit) -> [usize; 5] {
     let mut out = [0; 5];
     for (class, n) in CLASSES.iter().zip(unit.refs.counts) {
         let i = match class {
             RefClass::Call | RefClass::FnAddr => 0,
             RefClass::Str => 1,
-            RefClass::DataGlobal | RefClass::FnCell => 2,
+            RefClass::DataGlobal => 2,
             RefClass::Vtable | RefClass::VdDecl | RefClass::LinkedUnit => 4,
             _ => 3,
         };
@@ -49,7 +48,6 @@ pub(super) fn label(class: RefClass) -> &'static str {
         RefClass::RuntimeCall => "runtime-call",
         RefClass::RuntimeStatic => "runtime-static",
         RefClass::DataGlobal => "data-global",
-        RefClass::FnCell => "fncell",
         RefClass::Synthesized => "synthesized",
         RefClass::Vtable => "vtable",
         RefClass::VdDecl => "vd",

@@ -32,7 +32,7 @@ pub(crate) struct MainEnv<'a> {
     pub(crate) facts: &'a crate::ssa_lower::proofs::ProgramFactsRc,
     pub(crate) class_name_to_tag: &'a HashMap<String, u32>,
     pub(crate) anon_stamp_pool: &'a crate::ssa_lower_anon_stamp::AnonStampPoolCell,
-    pub(crate) globals: &'a HashMap<String, Type>,
+    pub(crate) globals: &'a crate::ssa_lower::GlobalSlots,
     pub(crate) expr_types: &'a HashMap<ExprId, crate::check::Type>,
     pub(crate) arity_pad_count: &'a HashMap<ExprId, usize>,
     pub(crate) contextual_any: &'a HashSet<ExprId>,

@@ -7,7 +7,6 @@
 #[cfg(test)]
 use core::convert::Infallible;
 
-use torajs_core::ssa::id_hash::HashSet;
 use torajs_core::ssa::{FuncId, Function, Module, Type};
 
 use super::pin_reg::{PinPlan, PinRole};
@@ -80,11 +79,10 @@ pub struct ModuleFacts {
     pub(crate) arith_pair: Option<FuncId>,
     /// The intrinsic calls that open inline.
     pub(crate) inline: InlineSites,
-    /// Symbols known to sit on an 8-byte boundary: the module's data
-    /// globals of 8-byte slots and the runtime's 64-bit flags. An
-    /// access through one may carry the page offset as its scaled
-    /// immediate (compile/global_access.rs).
-    pub(crate) aligned8_syms: HashSet<String>,
+    /// The globals known to sit on an 8-byte boundary. An access
+    /// through one may carry the page offset as its scaled immediate
+    /// (compile/global_access.rs).
+    pub(crate) aligned8: global_access::Aligned8,
     /// Which functions hand a throw back in the ISA's throw register,
     /// and which read it.
     pub(crate) throw_reg: ThrowRegPlan,
@@ -173,7 +171,7 @@ impl ModuleFacts {
                 .position(|f| f.name == sibcall::ARITH_PAIR)
                 .map(|i| FuncId(i as u32)),
             inline,
-            aligned8_syms: global_access::aligned8_syms(module),
+            aligned8: global_access::Aligned8::of(module),
             throw_reg,
             pin,
             jscvt: module.target.jscvt,

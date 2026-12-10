@@ -94,8 +94,7 @@ pub(crate) fn lower_accessor_face(ctx: &mut LowerCtx, eid: ExprId, is_get: bool)
                 .first()
                 .map_or(0, accessor_kind_of)
         };
-        let fn_name = name.clone();
-        return (canonical_named_fn_cell(ctx, fid, &fn_name), k | 0x80);
+        return (canonical_named_fn_cell(ctx, fid), k | 0x80);
     }
     // RFC 20260717-fnexpr-this-channel knife 1 — a fn-expr face whose
     // body says `this` was given a `__this` first param by
@@ -177,16 +176,13 @@ pub(crate) fn lower_accessor_face(ctx: &mut LowerCtx, eid: ExprId, is_get: bool)
 /// the FnSig arm). The slot keeps a permanent stake; each use
 /// answers the cell +1, so the caller's owned-face contract
 /// (`bf094d85`) is unchanged.
-fn canonical_named_fn_cell(ctx: &mut LowerCtx, fid: crate::ssa::FuncId, name: &str) -> Operand {
+fn canonical_named_fn_cell(ctx: &mut LowerCtx, fid: crate::ssa::FuncId) -> Operand {
     let sig = *ctx.fn_sig_ids.get(&fid).expect("named fn has a signature");
     crate::ast_closure_param_tag::fn_repr::today::conv(ctx, "K1acc", ctx.f.current_origin);
     let closure_ty = Type::Closure(sig);
     let gref = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::GlobalRef(GlobalTarget::FnCell {
-            of: name.to_string(),
-            naked: true,
-        }),
+        InstKind::GlobalRef(GlobalTarget::FnCell(ctx.globals.fn_cell(fid, true))),
         Type::Ptr,
         None,
     );

@@ -20,7 +20,10 @@ mod string_literal_tests;
 mod target;
 
 pub use baked::{BakedDfa, BakedRegexEntry};
-pub use globals::{DataGlobal, DataGlobalKind, FnNameEntry, TableKind, VtableGlobal};
+pub use globals::{
+    DataGlobal, DataGlobalKind, FnNameEntry, TableKind, VtableGlobal, remap_data_ids,
+    sort_data_globals,
+};
 pub use pin_facts::{PinFact, PinRegs, PinScalar, PinWord};
 pub use target::TargetFacts;
 

@@ -28,6 +28,7 @@ use std::collections::HashMap;
 pub(crate) mod alias_hazard;
 pub(crate) mod call_hold;
 mod face_check;
+mod global_slots;
 pub(crate) mod inline_elem;
 pub(crate) mod inline_push;
 pub(crate) mod prereserve_state;
@@ -49,6 +50,7 @@ pub(crate) use crate::ssa_lower_env_drop_and_ret_ty::{effective_ret_ty, synthesi
 use crate::ssa_lower_inner::lower_inner;
 pub(crate) use crate::ssa_lower_intrinsics::Intrinsics;
 pub(crate) use crate::ssa_lower_synthesize_main::{declare_intrinsic, synthesize_main};
+pub(crate) use global_slots::GlobalSlots;
 pub(crate) use prereserve_state::PreReserveState;
 
 /// Phase 2B refcount: every heap-allocated Obj reserves a 32-byte

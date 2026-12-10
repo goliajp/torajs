@@ -72,9 +72,9 @@
 use std::cell::OnceCell;
 
 use crate::ssa::{
-    BinOp, BlockId, Function, IPred, InstKind, Operand, THROW_ACTIVE_SYM, Terminator, ValueId,
+    BinOp, BlockId, Function, GlobalTarget, IPred, InstKind, Operand, RuntimeStatic, Terminator,
+    ValueId,
 };
-use crate::ssa_lower_call_in_op::absent_in::BUILTIN_PROTO_SLOTS_SYM;
 
 mod bounds;
 mod class_touched;
@@ -268,7 +268,12 @@ fn is_throw_probe(cond: &InstKind, defs: &Defs) -> bool {
     let Some(InstKind::Load(_, addr, 0)) = value_def(flag, defs) else {
         return false;
     };
-    matches!(value_def(addr, defs), Some(InstKind::GlobalRef(s)) if s.legacy_name() == THROW_ACTIVE_SYM)
+    matches!(
+        value_def(addr, defs),
+        Some(InstKind::GlobalRef(GlobalTarget::Runtime(
+            RuntimeStatic::ThrowActive
+        )))
+    )
 }
 
 /// Bytes of the refcount-and-flags word at the head of every heap cell.
@@ -348,7 +353,12 @@ fn minted_arm(cond: &InstKind, defs: &Defs, t: BlockId, e: BlockId) -> Option<Bl
     let Some(InstKind::Load(_, slots, _)) = value_def(slot, defs) else {
         return None;
     };
-    let probe = matches!(value_def(slots, defs), Some(InstKind::GlobalRef(s)) if s.legacy_name() == BUILTIN_PROTO_SLOTS_SYM);
+    let probe = matches!(
+        value_def(slots, defs),
+        Some(InstKind::GlobalRef(GlobalTarget::Runtime(
+            RuntimeStatic::BuiltinProtoSlots
+        )))
+    );
     probe.then(|| if *pred == IPred::Ne { t } else { e })
 }
 
@@ -375,8 +385,6 @@ fn is_int_pair_test(cond: &InstKind, defs: &Defs) -> bool {
 mod tests {
     use super::*;
     use crate::ssa::{Block, FuncId, Inst, Type, ValueId};
-    use crate::ssa_lower_binop_null_undef::UNDEF_CELL_SYM;
-    use crate::ssa_lower_intrinsics_str_b::STR_UNDEF_CELL_SYM;
 
     fn func(blocks: Vec<Block>) -> Function {
         Function {
@@ -495,12 +503,9 @@ mod tests {
     /// any other table predicts nothing.
     #[test]
     fn the_minted_arm_of_a_prototype_slot_probe_is_cold() {
-        let probe = |sym: &str, pred| {
+        let probe = |sym: RuntimeStatic, pred| {
             vec![
-                inst(
-                    0,
-                    InstKind::GlobalRef(crate::ssa::GlobalTarget::Data(sym.to_string())),
-                ),
+                inst(0, InstKind::GlobalRef(GlobalTarget::Runtime(sym))),
                 inst(1, InstKind::Load(Type::Ptr, v(0), 8)),
                 inst(2, InstKind::PtrToInt(v(1))),
                 inst(3, InstKind::ICmp(pred, v(2), Operand::ConstI64(0))),
@@ -514,17 +519,17 @@ mod tests {
                 block(3, vec![], Terminator::Ret(None)),
             ])
         };
-        let minted = shape(probe(BUILTIN_PROTO_SLOTS_SYM, IPred::Ne));
+        let minted = shape(probe(RuntimeStatic::BuiltinProtoSlots, IPred::Ne));
         assert_eq!(
             cold_arms(&minted),
             vec![(BlockId(0), BlockId(1), P_SLOW_PATH)]
         );
-        let flipped = shape(probe(BUILTIN_PROTO_SLOTS_SYM, IPred::Eq));
+        let flipped = shape(probe(RuntimeStatic::BuiltinProtoSlots, IPred::Eq));
         assert_eq!(
             cold_arms(&flipped),
             vec![(BlockId(0), BlockId(2), P_SLOW_PATH)]
         );
-        assert!(cold_arms(&shape(probe(THROW_ACTIVE_SYM, IPred::Ne))).is_empty());
+        assert!(cold_arms(&shape(probe(RuntimeStatic::ThrowActive, IPred::Ne))).is_empty());
     }
 
     /// The nullish check in front of a property read: the arm calls the
@@ -574,19 +579,16 @@ mod tests {
         ])
     }
 
-    fn undef_cell(sym: &str) -> Vec<Inst> {
+    fn undef_cell(sym: RuntimeStatic) -> Vec<Inst> {
         vec![
-            inst(
-                5,
-                InstKind::GlobalRef(crate::ssa::GlobalTarget::Data(sym.to_string())),
-            ),
+            inst(5, InstKind::GlobalRef(GlobalTarget::Runtime(sym))),
             inst(4, InstKind::Copy(Type::Ptr, v(5))),
         ]
     }
 
     #[test]
     fn the_hole_arm_of_an_element_read_is_cold() {
-        for sym in [UNDEF_CELL_SYM, STR_UNDEF_CELL_SYM] {
+        for sym in [RuntimeStatic::UndefCell, RuntimeStatic::StrUndefCell] {
             for pred in [IPred::Eq, IPred::Ne] {
                 let f = hole_read(pred, undef_cell(sym));
                 assert_eq!(cold_arms(&f), vec![(BlockId(0), BlockId(1), P_SLOW_PATH)]);
@@ -598,9 +600,9 @@ mod tests {
     /// some other global, is user code's null test: no prediction.
     #[test]
     fn a_null_arm_that_does_more_predicts_nothing() {
-        let mut more = undef_cell(UNDEF_CELL_SYM);
+        let mut more = undef_cell(RuntimeStatic::UndefCell);
         more.push(call());
-        let other = undef_cell("___torajs_throw_active");
+        let other = undef_cell(RuntimeStatic::ThrowActive);
         for arm in [more, other] {
             assert!(cold_arms(&hole_read(IPred::Eq, arm)).is_empty());
         }

@@ -29,7 +29,7 @@
 
 use std::collections::HashSet;
 
-use crate::ssa::{FuncId, Function, InstKind, Module, Operand, PinScalar, StructId, Type};
+use crate::ssa::{DataId, FuncId, Function, InstKind, Module, Operand, PinScalar, StructId, Type};
 use crate::ssa_lower::OBJ_HEADER_SIZE;
 
 use super::super::cell_release::Slots;
@@ -111,9 +111,14 @@ pub(super) fn census(
 pub(super) fn names(module: &Module, sid: StructId, scalars: &[PinScalar]) -> String {
     let name = |s: &PinScalar| match s {
         PinScalar::Field { off, .. } => field_name(module, sid, *off),
-        PinScalar::Global { sym, .. } => sym.clone(),
+        PinScalar::Global { data, .. } => global_name(module, *data),
     };
     scalars.iter().map(name).collect::<Vec<_>>().join(" ")
+}
+
+/// The display name of data global `data`.
+fn global_name(module: &Module, data: DataId) -> String {
+    module.data_globals[data.index()].name.clone()
 }
 
 fn field_name(module: &Module, sid: StructId, off: u64) -> String {
@@ -201,12 +206,12 @@ fn members_words(
                 c.no = c.no.take().or(no);
                 continue;
             }
-            if let Some(sym) = global_access(&refs, &inst.kind) {
+            if let Some(data) = global_access(&refs, &inst.kind) {
                 let g = PinScalar::Global {
-                    sym: sym.to_string(),
+                    data,
                     ty: Type::Void,
                 };
-                cand(&mut globals, g, || sym.to_string()).uses += 1;
+                cand(&mut globals, g, || global_name(module, data)).uses += 1;
             }
         }
     }
@@ -229,7 +234,7 @@ fn is_arr(layout: &[(crate::ast::PropKey, Type)], off: u64) -> bool {
 fn cand(cands: &mut Vec<Cand>, scalar: PinScalar, name: impl FnOnce() -> String) -> &mut Cand {
     let same = |c: &PinScalar| match (c, &scalar) {
         (PinScalar::Field { off: a, .. }, PinScalar::Field { off: b, .. }) => a == b,
-        (PinScalar::Global { sym: a, .. }, PinScalar::Global { sym: b, .. }) => a == b,
+        (PinScalar::Global { data: a, .. }, PinScalar::Global { data: b, .. }) => a == b,
         _ => false,
     };
     let at = match cands.iter().position(|c| same(&c.scalar)) {
@@ -250,7 +255,7 @@ fn cand(cands: &mut Vec<Cand>, scalar: PinScalar, name: impl FnOnce() -> String)
 /// S4 / G2 over `f`, a function the members reach.
 fn outsider(f: &Function, sid: StructId, alloc: Option<FuncId>, cands: &mut [Cand]) {
     let roots = Roots::of(f, alloc);
-    let named: HashSet<std::borrow::Cow<'_, str>> = global_refs(f).into_values().collect();
+    let named: HashSet<DataId> = global_refs(f).into_values().collect();
     for c in cands.iter_mut() {
         let hit = match &c.scalar {
             PinScalar::Field { off, .. } => (f.blocks.iter().flat_map(|b| &b.insts)).any(|i| {
@@ -261,7 +266,7 @@ fn outsider(f: &Function, sid: StructId, alloc: Option<FuncId>, cands: &mut [Can
                     None => false,
                 }
             }),
-            PinScalar::Global { sym, .. } => named.contains(sym.as_str()),
+            PinScalar::Global { data, .. } => named.contains(data),
         };
         if hit {
             c.no.get_or_insert_with(|| format!("accessed by {}", f.name));

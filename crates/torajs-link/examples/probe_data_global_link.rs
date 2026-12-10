@@ -12,7 +12,7 @@
 //!
 //! Run: `cargo run --release -p torajs-link --example probe_data_global_link`
 
-use torajs_link::symbol::{ProgramName, SsaName, c_symbol, entry, program_symbol};
+use torajs_link::symbol::{ProgramName, c_symbol, entry, program_symbol};
 
 use std::fs;
 
@@ -44,13 +44,8 @@ use torajs_link::resolve::SymTable;
 ///
 /// We use a libSystem call to force the has_dyld path; we save X0 on
 /// the stack across the call to keep our 42 in the return register.
-fn global_x() -> torajs_core::ssa::DataGlobal {
-    torajs_core::ssa::DataGlobal {
-        name: "global_x".into(),
-        ty: torajs_core::ssa::Type::I64,
-        kind: torajs_core::ssa::DataGlobalKind::Binding,
-    }
-}
+/// `global_x`, the program's one data global.
+const GLOBAL_X: ProgramName<'static> = ProgramName::Data(0);
 
 fn build_main() -> CompiledFunction {
     // stp x29, x30, [sp, #-32]!  - reserve 32 B (16 for FP/LR, 16 for x0 spill)
@@ -92,15 +87,13 @@ fn build_main() -> CompiledFunction {
             Reloc {
                 byte_offset: 4,
                 kind: RelocKind::Page21 {
-                    target_sym: program_symbol(ProgramName::Data(SsaName::data(&global_x())))
-                        .into_symbol(),
+                    target_sym: program_symbol(GLOBAL_X).into_symbol(),
                 },
             },
             Reloc {
                 byte_offset: 8,
                 kind: RelocKind::PageOff12 {
-                    target_sym: program_symbol(ProgramName::Data(SsaName::data(&global_x())))
-                        .into_symbol(),
+                    target_sym: program_symbol(GLOBAL_X).into_symbol(),
                 },
             },
             Reloc {
@@ -130,7 +123,7 @@ fn main() {
         image: torajs_rtimage::image::build(&[]).unwrap().into(),
         strings: Vec::new(),
         data_globals: vec![UserDataGlobalEntry {
-            sym: program_symbol(ProgramName::Data(SsaName::data(&global_x()))),
+            sym: program_symbol(GLOBAL_X),
             size: 8,
             align_log2: 3,
         }],

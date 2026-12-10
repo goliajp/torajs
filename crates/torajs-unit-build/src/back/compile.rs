@@ -98,7 +98,7 @@ pub fn compile_module_funcs<F: ObjectFormat, I: Complete + Glue>(
     for fid in &ssa_module.kept_fns {
         funcs[fid.0 as usize].exported = true;
     }
-    lower_body_relocs::<F>(&mut funcs, &mut slots);
+    lower_body_relocs::<F>(&mut funcs, &mut slots, &ssa_module.data_globals);
     rewrite_extern_relocs::<F>(&mut funcs, &slots, &ssa_module.vd_binds);
     funcs.push(synthesize_obj_drop_sized::<F, I>());
     funcs.push(synthesize_obj_alloc::<F, I>());

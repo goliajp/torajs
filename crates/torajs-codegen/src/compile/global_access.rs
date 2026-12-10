@@ -30,8 +30,7 @@ use crate::reloc::CodeRef;
 use torajs_core::ssa::id_hash::{HashMap, HashSet};
 
 use torajs_core::ssa::{
-    Function, GlobalTarget, InstKind, Module, Operand, THROW_ACTIVE_SYM, Type, ValueId,
-    WEAKREF_ACTIVE_SYM,
+    Function, GlobalTarget, InstKind, Module, Operand, RuntimeStatic, Type, ValueId,
 };
 
 /// The planned folds of one function: the `GlobalRef`s that emit
@@ -65,18 +64,34 @@ impl GlobalAccesses {
     }
 }
 
-pub(super) fn aligned8_syms(module: &Module) -> HashSet<String> {
-    // the link lays a data global out at its slot's natural alignment,
-    // 4 for an I32 and 8 for everything else
-    let mut out: HashSet<String> = module
-        .data_globals
-        .iter()
-        .filter(|g| g.ty != Type::I32)
-        .map(|g| g.name.clone())
-        .collect();
-    out.insert(THROW_ACTIVE_SYM.to_string());
-    out.insert(WEAKREF_ACTIVE_SYM.to_string());
-    out
+/// The globals known to sit on an 8-byte boundary: the module's data
+/// globals of 8-byte slots, by id, and the runtime's 64-bit flags.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Aligned8 {
+    data: Vec<bool>,
+}
+
+impl Aligned8 {
+    pub(super) fn of(module: &Module) -> Self {
+        // the link lays a data global out at its slot's natural
+        // alignment, 4 for an I32 and 8 for everything else
+        Aligned8 {
+            data: (module.data_globals.iter())
+                .map(|g| g.ty != Type::I32)
+                .collect(),
+        }
+    }
+
+    /// A function compiled outside any module knows no data global.
+    fn contains(&self, target: &GlobalTarget) -> bool {
+        match target {
+            GlobalTarget::Runtime(RuntimeStatic::ThrowActive | RuntimeStatic::WeakrefActive) => {
+                true
+            }
+            target => (target.data_id())
+                .is_some_and(|d| self.data.get(d.index()).is_some_and(|aligned| *aligned)),
+        }
+    }
 }
 
 /// An 8-byte access whose address is `v`, if `kind` is one at offset
@@ -104,7 +119,7 @@ fn access_through(func: &Function, kind: &InstKind) -> Option<ValueId> {
 pub(super) fn plan(
     func: &Function,
     uses: &super::brfuse::Uses,
-    aligned8: &HashSet<String>,
+    aligned8: &Aligned8,
 ) -> GlobalAccesses {
     // a value defined more than once may hold something other than the
     // address at an access, so only a single definition folds
@@ -120,7 +135,7 @@ pub(super) fn plan(
                 defs[i] += 1;
             }
             if let (InstKind::GlobalRef(sym), Some(r)) = (&inst.kind, inst.result)
-                && aligned8.contains(sym.legacy_name().as_ref())
+                && aligned8.contains(sym)
                 && uses.contains_key(&r)
             {
                 refs.insert(r, ((block.id.0, ii as u32), sym));
@@ -172,8 +187,8 @@ mod tests {
     use crate::isa::Arm64;
     use crate::reloc::RelocKind;
     use torajs_core::ssa::{
-        BinOp, Function, GlobalTarget, Inst, InstKind, Operand, THROW_ACTIVE_SYM, Terminator, Type,
-        ValueId,
+        BinOp, DataId, Function, GlobalTarget, Inst, InstKind, Operand, RuntimeStatic, Terminator,
+        Type, ValueId,
     };
 
     const LDR_X_IMM: (u32, u32) = (0xFFC0_0000, 0xF940_0000);
@@ -182,11 +197,18 @@ mod tests {
     const LDR_D_IMM: (u32, u32) = (0xFFC0_0000, 0xFD40_0000);
     const STR_D_IMM: (u32, u32) = (0xFFC0_0000, 0xFD00_0000);
 
+    const THROW_ACTIVE: GlobalTarget = GlobalTarget::Runtime(RuntimeStatic::ThrowActive);
+    /// an 8-byte data global, and one of 4 bytes
+    const G64: GlobalTarget = GlobalTarget::Data(DataId(0));
+    const G32: GlobalTarget = GlobalTarget::Data(DataId(1));
+
     fn facts() -> ModuleFacts {
-        let mut f = ModuleFacts::default();
-        f.aligned8_syms.insert(THROW_ACTIVE_SYM.to_string());
-        f.aligned8_syms.insert("g64".to_string());
-        f
+        ModuleFacts {
+            aligned8: super::Aligned8 {
+                data: vec![true, false],
+            },
+            ..Default::default()
+        }
     }
 
     /// The word each PageOff12 reloc of `f` sits on.
@@ -211,15 +233,10 @@ mod tests {
     }
 
     /// `ret load(ty, global_ref(sym))`, the address read `reads` times.
-    fn load_of(sym: &str, ty: Type, reads: usize) -> Function {
+    fn load_of(sym: GlobalTarget, ty: Type, reads: usize) -> Function {
         let mut f = Function::new("t", ty);
         let b = f.add_block();
-        let g = f.append_inst(
-            b,
-            InstKind::GlobalRef(GlobalTarget::Data(sym.into())),
-            Type::Ptr,
-            None,
-        );
+        let g = f.append_inst(b, InstKind::GlobalRef(sym), Type::Ptr, None);
         let mut last = Operand::ConstI64(0);
         for _ in 0..reads {
             let v = f.append_inst(b, InstKind::Load(ty, Operand::Value(g), 0), ty, None);
@@ -231,22 +248,22 @@ mod tests {
 
     #[test]
     fn a_single_read_of_an_aligned_symbol_folds_the_page_offset() {
-        let lo12 = compile(&load_of(THROW_ACTIVE_SYM, Type::I64, 1));
+        let lo12 = compile(&load_of(THROW_ACTIVE, Type::I64, 1));
         assert_eq!(lo12.len(), 1);
         assert!(is(lo12[0], LDR_X_IMM), "{:#x}", lo12[0]);
     }
 
     #[test]
     fn an_unknown_symbol_keeps_the_add() {
-        let lo12 = compile(&load_of("g", Type::I64, 1));
+        let lo12 = compile(&load_of(G32, Type::I64, 1));
         assert_eq!(lo12.len(), 1);
         assert!(is(lo12[0], ADD_X_IMM), "{:#x}", lo12[0]);
     }
 
     #[test]
     fn accesses_sharing_an_address_share_its_page() {
-        let c = compile_function_in::<Arm64>(&load_of("g64", Type::I64, 2), &facts());
-        let lo12 = compile(&load_of("g64", Type::I64, 2));
+        let c = compile_function_in::<Arm64>(&load_of(G64, Type::I64, 2), &facts());
+        let lo12 = compile(&load_of(G64, Type::I64, 2));
         assert_eq!(lo12.len(), 2);
         assert!(lo12.iter().all(|w| is(*w, LDR_X_IMM)), "{lo12:x?}");
         let pages = (c.relocs.iter())
@@ -259,12 +276,7 @@ mod tests {
     fn a_read_and_a_write_back_share_one_page() {
         let mut f = Function::new("t", Type::I64);
         let b = f.add_block();
-        let g = f.append_inst(
-            b,
-            InstKind::GlobalRef(GlobalTarget::Data("g64".into())),
-            Type::Ptr,
-            None,
-        );
+        let g = f.append_inst(b, InstKind::GlobalRef(G64), Type::Ptr, None);
         let v = f.append_inst(
             b,
             InstKind::Load(Type::I64, Operand::Value(g), 0),
@@ -291,7 +303,7 @@ mod tests {
 
     #[test]
     fn an_address_read_another_way_keeps_the_add() {
-        let mut f = load_of("g64", Type::I64, 1);
+        let mut f = load_of(G64, Type::I64, 1);
         let b = f.blocks[0].id;
         let g = f.blocks[0].insts[0].result.expect("ref");
         f.set_term(b, Terminator::Ret(Some(Operand::Value(g))));
@@ -302,7 +314,7 @@ mod tests {
 
     #[test]
     fn a_four_byte_read_keeps_the_add() {
-        let lo12 = compile(&load_of("g64", Type::I32, 1));
+        let lo12 = compile(&load_of(G64, Type::I32, 1));
         assert_eq!(lo12.len(), 1);
         assert!(is(lo12[0], ADD_X_IMM), "{:#x}", lo12[0]);
     }
@@ -312,12 +324,7 @@ mod tests {
         let mut f = Function::new("t", Type::I64);
         let p = f.add_param(Type::I64, "p");
         let b = f.add_block();
-        let g = f.append_inst(
-            b,
-            InstKind::GlobalRef(GlobalTarget::Data("g64".into())),
-            Type::Ptr,
-            None,
-        );
+        let g = f.append_inst(b, InstKind::GlobalRef(G64), Type::Ptr, None);
         f.append_void(b, InstKind::Store(Operand::Value(p), Operand::Value(g), 0));
         f.set_term(b, Terminator::Ret(Some(Operand::ConstI64(0))));
         let lo12 = compile(&f);
@@ -333,12 +340,7 @@ mod tests {
             None => val,
         };
         let b = f.add_block();
-        let g = f.append_inst(
-            b,
-            InstKind::GlobalRef(GlobalTarget::Data("g64".into())),
-            Type::Ptr,
-            None,
-        );
+        let g = f.append_inst(b, InstKind::GlobalRef(G64), Type::Ptr, None);
         f.append_void(b, InstKind::Store(val, Operand::Value(g), 0));
         f.set_term(b, Terminator::Ret(Some(Operand::ConstI64(0))));
         f
@@ -346,7 +348,7 @@ mod tests {
 
     #[test]
     fn an_f64_read_folds_into_ldr_d() {
-        let lo12 = compile(&load_of("g64", Type::F64, 1));
+        let lo12 = compile(&load_of(G64, Type::F64, 1));
         assert_eq!(lo12.len(), 1);
         assert!(is(lo12[0], LDR_D_IMM), "{:#x}", lo12[0]);
     }
@@ -385,12 +387,7 @@ mod tests {
         let mut f = Function::new("t", Type::I64);
         let entry = f.add_block();
         let body = f.add_block();
-        let g = f.append_inst(
-            entry,
-            InstKind::GlobalRef(GlobalTarget::Data("g64".into())),
-            Type::Ptr,
-            None,
-        );
+        let g = f.append_inst(entry, InstKind::GlobalRef(G64), Type::Ptr, None);
         f.set_term(entry, Terminator::Br(body));
         let v = f.append_inst(
             body,
@@ -407,7 +404,7 @@ mod tests {
     /// What `plan` folds in `f`: (absorbed, paged, accesses).
     fn planned(f: &Function) -> (usize, usize, usize) {
         let uses = super::super::brfuse::count_uses(f);
-        let p = super::plan(f, &uses, &facts().aligned8_syms);
+        let p = super::plan(f, &uses, &facts().aligned8);
         (p.absorbed.len(), p.paged.len(), p.accesses.len())
     }
 
@@ -438,7 +435,7 @@ mod tests {
         let (g, a, b, s) = (v[0], v[1], v[2], v[3]);
         f.blocks[0].insts = vec![
             def(a, InstKind::Load(Type::I64, Operand::Value(g), 0)),
-            def(g, InstKind::GlobalRef(GlobalTarget::Data("g64".into()))),
+            def(g, InstKind::GlobalRef(G64)),
             def(b, InstKind::Load(Type::I64, Operand::Value(g), 0)),
             def(
                 s,
@@ -455,13 +452,13 @@ mod tests {
         let (mut f, v) = with_values(Type::I64, 2);
         let (g, a) = (v[0], v[1]);
         f.blocks[0].insts = vec![
-            def(g, InstKind::GlobalRef(GlobalTarget::Data("g64".into()))),
+            def(g, InstKind::GlobalRef(G64)),
             def(g, InstKind::Identity(Operand::ConstI64(0))),
             def(a, InstKind::Load(Type::I64, Operand::Value(g), 0)),
         ];
         f.blocks[0].term = Terminator::Ret(Some(Operand::Value(a)));
         assert_eq!(planned(&f), (0, 0, 0));
-        assert_eq!(planned(&load_of("g64", Type::I64, 1)), (1, 0, 1));
-        assert_eq!(planned(&load_of("g64", Type::I64, 2)), (0, 1, 2));
+        assert_eq!(planned(&load_of(G64, Type::I64, 1)), (1, 0, 1));
+        assert_eq!(planned(&load_of(G64, Type::I64, 2)), (0, 1, 2));
     }
 }

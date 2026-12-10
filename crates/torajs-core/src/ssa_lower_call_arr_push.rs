@@ -142,7 +142,7 @@ fn try_lower_ident_global(
     if ctx.locals.contains_key(recv_name) {
         return None;
     }
-    let slot_ty = ctx.globals.get(recv_name).copied()?;
+    let (slot_id, slot_ty) = ctx.globals.slot(recv_name)?;
     let arr_id = match slot_ty {
         Type::Arr(id) => id,
         _ => return None,
@@ -151,7 +151,7 @@ fn try_lower_ident_global(
     let elem_ty = ctx.arr_layouts[arr_id.0 as usize];
     let slot_ptr = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::GlobalRef(GlobalTarget::Data(recv_name.clone())),
+        InstKind::GlobalRef(GlobalTarget::Data(slot_id)),
         Type::Ptr,
         None,
     );

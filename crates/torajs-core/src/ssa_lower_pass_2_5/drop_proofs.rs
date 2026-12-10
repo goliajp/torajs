@@ -56,9 +56,8 @@ mod undef;
 
 use std::collections::{BTreeSet, HashMap};
 
-use crate::ssa::{InstKind, Module, Operand, StructId, Type};
+use crate::ssa::{GlobalTarget, InstKind, Module, Operand, RuntimeStatic, StructId, Type};
 use crate::ssa_lower::OBJ_CLASS_TAG_OFF;
-use crate::ssa_lower_binop_null_undef::UNDEF_CELL_SYM;
 use crate::ssa_lower_emit_drop_value::class_drop_fill::{DropHooks, Test};
 
 pub(crate) use asleep::{asleep, woken as asleep_woken};
@@ -266,7 +265,9 @@ fn born_own(module: &Module, shared: &undef::Shared, sid: u32, tags: &[u32]) -> 
             };
             let fine = match &inst.kind {
                 InstKind::Call(fid, _) if Some(fid.0 as usize) == alloc => stamped(v),
-                InstKind::GlobalRef(name) => name.legacy_name() == UNDEF_CELL_SYM,
+                InstKind::GlobalRef(target) => {
+                    *target == GlobalTarget::Runtime(RuntimeStatic::UndefCell)
+                }
                 InstKind::IntToPtr(_) => false,
                 _ => true,
             };

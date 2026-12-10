@@ -27,9 +27,6 @@ pub enum RefClass {
     RuntimeStatic,
     /// A data global of the unit.
     DataGlobal,
-    /// A function-value cell (`__fncell_*`) the unit does not define
-    /// as a data global.
-    FnCell,
     /// A function each program's link synthesizes for itself.
     Synthesized,
     /// A class's vtable (`__vtable_<C>`), the program's to lay out.
@@ -52,14 +49,13 @@ pub enum RefClass {
     Overlay,
 }
 
-pub const CLASSES: [RefClass; 15] = [
+pub const CLASSES: [RefClass; 14] = [
     RefClass::Call,
     RefClass::FnAddr,
     RefClass::Str,
     RefClass::RuntimeCall,
     RefClass::RuntimeStatic,
     RefClass::DataGlobal,
-    RefClass::FnCell,
     RefClass::Synthesized,
     RefClass::Vtable,
     RefClass::VdDecl,
@@ -208,30 +204,9 @@ impl<'a> Names<'a> {
                 }
             }
             CodeRef::Str(_) | CodeRef::StaticStr(_) => Ok(RefClass::Str),
-            CodeRef::Global(GlobalTarget::Data(name)) => {
-                if self
-                    .module
-                    .data_globals
-                    .iter()
-                    .any(|global| global.name == *name)
-                {
-                    Ok(RefClass::DataGlobal)
-                } else {
-                    Err(name.clone())
-                }
-            }
-            CodeRef::Global(GlobalTarget::FnCell { .. }) => {
-                let name = target.legacy_name();
-                let defined = self
-                    .module
-                    .data_globals
-                    .iter()
-                    .any(|global| global.name == name);
-                Ok(if defined {
-                    RefClass::DataGlobal
-                } else {
-                    RefClass::FnCell
-                })
+            // an id is an index of the module's data globals
+            CodeRef::Global(GlobalTarget::Data(_) | GlobalTarget::FnCell(_)) => {
+                Ok(RefClass::DataGlobal)
             }
             CodeRef::Global(GlobalTarget::Vtable(_)) => Ok(RefClass::Vtable),
             CodeRef::Global(GlobalTarget::ThenTwins) => Ok(RefClass::ThenTwins),

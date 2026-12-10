@@ -141,12 +141,12 @@ pub(super) fn place<F: torajs_link::format::ObjectFormat>(
             looped.push((slot, loops));
         }
     }
-    for d in view.rows::<DataRow>() {
+    for (row, d) in view.rows::<DataRow>().enumerate() {
         if !d.init.is_empty() {
             stop(&format!("data global `{}` has initial bytes", d.name));
         }
         placed.data_globals.push(UserDataGlobalEntry {
-            sym: program_symbol(ProgramName::Data(SsaName::unit_data(d))),
+            sym: program_symbol(convert::unit_data(row as u32)),
             size: d.size,
             align_log2: d.align.trailing_zeros() as u8,
         });

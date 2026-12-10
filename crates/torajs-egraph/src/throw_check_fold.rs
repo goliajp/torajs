@@ -38,7 +38,7 @@ use crate::id_hash::{HashMap, HashSet};
 
 use torajs_core::ssa::{
     BlockId, Function, GlobalTarget, IPred, Inst, InstKind, Module, Operand, RuntimeStatic,
-    THROW_ACTIVE_SYM, Terminator, Type, ValueId, visit_value_operands,
+    Terminator, Type, ValueId, visit_value_operands,
 };
 
 use crate::branch_fold::sweep_unreachable_blocks;
@@ -321,8 +321,10 @@ pub(crate) fn probe_of(func: &Function, b: usize) -> Option<Probe> {
         return None;
     };
     let pi = def(p)?;
-    if !matches!(&block.insts[pi].kind, InstKind::GlobalRef(sym) if sym.legacy_name() == THROW_ACTIVE_SYM)
-    {
+    if !matches!(
+        &block.insts[pi].kind,
+        InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::ThrowActive))
+    ) {
         return None;
     }
     if block.insts[li + 1..].iter().any(|i| is_clobber(&i.kind)) {

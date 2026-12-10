@@ -200,7 +200,7 @@ pub(crate) fn store_init(ctx: &mut LowerCtx, name: &str, slot_ty: Type, coerced:
     crate::ssa_lower_map_num_lane::mark_global(ctx, name, coerced);
     let ptr = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::GlobalRef(GlobalTarget::Data(name.to_string())),
+        InstKind::GlobalRef(GlobalTarget::Data(ctx.globals.id(name))),
         Type::Ptr,
         None,
     );

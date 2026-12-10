@@ -271,11 +271,11 @@ fn resolve_value_binding(ctx: &mut LowerCtx<'_>, name: &str) -> Option<(ValueId,
     if let Some(i) = ctx.locals.get(name).copied() {
         return Some((i.slot, i.ty));
     }
-    let ty = *ctx.globals.get(name)?;
+    let (data, ty) = ctx.globals.slot(name)?;
     let cur_block = ctx.cur_block;
     let g = ctx.f.append_inst(
         cur_block,
-        InstKind::GlobalRef(GlobalTarget::Data(name.to_string())),
+        InstKind::GlobalRef(GlobalTarget::Data(data)),
         Type::Ptr,
         None,
     );

@@ -36,13 +36,8 @@ pub fn escapes<'m, K: Copy + Eq + Hash>(
     sink: impl Fn(FuncId, &str) -> bool,
 ) -> HashMap<K, String> {
     let mut out = HashMap::new();
-    let global_ty: HashMap<&str, Type> = module
-        .data_globals
-        .iter()
-        .map(|g| (g.name.as_str(), g.ty))
-        .collect();
     for f in funcs {
-        let slots = slot_types(f, &global_ty);
+        let slots = slot_types(f, &module.data_globals);
         // a fn with neither a value nor a slot (local or global) of a
         // tracked type has nothing to let out
         if !f.values.iter().any(|v| key_of(v.ty).is_some())

@@ -152,10 +152,8 @@ pub fn link_config<F: ObjectFormat, I: Complete + Glue, W: ClosedWorld>(
             .chain(cfg.data_globals.iter().map(|entry| &entry.sym));
         let leading_percent = source_defs
             .filter(|d| {
-                matches!(
-                    d.symbol().made(),
-                    Made::Program(ProgramKind::Fn { .. } | ProgramKind::Data)
-                )
+                // a data global's spelling is the link's, not the source's
+                matches!(d.symbol().made(), Made::Program(ProgramKind::Fn { .. }))
             })
             .filter(|d| d.spelled().starts_with('%'))
             .count();

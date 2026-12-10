@@ -67,10 +67,10 @@ fn rec(at: u32, sym: &str) -> (u32, String, i32) {
 fn each_address_of_kind_is_one_rip_relative_lea() {
     let cases = [
         (
-            InstKind::GlobalRef(GlobalTarget::Data("g".into())),
+            InstKind::GlobalRef(GlobalTarget::Data(torajs_core::ssa::DataId(7))),
             Gpr::R10,
             X::R10,
-            "g",
+            "%%data.7",
         ),
         (
             InstKind::StringRef(StringId(3)),
@@ -122,7 +122,7 @@ fn each_address_of_kind_is_one_rip_relative_lea() {
 #[test]
 fn a_spilled_address_is_stored_from_r11() {
     let (got, relocs) = address(
-        InstKind::GlobalRef(GlobalTarget::Data("g".into())),
+        InstKind::GlobalRef(GlobalTarget::Data(torajs_core::ssa::DataId(7))),
         Reg::SpillGpr(16),
     );
     let want = [
@@ -135,7 +135,7 @@ fn a_spilled_address_is_stored_from_r11() {
         0x4C, 0x8D, 0x1D, 0x00, 0x00, 0x00, 0x00, 0x4C, 0x89, 0x5C, 0x24, 0x10,
     ];
     assert_eq!(zeroed, gas, "against GNU as");
-    assert_eq!(records, [rec(3, "g")]);
+    assert_eq!(records, [rec(3, "%%data.7")]);
 }
 
 #[test]

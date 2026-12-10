@@ -180,7 +180,7 @@ fn an_entry_loads_before_the_call_and_stores_back_before_the_probe() {
     let this = f.add_param(Type::Obj(StructId(0)), "this");
     let b = f.add_block();
     let r = f.append_inst(b, call_to(MEMBER, vec![v(this)]), Type::I64, None);
-    let g = InstKind::GlobalRef(GlobalTarget::Data("flag".into()));
+    let g = InstKind::GlobalRef(GlobalTarget::Data(torajs_core::ssa::DataId(0)));
     f.append_inst(b, g, Type::Ptr, None);
     f.set_term(b, Terminator::Ret(Some(v(r))));
     entry(&mut f, &HELD);

@@ -43,13 +43,13 @@
 use crate::id_hash::HashSet;
 
 use torajs_core::ssa::{
-    BinOp, BlockId, Function, IPred, Inst, InstKind, Operand, Terminator, Type, ValueId,
+    BinOp, BlockId, Function, GlobalTarget, IPred, Inst, InstKind, Operand, RuntimeStatic,
+    Terminator, Type, ValueId,
 };
 
 use crate::branch_fold::sweep_unreachable_blocks;
 use crate::throw_check_fold::{remove_unused, successors};
 
-const UNDEF_CELL: &str = "___TORAJS_UNDEF_CELL";
 const OBJ_PROPS_OFF: u64 = 24;
 /// `buf` is one call, or the leaf form's test and its call block.
 const MAX_BUFFER_BLOCKS: usize = 3;
@@ -268,7 +268,10 @@ fn release_at_end(
         return None;
     };
     if x2 != x
-        || !matches!(&def(cell)?.kind, InstKind::GlobalRef(s) if s.legacy_name() == UNDEF_CELL)
+        || !matches!(
+            &def(cell)?.kind,
+            InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::UndefCell))
+        )
     {
         return None;
     }
@@ -349,7 +352,7 @@ fn reaches_through_buffer_calls(
 mod tests {
     use super::*;
     use crate::test_support::call_to;
-    use torajs_core::ssa::{FuncId, GlobalTarget, RuntimeStatic};
+    use torajs_core::ssa::FuncId;
 
     const BUFFER: FuncId = FuncId(7);
     const OTHER: FuncId = FuncId(8);

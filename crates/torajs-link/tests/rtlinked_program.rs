@@ -24,7 +24,6 @@ const BASE: u64 = 0x100_0000_0000;
 const PROGRAM_AT: u64 = BASE - (64 << 20);
 const RC_INC: &str = "___torajs_rc_inc";
 const THEN_TWINS: &str = "___torajs_then_twins";
-const TAIL_ARGV: &str = "___torajs_tail_argv";
 
 fn image() -> RtLinkedImage<'static> {
     static BLOB: OnceLock<Vec<u8>> = OnceLock::new();
@@ -135,27 +134,18 @@ fn a_then_twins_table_is_reported_not_refused() {
     assert!(prog.user_tables[i].is_some());
 }
 
-// a program global named like an export would leave the image's own
-// references on the image's copy
+// a program global is spelled by its index, whatever the source calls
+// it, so none takes an export's name
 #[test]
-fn a_program_global_named_like_an_export_is_refused() {
+fn a_program_global_shadows_no_export() {
     let img = image();
     let mut c = cfg(vec![calls_rc_inc("_main")]);
     c.data_globals.push(UserDataGlobalEntry {
-        sym: program_symbol(ProgramName::Data(SsaName::data(
-            &torajs_core::ssa::DataGlobal {
-                name: TAIL_ARGV.into(),
-                ty: torajs_core::ssa::Type::I64,
-                kind: torajs_core::ssa::DataGlobalKind::Binding,
-            },
-        ))),
+        sym: program_symbol(ProgramName::Data(0)),
         size: 8,
         align_log2: 3,
     });
-    match link_program_for_image(c, &img, BASE, PROGRAM_AT) {
-        Err(ProgramLinkError::Shadows(name)) => assert_eq!(name, TAIL_ARGV),
-        other => panic!("expected a shadowing refusal, got {other:?}"),
-    }
+    link_program_for_image(c, &img, BASE, PROGRAM_AT).expect("link");
 }
 
 #[test]

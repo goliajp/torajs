@@ -27,8 +27,8 @@
 use crate::id_hash::{HashMap, HashSet};
 
 use torajs_core::ssa::{
-    BlockId, FuncId, Function, GlobalTarget, Inst, InstKind, Module, Operand, PinFact, PinScalar,
-    PinWord, Type, ValueId,
+    BlockId, DataId, FuncId, Function, GlobalTarget, Inst, InstKind, Module, Operand, PinFact,
+    PinScalar, PinWord, Type, ValueId,
 };
 
 use super::Receivers;
@@ -53,7 +53,7 @@ const OBJ_ALLOC: &str = "__torajs_obj_alloc";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Slot {
     Field(u64),
-    Global(String),
+    Global(DataId),
 }
 
 /// The scalars of `fact` its `members` keep in registers, at most the
@@ -89,8 +89,8 @@ pub(super) fn held(
     (fact.scalars.iter())
         .filter_map(|s| match s {
             PinScalar::Field { off, ty } => (!clash).then_some((Slot::Field(*off), *ty)),
-            PinScalar::Global { sym, ty } => {
-                (kept(module, members, quiet, sym, *ty)).then(|| (Slot::Global(sym.clone()), *ty))
+            PinScalar::Global { data, ty } => {
+                (kept(module, members, quiet, *data, *ty)).then_some((Slot::Global(*data), *ty))
             }
         })
         .take(module.target.pin_scalars as usize)
@@ -118,7 +118,7 @@ fn access(
     kind: &InstKind,
     held: &[(Slot, Type)],
     recv: &HashSet<ValueId>,
-    refs: &HashMap<ValueId, String>,
+    refs: &HashMap<ValueId, DataId>,
 ) -> Option<Access> {
     let (InstKind::Load(_, Operand::Value(b), off) | InstKind::Store(_, Operand::Value(b), off)) =
         kind
@@ -127,7 +127,7 @@ fn access(
     };
     let k = (held.iter()).position(|(s, _)| match s {
         Slot::Field(o) => o == off && recv.contains(b),
-        Slot::Global(sym) => *off == 0 && refs.get(b) == Some(sym),
+        Slot::Global(data) => *off == 0 && refs.get(b) == Some(data),
     })? as u8;
     match kind {
         InstKind::Load(ty, ..) => Some(Access::Read(k, *ty)),
@@ -168,9 +168,7 @@ fn rewrite_accesses(
     out: &mut Rewritten,
 ) -> Vec<ValueId> {
     let recv = receivers(f);
-    let refs: HashMap<ValueId, String> = (global_refs(f).into_iter())
-        .map(|(r, s)| (r, s.to_string()))
-        .collect();
+    let refs = global_refs(f);
     let defs = def_counts(f);
     let mut pinned: Vec<ValueId> = Vec::new();
     for b in 0..f.blocks.len() {
@@ -249,11 +247,11 @@ pub(super) fn address(
 ) -> (Operand, u64, usize) {
     match slot {
         Slot::Field(off) => (Operand::Value(f.params[0]), *off, 0),
-        Slot::Global(sym) => {
+        Slot::Global(data) => {
             let g = f.insert_inst(
                 b,
                 at,
-                InstKind::GlobalRef(GlobalTarget::Data(sym.clone())),
+                InstKind::GlobalRef(GlobalTarget::Data(*data)),
                 Type::Ptr,
             );
             (Operand::Value(g), 0, 1)

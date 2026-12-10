@@ -1,9 +1,9 @@
 //! Rule 7, the hole test: a typed read of a pointer element whose slot
 //! is NULL answers `undefined` instead.
 
-use crate::ssa::{BlockId, Function, IPred, InstKind, Operand, Terminator};
-use crate::ssa_lower_binop_null_undef::UNDEF_CELL_SYM;
-use crate::ssa_lower_intrinsics_str_b::STR_UNDEF_CELL_SYM;
+use crate::ssa::{
+    BlockId, Function, GlobalTarget, IPred, InstKind, Operand, RuntimeStatic, Terminator,
+};
 
 use super::defs::{Defs, value_def};
 
@@ -41,13 +41,17 @@ fn spells_only_undefined(func: &Function, blocks: &[usize], b: BlockId) -> bool 
     let [cell, moves @ ..] = block.insts.as_slice() else {
         return false;
     };
-    let (Some(cell_v), InstKind::GlobalRef(sym)) = (cell.result, &cell.kind) else {
+    let (
+        Some(cell_v),
+        InstKind::GlobalRef(GlobalTarget::Runtime(
+            RuntimeStatic::UndefCell | RuntimeStatic::StrUndefCell,
+        )),
+    ) = (cell.result, &cell.kind)
+    else {
         return false;
     };
     let is_cell = |op: &Operand| *op == Operand::Value(cell_v);
-    let sym = sym.legacy_name();
-    (sym == UNDEF_CELL_SYM || sym == STR_UNDEF_CELL_SYM)
-        && matches!(block.term, Terminator::Br(_))
+    matches!(block.term, Terminator::Br(_))
         && moves.iter().all(|i| match &i.kind {
             InstKind::Copy(_, src) => is_cell(src),
             InstKind::Store(val, _, 0) => is_cell(val),

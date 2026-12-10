@@ -25,7 +25,7 @@
 
 use std::borrow::Cow;
 
-use torajs_core::ssa::{FuncId, GlobalTarget, InstKind, StringId};
+use torajs_core::ssa::{DataId, FuncId, GlobalTarget, InstKind, StringId};
 
 /// The source of an address in the generated machine code.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -43,9 +43,14 @@ pub type AsmRelocKind = RelocKind<CodeRef>;
 pub type AsmCallTarget = CallTarget<CodeRef>;
 
 impl CodeRef {
+    /// The name a program's link spells this by.
     pub fn legacy_name(&self) -> Cow<'_, str> {
         match self {
-            Self::Global(target) => target.legacy_name(),
+            Self::Global(target) => match (target.legacy_name(), target.data_id()) {
+                (Some(name), _) => name,
+                (None, Some(data)) => format!("{}{}", DataId::LINK_PREFIX, data.0).into(),
+                (None, None) => unreachable!("a global with no name is a data global"),
+            },
             Self::Helper(helper) => Cow::Borrowed(helper.macho_name()),
             Self::FnAddr(id) => format!("__torajs_fn_{}", id.0).into(),
             Self::BoxedEntry(id) => format!("__torajs_boxed_{}", id.0).into(),
@@ -193,10 +198,7 @@ pub fn address_ref(kind: &InstKind) -> Option<CodeRef> {
 }
 
 pub fn address_symbol(kind: &InstKind) -> Option<String> {
-    match kind {
-        InstKind::GlobalRef(target) => Some(target.legacy_name().into_owned()),
-        _ => address_ref(kind).map(|target| target.legacy_name().into_owned()),
-    }
+    address_ref(kind).map(|target| target.legacy_name().into_owned())
 }
 
 #[cfg(test)]

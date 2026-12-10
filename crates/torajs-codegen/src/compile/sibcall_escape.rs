@@ -14,7 +14,8 @@
 
 use torajs_core::ssa::id_hash::{HashMap, HashSet};
 use torajs_core::ssa::{
-    Block, BlockId, Function, InstKind, Operand, TAIL_ARGV_SYM, Terminator, visit_value_operands,
+    Block, BlockId, Function, GlobalTarget, InstKind, Operand, RuntimeStatic, Terminator,
+    visit_value_operands,
 };
 
 /// Whether an address in `func`'s frame escapes before the call in
@@ -25,7 +26,7 @@ pub(super) fn frame_escapes_before(func: &Function, site: BlockId) -> bool {
     for i in func.blocks.iter().flat_map(|b| b.insts.iter()) {
         match &i.kind {
             InstKind::Alloca(_) | InstKind::AllocaBytes(_) => slots.extend(i.result),
-            InstKind::GlobalRef(s) => tail |= s.legacy_name() == TAIL_ARGV_SYM,
+            InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::TailArgv)) => tail = true,
             _ => {}
         }
     }

@@ -292,7 +292,7 @@ pub(crate) fn resolve_closure_binding(
     };
     let g = ctx.f.append_inst(
         ctx.cur_block,
-        InstKind::GlobalRef(GlobalTarget::Data(callee_name.to_string())),
+        InstKind::GlobalRef(GlobalTarget::Data(ctx.globals.id(callee_name))),
         Type::Ptr,
         None,
     );

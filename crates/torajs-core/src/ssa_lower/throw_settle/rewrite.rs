@@ -11,8 +11,8 @@ use std::collections::HashMap;
 
 use super::dump::Out;
 use crate::ssa::{
-    Block, BlockId, FuncId, Function, IPred, Inst, InstKind, Kernel, Module, Operand,
-    THROW_ACTIVE_SYM, Terminator, ThrowCheck, ThrowLedger, Type, visit_terminator_values,
+    Block, BlockId, FuncId, Function, GlobalTarget, IPred, Inst, InstKind, Kernel, Module, Operand,
+    RuntimeStatic, Terminator, ThrowCheck, ThrowLedger, Type, visit_terminator_values,
     visit_value_operands,
 };
 
@@ -74,7 +74,10 @@ fn probe_at(f: &Function, c: &ThrowCheck, uses: &[u32]) -> Option<usize> {
     let (Some(gv), Some(lv)) = (g.result, l.result) else {
         return None;
     };
-    let flag = matches!(&g.kind, InstKind::GlobalRef(s) if s.legacy_name() == THROW_ACTIVE_SYM);
+    let flag = matches!(
+        &g.kind,
+        InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::ThrowActive))
+    );
     let load = matches!(&l.kind,
         InstKind::Load(Type::I64, Operand::Value(p), 0) if *p == gv);
     let cmp = matches!(&i.kind,

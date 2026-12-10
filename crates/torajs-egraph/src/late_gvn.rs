@@ -603,7 +603,10 @@ mod tests {
     #[test]
     fn a_computed_offset_load_and_an_address_constant_keep_the_epoch() {
         let between = vec![
-            mk(5, InstKind::GlobalRef(GlobalTarget::Data("g".into()))),
+            mk(
+                5,
+                InstKind::GlobalRef(GlobalTarget::Data(torajs_core::ssa::DataId(0))),
+            ),
             mk(2, InstKind::LoadDyn(Type::I64, v(0), v(1))),
         ];
         let mut m = reads(between, vec![field(3)], vec![]);

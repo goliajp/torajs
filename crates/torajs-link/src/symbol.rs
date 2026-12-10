@@ -7,9 +7,9 @@
 //! [`image_symbol`] (a name read out of the runtime image).
 
 use crate::format::ObjectFormat;
-use spelling::{Spelling, numbered, prefixed};
-use torajs_core::ssa::{DataGlobal, Function, GlobalTarget};
-use torajs_unit::{DataRow, FunctionRow, ProgramName as UnitProgramName};
+use spelling::{Spelling, numbered, numbered_pair, prefixed};
+use torajs_core::ssa::{DataId, Function};
+use torajs_unit::{FunctionRow, ProgramName as UnitProgramName};
 
 /// A name in a link's one namespace, spelled for the format.
 #[derive(Clone)]
@@ -209,27 +209,16 @@ impl<'a> SsaName<'a> {
         Self(&func.name)
     }
 
-    pub fn data(global: &'a DataGlobal) -> Self {
-        Self(&global.name)
-    }
-
     pub fn unit_function(row: FunctionRow<'a>) -> Self {
         Self(row.symbol)
     }
-
-    pub fn unit_data(row: DataRow<'a>) -> Self {
-        Self(row.name)
-    }
 }
 
-/// Spell a reference from an SSA data address. Definitions use [`SsaName`].
-pub fn program_data_reference(target: &GlobalTarget) -> Symbol {
-    debug_assert!(matches!(
-        target,
-        GlobalTarget::Data(_) | GlobalTarget::FnCell { .. }
-    ));
+/// Spell a reference to data global `data` of the program's module:
+/// the spelling of its definition, [`ProgramName::Data`].
+pub fn program_data_reference(data: DataId) -> Symbol {
     Symbol {
-        spelling: Spelling::Owned(target.legacy_name().into_owned().into_boxed_str()),
+        spelling: Spelling::Owned(numbered(DataId::LINK_PREFIX, data.0)),
         made: Made::Program(ProgramKind::Data),
     }
 }
@@ -259,7 +248,14 @@ pub enum ProgramName<'a> {
         name: SsaName<'a>,
         local: bool,
     },
-    Data(SsaName<'a>),
+    /// data global `i` of the program's module: two of one name are
+    /// two symbols
+    Data(u32),
+    /// data row `row` of the `unit`th unit this link places
+    UnitData {
+        unit: u32,
+        row: u32,
+    },
     Vtable(&'a str),
     FrameDesc(u32),
     Declared {
@@ -305,7 +301,7 @@ impl<'i> ImageName<'i> {
 pub fn program_symbol(name: ProgramName<'_>) -> Definition {
     let kind = match name {
         ProgramName::Fn { local, .. } => ProgramKind::Fn { local },
-        ProgramName::Data(_) => ProgramKind::Data,
+        ProgramName::Data(_) | ProgramName::UnitData { .. } => ProgramKind::Data,
         ProgramName::Vtable(_) => ProgramKind::Vtable,
         ProgramName::FrameDesc(id) => ProgramKind::FrameDesc(id),
         ProgramName::Declared { fid, .. } => ProgramKind::Declared(fid),
@@ -322,7 +318,11 @@ pub fn program_symbol(name: ProgramName<'_>) -> Definition {
         ProgramName::ClassNameStr(t) => ProgramKind::ClassNameStr(t),
     };
     let spelling = match name {
-        ProgramName::Fn { name, .. } | ProgramName::Data(name) => Spelling::Owned(name.0.into()),
+        ProgramName::Fn { name, .. } => Spelling::Owned(name.0.into()),
+        ProgramName::Data(i) => Spelling::Owned(numbered(DataId::LINK_PREFIX, i)),
+        ProgramName::UnitData { unit, row } => {
+            Spelling::Owned(numbered_pair("%%udata.", unit, row))
+        }
         ProgramName::Declared { c_name, .. } => Spelling::Owned(c_name.into()),
         ProgramName::Vtable(class) => Spelling::Owned(prefixed("__vtable_", class)),
         ProgramName::FrameDesc(id) => Spelling::Owned(numbered("__frame_desc_", id)),
