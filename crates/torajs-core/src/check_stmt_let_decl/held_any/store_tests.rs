@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use super::store::{Hold, SsaSlot, held_repr, held_ty, store_hold};
+use super::store::{Hold, SsaSlot, held_repr, held_ty, hold_ann, store_hold};
 use crate::ast::{Expr, ExprId, Stmt};
 use crate::check::Type as T;
 use crate::ssa::{ArrLayouts, FnSigs, Type};
@@ -191,4 +191,27 @@ fn a_held_binding_keeps_its_declared_type_for_the_typescript_rules() {
     let nested = "function go(w: any): void {\n  const xs: Map<string, number>[][] = [[w]];\n  console.log(xs[0][0].nope);\n}\ngo(5);\n";
     let err = check_src(nested).expect_err("a nested read of a missing member");
     assert!(err.contains("no member `.nope`"), "{err}");
+}
+
+#[test]
+fn a_held_return_is_spelled_so_it_reads_back_as_the_held_type() {
+    for ann in [
+        "Map<string, number>[]",
+        "Map<string, number>[] | null",
+        "Map<string, number>[] | undefined",
+        "(Map<string, number> | null)[][] | undefined",
+    ] {
+        let (.., slot, _, _) = holds(ann, "[w]");
+        let spelled = hold_ann(&slot, Hold::Elems(2)).expect("an annotation");
+        let back = crate::check_type_ann::resolve_type_ann_decl(
+            &spelled,
+            &HashMap::new(),
+            &[],
+            &HashMap::new(),
+        );
+        assert_eq!(back, Some(held_ty(&slot, 1)), "{ann} -> {spelled}");
+    }
+    let (.., slot, _, _) = holds("Map<string, number>[]", "[w]");
+    assert_eq!(hold_ann(&slot, Hold::Whole).as_deref(), Some("any"));
+    assert_eq!(hold_ann(&slot, Hold::None), None);
 }

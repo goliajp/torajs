@@ -93,7 +93,7 @@ fn settle_with(
 ) -> Result<(Option<Round>, Vec<Guarded>), Refused> {
     let mut round: Option<Round> = None;
     let (mut inits, mut args): (HashSet<ExprId>, HashSet<ExprId>) = Default::default();
-    let mut rets: HashSet<String> = HashSet::new();
+    let mut rets: HashMap<String, String> = HashMap::new();
     let mut fields: HashSet<ExprId> = HashSet::new();
     let mut promise_rets: HashSet<String> = HashSet::new();
     let mut executors: HashSet<ExprId> = HashSet::new();
@@ -108,11 +108,9 @@ fn settle_with(
             return Ok((round, needs(ast, retypable.as_ref(), &rets)));
         }
         let (hidden, laid) = (&cur.0.5.widths.hidden_any, Some(elem_widen::Laid::of(cur)));
-        let before = rets.len();
         let writes = any_writes(ast, &cur.0.1);
         let (found, objects_grew) = objects.extend(ast, cur, &writes, &mut fields);
-        ask_returns(ast, found, &mut retypable, allow, &mut rets);
-        let grew = (rets.len() > before)
+        let grew = ask_returns(ast, found, &mut retypable, allow, &mut rets)
             | objects_grew
             | promise_rets::extend(ast, &cur.0.1, &mut promise_rets)
             | executor_any::extend(ast, &cur.0.1, &mut executors)
@@ -136,18 +134,21 @@ fn settle_with(
 }
 
 /// Add the functions of `found` the slot flow lets retype to `rets`,
-/// working the retypable set out the first time one is found.
+/// each with the annotation its return is spelled with, working the
+/// retypable set out the first time one is found; true when one was new
+/// or now holds more.
 fn ask_returns(
     ast: &Ast,
-    found: Vec<String>,
+    found: Vec<(String, String)>,
     retypable: &mut Option<(HashSet<String>, SlotFlow)>,
     allow: &dyn Fn(&Guarded) -> bool,
-    rets: &mut HashSet<String>,
-) {
-    if !found.is_empty() {
-        let (ok, _) = retypable.get_or_insert_with(|| retypable_returns(ast, allow));
-        rets.extend(found.into_iter().filter(|f| ok.contains(f)));
+    rets: &mut HashMap<String, String>,
+) -> bool {
+    if found.is_empty() {
+        return false;
     }
+    let (ok, _) = retypable.get_or_insert_with(|| retypable_returns(ast, allow));
+    retype::ask_rets(rets, found.into_iter().filter(|(f, _)| ok.contains(f)))
 }
 
 /// Retype in `r` the promise returns, the executor calls and the field
@@ -170,7 +171,7 @@ fn retype_values(
 fn needs(
     ast: &Ast,
     retypable: Option<&(HashSet<String>, SlotFlow)>,
-    rets: &HashSet<String>,
+    rets: &HashMap<String, String>,
 ) -> Vec<Guarded> {
     match retypable {
         Some((_, flow)) if !rets.is_empty() => {
@@ -287,6 +288,8 @@ mod obj_rets;
 mod object_asks;
 mod promise_rets;
 mod reinfer;
+#[cfg(test)]
+mod ret_held_tests;
 mod retypable;
 mod retype;
 mod samename;

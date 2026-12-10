@@ -192,8 +192,8 @@ fn arm_hold<S: Slot>(slot: &S, e: ExprId, ast: &Ast, types: &HashMap<ExprId, T>)
     }
 }
 
-/// The layer a binding holds a store at: its own elements, whatever
-/// layer the evidence is at. The TypeScript rules read a held binding's
+/// The layer a binding or a return holds a store at: its own elements,
+/// whatever layer the evidence is at. The TypeScript rules read a held binding's
 /// elements at their declared type one layer down only
 /// (`super::family::held_elem_decl`); a binding holding a nested layer
 /// as `any[]` would refuse a callback over its rows
@@ -202,6 +202,19 @@ pub(crate) fn binding_layer(hold: Hold) -> Option<u8> {
     match hold {
         Hold::Elems(_) => Some(1),
         Hold::None | Hold::Whole => None,
+    }
+}
+
+/// The annotation a return declared `slot` is spelled with to hold
+/// what it returns (`hold`): `any` for the whole value, otherwise the
+/// arrays kept with their `| null` / `| undefined` and the elements
+/// `any`, at the layer [`binding_layer`] gives; `None` holds nothing.
+pub(crate) fn hold_ann(slot: &T, hold: Hold) -> Option<String> {
+    match hold {
+        Hold::Whole => Some(crate::ast::type_ann::kw::any()),
+        Hold::Elems(_) => binding_layer(hold)
+            .map(|n| crate::check_type_to_ann::type_to_value_ann(&held_ty(slot, n))),
+        Hold::None => None,
     }
 }
 
