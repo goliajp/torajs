@@ -152,7 +152,7 @@ pub(crate) fn link_to_exec(cfg: &LinkConfig<MachO>) -> Result<Vec<u8>, ForeignRe
     let mut strtab = StringTable::new();
     let mut strx_per_fn: Vec<u32> = Vec::with_capacity(cfg.funcs.len());
     for f in &cfg.funcs {
-        strx_per_fn.push(strtab.add(&f.name));
+        strx_per_fn.push(strtab.add(f.name.spelled()));
     }
     for (i, _f) in cfg.funcs.iter().enumerate() {
         let nlist = Nlist64::defined_extern(strx_per_fn[i], 1, layout.fn_vaddrs[i]);

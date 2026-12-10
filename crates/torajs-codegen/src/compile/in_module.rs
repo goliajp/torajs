@@ -12,7 +12,9 @@ use torajs_core::ssa::{FuncId, Function, Module, Type};
 
 use super::pin_reg::{PinPlan, PinRole};
 use super::throw_reg::{Role, ThrowRegPlan};
-use super::{AsmFunction as CompiledFunction, InlineSites, global_access, sibcall};
+use super::{
+    AsmFunction as CompiledFunction, FnName, InlineSites, ModuleFunction, global_access, sibcall,
+};
 use crate::frame::FrameLayout;
 use crate::isa::Isa;
 use crate::regalloc::Assignment;
@@ -25,7 +27,7 @@ pub(crate) fn compile_function_at<I: Isa<Unsupported = Infallible>>(
     facts: &ModuleFacts,
 ) -> CompiledFunction {
     let Ok((compiled, _)) = compile_function_at_with_loops::<I>(func, id, facts);
-    compiled
+    compiled.map_name(|name| name.name)
 }
 
 /// [`compile_function_at`], with the byte ranges `[start, end)` of the
@@ -53,7 +55,8 @@ pub(crate) fn compile_function_at_with_loops<I: Isa>(
     let alloc =
         crate::linear_scan::allocate_linear_scan_reserving::<I>(func, facts.inline, reserved);
     let slots = (facts.in_slots(id), facts.pops(id));
-    compile_with_role::<I>(func, alloc, facts, (role, pin, slots))
+    let (compiled, loops) = compile_with_role::<I>(func, alloc, facts, (role, pin, slots))?;
+    Ok((compiled.map_name(|name| FnName { id, name }), loops))
 }
 
 /// What a function's codegen reads of the module around it.
@@ -225,14 +228,17 @@ impl FromIterator<Vec<Type>> for ParamTypes {
 
 /// A compiled function and the byte ranges `[start, end)` of its
 /// loops, shortest first.
-pub type WithLoops = (CompiledFunction, Vec<(u32, u32)>);
+pub type WithLoops = (ModuleFunction, Vec<(u32, u32)>);
+
+/// [`WithLoops`] before the function is named for its module.
+pub(crate) type AsmWithLoops = (CompiledFunction, Vec<(u32, u32)>);
 
 pub(crate) fn compile_with_role<I: Isa>(
     func: &Function,
     alloc: Assignment,
     facts: &ModuleFacts,
     (role, pin, (in_slots, pops)): (Role, PinRole, (u32, u32)),
-) -> Result<WithLoops, I::Unsupported> {
+) -> Result<AsmWithLoops, I::Unsupported> {
     // Frame carves alloca + spill + callee-save area in one sp
     // adjustment. `used_callee_*_mask` is 0 for leaf / non-crossing
     // functions, so this matches the pre-callee-save layout

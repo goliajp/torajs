@@ -4,7 +4,7 @@
 
 use std::borrow::Cow;
 
-use torajs_codegen::CompiledFunction;
+use crate::symbol::lt::CompiledFunction;
 
 use crate::archives_merge::{MergedArchives, RequiredMembers};
 use crate::dead_strip_reach_cache::ReachCache;

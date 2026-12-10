@@ -1,7 +1,7 @@
 //! The shapes one elide probe assumes: the user fn list with the
 //! chosen sites patched, columns dropped and stubs appended.
 
-use torajs_codegen::CompiledFunction;
+use crate::symbol::lt::CompiledFunction;
 
 use torajs_codegen::frame::FrameLayout;
 
@@ -31,7 +31,7 @@ impl<F> LinkConfig<F> {
     pub(crate) fn elide_input(&self, patch: ShapePatcher) -> ElideInput<'_> {
         ElideInput {
             funcs: &self.funcs,
-            entry: &self.entry,
+            entry: self.entry.spelled(),
             elidable_sites: &self.elidable_sites,
             guarded_stubs: &self.guarded_stubs,
             class_layouts: &self.class_layouts,
@@ -141,7 +141,7 @@ impl Working {
             if diag {
                 let named: Vec<&str> = roots
                     .iter()
-                    .filter_map(|&i| funcs.get(i).map(|f| f.name.as_str()))
+                    .filter_map(|&i| funcs.get(i).map(|f| f.name.spelled()))
                     .collect();
                 eprintln!(
                     "elide-probe: dropped twin={} adapter={} table roots: {}",
@@ -162,7 +162,7 @@ impl Working {
         let shaped = || cfg.guarded_stubs.iter().zip(stubs);
         for (stub, _) in shaped().filter(|s| *s.1 == StubShape::Body) {
             funcs.push(CompiledFunction {
-                name: stub.sym.to_string(),
+                name: stub.sym.clone(),
                 bytes: stub.code.bytes.clone(),
                 relocs: stub.code.relocs.clone(),
                 frame: stub.code.frame,
@@ -171,7 +171,7 @@ impl Working {
         }
         for (stub, _) in shaped().filter(|s| *s.1 == StubShape::Name) {
             funcs.push(CompiledFunction {
-                name: stub.sym.to_string(),
+                name: stub.sym.clone(),
                 bytes: Vec::new(),
                 relocs: Vec::new(),
                 frame: FrameLayout::leaf_no_spill(),

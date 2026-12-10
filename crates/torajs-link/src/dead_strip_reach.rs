@@ -28,7 +28,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use torajs_codegen::CompiledFunction;
+use crate::symbol::lt::CompiledFunction;
 use torajs_macho::{N_SECT, N_TYPE};
 
 use crate::archive_link_extra_syms::ExtraDefined;

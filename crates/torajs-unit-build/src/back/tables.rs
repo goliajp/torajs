@@ -15,13 +15,14 @@
 //!   encoding off the header — a UTF-16 name printed as half its
 //!   bytes under the payload alias).
 
-use torajs_codegen::CompiledFunction;
-use torajs_core::ssa::{FuncId, GlobalTarget, Module, Type};
+use torajs_core::ssa::{Module, Type};
 use torajs_link::format::ObjectFormat;
 use torajs_link::link_config::{
-    UserClassLayoutEntry, UserClassNameEntry, UserDataGlobalEntry, UserFnNameEntry,
+    LinkFn, UserClassLayoutEntry, UserClassNameEntry, UserDataGlobalEntry, UserFnNameEntry,
     UserStringEntry, UserStringKind, UserVtableEntry,
 };
+
+use torajs_link::symbol::{Definition, ProgramName, SsaName, program_symbol};
 
 use super::glue::Glue;
 
@@ -36,12 +37,12 @@ pub fn build_user_strings(ssa_module: &Module) -> Vec<UserStringEntry> {
         .iter()
         .enumerate()
         .map(|(i, lit)| UserStringEntry {
-            sym: format!("__torajs_str_lit_{i}"),
+            sym: program_symbol(ProgramName::StrLit(i as u32)),
             bytes: lit.bytes.clone(),
             is_latin1: lit.is_latin1,
             length: lit.length,
             kind: UserStringKind::StaticStr,
-            payload_alias: Some(format!("__torajs_str_dyn_{i}")),
+            payload_alias: Some(program_symbol(ProgramName::StrDyn(i as u32))),
         })
         .collect()
 }
@@ -77,7 +78,7 @@ pub fn build_class_names(
         let name_len = name_bytes.len() as u32;
         let shown = meta.shown.unwrap_or((0, 0));
         debug_assert!(shown.0 as usize + shown.1 as usize <= name_bytes.len());
-        let sym = format!("__torajs_class_name_str_{class_tag}");
+        let sym = program_symbol(ProgramName::ClassNameStr(class_tag));
         strings.push(UserStringEntry {
             sym: sym.clone(),
             bytes: name_bytes,
@@ -88,7 +89,7 @@ pub fn build_class_names(
         });
         class_names.push(UserClassNameEntry {
             class_tag,
-            name_ptr_sym: sym,
+            name_ptr_sym: sym.symbol().clone(),
             name_len,
             shown,
         });
@@ -104,11 +105,15 @@ pub fn build_fn_name_globals(ssa_module: &Module) -> Vec<UserFnNameEntry> {
         .fn_name_globals
         .iter()
         .map(|e| UserFnNameEntry {
-            fn_addr_sym: format!("__torajs_fn_{}", e.fn_id.0),
-            name_ptr_sym: format!("__torajs_str_lit_{}", e.name_sid.0),
+            func_id: e.fn_id,
+            name_ptr_sym: program_symbol(ProgramName::StrLit(e.name_sid.0))
+                .symbol()
+                .clone(),
             name_len: e.name.code_points().count() as u32,
             arity: e.arity,
-            src_ptr_sym: e.src_sid.map(|sid| format!("__torajs_str_lit_{}", sid.0)),
+            src_ptr_sym: e
+                .src_sid
+                .map(|sid| program_symbol(ProgramName::StrLit(sid.0)).symbol().clone()),
             src_len: e.src_len,
         })
         .collect()
@@ -123,7 +128,7 @@ pub fn build_data_globals(ssa_module: &Module) -> Vec<UserDataGlobalEntry> {
         .map(|dg| {
             let (size, align_log2) = type_slot_size_align(dg.ty);
             UserDataGlobalEntry {
-                sym: dg.name.clone(),
+                sym: program_symbol(ProgramName::Data(SsaName::data(dg))),
                 size,
                 align_log2,
             }
@@ -144,7 +149,7 @@ pub fn build_data_globals(ssa_module: &Module) -> Vec<UserDataGlobalEntry> {
 /// appended to `funcs` ([`super::twin_rows`]).
 pub fn build_class_layout_entries<F: ObjectFormat, I: Glue>(
     ssa_module: &Module,
-    funcs: &mut Vec<CompiledFunction>,
+    funcs: &mut Vec<LinkFn>,
 ) -> Vec<UserClassLayoutEntry> {
     let (adapters, twins) = super::twin_rows::row_replacements::<F, I>(ssa_module, funcs);
     ssa_module
@@ -205,29 +210,22 @@ pub fn build_class_layout_entries<F: ObjectFormat, I: Glue>(
 /// `.then` / `.catch` handler twin table, under `then_twins`, the
 /// format's name of the runtime static it stands in for
 /// (`torajs-promise` `then_twin`).
-pub fn build_vtable_globals(ssa_module: &Module, then_twins: &str) -> Vec<UserVtableEntry> {
-    let fn_sym = |fid: FuncId| format!("__torajs_fn_{}", fid.0);
+pub fn build_vtable_globals(ssa_module: &Module, then_twins: &Definition) -> Vec<UserVtableEntry> {
     let vtables = ssa_module.vtable_globals.iter().map(|vt| UserVtableEntry {
         sym: if vt.uses_legacy_twin_symbol() {
-            then_twins.to_string()
+            then_twins.clone()
         } else {
-            format!("__vtable_{}", vt.class_name)
+            program_symbol(ProgramName::Vtable(&vt.class_name))
         },
-        slot_syms: vt.fn_ids.iter().map(|opt| opt.map(fn_sym)).collect(),
+        slot_fids: vt.fn_ids.clone(),
     });
     let frames = ssa_module
         .suspend_fns
         .iter()
         .enumerate()
         .map(|(index, s)| UserVtableEntry {
-            sym: GlobalTarget::FrameDesc(index as u32)
-                .legacy_name()
-                .into_owned(),
-            slot_syms: vec![
-                Some(fn_sym(s.resume)),
-                Some(fn_sym(s.drop)),
-                Some(fn_sym(s.trace)),
-            ],
+            sym: program_symbol(ProgramName::FrameDesc(index as u32)),
+            slot_fids: vec![Some(s.resume), Some(s.drop), Some(s.trace)],
         });
     vtables.chain(frames).collect()
 }

@@ -126,9 +126,9 @@ fn text_error(e: MemberRelocError) -> MemberTextError {
 
 #[cfg(test)]
 mod tests {
-    use torajs_codegen::CompiledFunction;
+    use crate::symbol::lt::CompiledFunction;
+    use crate::symbol::lt::{CallTarget, Reloc, RelocKind};
     use torajs_codegen::frame::FrameLayout;
-    use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
     use torajs_macho::CPU_TYPE_X86_64;
 
     use crate::format::MachO;
@@ -139,7 +139,7 @@ mod tests {
 
     fn func(name: &str, bytes: &[u8], relocs: Vec<Reloc>) -> CompiledFunction {
         CompiledFunction {
-            name: name.into(),
+            name: crate::symbol::test_function(name),
             bytes: bytes.to_vec(),
             relocs,
             frame: FrameLayout::leaf_no_spill(),
@@ -167,14 +167,14 @@ mod tests {
     /// with that member's header naming `cputype` when one is given.
     fn config(cputype: Option<u32>, dead_strip: bool) -> LinkConfig<MachO> {
         let ret = [0xC0, 0x03, 0x5F, 0xD6];
-        let mut obj = torajs_obj::write_object(&[func("_foo", &ret, Vec::new())]);
+        let mut obj = crate::symbol::write_test_object(&[func("_foo", &ret, Vec::new())]);
         if let Some(c) = cputype {
             obj[4..8].copy_from_slice(&c.to_le_bytes());
         }
         let call = Reloc {
             byte_offset: 0,
             kind: RelocKind::CallSite {
-                target: CallTarget::Extern("_foo".into()),
+                target: CallTarget::Extern(crate::symbol::test_symbol("_foo")),
             },
         };
         let bl_ret = [0x00, 0x00, 0x00, 0x94, 0xC0, 0x03, 0x5F, 0xD6];
@@ -183,7 +183,7 @@ mod tests {
             format: MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![func("_main", &bl_ret, vec![call])],
-            entry: "_main".into(),
+            entry: crate::symbol::test_symbol("_main"),
             sym_table: SymTable::new(),
             codesign_ident: "tora".into(),
             dead_strip,

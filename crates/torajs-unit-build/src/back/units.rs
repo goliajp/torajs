@@ -26,13 +26,12 @@
 
 use std::collections::{HashMap, HashSet};
 
-use torajs_codegen::CompiledFunction;
 use torajs_codegen::frame::FrameLayout;
-use torajs_codegen::reloc::{
-    AsmCallTarget, AsmReloc, AsmRelocKind, CallTarget, CodeRef, Reloc, RelocKind,
-};
+use torajs_codegen::reloc::{AsmCallTarget, AsmReloc, AsmRelocKind, CodeRef};
 use torajs_core::ssa::{FuncId, GlobalTarget, Module, StringLiteral};
-use torajs_link::link_config::{UserDataGlobalEntry, UserFnNameEntry, UserStringEntry};
+use torajs_link::link_config::{LinkFn, UserDataGlobalEntry, UserFnNameEntry, UserStringEntry};
+use torajs_link::symbol::lt::{CallTarget, Reloc, RelocKind};
+use torajs_link::symbol::{ProgramName, SsaName, program_symbol, unit_program_reference};
 use torajs_unit as fmt;
 use torajs_unit::{
     DataRow, FnNameRow, FunctionRow, RelocRow, RelocTargetRef, ScanFactRow, StringRow, UnitView,
@@ -137,7 +136,7 @@ pub struct PlacedFacts {
 pub(super) fn place<F: torajs_link::format::ObjectFormat>(
     module: &Module,
     isa: torajs_target::Isa,
-    funcs: &mut Vec<CompiledFunction>,
+    funcs: &mut Vec<LinkFn>,
     kinds: &mut Vec<Slot<'_>>,
     looped: &mut Vec<(usize, Vec<(u32, u32)>)>,
 ) -> Placed {
@@ -182,6 +181,10 @@ pub(super) fn place<F: torajs_link::format::ObjectFormat>(
             .collect();
         let f = &mut funcs[slot];
         kinds[slot] = Slot::Unit;
+        f.name = program_symbol(ProgramName::Fn {
+            name: SsaName::unit_function(row),
+            local: false,
+        });
         f.bytes = row.code.to_vec();
         f.relocs = relocs;
         f.frame = frame(&row.frame);
@@ -197,7 +200,7 @@ pub(super) fn place<F: torajs_link::format::ObjectFormat>(
             stop(&format!("data global `{}` has initial bytes", d.name));
         }
         placed.data_globals.push(UserDataGlobalEntry {
-            sym: d.name.to_string(),
+            sym: program_symbol(ProgramName::Data(SsaName::unit_data(d))),
             size: d.size,
             align_log2: d.align.trailing_zeros() as u8,
         });
@@ -215,11 +218,17 @@ pub(super) fn place<F: torajs_link::format::ObjectFormat>(
             (strings.unit(&view, s), row.length)
         });
         placed.fn_names.push(UserFnNameEntry {
-            fn_addr_sym: format!("__torajs_fn_{slot}"),
-            name_ptr_sym: format!("__torajs_str_lit_{name}"),
+            func_id: FuncId(slot as u32),
+            name_ptr_sym: program_symbol(ProgramName::StrLit(name as u32))
+                .symbol()
+                .clone(),
             name_len: n.name.chars().count() as u32,
             arity: n.arity,
-            src_ptr_sym: source.map(|(s, _)| format!("__torajs_str_lit_{s}")),
+            src_ptr_sym: source.map(|(s, _)| {
+                program_symbol(ProgramName::StrLit(s as u32))
+                    .symbol()
+                    .clone()
+            }),
             src_len: source.map_or(0, |(_, len)| len),
         });
     }
@@ -293,19 +302,18 @@ fn reached(view: &UnitView, declared: &HashMap<&str, usize>) -> Vec<bool> {
 /// Where each function of the unit lands among the program's, by the
 /// unit's function index: the program's declaration of its name, or a
 /// new slot after the program's functions; `None` when not placed.
-fn slots(
-    view: &UnitView,
-    module: &Module,
-    funcs: &mut Vec<CompiledFunction>,
-) -> Vec<Option<usize>> {
+fn slots(view: &UnitView, module: &Module, funcs: &mut Vec<LinkFn>) -> Vec<Option<usize>> {
     let declared = declared(module);
     let on = reached(view, &declared);
     (view.rows::<FunctionRow>().zip(on))
         .map(|(row, on)| {
             on.then(|| {
                 declared.get(row.symbol).copied().unwrap_or_else(|| {
-                    funcs.push(CompiledFunction {
-                        name: row.symbol.to_string(),
+                    funcs.push(LinkFn {
+                        name: program_symbol(ProgramName::Fn {
+                            name: SsaName::unit_function(row),
+                            local: false,
+                        }),
                         bytes: Vec::new(),
                         relocs: Vec::new(),
                         frame: FrameLayout::leaf_no_spill(),
@@ -330,23 +338,37 @@ fn reloc<F: torajs_link::format::ObjectFormat>(
         let target = match r.target {
             RelocTargetRef::Func(j) => CallTarget::Func(torajs_core::ssa::FuncId(slot(j) as u32)),
             RelocTargetRef::Runtime(name) => CallTarget::Extern(F::c_symbol(name)),
-            RelocTargetRef::Program(name) => {
-                CallTarget::Extern(crate::emit_names::program_symbol(F::SYMBOL_PREFIX, name))
-            }
+            RelocTargetRef::Program(name) => CallTarget::Extern(unit_program_reference::<F>(name)),
             other => stop(&format!("a call to {other:?}")),
         };
         RelocKind::CallSite { target }
     } else {
         let sym = match r.target {
-            RelocTargetRef::Func(j) => format!("__torajs_fn_{}", slot(j)),
-            RelocTargetRef::BoxedEntry(j) => format!("__torajs_boxed_{}", slot(j)),
-            RelocTargetRef::StaticStr(s) => format!("__torajs_str_lit_{}", strings.unit(view, s)),
-            RelocTargetRef::DynStr(s) => format!("__torajs_str_dyn_{}", strings.unit(view, s)),
-            RelocTargetRef::Data(d) => view.row::<DataRow>(d as usize).name.to_string(),
-            RelocTargetRef::Runtime(name) => F::c_symbol(name),
-            RelocTargetRef::Program(name) => {
-                crate::emit_names::program_symbol(F::SYMBOL_PREFIX, name)
+            RelocTargetRef::Func(j) => program_symbol(ProgramName::FnAddr(slot(j) as u32))
+                .symbol()
+                .clone(),
+            RelocTargetRef::BoxedEntry(j) => {
+                program_symbol(ProgramName::BoxedEntry(slot(j) as u32))
+                    .symbol()
+                    .clone()
             }
+            RelocTargetRef::StaticStr(s) => {
+                program_symbol(ProgramName::StrLit(strings.unit(view, s) as u32))
+                    .symbol()
+                    .clone()
+            }
+            RelocTargetRef::DynStr(s) => {
+                program_symbol(ProgramName::StrDyn(strings.unit(view, s) as u32))
+                    .symbol()
+                    .clone()
+            }
+            RelocTargetRef::Data(d) => program_symbol(ProgramName::Data(SsaName::unit_data(
+                view.row::<DataRow>(d as usize),
+            )))
+            .symbol()
+            .clone(),
+            RelocTargetRef::Runtime(name) => F::c_symbol(name),
+            RelocTargetRef::Program(name) => unit_program_reference::<F>(name),
         };
         match r.kind {
             fmt::RelocKind::Page21 => RelocKind::Page21 { target_sym: sym },

@@ -1,18 +1,19 @@
 //! Compiling a program's SSA functions for the link.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
-use torajs_codegen::CompiledFunction;
 use torajs_codegen::frame::FrameLayout;
 use torajs_codegen::isa::Complete;
 use torajs_core::ssa::{FuncId, Module};
 use torajs_link::format::ObjectFormat;
-use torajs_link::link_config::UserLoops;
+use torajs_link::link_config::{LinkFn, UserLoops};
+use torajs_link::symbol::{ProgramName, SsaName, program_symbol};
 
 use super::extern_relocs::{lower_body_relocs, rewrite_extern_relocs};
 use super::glue::Glue;
 use super::synthesize::{
-    USER_MAIN_SYM, synthesize_main_argv_wrapper, synthesize_obj_alloc, synthesize_obj_drop_sized,
+    synthesize_main_argv_wrapper, synthesize_obj_alloc, synthesize_obj_drop_sized, user_main,
 };
 use super::units::{Placed, Slot};
 
@@ -38,7 +39,7 @@ use super::units::{Placed, Slot};
 pub fn compile_module_funcs<F: ObjectFormat, I: Complete + Glue>(
     ssa_module: &Module,
     isa: torajs_target::Isa,
-) -> (Vec<CompiledFunction>, Arc<UserLoops>, Placed) {
+) -> (Vec<LinkFn>, Arc<UserLoops>, Placed) {
     // Indexed by FuncId, like the `funcs` vec below.
     let facts = I::module_facts(ssa_module);
     let mut looped: Vec<(usize, Vec<(u32, u32)>)> = Vec::new();
@@ -48,18 +49,17 @@ pub fn compile_module_funcs<F: ObjectFormat, I: Complete + Glue>(
         .iter()
         .enumerate()
         .map(|(i, f)| {
-            debug_assert!(
-                f.local == torajs_core::ssa::is_local_label(f.name.as_str())
-                    || (f.local && f.name == "___torajs_promise_obj_return_root")
-            );
             if f.is_declaration() {
                 slots.push(Slot::External {
                     c_name: f.name.as_str(),
                 });
                 // Reserve a fn_vaddrs slot with empty bytes so call-site
                 // reloc rewrites below preserve FuncId indexing.
-                CompiledFunction {
-                    name: f.name.to_string(),
+                LinkFn {
+                    name: program_symbol(ProgramName::Declared {
+                        fid: i as u32,
+                        c_name: &f.name,
+                    }),
                     bytes: Vec::new(),
                     relocs: Vec::new(),
                     frame: FrameLayout::leaf_no_spill(),
@@ -77,12 +77,19 @@ pub fn compile_module_funcs<F: ObjectFormat, I: Complete + Glue>(
                     }
                 };
                 if !loops.is_empty() {
-                    looped.push((i, loops));
+                    looped.push((cf.name.id.0 as usize, loops));
                 }
                 slots.push(Slot::Body(std::mem::take(&mut cf.relocs)));
-                cf.map_symbols(|_| {
-                    unreachable!("body relocations are lowered after unit placement")
-                })
+                LinkFn {
+                    name: program_symbol(ProgramName::Fn {
+                        name: SsaName::function(f),
+                        local: f.local,
+                    }),
+                    bytes: cf.bytes,
+                    relocs: Vec::new(),
+                    frame: cf.frame,
+                    exported: cf.exported,
+                }
             }
         })
         .collect::<Vec<_>>();
@@ -98,11 +105,63 @@ pub fn compile_module_funcs<F: ObjectFormat, I: Complete + Glue>(
     funcs.push(synthesize_obj_drop_sized::<F, I>());
     funcs.push(synthesize_obj_alloc::<F, I>());
     if let Some(entry) = ssa_module.program_entry {
-        funcs[entry.0 as usize].name = USER_MAIN_SYM.to_string();
+        funcs[entry.0 as usize].name = user_main();
     }
     funcs.push(synthesize_main_argv_wrapper::<F, I>());
-    let loops = (looped.into_iter())
-        .map(|(i, l)| (funcs[i].name.clone(), l))
-        .collect();
+    let loops = legacy_loop_slots(&funcs, looped);
     (funcs, loops, placed)
+}
+
+/// The old layout used the first loop record with the function's spelling.
+/// Preserve that choice when different slots share a symbol in this migration.
+fn legacy_loop_slots(funcs: &[LinkFn], looped: Vec<(usize, Vec<(u32, u32)>)>) -> Arc<UserLoops> {
+    if looped.is_empty() {
+        return Arc::default();
+    }
+    let mut first = HashMap::with_capacity(looped.len());
+    for (slot, loops) in looped {
+        first.entry(funcs[slot].name.symbol()).or_insert(loops);
+    }
+    funcs
+        .iter()
+        .enumerate()
+        .filter_map(|(slot, func)| {
+            let loops = first.get(func.name.symbol())?;
+            Some((FuncId(slot as u32), loops.clone()))
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn same_spelling_uses_the_first_loop_record() {
+        let func = |name| LinkFn {
+            name: program_symbol(ProgramName::Fn {
+                name: SsaName::function(&torajs_core::ssa::Function::new(
+                    name,
+                    torajs_core::ssa::Type::I64,
+                )),
+                local: false,
+            }),
+            bytes: Vec::new(),
+            relocs: Vec::new(),
+            frame: FrameLayout::leaf_no_spill(),
+            exported: false,
+        };
+        let funcs = [func("same"), func("other"), func("same"), func("same")];
+        let first = vec![(8, 12)];
+        let later = vec![(16, 24)];
+        let loops = legacy_loop_slots(&funcs, vec![(2, first.clone()), (3, later)]);
+        assert_eq!(
+            &*loops,
+            &[
+                (FuncId(0), first.clone()),
+                (FuncId(2), first.clone()),
+                (FuncId(3), first)
+            ],
+        );
+    }
 }

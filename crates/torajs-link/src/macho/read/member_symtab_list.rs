@@ -172,10 +172,10 @@ mod tests {
     /// report that row so `_a` is not listed at `_b`'s address.
     #[test]
     fn rewriter_dead_rows_keep_a_dropped_fn_out_of_the_list() {
-        use torajs_codegen::CompiledFunction;
+        use crate::symbol::lt::CompiledFunction;
         use torajs_codegen::frame::FrameLayout;
         let leaf = |name: &str| CompiledFunction {
-            name: name.into(),
+            name: crate::symbol::test_function(name),
             bytes: [0xD5, 0x03, 0x20, 0x1F]
                 .repeat(3)
                 .into_iter()
@@ -185,7 +185,7 @@ mod tests {
             frame: FrameLayout::leaf_no_spill(),
             exported: false,
         };
-        let obj = torajs_obj::write_object(&[leaf("_a"), leaf("_b")]);
+        let obj = crate::symbol::write_test_object(&[leaf("_a"), leaf("_b")]);
         let stripped = crate::dead_strip_rewrite::strip_member_section(
             &obj,
             1,

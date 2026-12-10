@@ -44,7 +44,7 @@ pub struct ClassNameTableEntryLayout {
     /// `__torajs_str_dyn_<sid>` alias sym (RawBytes flavour
     /// registered by `apply_user_string_overrides`). Resolves to
     /// the raw char payload's vaddr at link time.
-    pub name_ptr_sym: String,
+    pub name_ptr_sym: crate::symbol::Symbol,
     /// Byte length of the utf-8 name payload. Lives in the
     /// `name_len: u32` field (NOT a chain-fixup target).
     pub name_len: u32,
@@ -189,8 +189,18 @@ pub fn apply_class_name_table_overrides<F: ObjectFormat>(
     if layout.total_size == 0 {
         return;
     }
-    sym_table.insert(F::c_symbol("__torajs_class_name_table"), layout.table_vaddr);
-    sym_table.insert(F::c_symbol("__torajs_n_class_names"), layout.count_vaddr);
+    sym_table.define(
+        crate::resolve::Defined::Ours(&crate::symbol::stand_in::<F>(
+            crate::symbol::StandIn::__torajs_class_name_table,
+        )),
+        layout.table_vaddr,
+    );
+    sym_table.define(
+        crate::resolve::Defined::Ours(&crate::symbol::stand_in::<F>(
+            crate::symbol::StandIn::__torajs_n_class_names,
+        )),
+        layout.count_vaddr,
+    );
 }
 
 /// Sym names to flag as link-defined in the worklist closure.
@@ -198,11 +208,11 @@ pub fn apply_class_name_table_overrides<F: ObjectFormat>(
 pub fn class_name_table_extra_defined_syms<F: ObjectFormat>(
     class_names: &[crate::link_config::UserClassNameEntry],
     force_emit_globals: bool,
-) -> std::collections::BTreeSet<String> {
+) -> std::collections::BTreeSet<crate::symbol::Symbol> {
     let mut s = std::collections::BTreeSet::new();
     if !class_names.is_empty() || force_emit_globals {
-        s.insert(F::c_symbol("__torajs_class_name_table"));
-        s.insert(F::c_symbol("__torajs_n_class_names"));
+        s.insert(crate::symbol::c_symbol::<F>("__torajs_class_name_table"));
+        s.insert(crate::symbol::c_symbol::<F>("__torajs_n_class_names"));
     }
     s
 }
@@ -273,10 +283,10 @@ pub fn class_name_table_rebase_targets_from_layouts(
     }
     let mut sym_table = SymTable::new();
     for entry in &user_strings_layout.entries {
-        sym_table.insert(entry.sym.clone(), entry.vaddr);
+        sym_table.define(crate::resolve::Defined::Ours(&entry.sym), entry.vaddr);
         if let Some(alias) = &entry.payload_alias {
-            sym_table.insert(
-                alias.clone(),
+            sym_table.define(
+                crate::resolve::Defined::Ours(alias),
                 entry.vaddr + u64::from(crate::user_strings_layout::STR_HEADER_SIZE),
             );
         }
@@ -292,7 +302,7 @@ mod tests {
     fn entry(tag: u32, sid: u32, name_len: u32) -> ClassNameTableEntryLayout {
         ClassNameTableEntryLayout {
             class_tag: tag,
-            name_ptr_sym: format!("__user_string_{sid}"),
+            name_ptr_sym: crate::symbol::test_symbol(&format!("__user_string_{sid}")),
             name_len,
             shown: (0, 0),
         }
@@ -378,13 +388,13 @@ mod tests {
     fn extra_defined_syms_present_when_entries() {
         let entries = vec![crate::link_config::UserClassNameEntry {
             class_tag: 1,
-            name_ptr_sym: "__torajs_str_dyn_0".into(),
+            name_ptr_sym: crate::symbol::test_symbol("__torajs_str_dyn_0"),
             name_len: 3,
             shown: (0, 0),
         }];
         let syms = class_name_table_extra_defined_syms::<MachO>(&entries, false);
-        assert!(syms.contains("___torajs_class_name_table"));
-        assert!(syms.contains("___torajs_n_class_names"));
+        assert!(syms.contains(&crate::symbol::test_symbol("___torajs_class_name_table")));
+        assert!(syms.contains(&crate::symbol::test_symbol("___torajs_n_class_names")));
     }
 
     #[test]

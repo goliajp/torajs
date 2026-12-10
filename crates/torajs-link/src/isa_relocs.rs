@@ -6,8 +6,8 @@
 
 use core::fmt;
 
-use torajs_codegen::CompiledFunction;
-use torajs_codegen::reloc::RelocKind;
+use crate::symbol::lt::CompiledFunction;
+use crate::symbol::lt::RelocKind;
 
 use torajs_target::Isa;
 
@@ -52,7 +52,7 @@ pub fn check_relocs(isa: Isa, funcs: &[CompiledFunction]) -> Result<(), ForeignR
         if let Some(r) = f.relocs.iter().find(|r| !carries(isa, &r.kind)) {
             return Err(ForeignReloc {
                 isa,
-                func: f.name.clone(),
+                func: f.name.to_string(),
                 byte_offset: r.byte_offset,
                 kind: r.kind.clone(),
             });
@@ -63,15 +63,15 @@ pub fn check_relocs(isa: Isa, funcs: &[CompiledFunction]) -> Result<(), ForeignR
 
 #[cfg(test)]
 mod tests {
+    use crate::symbol::lt::{CallTarget, Reloc};
     use torajs_codegen::frame::FrameLayout;
-    use torajs_codegen::reloc::{CallTarget, Reloc};
     use torajs_core::ssa::FuncId;
 
     use super::*;
 
     fn func(name: &str, kinds: Vec<RelocKind>) -> CompiledFunction {
         CompiledFunction {
-            name: name.into(),
+            name: crate::symbol::test_function(name),
             bytes: vec![0; 16],
             relocs: kinds
                 .into_iter()
@@ -96,20 +96,20 @@ mod tests {
             target: CallTarget::Func(FuncId(0)),
         };
         let abs = RelocKind::AbsPtr64 {
-            target_sym: named("t"),
+            target_sym: crate::symbol::test_symbol(&named("t")),
         };
         let both = [func("f", vec![call, abs])];
         assert!(check_relocs(Isa::Aarch64, &both).is_ok());
         assert!(check_relocs(Isa::X86_64, &both).is_ok());
         let page = RelocKind::Page21 {
-            target_sym: named("t"),
+            target_sym: crate::symbol::test_symbol(&named("t")),
         };
         let off = RelocKind::PageOff12 {
-            target_sym: named("t"),
+            target_sym: crate::symbol::test_symbol(&named("t")),
         };
         assert!(check_relocs(Isa::Aarch64, &[func("a", vec![page, off])]).is_ok());
         let pc32 = RelocKind::Pc32 {
-            target_sym: named("t"),
+            target_sym: crate::symbol::test_symbol(&named("t")),
         };
         assert!(check_relocs(Isa::X86_64, &[func("x", vec![pc32])]).is_ok());
     }
@@ -117,10 +117,10 @@ mod tests {
     #[test]
     fn a_foreign_kind_names_the_function_and_the_site() {
         let call = RelocKind::CallSite {
-            target: CallTarget::Extern(named("e")),
+            target: CallTarget::Extern(crate::symbol::test_symbol(&named("e"))),
         };
         let pc32 = RelocKind::Pc32 {
-            target_sym: named("t"),
+            target_sym: crate::symbol::test_symbol(&named("t")),
         };
         let x86 = [func("ok", Vec::new()), func("x", vec![call, pc32])];
         let e = check_relocs(Isa::Aarch64, &x86).unwrap_err();
@@ -130,7 +130,7 @@ mod tests {
         );
         assert!(matches!(e.kind, RelocKind::Pc32 { .. }));
         let off = RelocKind::PageOff12 {
-            target_sym: named("t"),
+            target_sym: crate::symbol::test_symbol(&named("t")),
         };
         let e = check_relocs(Isa::X86_64, &[func("a", vec![off])]).unwrap_err();
         assert_eq!(

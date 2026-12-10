@@ -38,4 +38,4 @@ mod write;
 
 pub use macho::segment::{Section64, SegmentCommand64};
 pub use macho::symtab::StringTable;
-pub use object::write_object;
+pub use object::{write_object, write_object_with_names};

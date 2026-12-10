@@ -240,7 +240,10 @@ pub fn apply_tlv_overrides(
         &layout.tlv_descriptors,
     )?;
     for (name, vaddr) in overrides {
-        sym_table.insert(name, vaddr);
+        sym_table.define(
+            crate::resolve::Defined::Member(crate::symbol::ImageName::read(&name)),
+            vaddr,
+        );
     }
     Ok(())
 }

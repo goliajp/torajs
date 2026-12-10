@@ -4,27 +4,29 @@
 /// entries whose text liveness un-assumes the stub, landing-pad fam
 /// id). The join seam's enabler is the exotic-flag writer; the
 /// species probe's enablers are the two props-bag creators.
-pub(super) const SYMBOL_STUBS: [(&str, &[&str], u32); 37] = [
+use torajs_link::symbol::StandIn;
+
+pub(super) const SYMBOL_STUBS: [(StandIn, &[&str], u32); 37] = [
     (
-        "___torajs_arr_join_exotic",
+        StandIn::__torajs_arr_join_exotic,
         &["___torajs_arr_flag_exotic"],
         40,
     ),
-    ("___torajs_arr_species_guard_slow", &BAG_WRITERS, 41),
+    (StandIn::__torajs_arr_species_guard_slow, &BAG_WRITERS, 41),
     // the scalar-array drop's two legs (r500 A4'): a props bag to
     // release — same enablers as the species probe — and a subclass
     // envelope to unwind — only `__torajs_arr_subclass_alloc` sets
     // FLAG_SUBCLASSED on an array.
-    ("___torajs_arr_drop_props_slow", &BAG_WRITERS, 42),
+    (StandIn::__torajs_arr_drop_props_slow, &BAG_WRITERS, 42),
     (
-        "___torajs_arr_drop_subclass_slow",
+        StandIn::__torajs_arr_drop_subclass_slow,
         &["___torajs_arr_subclass_alloc"],
         43,
     ),
     // the closure env-drop's props leg (A5): a bag to release — only
     // `__torajs_closure_props_attach` gives a user closure one.
     (
-        "___torajs_closure_drop_props_slow",
+        StandIn::__torajs_closure_drop_props_slow,
         &["___torajs_closure_props_attach"],
         44,
     ),
@@ -35,7 +37,7 @@ pub(super) const SYMBOL_STUBS: [(&str, &[&str], u32); 37] = [
     // runtime's own raisers go through those registered factories
     // and fall back to a bare Str when none is registered.
     (
-        "___torajs_uncaught_error_render_slow",
+        StandIn::__torajs_uncaught_error_render_slow,
         &["___torajs_register_native_error"],
         46,
     ),
@@ -44,12 +46,12 @@ pub(super) const SYMBOL_STUBS: [(&str, &[&str], u32); 37] = [
     // instance — a bag to buffer a cycle through; only
     // `__torajs_obj_props_attach` gives an instance a bag.
     (
-        "___torajs_obj_props_drop_slow",
+        StandIn::__torajs_obj_props_drop_slow,
         &["___torajs_obj_props_attach"],
         47,
     ),
     (
-        "___torajs_obj_buffer_slow",
+        StandIn::__torajs_obj_buffer_slow,
         &["___torajs_obj_props_attach"],
         48,
     ),
@@ -59,12 +61,12 @@ pub(super) const SYMBOL_STUBS: [(&str, &[&str], u32); 37] = [
     // by `__torajs_obj_flag_exotic_field` alone); the read guard asks
     // only the second bit.
     (
-        "___torajs_obj_field_set_exotic",
+        StandIn::__torajs_obj_field_set_exotic,
         &["___torajs_obj_freeze", "___torajs_obj_flag_exotic_field"],
         50,
     ),
     (
-        "___torajs_obj_field_get_exotic",
+        StandIn::__torajs_obj_field_get_exotic,
         &["___torajs_obj_flag_exotic_field"],
         57,
     ),
@@ -73,7 +75,7 @@ pub(super) const SYMBOL_STUBS: [(&str, &[&str], u32); 37] = [
     // FLAG_ARR_ANY | FLAG_ARR_ANY_HOLEY (`__torajs_arr_flag_any_holey`
     // alone); the kernel behind it is the whole any-world sort walk.
     (
-        "___torajs_arr_sort_exotic",
+        StandIn::__torajs_arr_sort_exotic,
         &["___torajs_arr_flag_exotic", "___torajs_arr_flag_any_holey"],
         51,
     ),
@@ -82,12 +84,12 @@ pub(super) const SYMBOL_STUBS: [(&str, &[&str], u32); 37] = [
     // a minted builtin prototype (the one mint entry) or wearing
     // FLAG_SUBCLASSED (`__torajs_arr_subclass_alloc` alone).
     (
-        "___torajs_arr_typed_nonint_f64_slow",
+        StandIn::__torajs_arr_typed_nonint_f64_slow,
         &NAMED_PROP_WRITERS,
         52,
     ),
     (
-        "___torajs_arr_typed_nonint_str_slow",
+        StandIn::__torajs_arr_typed_nonint_str_slow,
         &NAMED_PROP_WRITERS,
         53,
     ),
@@ -95,7 +97,7 @@ pub(super) const SYMBOL_STUBS: [(&str, &[&str], u32); 37] = [
     // runs: reached only after the header probe found the exotic,
     // slot-hole or sparse-tail bit, one writer entry each.
     (
-        "___torajs_arr_map_hole_slow",
+        StandIn::__torajs_arr_map_hole_slow,
         &[
             "___torajs_arr_flag_exotic",
             "___torajs_arr_flag_any_holey",
@@ -106,7 +108,7 @@ pub(super) const SYMBOL_STUBS: [(&str, &[&str], u32); 37] = [
     // the `boolean[]` / pointer-element twin of the typed keyed read
     // (fam 52 / 53), same enablers.
     (
-        "___torajs_arr_typed_nonint_any_slow",
+        StandIn::__torajs_arr_typed_nonint_any_slow,
         &NAMED_PROP_WRITERS,
         56,
     ),
@@ -114,7 +116,7 @@ pub(super) const SYMBOL_STUBS: [(&str, &[&str], u32); 37] = [
     // verbatim): only the any lane's store and the descriptor define
     // put a value there; numeric form never calls the seam.
     (
-        "___torajs_regex_last_index_boxed_num",
+        StandIn::__torajs_regex_last_index_boxed_num,
         &[
             "___torajs_regex_last_index_store_boxed",
             "___torajs_regex_last_index_define",
@@ -124,7 +126,7 @@ pub(super) const SYMBOL_STUBS: [(&str, &[&str], u32); 37] = [
     // `shift` on a non-writable length that is not frozen: the flag's
     // one writer outside a freeze is the descriptor define.
     (
-        "___torajs_arr_shift_ro_length_slow",
+        StandIn::__torajs_arr_shift_ro_length_slow,
         &["___torajs_arr_flag_length_ro"],
         61,
     ),
@@ -132,7 +134,7 @@ pub(super) const SYMBOL_STUBS: [(&str, &[&str], u32); 37] = [
     // uncaught one's (fam 46) twin on the same guard: the exit sweep
     // that reaches it is live in every program that can reject.
     (
-        "___torajs_unhandled_error_render_slow",
+        StandIn::__torajs_unhandled_error_render_slow,
         &["___torajs_register_native_error"],
         62,
     ),
@@ -141,7 +143,7 @@ pub(super) const SYMBOL_STUBS: [(&str, &[&str], u32); 37] = [
     // (the compiler roots the mark entry for one) or a handler's any
     // twin hands the settle an object.
     (
-        "___torajs_promise_settle_thenable_slow",
+        StandIn::__torajs_promise_settle_thenable_slow,
         &[
             "___torajs_promise_obj_return_mark",
             "___torajs_then_twin_run",
@@ -151,7 +153,7 @@ pub(super) const SYMBOL_STUBS: [(&str, &[&str], u32); 37] = [
     // `in` along a re-parented struct's user link: only the flag's one
     // writer makes a struct cell carry one.
     (
-        "___torajs_struct_lacks_in_user_proto_slow",
+        StandIn::__torajs_struct_lacks_in_user_proto_slow,
         &["___torajs_struct_user_proto_raise"],
         64,
     ),
@@ -160,7 +162,7 @@ pub(super) const SYMBOL_STUBS: [(&str, &[&str], u32); 37] = [
     // expando bit (set only once a props bag exists, and only the
     // attach entry gives an instance one).
     (
-        "___torajs_anyv_json_stringify_exotic_obj",
+        StandIn::__torajs_anyv_json_stringify_exotic_obj,
         &[
             "___torajs_obj_flag_exotic_field",
             "___torajs_obj_props_attach",
@@ -176,7 +178,7 @@ pub(super) const SYMBOL_STUBS: [(&str, &[&str], u32); 37] = [
     // subject of its own: a longer subject table grows the reject
     // pad that every program links.
     (
-        "___torajs_dynobj_define_from_desc_forward",
+        StandIn::__torajs_dynobj_define_from_desc_forward,
         &PROXY_MAKERS,
         66,
     ),
@@ -185,26 +187,34 @@ pub(super) const SYMBOL_STUBS: [(&str, &[&str], u32); 37] = [
     // §10.5.6 from the dynobj define, the value drop's Proxy arm), and
     // nothing in torajs-anyvalue calls by name, so the stub reaches
     // every call. Same enablers and the same pad as the forward above.
-    ("___torajs_proxy_get_prototype_of", &PROXY_MAKERS, 66),
-    ("___torajs_proxy_set_prototype_of", &PROXY_MAKERS, 66),
-    ("___torajs_proxy_is_extensible", &PROXY_MAKERS, 66),
-    ("___torajs_proxy_define_from_flags", &PROXY_MAKERS, 66),
-    ("___torajs_proxy_drop", &PROXY_MAKERS, 66),
-    ("___torajs_proxy_get_own_descriptor", &PROXY_MAKERS, 66),
+    (StandIn::__torajs_proxy_get_prototype_of, &PROXY_MAKERS, 66),
+    (StandIn::__torajs_proxy_set_prototype_of, &PROXY_MAKERS, 66),
+    (StandIn::__torajs_proxy_is_extensible, &PROXY_MAKERS, 66),
+    (StandIn::__torajs_proxy_define_from_flags, &PROXY_MAKERS, 66),
+    (StandIn::__torajs_proxy_drop, &PROXY_MAKERS, 66),
+    (
+        StandIn::__torajs_proxy_get_own_descriptor,
+        &PROXY_MAKERS,
+        66,
+    ),
     // the any lane's own Proxy branches, each behind a seam of
     // torajs-dispatch (`torajs-anyvalue/src/proxy_seam.rs`)
-    ("___torajs_proxy_set_slow", &PROXY_MAKERS, 66),
-    ("___torajs_proxy_has_slow", &PROXY_MAKERS, 66),
-    ("___torajs_proxy_delete_slow", &PROXY_MAKERS, 66),
-    ("___torajs_proxy_own_descriptor_slow", &PROXY_MAKERS, 66),
-    ("___torajs_proxy_create_data_slow", &PROXY_MAKERS, 66),
-    ("___torajs_proxy_receiver_set_slow", &PROXY_MAKERS, 66),
+    (StandIn::__torajs_proxy_set_slow, &PROXY_MAKERS, 66),
+    (StandIn::__torajs_proxy_has_slow, &PROXY_MAKERS, 66),
+    (StandIn::__torajs_proxy_delete_slow, &PROXY_MAKERS, 66),
+    (
+        StandIn::__torajs_proxy_own_descriptor_slow,
+        &PROXY_MAKERS,
+        66,
+    ),
+    (StandIn::__torajs_proxy_create_data_slow, &PROXY_MAKERS, 66),
+    (StandIn::__torajs_proxy_receiver_set_slow, &PROXY_MAKERS, 66),
     // a box's release past its Copy test, the one road to the payload
     // releases and the collector's buffer: only the heap and `any`
     // alloc entries and the retype make a box that is not Copy, so a
     // program whose boxes are all Copy links neither.
     (
-        "___torajs_capture_box_release_held",
+        StandIn::__torajs_capture_box_release_held,
         &[
             "___torajs_capture_box_alloc",
             "___torajs_capture_box_alloc_any",
@@ -219,12 +229,12 @@ pub(super) const SYMBOL_STUBS: [(&str, &[&str], u32); 37] = [
     // body. Neither caller checks for a pending throw, so both land on
     // the trap pad; id 68 is named only in its line.
     (
-        "___torajs_regex_walk_parked",
+        StandIn::__torajs_regex_walk_parked,
         &["___torajs_regex_compile_inplace"],
         68,
     ),
     (
-        "___torajs_regex_walk_release_parked",
+        StandIn::__torajs_regex_walk_release_parked,
         &["___torajs_regex_compile_inplace"],
         68,
     ),
@@ -252,7 +262,7 @@ const NAMED_PROP_WRITERS: [&str; 4] = [
 /// every road through its kernel, and with the guard dead 0 is the
 /// exact answer. (shadowed seam, entries whose text liveness
 /// un-assumes the stub)
-pub(super) const ZERO_STUBS: [(&str, &[&str]); 1] = [
+pub(super) const ZERO_STUBS: [(StandIn, &[&str]); 1] = [
     // the thenable probe on a combinator's result: any combinator entry
     // but `Promise.all`'s proved one, which stands on the `then` closure
     // proof, can settle a value that has a `then`. Every one of the
@@ -262,7 +272,7 @@ pub(super) const ZERO_STUBS: [(&str, &[&str]); 1] = [
     // that one name stands for all eleven, and every `tr build` pays the
     // judgment for one guard name instead of eleven.
     (
-        "___torajs_combinator_result_thenable_slow",
+        StandIn::__torajs_combinator_result_thenable_slow,
         &["___torajs_anyv_promise_resolve"],
     ),
 ];

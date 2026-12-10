@@ -4,7 +4,8 @@
 
 use torajs_codegen::frame::FrameLayout;
 use torajs_codegen::isa::X86_64;
-use torajs_codegen::reloc::Reloc;
+use torajs_link::symbol::Symbol;
+use torajs_link::symbol::lt::Reloc;
 use torajs_x86::Gpr::{Rbp, Rsp};
 use torajs_x86::{
     Insn, Mem, add_ri, call_rel32, jmp_rel32, mov_mi32, mov_rr, pop_r, push_r, ret, sub_ri,
@@ -17,7 +18,7 @@ pub(crate) fn put(bytes: &mut Vec<u8>, insn: Insn) {
 }
 
 /// `insn`, a `call rel32` or `jmp rel32`, to `target`.
-pub(crate) fn put_to(bytes: &mut Vec<u8>, relocs: &mut Vec<Reloc>, insn: Insn, target: &str) {
+pub(crate) fn put_to(bytes: &mut Vec<u8>, relocs: &mut Vec<Reloc>, insn: Insn, target: &Symbol) {
     let field = bytes.len() + usize::from(insn.rel32_at().expect("a rel32 field"));
     relocs.push(call_to(field, target));
     put(bytes, insn);
@@ -47,7 +48,7 @@ impl Glue for X86_64 {
     /// any other target's, so a result never reads back as the
     /// sentinel; and this target's facts say `fp_default_nan: false`,
     /// so no pass takes a NaN result to be the one default NaN.
-    fn entry_wrapper(callees: &[String]) -> Code {
+    fn entry_wrapper(callees: &[Symbol]) -> Code {
         let mut bytes = Vec::with_capacity(6 + 5 * callees.len());
         let mut relocs = Vec::with_capacity(callees.len());
         put(&mut bytes, push_r(Rbp));
@@ -61,7 +62,7 @@ impl Glue for X86_64 {
     }
 
     /// `jmp <target>`.
-    fn tail_jump(target: String) -> Code {
+    fn tail_jump(target: Symbol) -> Code {
         let (mut bytes, mut relocs) = (Vec::with_capacity(5), Vec::with_capacity(1));
         put_to(&mut bytes, &mut relocs, jmp_rel32(), &target);
         (bytes, relocs)
@@ -82,7 +83,7 @@ impl Glue for X86_64 {
     /// The stub is entered with rsp 8 past a 16-byte boundary, so the
     /// pad is too; the seventh slot, `[rsp]`, is one the pad never
     /// reads.
-    fn reject_stub(fam: u32, pad: &str) -> Code {
+    fn reject_stub(fam: u32, pad: &Symbol) -> Code {
         let fam = i32::try_from(fam).expect("a family id fits an imm32");
         let (mut bytes, mut relocs) = (Vec::with_capacity(23), Vec::with_capacity(1));
         put(&mut bytes, sub_ri(Rsp, REJECT_CARVE));
@@ -106,7 +107,7 @@ impl Glue for X86_64 {
 
 #[cfg(test)]
 mod tests {
-    use torajs_codegen::reloc::{CallTarget, RelocKind};
+    use torajs_link::symbol::lt::{CallTarget, RelocKind};
     use torajs_x86::Gpr::Rax;
     use torajs_x86::xor32_rr;
 
@@ -117,7 +118,7 @@ mod tests {
             .map(|r| match &r.kind {
                 RelocKind::CallSite {
                     target: CallTarget::Extern(n),
-                } => (r.byte_offset, n.as_str()),
+                } => (r.byte_offset, n.spelled()),
                 k => panic!("the glue only calls by name, not {k:?}"),
             })
             .collect()
@@ -127,7 +128,10 @@ mod tests {
     // assembles the listed text into
     #[test]
     fn the_entry_calls_each_callee_in_a_frame() {
-        let (bytes, relocs) = X86_64::entry_wrapper(&["a".into(), "b".into()]);
+        let (bytes, relocs) = X86_64::entry_wrapper(&[
+            torajs_link::symbol::c_symbol::<torajs_link::format::Elf64>("a"),
+            torajs_link::symbol::c_symbol::<torajs_link::format::Elf64>("b"),
+        ]);
         #[rustfmt::skip]
         let want = [
             0x55,                                // push rbp
@@ -139,21 +143,30 @@ mod tests {
         ];
         assert_eq!(bytes, want);
         assert_eq!(calls(&relocs), [(5, "a"), (10, "b")]);
-        let (plain, relocs) = X86_64::entry_wrapper(&["b".into()]);
+        let (plain, relocs) = X86_64::entry_wrapper(&[torajs_link::symbol::c_symbol::<
+            torajs_link::format::Elf64,
+        >("b")]);
         assert_eq!(plain.len(), want.len() - 5);
         assert_eq!(calls(&relocs), [(5, "b")]);
     }
 
     #[test]
     fn a_tail_jump_is_one_jmp_rel32() {
-        let (bytes, relocs) = X86_64::tail_jump("__torajs_free".into());
+        let (bytes, relocs) = X86_64::tail_jump(torajs_link::symbol::c_symbol::<
+            torajs_link::format::Elf64,
+        >("__torajs_free"));
         assert_eq!(bytes, [0xE9, 0xFC, 0xFF, 0xFF, 0xFF]);
         assert_eq!(calls(&relocs), [(1, "__torajs_free")]);
     }
 
     #[test]
     fn a_reject_stub_passes_its_family_in_the_eighth_slot() {
-        let (bytes, relocs) = X86_64::reject_stub(65, "__torajs_dispatch_stub_reject");
+        let (bytes, relocs) = X86_64::reject_stub(
+            65,
+            &torajs_link::symbol::c_symbol::<torajs_link::format::Elf64>(
+                "__torajs_dispatch_stub_reject",
+            ),
+        );
         #[rustfmt::skip]
         let want = [
             0x48, 0x83, 0xEC, 0x18,                         // sub rsp, 24

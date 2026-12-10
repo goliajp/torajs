@@ -7,9 +7,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use torajs_codegen::CompiledFunction;
+use crate::symbol::lt::CompiledFunction;
+use crate::symbol::lt::{CallTarget, RelocKind};
 use torajs_codegen::id_hash::HashSet;
-use torajs_codegen::reloc::{CallTarget, RelocKind};
 pub(crate) use torajs_rtimage::archive_undef::member_undef_extern_names;
 
 use torajs_rtimage::image::{Image, ImageError};
@@ -290,11 +290,11 @@ pub(crate) fn reloc_target_name(kind: &RelocKind) -> Option<&str> {
         } => None,
         RelocKind::CallSite {
             target: CallTarget::Extern(name),
-        } => Some(name.as_str()),
+        } => Some(name.spelled()),
         RelocKind::Page21 { target_sym }
         | RelocKind::PageOff12 { target_sym }
         | RelocKind::Pc32 { target_sym }
-        | RelocKind::AbsPtr64 { target_sym } => Some(target_sym.as_str()),
+        | RelocKind::AbsPtr64 { target_sym } => Some(target_sym.spelled()),
     }
 }
 
@@ -521,9 +521,9 @@ mod tests {
 
     // ---- S7-C2 tests: compute_required_members worklist closure ----
 
-    use torajs_codegen::CompiledFunction;
+    use crate::symbol::lt::CompiledFunction;
+    use crate::symbol::lt::{CallTarget, Reloc, RelocKind};
     use torajs_codegen::frame::FrameLayout;
-    use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
 
     /// Aarch64 `BL #0` placeholder — the displacement bytes are
     /// patched later by the resolver; the 0x94 high byte is what
@@ -545,13 +545,13 @@ mod tests {
             relocs.push(Reloc {
                 byte_offset,
                 kind: RelocKind::CallSite {
-                    target: CallTarget::Extern((*ext).into()),
+                    target: CallTarget::Extern(crate::symbol::test_symbol(ext)),
                 },
             });
         }
         bytes.extend_from_slice(&RET_BYTES);
         CompiledFunction {
-            name: name.into(),
+            name: crate::symbol::test_function(name),
             bytes,
             relocs,
             frame: FrameLayout::leaf_no_spill(),
@@ -563,7 +563,7 @@ mod tests {
     /// — leaf function.
     fn fn_leaf(name: &str) -> CompiledFunction {
         CompiledFunction {
-            name: name.into(),
+            name: crate::symbol::test_function(name),
             bytes: RET_BYTES.to_vec(),
             relocs: Vec::new(),
             frame: FrameLayout::leaf_no_spill(),
@@ -574,7 +574,7 @@ mod tests {
     /// Wrap an arbitrary list of `CompiledFunction`s into a `.o`
     /// then into a single-member `.a`.
     fn wrap_cfs_in_archive(member_name: &str, cfs: &[CompiledFunction]) -> Vec<u8> {
-        let obj_bytes = torajs_obj::write_object(cfs);
+        let obj_bytes = crate::symbol::write_test_object(cfs);
         build_short_name_archive(member_name, &obj_bytes)
     }
 
@@ -755,7 +755,7 @@ mod tests {
     #[test]
     fn parse_member_undef_externs_round_trips() {
         let caller = fn_with_extern_calls("_caller", &["_a", "_b"]);
-        let obj = torajs_obj::write_object(std::slice::from_ref(&caller));
+        let obj = crate::symbol::write_test_object(std::slice::from_ref(&caller));
         let archive = build_short_name_archive("m.o", &obj);
         let members = parse_archive(&archive).unwrap();
         assert_eq!(members.len(), 1);

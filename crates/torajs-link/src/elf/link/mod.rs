@@ -118,7 +118,7 @@ pub fn link_elf(mut cfg: LinkConfig<Elf64>) -> Result<Vec<u8>, ElfLinkError> {
     }
     let cfg = &cfg;
     let user = user::UserNames::collect(cfg, &cfg.funcs);
-    let live = reach::reach(&cfg.entry, &cfg.funcs, &pool, &user)?;
+    let live = reach::reach(cfg.entry.spelled(), &cfg.funcs, &pool, &user)?;
     let layout = layout::place(cfg, &pool, &live);
     if std::env::var_os("TORAJS_ELF_LINK_DIAG").is_some() {
         layout::dump(&pool, &live, &layout);
@@ -131,7 +131,7 @@ pub fn link_elf(mut cfg: LinkConfig<Elf64>) -> Result<Vec<u8>, ElfLinkError> {
 
     let entry = syms
         .vaddr(&cfg.entry)
-        .ok_or_else(|| ElfLinkError::Unresolved(vec![cfg.entry.clone()]))?;
+        .ok_or_else(|| ElfLinkError::Unresolved(vec![cfg.entry.to_string()]))?;
     let start_vaddr = layout.text_vaddr + layout.start_off;
     let start = start::start_bytes(
         machine,

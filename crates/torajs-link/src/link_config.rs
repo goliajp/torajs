@@ -1,10 +1,15 @@
 //! The link configuration every executable format reads, and the
 //! format-independent entry types it carries.
 
-use torajs_codegen::CompiledFunction;
+use crate::symbol::lt::CompiledFunction;
 use torajs_codegen::frame::FrameLayout;
 
 use crate::format::ObjectFormat;
+use crate::symbol::Symbol;
+
+/// A compiled function as the link takes it: its name a definition,
+/// its reloc targets symbols.
+pub type LinkFn = CompiledFunction;
 use crate::resolve::SymTable;
 use torajs_target::Isa;
 
@@ -39,12 +44,12 @@ pub struct LinkConfig<F> {
     pub format: F,
     /// Compiled functions in `FuncId` order — `funcs[i]`
     /// corresponds to `FuncId(i)`.
-    pub funcs: Vec<CompiledFunction>,
+    pub funcs: Vec<LinkFn>,
     /// The loops of the user functions that have any, held apart from
     /// `funcs`, which the elision clones every round.
     pub user_loops: std::sync::Arc<UserLoops>,
     /// Entry-point symbol name. Must match one of `funcs[i].name`.
-    pub entry: String,
+    pub entry: Symbol,
     /// Names the caller placed itself, for the linker's resolve pass:
     /// none of them pulls a runtime member or binds a dylib import.
     /// Empty for self-contained binaries.
@@ -89,7 +94,7 @@ pub struct LinkConfig<F> {
     pub data_globals: Vec<UserDataGlobalEntry>,
     /// SD-4c-prereq+e7 / r506 — `__vtable_<C>` tables emitted as
     /// `[N x i64]` rodata sharing `__TEXT,__cstring` with `strings`.
-    /// `slot_syms[i] = Some("__torajs_fn_<fid>")` writes
+    /// `slot_fids[i] = Some("__torajs_fn_<fid>")` writes
     /// `vaddr-of-fn - table-vaddr` (relative, no fixup); `None` → 0.
     pub vtable_globals: Vec<UserVtableEntry>,
     /// SD-4c-prereq+e8 — per-class `child_offsets` for the cycle

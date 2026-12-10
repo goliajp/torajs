@@ -199,7 +199,10 @@ fn link_merged<'c>(
                 )),
         );
     }
-    let addrs = names.iter().map(|n| effective_sym_table.vaddr(n)).collect();
+    let addrs = names
+        .iter()
+        .map(|n| effective_sym_table.image_vaddr(crate::symbol::ImageName::read(n)))
+        .collect();
     if release == Release::AtExit {
         std::mem::forget(effective_sym_table);
         std::mem::forget((merged, cache, layout, resolved, member_syms, link_defined));
@@ -335,10 +338,10 @@ mod tests {
     use crate::format::MachO;
     use crate::macho::read::archive::{AR_HEADER_SIZE, AR_MAGIC};
     use crate::resolve::SymTable;
-    use torajs_codegen::CompiledFunction;
+    use crate::symbol::lt::CompiledFunction;
+    use crate::symbol::lt::{CallTarget, Reloc, RelocKind};
     use torajs_codegen::frame::FrameLayout;
     use torajs_codegen::isa::Arm64;
-    use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
     use torajs_core::ssa::{
         BinOp, Block, BlockId, Function, Inst, InstKind, Operand, Terminator, Type, ValueId,
         ValueInfo,
@@ -420,12 +423,12 @@ mod tests {
         bytes.extend_from_slice(&ldp_x29_x30_post);
         bytes.extend_from_slice(&ret_bytes);
         CompiledFunction {
-            name: name.into(),
+            name: crate::symbol::test_function(name),
             bytes,
             relocs: vec![Reloc {
                 byte_offset: 4,
                 kind: RelocKind::CallSite {
-                    target: CallTarget::Extern(extern_name.into()),
+                    target: CallTarget::Extern(crate::symbol::test_symbol(extern_name)),
                 },
             }],
             frame: FrameLayout::leaf_no_spill(),
@@ -439,12 +442,12 @@ mod tests {
     #[test]
     fn empty_archives_byte_equal_to_baseline() {
         use crate::macho::write::exec_baseline::link_to_exec;
-        let main_fn = Arm64::compile_function(&make_ret_const_fn("_main", 42));
+        let main_fn = crate::symbol::compile_test_function(&make_ret_const_fn("_main", 42));
         let cfg = LinkConfig {
             format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![main_fn],
-            entry: "_main".into(),
+            entry: crate::symbol::test_symbol("_main"),
             sym_table: SymTable::new(),
             codesign_ident: "tora".into(),
             dead_strip: false,
@@ -497,7 +500,7 @@ mod tests {
             format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![main_cf],
-            entry: "_main".into(),
+            entry: crate::symbol::test_symbol("_main"),
             sym_table: SymTable::new(),
             codesign_ident: "tora".into(),
             dead_strip: false,
@@ -568,7 +571,7 @@ mod tests {
         let foo_cf = fn_calls_extern_then_returns("_foo", "_bar");
         let archive_a = build_short_name_archive(
             "a.o",
-            &torajs_obj::write_object(std::slice::from_ref(&foo_cf)),
+            &crate::symbol::write_test_object(std::slice::from_ref(&foo_cf)),
         );
 
         // _main: canonical AAPCS64 non-leaf wrapping `bl _foo`.
@@ -578,7 +581,7 @@ mod tests {
             format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![main_cf],
-            entry: "_main".into(),
+            entry: crate::symbol::test_symbol("_main"),
             sym_table: SymTable::new(),
             codesign_ident: "tora".into(),
             dead_strip: false,
@@ -652,7 +655,7 @@ mod tests {
             format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![main_cf.clone()],
-            entry: "_main".into(),
+            entry: crate::symbol::test_symbol("_main"),
             sym_table: SymTable::new(),
             codesign_ident: "tora".into(),
             dead_strip: false,
@@ -675,13 +678,13 @@ mod tests {
         let fake_malloc_vaddr = MachO::IMAGE_BASE
             + u64::from(probe_layout.text_file_offset)
             + (main_cf.bytes.len() as u64 - 4);
-        sym_table.insert("_malloc".into(), fake_malloc_vaddr);
+        sym_table.test_define("_malloc", fake_malloc_vaddr);
 
         let cfg = LinkConfig {
             format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![main_cf.clone()],
-            entry: "_main".into(),
+            entry: crate::symbol::test_symbol("_main"),
             sym_table: SymTable::new(),
             codesign_ident: "tora".into(),
             dead_strip: false,
@@ -801,7 +804,7 @@ mod tests {
             format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![main_cf.clone()],
-            entry: "_main".into(),
+            entry: crate::symbol::test_symbol("_main"),
             sym_table: SymTable::new(),
             codesign_ident: "tora".into(),
             dead_strip: false,
@@ -868,19 +871,19 @@ mod tests {
         bytes.extend_from_slice(&ldp_post); // 12
         bytes.extend_from_slice(&ret_bytes); // 16
         let main_cf = CompiledFunction {
-            name: "_main".into(),
+            name: crate::symbol::test_function("_main"),
             bytes,
             relocs: vec![
                 Reloc {
                     byte_offset: 4,
                     kind: RelocKind::CallSite {
-                        target: CallTarget::Extern("_foo".into()),
+                        target: CallTarget::Extern(crate::symbol::test_symbol("_foo")),
                     },
                 },
                 Reloc {
                     byte_offset: 8,
                     kind: RelocKind::CallSite {
-                        target: CallTarget::Extern("_malloc".into()),
+                        target: CallTarget::Extern(crate::symbol::test_symbol("_malloc")),
                     },
                 },
             ],
@@ -897,7 +900,7 @@ mod tests {
             format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![main_cf],
-            entry: "_main".into(),
+            entry: crate::symbol::test_symbol("_main"),
             sym_table: SymTable::new(),
             codesign_ident: "tora".into(),
             dead_strip: false,
@@ -947,7 +950,7 @@ mod tests {
             format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![main_cf],
-            entry: "_main".into(),
+            entry: crate::symbol::test_symbol("_main"),
             sym_table: SymTable::new(),
             codesign_ident: "tora".into(),
             dead_strip: false,

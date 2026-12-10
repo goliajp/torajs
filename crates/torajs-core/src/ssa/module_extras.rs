@@ -129,11 +129,6 @@ impl StringLiteral {
 /// name begins with `.`.
 pub const LOCAL_LABEL_PREFIX: &str = ".L";
 
-/// The function named `name` is a local label.
-pub fn is_local_label(name: &str) -> bool {
-    name.starts_with(LOCAL_LABEL_PREFIX)
-}
-
 /// The class name of the one row set that is no class's: the
 /// `.then` / `.catch` handler twin table, which the link names after
 /// the runtime's `__torajs_then_twins` rather than `__vtable_<name>`.

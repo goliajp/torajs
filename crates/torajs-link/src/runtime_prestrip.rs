@@ -38,7 +38,7 @@ use crate::dead_strip_reach_encode_edges::encode_member_edges;
 use crate::dead_strip_repack::strip_member;
 use crate::dead_strip_rewrite::{DeadRowPlacement, SectHdr, scan_load_commands};
 use crate::exec_user_entries::UserDataGlobalEntry;
-use crate::rtlinked_build::{PROGRAM_ONLY_TABLES, USER_TABLE_NAMES, link_cfg, root_fn};
+use crate::rtlinked_build::{PROGRAM_ONLY_TABLES, USER_TABLES, link_cfg, root_fn};
 use crate::runtime_prestrip_pack::pack_member;
 
 /// Why the stripped image could not be built.
@@ -67,7 +67,7 @@ pub fn prestrip_image(image: &[u8]) -> Result<Vec<u8>, PrestripError> {
         .collect();
     // a program may lay out its own then-twins table or link the
     // runtime's default, so only the tables it always defines count
-    let tables = &USER_TABLE_NAMES[..PROGRAM_ONLY_TABLES];
+    let tables = &USER_TABLES[..PROGRAM_ONLY_TABLES];
     let mut cfg = link_cfg(&[], root_fn(&roots), tables);
     let mut cache = ReachCache::default();
     // A name nothing defines (no archive member, no dylib the linker
@@ -80,7 +80,9 @@ pub fn prestrip_image(image: &[u8]) -> Result<Vec<u8>, PrestripError> {
             Err(ArchiveLinkError::UnresolvedExterns { names }) if !names.is_empty() => {
                 cfg.data_globals
                     .extend(names.into_iter().map(|sym| UserDataGlobalEntry {
-                        sym,
+                        sym: crate::symbol::Definition::placeholder(
+                            crate::symbol::ImageName::read(&sym),
+                        ),
                         size: 8,
                         align_log2: 3,
                     }));

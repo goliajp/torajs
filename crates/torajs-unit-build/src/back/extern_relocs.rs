@@ -5,19 +5,19 @@
 //! `target_sym = "__torajs_fn_<fid>"` point at an extern get the
 //! same treatment — FnAddr of an extern becomes an external sym ref.
 
-use torajs_codegen::reloc::{CallTarget, CodeRef, RelocKind};
+use torajs_codegen::reloc::CodeRef;
 use torajs_core::ssa::{FuncId, GlobalTarget};
 use torajs_link::format::{MachO, ObjectFormat};
+use torajs_link::link_config::LinkFn;
+use torajs_link::symbol::lt::{CallTarget, RelocKind};
+use torajs_link::symbol::{ProgramName, program_data_reference, program_symbol};
 
 use crate::emit_names::is_legacy_runtime_literal;
 
 use super::units::Slot;
 
 /// Spell generated addresses once placement has identified external functions.
-pub(super) fn lower_body_relocs<F: ObjectFormat>(
-    compiled: &mut [torajs_codegen::CompiledFunction],
-    slots: &mut [Slot<'_>],
-) {
+pub(super) fn lower_body_relocs<F: ObjectFormat>(compiled: &mut [LinkFn], slots: &mut [Slot<'_>]) {
     for i in 0..slots.len() {
         let Slot::Body(relocs) = &mut slots[i] else {
             continue;
@@ -52,7 +52,34 @@ pub(super) fn lower_body_relocs<F: ObjectFormat>(
                     {
                         return F::c_symbol(c_name);
                     }
-                    target.legacy_name().into_owned()
+                    let name = match &target {
+                        CodeRef::FnAddr(id) | CodeRef::Global(GlobalTarget::FnAddr(id)) => {
+                            ProgramName::FnAddr(id.0)
+                        }
+                        CodeRef::BoxedEntry(id) | CodeRef::Global(GlobalTarget::BoxedEntry(id)) => {
+                            ProgramName::BoxedEntry(id.0)
+                        }
+                        CodeRef::Str(id) => ProgramName::StrDyn(id.0),
+                        CodeRef::StaticStr(id) => ProgramName::StrLit(id.0),
+                        CodeRef::Global(GlobalTarget::Vtable(class)) => ProgramName::Vtable(class),
+                        CodeRef::Global(GlobalTarget::FrameDesc(id)) => ProgramName::FrameDesc(*id),
+                        CodeRef::Global(GlobalTarget::ThenTwins) => ProgramName::ThenTwins,
+                        CodeRef::Global(GlobalTarget::BakedRegex(id)) => {
+                            ProgramName::BakedRegex(*id)
+                        }
+                        CodeRef::Global(GlobalTarget::RegexImage(id)) => {
+                            ProgramName::RegexImage(*id)
+                        }
+                        CodeRef::Global(
+                            data @ (GlobalTarget::Data(_) | GlobalTarget::FnCell { .. }),
+                        ) => {
+                            return program_data_reference(data);
+                        }
+                        CodeRef::Helper(_) | CodeRef::Global(GlobalTarget::Runtime(_)) => {
+                            unreachable!("spelled above")
+                        }
+                    };
+                    program_symbol(name).symbol().clone()
                 })
             })
             .collect();
@@ -65,7 +92,7 @@ pub(super) fn lower_body_relocs<F: ObjectFormat>(
 /// of a stale fn_vaddrs slot. A call to a bound virtual declaration is
 /// first pointed at its body ([`bind_vd_calls`]).
 pub(super) fn rewrite_extern_relocs<F: ObjectFormat>(
-    compiled: &mut [torajs_codegen::CompiledFunction],
+    compiled: &mut [LinkFn],
     slots: &[Slot<'_>],
     vd_binds: &[(FuncId, FuncId)],
 ) {
@@ -78,7 +105,7 @@ pub(super) fn rewrite_extern_relocs<F: ObjectFormat>(
                 && let Slot::External { c_name } = &slots[fid.0 as usize]
             {
                 r.kind = RelocKind::CallSite {
-                    target: CallTarget::Extern([F::SYMBOL_PREFIX, c_name].concat()),
+                    target: CallTarget::Extern(F::c_symbol(c_name)),
                 };
             }
         }
@@ -90,7 +117,7 @@ pub(super) fn rewrite_extern_relocs<F: ObjectFormat>(
 /// declaration, which releases no stack argument, so it carries no
 /// addend and enters the body at its first byte: the C entry in front
 /// of a body that releases its own.
-fn bind_vd_calls(compiled: &mut [torajs_codegen::CompiledFunction], binds: &[(FuncId, FuncId)]) {
+fn bind_vd_calls(compiled: &mut [LinkFn], binds: &[(FuncId, FuncId)]) {
     if binds.is_empty() {
         return;
     }

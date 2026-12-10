@@ -25,8 +25,8 @@
 //! may carry an addend: its imm26 holds it in words, and the branch
 //! goes to `S + A` ([`branch26_addend`]), as `R_AARCH64_CALL26` reads.
 
-use torajs_codegen::CompiledFunction;
-use torajs_codegen::reloc::RelocKind;
+use crate::symbol::lt::CompiledFunction;
+use crate::symbol::lt::RelocKind;
 
 mod elide;
 
@@ -329,7 +329,7 @@ mod tests {
     #[test]
     fn a_call_site_branches_its_imm26_past_the_target() {
         let call = RelocKind::CallSite {
-            target: torajs_codegen::reloc::CallTarget::Extern("_t".into()),
+            target: crate::symbol::lt::CallTarget::Extern(crate::symbol::test_symbol("_t")),
         };
         let site = |imm26: u32| {
             let mut bytes = (0x9400_0000u32 | imm26).to_le_bytes().to_vec();
@@ -429,7 +429,7 @@ mod tests {
     #[should_panic(expected = "out of reach")]
     fn a_call_site_whose_addend_carries_it_out_of_reach_panics() {
         let call = RelocKind::CallSite {
-            target: torajs_codegen::reloc::CallTarget::Extern("_t".into()),
+            target: crate::symbol::lt::CallTarget::Extern(crate::symbol::test_symbol("_t")),
         };
         let mut bytes = (0x9400_0000u32 | 4).to_le_bytes().to_vec();
         patch_reloc_site(&mut bytes, 0, 0, &call, (1 << 27) - 4);
@@ -440,7 +440,7 @@ mod tests {
     #[test]
     fn a_call_site_whose_addend_brings_it_back_in_reach_patches() {
         let call = RelocKind::CallSite {
-            target: torajs_codegen::reloc::CallTarget::Extern("_t".into()),
+            target: crate::symbol::lt::CallTarget::Extern(crate::symbol::test_symbol("_t")),
         };
         let mut bytes = (0x9400_0000u32 | BRANCH26_MASK).to_le_bytes().to_vec();
         patch_reloc_site(&mut bytes, 0, 0, &call, 1 << 27);
@@ -451,7 +451,7 @@ mod tests {
     #[should_panic(expected = "out of ADRP reach")]
     fn a_page21_site_out_of_reach_panics() {
         let page = RelocKind::Page21 {
-            target_sym: "_t".into(),
+            target_sym: crate::symbol::test_symbol("_t"),
         };
         let mut bytes = 0x9000_0000u32.to_le_bytes().to_vec();
         patch_reloc_site(&mut bytes, 0, 0x1000, &page, 0x1000 + (1 << 32));

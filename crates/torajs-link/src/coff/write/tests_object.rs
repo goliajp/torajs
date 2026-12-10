@@ -11,17 +11,32 @@ use crate::coff::read::object::CoffMemberObj;
 fn object(n: u32) -> Vec<u8> {
     let mut o = Object::default();
     let s = o.section(".rdata", RDATA, 4, vec![0; n as usize + 4]);
-    o.define("r", s, 0, false, false);
+    o.define(
+        crate::symbol::RowName::Ours(&crate::symbol::test_symbol("r")),
+        s,
+        0,
+        false,
+        false,
+    );
     for k in 0..n {
         let to = if k % 3 == 2 {
-            Target::Name("far".into())
+            Target::named(crate::symbol::RowName::Ours(&crate::symbol::test_symbol(
+                "far",
+            )))
         } else {
             Target::Row(0)
         };
         o.reloc(s, k, IMAGE_REL_AMD64_ADDR32NB, to);
     }
     let t = o.section(".text", RDATA, 16, vec![0; 8]);
-    o.reloc(t, 4, IMAGE_REL_AMD64_REL32, Target::Name("far".into()));
+    o.reloc(
+        t,
+        4,
+        IMAGE_REL_AMD64_REL32,
+        Target::named(crate::symbol::RowName::Ours(&crate::symbol::test_symbol(
+            "far",
+        ))),
+    );
     o.bytes()
 }
 

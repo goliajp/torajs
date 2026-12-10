@@ -278,9 +278,9 @@ pub fn collect_member_data_payloads(
 mod tests {
     use super::*;
     use crate::macho::read::archive::{AR_HEADER_SIZE, AR_MAGIC, parse_archive};
-    use torajs_codegen::CompiledFunction;
+    use crate::symbol::lt::CompiledFunction;
+    use crate::symbol::write_test_object as write_object;
     use torajs_codegen::frame::FrameLayout;
-    use torajs_obj::write_object;
 
     fn build_short_name_archive(name: &str, data: &[u8]) -> Vec<u8> {
         assert!(name.len() <= 16);
@@ -303,7 +303,7 @@ mod tests {
 
     fn fn_leaf(name: &str) -> CompiledFunction {
         CompiledFunction {
-            name: name.into(),
+            name: crate::symbol::test_function(name),
             bytes: vec![0xC0, 0x03, 0x5F, 0xD6],
             relocs: Vec::new(),
             frame: FrameLayout::leaf_no_spill(),

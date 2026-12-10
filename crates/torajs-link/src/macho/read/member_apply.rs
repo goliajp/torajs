@@ -232,7 +232,10 @@ impl Walk<'_, '_> {
             return Ok(false);
         }
         let name = self.sym_name(r)?;
-        let Some(&slot_vaddr) = self.got_slots.get(name) else {
+        let Some(slot_vaddr) = crate::resolve::SymLookup::image_vaddr(
+            self.got_slots,
+            crate::symbol::ImageName::read(name),
+        ) else {
             return Ok(false);
         };
         check_site(r, 4, text_size)?;
@@ -255,7 +258,10 @@ impl Walk<'_, '_> {
     /// table by name, then a local `N_SECT` row of the member.
     pub(crate) fn named_target(&self, r: &MemberRelocEntry) -> Result<u64, MemberRelocApplyError> {
         let name = self.sym_name(r)?;
-        if let Some(v) = self.sym_table.vaddr(name) {
+        if let Some(v) = self
+            .sym_table
+            .image_vaddr(crate::symbol::ImageName::read(name))
+        {
             return Ok(v);
         }
         resolve_local_nsect(
@@ -293,10 +299,10 @@ pub(crate) fn check_site(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use torajs_codegen::CompiledFunction;
+    use crate::symbol::lt::CompiledFunction;
+    use crate::symbol::lt::{CallTarget, Reloc, RelocKind};
+    use crate::symbol::write_test_object as write_object;
     use torajs_codegen::frame::FrameLayout;
-    use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
-    use torajs_obj::write_object;
 
     const BL_PLACEHOLDER: [u8; 4] = [0x00, 0x00, 0x00, 0x94];
     const RET_BYTES: [u8; 4] = [0xC0, 0x03, 0x5F, 0xD6];
@@ -326,12 +332,12 @@ mod tests {
         bytes.extend_from_slice(&BL_PLACEHOLDER);
         bytes.extend_from_slice(&RET_BYTES);
         CompiledFunction {
-            name: "_foo".into(),
+            name: crate::symbol::test_function("_foo"),
             bytes,
             relocs: vec![Reloc {
                 byte_offset: 0,
                 kind: RelocKind::CallSite {
-                    target: CallTarget::Extern("_bar".into()),
+                    target: CallTarget::Extern(crate::symbol::test_symbol("_bar")),
                 },
             }],
             frame: FrameLayout::leaf_no_spill(),
@@ -341,7 +347,7 @@ mod tests {
 
     fn fn_leaf(name: &str) -> CompiledFunction {
         CompiledFunction {
-            name: name.into(),
+            name: crate::symbol::test_function(name),
             bytes: RET_BYTES.to_vec(),
             relocs: Vec::new(),
             frame: FrameLayout::leaf_no_spill(),
@@ -360,7 +366,7 @@ mod tests {
         let archive = build_short_name_archive("a.o", &obj);
         let members = crate::macho::read::archive::parse_archive(&archive).unwrap();
         let mut sym_table = SymTable::new();
-        sym_table.insert("_bar".into(), 0x1_0000_8000);
+        sym_table.test_define("_bar", 0x1_0000_8000);
         let mut bytes = vec![0u8; 8];
         let err = apply_member_relocs(
             &mut bytes,
@@ -429,7 +435,7 @@ mod tests {
 
         let member_vaddr = 0x0000_0001_0000_4000u64;
         let mut sym_table = SymTable::new();
-        sym_table.insert("_bar".into(), 0x0000_0001_0000_5000u64);
+        sym_table.test_define("_bar", 0x0000_0001_0000_5000u64);
 
         apply_member_relocs(
             &mut bytes,

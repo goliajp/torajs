@@ -48,7 +48,7 @@ use crate::user_strings_layout::UserStringsLayout;
 pub struct FnNameTableEntryLayout {
     /// `__torajs_fn_<fid>` alias sym (resolves to the user fn's
     /// vaddr, `fn_vaddrs[fid]`).
-    pub fn_addr_sym: String,
+    pub fn_addr_sym: crate::symbol::Symbol,
     /// `__torajs_str_lit_<sid>` sym — the name's static Str CELL
     /// (header at +0, `len` at +8, payload at +16), registered by
     /// `apply_user_string_overrides`. The runtime reads the
@@ -56,7 +56,7 @@ pub struct FnNameTableEntryLayout {
     /// out as the immortal `.name` answer (rotation 560; the
     /// pre-560 row pointed at the payload alias, whose bytes carry
     /// no encoding).
-    pub name_ptr_sym: String,
+    pub name_ptr_sym: crate::symbol::Symbol,
     /// Code-point count of the name — informational; the runtime
     /// takes the length off the cell. Lives in the `name_len: u32`
     /// field (NOT a chain-fixup target).
@@ -70,7 +70,7 @@ pub struct FnNameTableEntryLayout {
     /// `name_ptr_sym`). `None` writes a literal NULL
     /// `src_ptr` slot with NO chain-fixup link value consumed and no
     /// rebase target emitted.
-    pub src_ptr_sym: Option<String>,
+    pub src_ptr_sym: Option<crate::symbol::Symbol>,
     /// ES `String.length` of the erased source; 0 when
     /// `src_ptr_sym` is `None`.
     pub src_len: u32,
@@ -263,9 +263,16 @@ pub fn apply_fn_name_table_overrides<F: ObjectFormat>(
     // the format's spelling of Rust's `extern "C" static
     // __torajs_fn_name_table`: the member reloc encoder consults the
     // table with the strtab key directly
-    sym_table.insert(F::c_symbol("__torajs_fn_name_table"), layout.table_vaddr);
-    sym_table.insert(
-        F::c_symbol("__torajs_fn_name_table_count"),
+    sym_table.define(
+        crate::resolve::Defined::Ours(&crate::symbol::stand_in::<F>(
+            crate::symbol::StandIn::__torajs_fn_name_table,
+        )),
+        layout.table_vaddr,
+    );
+    sym_table.define(
+        crate::resolve::Defined::Ours(&crate::symbol::stand_in::<F>(
+            crate::symbol::StandIn::__torajs_fn_name_table_count,
+        )),
         layout.count_vaddr,
     );
 }
@@ -279,13 +286,13 @@ pub fn apply_fn_name_table_overrides<F: ObjectFormat>(
 pub fn fn_name_table_extra_defined_syms<F: ObjectFormat>(
     fn_name_globals: &[crate::link_config::UserFnNameEntry],
     force_emit_globals: bool,
-) -> std::collections::BTreeSet<String> {
+) -> std::collections::BTreeSet<crate::symbol::Symbol> {
     let mut s = std::collections::BTreeSet::new();
     if !fn_name_globals.is_empty() || force_emit_globals {
         // the worklist closure compares against the strtab bytes
         // verbatim, so the names are the format's spelling
-        s.insert(F::c_symbol("__torajs_fn_name_table"));
-        s.insert(F::c_symbol("__torajs_fn_name_table_count"));
+        s.insert(crate::symbol::c_symbol::<F>("__torajs_fn_name_table"));
+        s.insert(crate::symbol::c_symbol::<F>("__torajs_fn_name_table_count"));
     }
     s
 }
@@ -395,16 +402,21 @@ pub fn fn_name_table_rebase_targets_from_layouts(
     }
     let mut sym_table = SymTable::new();
     for (fid, vaddr) in fn_vaddrs.iter().enumerate() {
-        sym_table.insert(format!("__torajs_fn_{fid}"), *vaddr);
+        sym_table.define(
+            crate::resolve::Defined::Ours(&crate::symbol::program_symbol(
+                crate::symbol::ProgramName::FnAddr(fid as u32),
+            )),
+            *vaddr,
+        );
     }
     for entry in &user_strings_layout.entries {
-        sym_table.insert(entry.sym.clone(), entry.vaddr);
+        sym_table.define(crate::resolve::Defined::Ours(&entry.sym), entry.vaddr);
         // A literal's `__torajs_str_dyn_<sid>` reader points at the
         // payload behind its Str header — the same alias
         // `apply_user_string_overrides` registers on the emit side.
         if let Some(alias) = &entry.payload_alias {
-            sym_table.insert(
-                alias.clone(),
+            sym_table.define(
+                crate::resolve::Defined::Ours(alias),
                 entry.vaddr + u64::from(crate::user_strings_layout::STR_HEADER_SIZE),
             );
         }
@@ -418,8 +430,8 @@ mod tests {
 
     fn entry(fid: u32, sid: u32, name_len: u32) -> FnNameTableEntryLayout {
         FnNameTableEntryLayout {
-            fn_addr_sym: format!("__torajs_fn_{fid}"),
-            name_ptr_sym: format!("__user_string_{sid}"),
+            fn_addr_sym: crate::symbol::test_symbol(&format!("__torajs_fn_{fid}")),
+            name_ptr_sym: crate::symbol::test_symbol(&format!("__user_string_{sid}")),
             name_len,
             arity: 0,
             src_ptr_sym: None,
@@ -479,7 +491,7 @@ mod tests {
         // consumes 2 link values and writes a literal 0 src_ptr; the
         // src row consumes 3.
         let mut with_src = entry(1, 1, 5);
-        with_src.src_ptr_sym = Some("__user_string_9".into());
+        with_src.src_ptr_sym = Some(crate::symbol::test_symbol("__user_string_9"));
         with_src.src_len = 21;
         let layout = compute_fn_name_table_layout(
             vec![entry(0, 0, 3), with_src],
@@ -505,7 +517,7 @@ mod tests {
     #[test]
     fn rebase_targets_skip_null_src_slot() {
         let mut with_src = entry(1, 1, 5);
-        with_src.src_ptr_sym = Some("__user_string_9".into());
+        with_src.src_ptr_sym = Some(crate::symbol::test_symbol("__user_string_9"));
         with_src.src_len = 21;
         let layout = compute_fn_name_table_layout(
             vec![entry(0, 0, 3), with_src],
@@ -514,11 +526,11 @@ mod tests {
             false,
         );
         let mut sym_table = SymTable::new();
-        sym_table.insert("__torajs_fn_0".into(), 0x1_0000_1000);
-        sym_table.insert("__torajs_fn_1".into(), 0x1_0000_1100);
-        sym_table.insert("__user_string_0".into(), 0x1_0000_2000);
-        sym_table.insert("__user_string_1".into(), 0x1_0000_2100);
-        sym_table.insert("__user_string_9".into(), 0x1_0000_2900);
+        sym_table.test_define("__torajs_fn_0", 0x1_0000_1000);
+        sym_table.test_define("__torajs_fn_1", 0x1_0000_1100);
+        sym_table.test_define("__user_string_0", 0x1_0000_2000);
+        sym_table.test_define("__user_string_1", 0x1_0000_2100);
+        sym_table.test_define("__user_string_9", 0x1_0000_2900);
         let targets =
             compute_fn_name_table_rebase_targets(&layout, &sym_table, 0x1_0000_0000, 0x1_0000_0000);
         // 2 slots for the src-less entry + 3 for the src entry.

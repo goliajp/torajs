@@ -17,8 +17,8 @@
 
 use std::collections::{BTreeSet, HashSet};
 
-use torajs_codegen::CompiledFunction;
-use torajs_codegen::reloc::{CallTarget, RelocKind as UserRelocKind};
+use crate::symbol::lt::CompiledFunction;
+use crate::symbol::lt::{CallTarget, RelocKind as UserRelocKind};
 
 use super::ElfLinkError;
 use super::patch::got_slot_addend;
@@ -262,13 +262,13 @@ pub fn reach<'a>(
                 | UserRelocKind::Pc32 { target_sym }
                 | UserRelocKind::AbsPtr64 { target_sym } => target_sym,
             };
-            if user.for_user(name) {
+            if user.for_user(name.spelled()) {
                 continue;
             }
-            match pool.find(name.as_bytes()) {
+            match pool.find(name.spelled().as_bytes()) {
                 Some(r) => live.take(pool, r)?,
                 None => {
-                    live.unresolved.insert(name.clone());
+                    live.unresolved.insert(name.to_string());
                 }
             }
         }

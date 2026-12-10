@@ -26,37 +26,226 @@
 
 use std::collections::BTreeMap;
 
-use torajs_codegen::CompiledFunction;
+use crate::symbol::lt::CompiledFunction;
+use crate::symbol::lt::{CallTarget, RelocKind};
 use torajs_codegen::id_hash::HashMap as IdHashMap;
-use torajs_codegen::reloc::{CallTarget, RelocKind};
 
 use crate::fn_addr_syms::fn_addr_alias_index;
 use crate::isa_arm64::patch_reloc_site;
 use crate::isa_ops::IsaOps;
 
 /// External-symbol resolution map: name → final virtual address.
-pub type SymTable = BTreeMap<String, u64>;
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SymTable(BTreeMap<crate::symbol::Symbol, (u64, By)>);
+
+impl SymTable {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn define(&mut self, definition: Defined<'_>, address: u64) {
+        let (_, source) = definition.name_and_source();
+        self.0.insert(definition.owned_name(), (address, source));
+    }
+
+    pub(crate) fn define_first(&mut self, definition: Defined<'_>, address: u64) {
+        let (_, source) = definition.name_and_source();
+        self.0
+            .entry(definition.owned_name())
+            .or_insert((address, source));
+    }
+
+    pub fn get(&self, name: &crate::symbol::Symbol) -> Option<&u64> {
+        self.0.get(name).map(|(address, _)| address)
+    }
+
+    pub fn keys(&self) -> impl Iterator<Item = &crate::symbol::Symbol> {
+        self.0.keys()
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = (&crate::symbol::Symbol, &u64)> {
+        self.0.iter().map(|(name, (address, _))| (name, address))
+    }
+
+    pub(crate) fn definitions(&self) -> impl Iterator<Item = (&crate::symbol::Symbol, u64, By)> {
+        self.0
+            .iter()
+            .map(|(name, &(address, source))| (name, address, source))
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn test_define(&mut self, text: &str, address: u64) {
+        self.define(
+            Defined::Member(crate::symbol::ImageName::read(text)),
+            address,
+        );
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn test_addresses<'a>(pairs: impl IntoIterator<Item = (&'a str, u64)>) -> Self {
+        let mut table = Self::new();
+        for (name, address) in pairs {
+            table.test_define(name, address);
+        }
+        table
+    }
+
+    pub fn contains_key(&self, name: &crate::symbol::Symbol) -> bool {
+        self.0.contains_key(name)
+    }
+
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    pub(crate) fn merge(&mut self, other: Self) {
+        self.0.extend(other.0);
+    }
+
+    pub(crate) fn subtract_base(mut self, base: u64) -> Self {
+        for (address, _) in self.0.values_mut() {
+            *address -= base;
+        }
+        self
+    }
+
+    pub(crate) fn retain(
+        &mut self,
+        mut keep: impl FnMut(&crate::symbol::Symbol, &mut u64) -> bool,
+    ) {
+        self.0.retain(|name, (address, _)| keep(name, address));
+    }
+}
 
 /// The final symbol table of one link, each name borrowed from where
 /// it is defined (a member, a user fn, the link's own tables) instead
 /// of copied into an owned key.
-pub type SymIndex<'s> = IdHashMap<&'s str, u64>;
+pub struct SymIndex<'s> {
+    map: IdHashMap<&'s str, (u64, By)>,
+}
 
-/// A name → final virtual address table the reloc passes resolve
-/// against.
+/// Who defined a name of a [`SymIndex`]; kept beside the address, never read back from the text.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum By {
+    /// a program definition (`Origin::Program`)
+    Program,
+    /// a stand-in (`Origin::StandIn`) or a name the link spells in C for its own tables
+    StandIn,
+    /// a runtime member's definition, a dyld stub, a TLV variable
+    Member,
+    /// a name the caller resolved against an image export (`LinkConfig::sym_table`)
+    Image,
+}
+
+/// A definition named by its source at the linker boundary.
+#[derive(Clone, Copy)]
+pub enum Defined<'a> {
+    Ours(&'a crate::symbol::Definition),
+    Member(crate::symbol::ImageName<'a>),
+    Linker(crate::symbol::LinkerOwn),
+}
+
+impl<'a> Defined<'a> {
+    fn owned_name(self) -> crate::symbol::Symbol {
+        match self {
+            Defined::Ours(def) => def.symbol().clone(),
+            Defined::Member(name) => crate::symbol::image_symbol(name),
+            Defined::Linker(name) => crate::symbol::linker_own_symbol(name),
+        }
+    }
+
+    fn name_and_source(self) -> (&'a str, By) {
+        use crate::symbol::Origin;
+        match self {
+            Defined::Ours(def) => {
+                let by = match def.origin() {
+                    Origin::Program => By::Program,
+                    Origin::StandIn | Origin::Entry => By::StandIn,
+                    Origin::Placeholder => By::Image,
+                };
+                (def.spelled(), by)
+            }
+            Defined::Member(name) => (name.text(), By::Member),
+            Defined::Linker(name) => (name.spelled(), By::StandIn),
+        }
+    }
+}
+
+/// What a second definition of a name does.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Dup {
+    KeepFirst,
+    Replace,
+}
+
+impl<'s> SymIndex<'s> {
+    pub fn with_capacity(n: usize) -> Self {
+        SymIndex {
+            map: IdHashMap::with_capacity_and_hasher(n, Default::default()),
+        }
+    }
+
+    /// the one way in
+    pub fn define(&mut self, definition: Defined<'s>, vaddr: u64, dup: Dup) {
+        let (name, by) = definition.name_and_source();
+        self.record(name, vaddr, by, dup);
+    }
+
+    pub(crate) fn add_resolved(&mut self, table: &'s SymTable, source_override: Option<By>) {
+        for (name, vaddr, source) in table.definitions() {
+            self.record(
+                name.spelled(),
+                vaddr,
+                source_override.unwrap_or(source),
+                Dup::Replace,
+            );
+        }
+    }
+
+    fn record(&mut self, name: &'s str, vaddr: u64, by: By, dup: Dup) {
+        match dup {
+            Dup::KeepFirst => {
+                self.map.entry(name).or_insert((vaddr, by));
+            }
+            Dup::Replace => {
+                self.map.insert(name, (vaddr, by));
+            }
+        }
+    }
+
+    /// who defined `name`, for a diagnosis
+    pub fn by(&self, name: &str) -> Option<By> {
+        self.map.get(name).map(|(_, b)| *b)
+    }
+}
+
+/// The virtual address of a link symbol or a name read from an image.
 pub trait SymLookup {
-    fn vaddr(&self, name: &str) -> Option<u64>;
+    fn vaddr(&self, name: &crate::symbol::Symbol) -> Option<u64>;
+    fn image_vaddr(&self, name: crate::symbol::ImageName<'_>) -> Option<u64>;
 }
 
 impl SymLookup for SymTable {
-    fn vaddr(&self, name: &str) -> Option<u64> {
+    fn vaddr(&self, name: &crate::symbol::Symbol) -> Option<u64> {
         self.get(name).copied()
+    }
+
+    fn image_vaddr(&self, name: crate::symbol::ImageName<'_>) -> Option<u64> {
+        self.get(&crate::symbol::image_symbol(name)).copied()
     }
 }
 
 impl SymLookup for SymIndex<'_> {
-    fn vaddr(&self, name: &str) -> Option<u64> {
-        self.get(name).copied()
+    fn vaddr(&self, name: &crate::symbol::Symbol) -> Option<u64> {
+        self.map.get(name.spelled()).map(|(address, _)| *address)
+    }
+
+    fn image_vaddr(&self, name: crate::symbol::ImageName<'_>) -> Option<u64> {
+        self.map.get(name.text()).map(|(address, _)| *address)
     }
 }
 
@@ -130,7 +319,7 @@ pub(crate) fn apply_relocs_with(
         }
 
         out.push(ResolvedFunction {
-            name: f.name.clone(),
+            name: f.name.to_string(),
             vaddr: fn_vaddr,
             bytes,
         });
@@ -164,11 +353,15 @@ pub enum NamedSlots {
     Defined,
 }
 
+fn symbol_lookup_diag() -> bool {
+    std::env::var_os("TORAJS_LINK_LOOKUP_DIAG").is_some()
+}
+
 /// Where a reloc's target lands: user fns by `FuncId` or by name,
 /// then the fn address aliases, then the sym table.
 struct Targets<'a> {
     /// the first fn of each name, the one a front-to-back scan finds
-    by_name: IdHashMap<&'a str, usize>,
+    by_name: IdHashMap<&'a crate::symbol::Symbol, usize>,
     fn_vaddrs: &'a [u64],
     sym_table: &'a dyn SymLookup,
 }
@@ -183,7 +376,7 @@ impl<'a> Targets<'a> {
         let mut by_name = IdHashMap::with_capacity_and_hasher(funcs.len(), Default::default());
         for (i, f) in funcs.iter().enumerate() {
             if slots == NamedSlots::All || !f.bytes.is_empty() {
-                by_name.entry(f.name.as_str()).or_insert(i);
+                by_name.entry(f.name.symbol()).or_insert(i);
             }
         }
         Targets {
@@ -217,13 +410,16 @@ impl<'a> Targets<'a> {
         }
     }
 
-    fn lookup(&self, name: &str) -> u64 {
+    fn lookup(&self, name: &crate::symbol::Symbol) -> u64 {
         if let Some(&i) = self.by_name.get(name) {
+            if symbol_lookup_diag() {
+                eprintln!("[link-symbol] by_name hit {name}");
+            }
             return self.fn_vaddrs[i];
         }
         // a user fn's address alias resolves straight off the vaddr table,
         // ahead of any same-named entry in `sym_table`
-        if let Some(i) = fn_addr_alias_index(name).filter(|&i| i < self.fn_vaddrs.len()) {
+        if let Some(i) = fn_addr_alias_index(name.spelled()).filter(|&i| i < self.fn_vaddrs.len()) {
             return self.fn_vaddrs[i];
         }
         self.sym_table.vaddr(name).unwrap_or_else(|| {
@@ -234,9 +430,34 @@ impl<'a> Targets<'a> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn resolved_address_and_source_follow_the_same_definition() {
+        use crate::format::Pe;
+        use crate::symbol::{ImageName, StandIn, stand_in};
+
+        let stand_in = stand_in::<Pe>(StandIn::__torajs_then_twins);
+        let ours = Defined::Ours(&stand_in);
+        let member = Defined::Member(ImageName::read(stand_in.spelled()));
+        let observed = |table: &SymTable| {
+            let (_, address, source) = table.definitions().next().unwrap();
+            (address, source)
+        };
+
+        let mut table = SymTable::new();
+        table.define(member, 1);
+        table.define_first(ours, 2);
+        assert_eq!(observed(&table), (1, By::Member));
+        table.define(ours, 2);
+        assert_eq!(observed(&table), (2, By::StandIn));
+
+        let mut incoming = SymTable::new();
+        incoming.define(member, 3);
+        table.merge(incoming);
+        assert_eq!(observed(&table), (3, By::Member));
+    }
+
     use super::*;
-    use torajs_codegen::isa::Arm64;
-    use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
+    use crate::symbol::lt::{CallTarget, Reloc, RelocKind};
     use torajs_core::ssa::{
         BinOp, Block, BlockId, CallTarget as SsaCallTarget, FuncId, Function, Inst, InstKind,
         Operand, Terminator, Type, ValueId, ValueInfo,
@@ -307,8 +528,8 @@ mod tests {
     /// complement. BL opcode 0x94000000 patched → 0x97FFFFF6.
     #[test]
     fn apply_relocs_patches_bl_displacement_in_place() {
-        let foo = Arm64::compile_function(&build_foo_returns_7());
-        let caller = Arm64::compile_function(&build_caller_calls_foo(FuncId(0)));
+        let foo = crate::symbol::compile_test_function(&build_foo_returns_7());
+        let caller = crate::symbol::compile_test_function(&build_caller_calls_foo(FuncId(0)));
 
         // Confirm pre-patch state: BL site at caller[8..12] is
         // the unpatched 0x94000000 instruction word.
@@ -345,20 +566,20 @@ mod tests {
     /// displacement, and patches in place.
     #[test]
     fn apply_relocs_resolves_extern_call() {
-        let mut caller = Arm64::compile_function(&build_caller_calls_foo(FuncId(0)));
+        let mut caller = crate::symbol::compile_test_function(&build_caller_calls_foo(FuncId(0)));
         // Replace the FuncId reloc with an Extern one targeting
         // _libm_fmod.
         caller.relocs.clear();
         caller.relocs.push(Reloc {
             byte_offset: 8,
             kind: RelocKind::CallSite {
-                target: CallTarget::Extern("_libm_fmod".into()),
+                target: CallTarget::Extern(crate::symbol::test_symbol("_libm_fmod")),
             },
         });
 
         let fn_vaddrs = vec![0x100020];
         let mut sym = SymTable::new();
-        sym.insert("_libm_fmod".into(), 0x100040);
+        sym.test_define("_libm_fmod", 0x100040);
 
         let out = apply_relocs(
             std::slice::from_ref(&caller),
@@ -383,7 +604,7 @@ mod tests {
         // Build a leaf function whose bytes we'll hand-pack: ADRP
         // at offset 0, ADD at offset 4, RET at offset 8. The two
         // reloc kinds attach to the matching offsets.
-        let mut caller = Arm64::compile_function(&build_caller_calls_foo(FuncId(0)));
+        let mut caller = crate::symbol::compile_test_function(&build_caller_calls_foo(FuncId(0)));
         // Overwrite the body to be a 12-byte sequence carrying an
         // ADRP + ADD + RET. We only care that apply_relocs touches
         // the right bytes; the body shape is contrived.
@@ -396,13 +617,13 @@ mod tests {
         caller.relocs.push(Reloc {
             byte_offset: 0,
             kind: RelocKind::Page21 {
-                target_sym: "_str_lit_0".into(),
+                target_sym: crate::symbol::test_symbol("_str_lit_0"),
             },
         });
         caller.relocs.push(Reloc {
             byte_offset: 4,
             kind: RelocKind::PageOff12 {
-                target_sym: "_str_lit_0".into(),
+                target_sym: crate::symbol::test_symbol("_str_lit_0"),
             },
         });
 
@@ -411,7 +632,7 @@ mod tests {
         // and PAGEOFF12 imm12 = 0x123.
         let fn_vaddrs = vec![0x100000];
         let mut sym = SymTable::new();
-        sym.insert("_str_lit_0".into(), 0x101123);
+        sym.test_define("_str_lit_0", 0x101123);
 
         let out = apply_relocs(
             std::slice::from_ref(&caller),
@@ -443,7 +664,7 @@ mod tests {
     /// shadowed by an accidental staticlib symbol export.
     #[test]
     fn apply_relocs_defined_function_wins_over_sym_table() {
-        let mut caller = Arm64::compile_function(&build_caller_calls_foo(FuncId(0)));
+        let mut caller = crate::symbol::compile_test_function(&build_caller_calls_foo(FuncId(0)));
         // Replace the FuncId reloc with a Page21 targeting "_foo"
         // — same name as the defined callee.
         caller.bytes = vec![
@@ -454,18 +675,18 @@ mod tests {
         caller.relocs.push(Reloc {
             byte_offset: 0,
             kind: RelocKind::Page21 {
-                target_sym: "_foo".into(),
+                target_sym: crate::symbol::test_symbol("_foo"),
             },
         });
 
-        let foo = Arm64::compile_function(&build_foo_returns_7());
+        let foo = crate::symbol::compile_test_function(&build_foo_returns_7());
 
         // Defined _foo at page 0x100000, _caller at 0x200000.
         // sym_table also lists "_foo" at a bogus 0xDEAD_PAGE —
         // must NOT win.
         let fn_vaddrs = vec![0x100000, 0x200000];
         let mut sym = SymTable::new();
-        sym.insert("_foo".into(), 0xDEAD_0000);
+        sym.test_define("_foo", 0xDEAD_0000);
 
         let out = apply_relocs(&[foo, caller], &fn_vaddrs, &sym, NamedSlots::All);
 
@@ -490,7 +711,7 @@ mod tests {
     /// the target's full virtual address, little-endian.
     #[test]
     fn apply_relocs_writes_unsigned64_data_slot() {
-        let mut caller = Arm64::compile_function(&build_caller_calls_foo(FuncId(0)));
+        let mut caller = crate::symbol::compile_test_function(&build_caller_calls_foo(FuncId(0)));
         // 8-byte zero-filled data slot followed by a RET (not
         // executable, just shape).
         caller.bytes = vec![
@@ -501,13 +722,13 @@ mod tests {
         caller.relocs.push(Reloc {
             byte_offset: 0,
             kind: RelocKind::AbsPtr64 {
-                target_sym: "_vtable_Foo".into(),
+                target_sym: crate::symbol::test_symbol("_vtable_Foo"),
             },
         });
 
         let fn_vaddrs = vec![0x100000];
         let mut sym = SymTable::new();
-        sym.insert("_vtable_Foo".into(), 0x0000_0002_DEAD_BEEF);
+        sym.test_define("_vtable_Foo", 0x0000_0002_DEAD_BEEF);
 
         let out = apply_relocs(
             std::slice::from_ref(&caller),
@@ -531,18 +752,21 @@ mod tests {
     /// is named; otherwise the name goes to the table.
     #[test]
     fn declaration_slots_answer_their_name_only_under_all() {
-        let mut decl = Arm64::compile_function(&build_foo_returns_7());
-        decl.name = "__torajs_decl".into();
+        let mut decl = crate::symbol::compile_test_function(&build_foo_returns_7());
+        decl.name = crate::symbol::test_function("__torajs_decl");
         decl.bytes.clear();
         decl.relocs.clear();
         let funcs = [decl];
         let fn_vaddrs = [0];
         let mut sym = SymTable::new();
-        sym.insert("__torajs_decl".into(), 0x4000);
+        sym.test_define("__torajs_decl", 0x4000);
         let all = Targets::new(&funcs, &fn_vaddrs, &sym, NamedSlots::All);
-        assert_eq!(all.lookup("__torajs_decl"), 0);
+        assert_eq!(all.lookup(&crate::symbol::test_symbol("__torajs_decl")), 0);
         let defined = Targets::new(&funcs, &fn_vaddrs, &sym, NamedSlots::Defined);
-        assert_eq!(defined.lookup("__torajs_decl"), 0x4000);
+        assert_eq!(
+            defined.lookup(&crate::symbol::test_symbol("__torajs_decl")),
+            0x4000
+        );
     }
 
     /// `__torajs_fn_<i>` / `__torajs_boxed_<i>` resolve to
@@ -551,16 +775,16 @@ mod tests {
     #[test]
     fn fn_addr_aliases_resolve_off_the_vaddr_table() {
         let funcs = [
-            Arm64::compile_function(&build_foo_returns_7()),
-            Arm64::compile_function(&build_caller_calls_foo(FuncId(0))),
+            crate::symbol::compile_test_function(&build_foo_returns_7()),
+            crate::symbol::compile_test_function(&build_caller_calls_foo(FuncId(0))),
         ];
         let fn_vaddrs = [0x10_0000, 0x10_0020];
         let mut sym = SymTable::new();
-        sym.insert("__torajs_fn_1".into(), 0xDEAD);
-        sym.insert("__torajs_fn_01".into(), 0x1111);
-        sym.insert("__torajs_boxed_2".into(), 0x2222);
+        sym.test_define("__torajs_fn_1", 0xDEAD);
+        sym.test_define("__torajs_fn_01", 0x1111);
+        sym.test_define("__torajs_boxed_2", 0x2222);
         let targets = Targets::new(&funcs, &fn_vaddrs, &sym, NamedSlots::All);
-        let at = |name: &str| targets.lookup(name);
+        let at = |name: &str| targets.lookup(&crate::symbol::test_symbol(name));
         assert_eq!(at("__torajs_fn_0"), 0x10_0000);
         assert_eq!(at("__torajs_fn_1"), 0x10_0020);
         assert_eq!(at("__torajs_boxed_1"), 0x10_0020);
@@ -571,12 +795,12 @@ mod tests {
     #[test]
     #[should_panic(expected = "unresolved symbol")]
     fn apply_relocs_panics_on_unresolved_extern() {
-        let mut caller = Arm64::compile_function(&build_caller_calls_foo(FuncId(0)));
+        let mut caller = crate::symbol::compile_test_function(&build_caller_calls_foo(FuncId(0)));
         caller.relocs.clear();
         caller.relocs.push(Reloc {
             byte_offset: 8,
             kind: RelocKind::CallSite {
-                target: CallTarget::Extern("_does_not_exist".into()),
+                target: CallTarget::Extern(crate::symbol::test_symbol("_does_not_exist")),
             },
         });
 
@@ -591,7 +815,7 @@ mod tests {
     #[test]
     #[should_panic(expected = "fn_vaddrs must have one entry per CompiledFunction")]
     fn apply_relocs_panics_on_vaddr_count_mismatch() {
-        let foo = Arm64::compile_function(&build_foo_returns_7());
+        let foo = crate::symbol::compile_test_function(&build_foo_returns_7());
         let _ = apply_relocs(
             std::slice::from_ref(&foo),
             &[],

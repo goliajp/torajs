@@ -234,7 +234,7 @@ fn table_nlist<'a>(
 pub(crate) mod test_support {
     use super::*;
     use crate::dead_strip_reach_build::build_member_reach;
-    use torajs_codegen::CompiledFunction;
+    use crate::symbol::lt::CompiledFunction;
     use torajs_codegen::frame::FrameLayout;
     use torajs_macho::{MH_SUBSECTIONS_VIA_SYMBOLS, MachHeader64, SEGMENT_COMMAND_64_SIZE};
 
@@ -246,14 +246,14 @@ pub(crate) mod test_support {
             .iter()
             .enumerate()
             .map(|(i, (name, _))| CompiledFunction {
-                name: (*name).into(),
+                name: crate::symbol::test_function(name),
                 bytes: vec![0; if i == 0 { size as usize } else { 0 }],
                 relocs: Vec::new(),
                 frame: FrameLayout::leaf_no_spill(),
                 exported: false,
             })
             .collect();
-        let mut obj = torajs_obj::write_object(&funcs);
+        let mut obj = crate::symbol::write_test_object(&funcs);
         let mut header = MachHeader64::parse(&obj).unwrap();
         header.flags |= MH_SUBSECTIONS_VIA_SYMBOLS;
         header.write_over(&mut obj);

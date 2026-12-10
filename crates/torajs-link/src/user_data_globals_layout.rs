@@ -28,7 +28,7 @@ use crate::resolve::SymTable;
 /// ADRP+ADD pairs resolve to.
 #[derive(Debug, Clone)]
 pub struct UserDataGlobalEntryLayout {
-    pub sym: String,
+    pub sym: crate::symbol::Definition,
     pub vaddr: u64,
     /// Offset from the section's start (= `vaddr - vaddr_base`).
     pub section_offset: u32,
@@ -96,7 +96,7 @@ pub fn compute_user_data_globals_layout(
 /// overrides land in a consistent order.
 pub fn apply_user_data_global_overrides(layout: &UserDataGlobalsLayout, sym_table: &mut SymTable) {
     for entry in &layout.entries {
-        sym_table.insert(entry.sym.clone(), entry.vaddr);
+        sym_table.define(crate::resolve::Defined::Ours(&entry.sym), entry.vaddr);
     }
 }
 
@@ -106,8 +106,8 @@ pub fn apply_user_data_global_overrides(layout: &UserDataGlobalsLayout, sym_tabl
 /// `user_strings_extra_defined_syms`.
 pub fn user_data_globals_extra_defined_syms(
     globals: &[UserDataGlobalEntry],
-) -> std::collections::BTreeSet<String> {
-    globals.iter().map(|g| g.sym.clone()).collect()
+) -> std::collections::BTreeSet<crate::symbol::Symbol> {
+    globals.iter().map(|g| g.sym.symbol().clone()).collect()
 }
 
 /// Pipeline helper validating the e4 has_dyld precondition + layout
@@ -135,7 +135,7 @@ mod tests {
 
     fn entry(sym: &str, size: u32, align_log2: u8) -> UserDataGlobalEntry {
         UserDataGlobalEntry {
-            sym: sym.into(),
+            sym: crate::symbol::test_function(sym),
             size,
             align_log2,
         }
@@ -208,16 +208,22 @@ mod tests {
         let layout = compute_user_data_globals_layout(&globals, 0x1_0000_8000);
         let mut sym_table = SymTable::new();
         apply_user_data_global_overrides(&layout, &mut sym_table);
-        assert_eq!(sym_table.get("g0"), Some(&0x1_0000_8000));
-        assert_eq!(sym_table.get("g1"), Some(&0x1_0000_8008));
+        assert_eq!(
+            sym_table.get(&crate::symbol::test_symbol("g0")),
+            Some(&0x1_0000_8000)
+        );
+        assert_eq!(
+            sym_table.get(&crate::symbol::test_symbol("g1")),
+            Some(&0x1_0000_8008)
+        );
     }
 
     #[test]
     fn extra_defined_syms_collects_names() {
         let globals = [entry("foo", 8, 3), entry("bar", 4, 2)];
         let names = user_data_globals_extra_defined_syms(&globals);
-        assert!(names.contains("foo"));
-        assert!(names.contains("bar"));
+        assert!(names.contains(&crate::symbol::test_symbol("foo")));
+        assert!(names.contains(&crate::symbol::test_symbol("bar")));
         assert_eq!(names.len(), 2);
     }
 }

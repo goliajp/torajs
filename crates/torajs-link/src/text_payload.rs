@@ -84,18 +84,19 @@
 //! callers take 0 as "nothing here", two instructions with no
 //! neighbour to move.
 
-use torajs_codegen::CompiledFunction;
-use torajs_codegen::reloc::{CallTarget, RelocKind};
+use crate::symbol::lt::CompiledFunction;
+use crate::symbol::lt::{CallTarget, RelocKind};
 
 use crate::archive_link::{ArchiveLayout, ArchiveLayoutError};
 use crate::isa_arm64::ANSWER_ZERO_STUB;
 use crate::macho::write::archive_emit::pad_to;
 use crate::macho::write::archive_emit_members::MemberText;
 use crate::resolve::ResolvedFunction;
+use torajs_codegen::FuncId;
 
-/// Per user function name, the byte ranges `[start, end)` of its
+/// Per user function ID, the byte ranges `[start, end)` of its
 /// loops, shortest first ([`crate::LinkConfig::user_loops`]).
-pub type UserLoops = [(String, Vec<(u32, u32)>)];
+pub type UserLoops = [(FuncId, Vec<(u32, u32)>)];
 
 /// The region a loop is kept inside of.
 pub const LOOP_REGION: u32 = 4096;
@@ -113,18 +114,16 @@ const REJECT_PAD_PREFIX: &str = "___torajs_dispatch_stub_reject";
 
 /// What placing a user function needs to know of it.
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct TextSlot<'a> {
+pub(crate) struct TextSlot {
     /// Its byte length.
     pub(crate) size: u32,
     /// A reject stub (`movz x7, #fam` + `b <pad>`) or an answer-0
     /// stub, which pack on instruction alignment.
     pub(crate) packed: bool,
-    /// Its name, its loops are found by.
-    pub(crate) name: &'a str,
 }
 
 /// `f`'s placement.
-pub(crate) fn text_slot(f: &CompiledFunction) -> TextSlot<'_> {
+pub(crate) fn text_slot(f: &CompiledFunction) -> TextSlot {
     let zero = f.bytes == ANSWER_ZERO_STUB && f.relocs.is_empty();
     let packed = zero
         || f.bytes.len() == 8
@@ -132,12 +131,11 @@ pub(crate) fn text_slot(f: &CompiledFunction) -> TextSlot<'_> {
                 f.relocs.as_slice(),
                 [r] if r.byte_offset == 4
                     && matches!(&r.kind, RelocKind::CallSite { target: CallTarget::Extern(pad) }
-                        if pad.starts_with(REJECT_PAD_PREFIX))
+                        if pad.spelled().starts_with(REJECT_PAD_PREFIX))
             );
     TextSlot {
         size: f.bytes.len() as u32,
         packed,
-        name: &f.name,
     }
 }
 
@@ -187,8 +185,8 @@ pub(crate) fn address_order(resolved: &[ResolvedFunction]) -> Vec<usize> {
 /// `loops` are the user functions' loops by name
 /// ([`crate::LinkConfig::user_loops`]). `fn_align`, a power of two, is
 /// where a function starts.
-pub(crate) fn place_text<'a>(
-    user_slots: impl Iterator<Item = TextSlot<'a>>,
+pub(crate) fn place_text(
+    user_slots: impl Iterator<Item = TextSlot>,
     member_sizes: &[u32],
     user_gap: u32,
     base_loops: (u32, &UserLoops),
@@ -205,8 +203,8 @@ pub(crate) fn place_text<'a>(
 
 /// [`place_text`], the filled layout taken only when its fillers come
 /// to at least `min_fill` bytes.
-fn place_text_with<'a>(
-    user_slots: impl Iterator<Item = TextSlot<'a>>,
+fn place_text_with(
+    user_slots: impl Iterator<Item = TextSlot>,
     member_sizes: &[u32],
     user_gap: u32,
     (text_base, loops): (u32, &UserLoops),
@@ -224,7 +222,7 @@ fn place_text_with<'a>(
     if user_gap > 0 && !member_sizes.is_empty() {
         cursor = up(cursor, fn_align) + user_gap;
     }
-    let slots: Vec<TextSlot<'_>> = user_slots.collect();
+    let slots: Vec<TextSlot> = user_slots.collect();
     let rule = PlaceRule {
         text_base,
         loops,
@@ -267,15 +265,14 @@ struct PlaceRule<'l> {
 impl PlaceRule<'_> {
     /// Where `slot` starts if laid down from `cursor`, and the loop
     /// pad included in that start.
-    fn start(&self, cursor: u32, slot: &TextSlot<'_>) -> (u32, u32) {
+    fn start(&self, cursor: u32, id: FuncId, slot: &TextSlot) -> (u32, u32) {
         let at = up(cursor, if slot.packed { 4 } else { self.fn_align });
         // a function inside one region keeps every loop of it inside too
         let start = self.text_base + at;
-        // names are the link's symbols, one definition each; at most
-        // one function crosses each boundary, so this runs that often
+        // At most one function crosses each boundary, so this lookup stays cold.
         if self.keep_loops
             && crosses_region(start, slot.size)
-            && let Some((_, l)) = self.loops.iter().find(|(name, _)| name == slot.name)
+            && let Some((_, l)) = self.loops.iter().find(|(loop_id, _)| *loop_id == id)
         {
             let pad = loop_pad(start, l, self.fn_align);
             return (at + pad, pad);
@@ -286,14 +283,14 @@ impl PlaceRule<'_> {
     /// `slots` laid down in order from `cursor`; with `fill`, each loop
     /// pad takes later slots ([`Self::fill_hole`]). `members` is left
     /// empty.
-    fn place_user(&self, slots: &[TextSlot<'_>], mut cursor: u32, fill: bool) -> TextPlacement {
+    fn place_user(&self, slots: &[TextSlot], mut cursor: u32, fill: bool) -> TextPlacement {
         let mut user: Vec<Option<u32>> = vec![None; slots.len()];
         let (mut loop_pads, mut fills) = ((0u32, 0u32), (0u32, 0u32));
         for i in 0..slots.len() {
             if user[i].is_some() {
                 continue;
             }
-            let (at, pad) = self.start(cursor, &slots[i]);
+            let (at, pad) = self.start(cursor, FuncId(i as u32), &slots[i]);
             if pad > 0 {
                 loop_pads = (loop_pads.0 + 1, loop_pads.1 + pad);
                 if fill {
@@ -325,7 +322,7 @@ impl PlaceRule<'_> {
     /// their bytes.
     fn fill_hole(
         &self,
-        slots: &[TextSlot<'_>],
+        slots: &[TextSlot],
         user: &mut [Option<u32>],
         (from, mut cursor): (usize, u32),
         end: u32,
@@ -352,12 +349,15 @@ impl PlaceRule<'_> {
     /// Every slot starts on its own alignment, and in address order
     /// none overlaps the next.
     #[cfg(debug_assertions)]
-    fn check(&self, slots: &[TextSlot<'_>], user: &[Option<u32>]) {
-        let mut by_at: Vec<(u32, u32)> = (slots.iter().zip(user))
-            .map(|(s, at)| {
+    fn check(&self, slots: &[TextSlot], user: &[Option<u32>]) {
+        let mut by_at: Vec<(u32, u32)> = slots
+            .iter()
+            .zip(user)
+            .enumerate()
+            .map(|(index, (s, at))| {
                 let at = at.expect("every slot placed");
                 let align = if s.packed { 4 } else { self.fn_align };
-                assert_eq!(at % align, 0, "{} starts off its alignment", s.name);
+                assert_eq!(at % align, 0, "text slot {index} starts off its alignment");
                 (at, s.size)
             })
             .collect();
@@ -449,8 +449,8 @@ mod tests {
     use super::*;
     use crate::isa_arm64::TEXT_FN_ALIGN;
 
-    fn place_text<'a>(
-        slots: impl Iterator<Item = TextSlot<'a>>,
+    fn place_text(
+        slots: impl Iterator<Item = TextSlot>,
         member_sizes: &[u32],
         user_gap: u32,
         base_loops: (u32, &UserLoops),
@@ -513,11 +513,7 @@ mod tests {
         let p = place_text(
             [(72, false), (8, true), (8, true), (12, false)]
                 .into_iter()
-                .map(|(size, packed)| TextSlot {
-                    size,
-                    packed,
-                    name: "",
-                }),
+                .map(|(size, packed)| TextSlot { size, packed }),
             &[8],
             0,
             (0, &[]),
@@ -528,22 +524,21 @@ mod tests {
     }
 
     /// Unpacked slots of the given sizes, without loops.
-    fn plain<const N: usize>(sizes: [u32; N]) -> impl Iterator<Item = TextSlot<'static>> {
+    fn plain<const N: usize>(sizes: [u32; N]) -> impl Iterator<Item = TextSlot> {
         sizes.into_iter().map(|size| TextSlot {
             size,
             packed: false,
-            name: "",
         })
     }
 
     fn fn_with(bytes: usize, target: &str, at: u32) -> CompiledFunction {
         CompiledFunction {
-            name: "___torajs_dispatch_str_arm".into(),
+            name: crate::symbol::test_function("___torajs_dispatch_str_arm"),
             bytes: vec![0; bytes],
-            relocs: vec![torajs_codegen::reloc::Reloc {
+            relocs: vec![crate::symbol::lt::Reloc {
                 byte_offset: at,
                 kind: RelocKind::CallSite {
-                    target: CallTarget::Extern(target.into()),
+                    target: CallTarget::Extern(crate::symbol::test_symbol(target)),
                 },
             }],
             frame: torajs_codegen::frame::FrameLayout::leaf_no_spill(),
@@ -606,13 +601,12 @@ mod tests {
             let loops = [(0x10, 0x90), (0x200, 0x2c4)];
             assert!(loop_pad(at, &loops) <= 0x100, "{at:#x}");
         }
-        let loops = [("f".to_string(), vec![(0x100, 0x200)])];
+        let loops = [(FuncId(0), vec![(0x100, 0x200)])];
         // the stats count the one function moved and its pad
         let p = place_text(
             [TextSlot {
                 size: 0x300,
                 packed: false,
-                name: "f",
             }]
             .into_iter(),
             &[0x40],
@@ -642,11 +636,10 @@ mod tests {
         assert_eq!(loop_pad(0xf00, &loops), 0);
     }
 
-    fn slot(name: &'static str, size: u32) -> TextSlot<'static> {
+    fn slot(size: u32) -> TextSlot {
         TextSlot {
             size,
             packed: false,
-            name,
         }
     }
 
@@ -654,8 +647,8 @@ mod tests {
     /// padded function keeps its address and the text ends sooner.
     #[test]
     fn a_loop_pad_takes_a_later_function() {
-        let loops = [("f".to_string(), vec![(0x100, 0x200)])];
-        let slots = [slot("f", 0x300), slot("g", 0x20)];
+        let loops = [(FuncId(0), vec![(0x100, 0x200)])];
+        let slots = [slot(0x300), slot(0x20)];
         // as in `a_loop_is_kept_inside_one_region`: f moves from 0x40 to 0x80
         let p = place_text(slots.into_iter(), &[0x40], 0, (0xe80, &loops));
         assert_eq!(p.user, vec![0x80, 0x40]);
@@ -668,8 +661,8 @@ mod tests {
     /// is the unfilled one, byte for byte.
     #[test]
     fn a_small_fill_is_not_kept() {
-        let loops = [("f".to_string(), vec![(0x100, 0x200)])];
-        let slots = [slot("f", 0x300), slot("g", 0x20)];
+        let loops = [(FuncId(0), vec![(0x100, 0x200)])];
+        let slots = [slot(0x300), slot(0x20)];
         let p = super::place_text(
             slots.into_iter(),
             &[0x40],
@@ -687,8 +680,8 @@ mod tests {
     /// stays where it was; a smaller one after it still goes in.
     #[test]
     fn a_filler_never_crosses_a_region_boundary() {
-        let loops = [("f".to_string(), vec![(0, 0x100)])];
-        let slots = [slot("f", 0x300), slot("g", 0x78), slot("h", 0x20)];
+        let loops = [(FuncId(0), vec![(0, 0x100)])];
+        let slots = [slot(0x300), slot(0x78), slot(0x20)];
         // f would start at address 0xf90 and moves to 0x1010; the pad
         // [0xf90, 0x1010) holds 0x1000, and g there would end at 0x1008
         let p = place_text(slots.into_iter(), &[0x80], 0, (0xf10, &loops));
@@ -702,15 +695,10 @@ mod tests {
     #[test]
     fn filling_never_lengthens_the_text() {
         let loops = [
-            ("f".to_string(), vec![(0x100, 0x200)]),
-            ("k".to_string(), vec![(0x40, 0x3c0)]),
+            (FuncId(0), vec![(0x100, 0x200)]),
+            (FuncId(2), vec![(0x40, 0x3c0)]),
         ];
-        let slots = [
-            slot("f", 0x300),
-            slot("g", 0x20),
-            slot("k", 0x400),
-            slot("m", 0x7c0),
-        ];
+        let slots = [slot(0x300), slot(0x20), slot(0x400), slot(0x7c0)];
         for base in (0..LOOP_REGION).step_by(64) {
             let rule = PlaceRule {
                 text_base: base,

@@ -14,7 +14,7 @@
 
 use std::collections::HashSet;
 
-use torajs_codegen::CompiledFunction;
+use crate::symbol::lt::CompiledFunction;
 
 use super::start::AUXV_SYM;
 use crate::class_name_table_layout::class_name_table_extra_defined_syms;
@@ -33,7 +33,7 @@ use crate::user_vtables_layout::user_vtables_extra_defined_syms;
 pub fn data_global_names(cfg: &LinkConfig<Elf64>) -> impl Iterator<Item = Vec<u8>> + '_ {
     user_data_globals_extra_defined_syms(&cfg.data_globals)
         .into_iter()
-        .map(String::into_bytes)
+        .map(|s| s.spelled().as_bytes().to_vec())
 }
 
 pub struct UserNames {
@@ -68,18 +68,22 @@ impl UserNames {
                 &cfg.baked_regex_entries,
             ))
             .chain(cfg.sym_table.keys().cloned())
-            .chain([AUXV_SYM.to_string()])
-            .map(String::into_bytes)
+            .chain([crate::symbol::c_symbol::<crate::format::Elf64>(AUXV_SYM)])
+            .map(|s| s.spelled().as_bytes().to_vec())
             .collect();
         let defined = funcs.iter().filter(|f| !f.bytes.is_empty());
         let mut own = tables.clone();
-        own.extend(defined.clone().map(|f| f.name.clone().into_bytes()));
+        own.extend(
+            defined
+                .clone()
+                .map(|f| f.name.spelled().as_bytes().to_vec()),
+        );
         own.extend(data_global_names(cfg));
         let mut faces = tables;
         faces.extend(
             defined
                 .filter(|f| f.exported)
-                .map(|f| f.name.clone().into_bytes()),
+                .map(|f| f.name.spelled().as_bytes().to_vec()),
         );
         UserNames { own, faces }
     }
@@ -99,7 +103,7 @@ impl UserNames {
 
 #[cfg(test)]
 mod tests {
-    use torajs_codegen::CompiledFunction;
+    use crate::symbol::lt::CompiledFunction;
     use torajs_codegen::frame::FrameLayout;
 
     use super::UserNames;
@@ -109,7 +113,7 @@ mod tests {
 
     fn f(name: &str, exported: bool) -> CompiledFunction {
         CompiledFunction {
-            name: name.into(),
+            name: crate::symbol::test_function(name),
             bytes: vec![0; 4],
             relocs: Vec::new(),
             frame: FrameLayout::leaf_no_spill(),
@@ -129,7 +133,7 @@ mod tests {
                 f("__torajs_math_maxarr", false),
                 f("__torajs_obj_alloc", true),
             ],
-            entry: "_main".into(),
+            entry: crate::symbol::test_symbol("_main"),
             sym_table: SymTable::new(),
             codesign_ident: "tora".into(),
             dead_strip: false,
@@ -139,7 +143,7 @@ mod tests {
             image: torajs_rtimage::image::build(&[]).unwrap().into(),
             strings: Vec::new(),
             data_globals: vec![UserDataGlobalEntry {
-                sym: "pow".into(),
+                sym: crate::symbol::test_function("pow"),
                 size: 8,
                 align_log2: 3,
             }],

@@ -352,7 +352,7 @@ mod tests {
     use super::*;
     use crate::archives_merge::merge_archive_indexes;
     use crate::macho::read::archive::{AR_HEADER_SIZE, AR_MAGIC};
-    use torajs_codegen::CompiledFunction;
+    use crate::symbol::lt::CompiledFunction;
     use torajs_codegen::frame::FrameLayout;
 
     const RET_BYTES: [u8; 4] = [0xC0, 0x03, 0x5F, 0xD6];
@@ -378,7 +378,7 @@ mod tests {
 
     fn fn_leaf(name: &str) -> CompiledFunction {
         CompiledFunction {
-            name: name.into(),
+            name: crate::symbol::test_function(name),
             bytes: RET_BYTES.to_vec(),
             relocs: Vec::new(),
             frame: FrameLayout::leaf_no_spill(),
@@ -393,7 +393,7 @@ mod tests {
     #[test]
     fn leaf_member_produces_empty_layout() {
         let foo = fn_leaf("_foo");
-        let obj = torajs_obj::write_object(std::slice::from_ref(&foo));
+        let obj = crate::symbol::write_test_object(std::slice::from_ref(&foo));
         let archive = build_short_name_archive("a.o", &obj);
         let image = torajs_rtimage::image::build(&[archive.as_slice()]).unwrap();
         let merged = merge_archive_indexes(&image).unwrap();

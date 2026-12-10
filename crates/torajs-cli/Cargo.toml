@@ -78,6 +78,7 @@ rustyline = "18"
 torajs-builtin-image = { path = "../torajs-builtin-image" }
 
 [dev-dependencies]
+torajs-link = { path = "../torajs-link", features = ["test-support"] }
 # tests build runtime images and their overlays from objects they write
 torajs-rtimage = { path = "../torajs-rtimage" }
 torajs-obj = { path = "../torajs-obj" }

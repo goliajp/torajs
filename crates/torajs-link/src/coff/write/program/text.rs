@@ -2,13 +2,11 @@
 
 use std::collections::HashSet;
 
-use torajs_codegen::reloc::RelocKind;
+use crate::symbol::lt::RelocKind;
 use torajs_pe::{IMAGE_REL_AMD64_ADDR64, IMAGE_REL_AMD64_REL32};
 use torajs_target::Isa;
 
-use super::{Place, Places, Reloc, Sec, TEXT_AT, To, runtime_reads};
-use crate::fn_addr_syms::parse_fn_addr_alias;
-use crate::format::ObjectFormat;
+use super::{Place, Places, Reloc, Sec, TEXT_AT, To};
 use crate::isa_ops::IsaOps;
 use crate::isa_x86_64::patch_rel32;
 use crate::link_config::LinkConfig;
@@ -41,8 +39,8 @@ pub(super) fn lay<F>(cfg: &LinkConfig<F>) -> Text {
         })
         .collect();
     for v in &cfg.vtable_globals {
-        for slot in v.slot_syms.iter().flatten() {
-            let i = parse_fn_addr_alias(slot).expect("a table slot names a fn address alias");
+        for slot in v.slot_fids.iter().flatten() {
+            let i = slot.0 as usize;
             assert!(
                 fn_offs.get(i).is_some_and(Option::is_some),
                 "table {} names function {i}, which has no body",
@@ -66,7 +64,7 @@ impl Text {
     /// The relative tables' names and offsets.
     pub(super) fn syms(&self) -> impl Iterator<Item = (&str, Sec, u32)> {
         (self.vtables.entries.iter())
-            .map(|e| (e.sym.as_str(), Sec::Text, (e.vaddr - TEXT_AT) as u32))
+            .map(|e| (e.sym.spelled(), Sec::Text, (e.vaddr - TEXT_AT) as u32))
     }
 
     /// The functions a runtime member reaches by name, the entry with
@@ -74,22 +72,31 @@ impl Text {
     pub(super) fn faces<'c, F>(
         &'c self,
         cfg: &'c LinkConfig<F>,
-    ) -> impl Iterator<Item = (&'c str, Sec, u32, bool)> {
+    ) -> impl Iterator<Item = (&'c crate::symbol::Symbol, Sec, u32, bool)> {
         let mut seen = HashSet::new();
         (cfg.funcs.iter().zip(&self.fn_offs))
             .filter_map(|(f, off)| Some((f, (*off)?)))
-            .filter(|(f, _)| f.exported || f.name == cfg.entry)
-            .filter(move |(f, _)| seen.insert(f.name.as_str()))
-            .map(|(f, off)| (f.name.as_str(), Sec::Text, off, true))
+            .filter(|(f, _)| f.exported || *f.name.symbol() == cfg.entry)
+            .filter(move |(f, _)| seen.insert(f.name.spelled()))
+            .map(|(f, off)| (f.name.symbol(), Sec::Text, off, true))
     }
 
     /// The relative tables the runtime reads by name.
-    pub(super) fn table_faces<F: ObjectFormat>(
+    pub(super) fn table_faces(
         &self,
-    ) -> impl Iterator<Item = (&str, Sec, u32, bool)> {
-        (self.syms())
-            .filter(|(n, ..)| runtime_reads::<F>(n))
-            .map(|(n, s, off)| (n, s, off, false))
+    ) -> impl Iterator<Item = (&crate::symbol::Symbol, Sec, u32, bool)> {
+        self.vtables
+            .entries
+            .iter()
+            .filter(|entry| entry.sym.origin() == crate::symbol::Origin::StandIn)
+            .map(|entry| {
+                (
+                    entry.sym.symbol(),
+                    Sec::Text,
+                    (entry.vaddr - TEXT_AT) as u32,
+                    false,
+                )
+            })
     }
 
     /// The section's bytes, every function's relocation into `.text`
@@ -137,7 +144,7 @@ fn relocate(code: &mut [u8], at: u32, kind: &RelocKind, place: Place<'_>, out: &
                 }
                 Place::Extern(name) => {
                     *field = coff_rel32(*field, 0);
-                    To::Name(name.to_string())
+                    To::Name(name.clone())
                 }
             };
             (IMAGE_REL_AMD64_REL32, to)
@@ -145,7 +152,7 @@ fn relocate(code: &mut [u8], at: u32, kind: &RelocKind, place: Place<'_>, out: &
         RelocKind::AbsPtr64 { .. } => {
             let (to, value) = match place {
                 Place::In(sec, off) => (To::Sec(sec), u64::from(off)),
-                Place::Extern(name) => (To::Name(name.to_string()), 0),
+                Place::Extern(name) => (To::Name(name.clone()), 0),
             };
             code[site..site + 8].copy_from_slice(&value.to_le_bytes());
             (IMAGE_REL_AMD64_ADDR64, to)

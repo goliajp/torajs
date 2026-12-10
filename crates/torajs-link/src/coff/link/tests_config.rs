@@ -4,8 +4,8 @@
 //! page calls the synthesized `__chkstk`, and the program's unwind data
 //! is the image's exception directory.
 
+use crate::symbol::lt::CallTarget;
 use torajs_codegen::frame::FrameLayout;
-use torajs_codegen::reloc::CallTarget;
 use torajs_pe::{
     IMAGE_DIRECTORY_ENTRY_EXCEPTION, OptionalHeader64, SectionHeader, coff_header_offset,
 };
@@ -85,7 +85,7 @@ impl Exe {
         let (code, relocs) = crt::code_of(name);
         let mut image = self.at(rva, code.len()).to_vec();
         let mut want = code.to_vec();
-        for &(site, _) in relocs {
+        for &(site, _) in &relocs {
             image[site as usize..][..4].fill(0);
             want[site as usize..][..4].fill(0);
         }
@@ -95,7 +95,7 @@ impl Exe {
 
 fn link() -> Exe {
     let chkstk = respell_macho(Pe::SYMBOL_PREFIX, "___chkstk");
-    let probe = call(10, CallTarget::Extern(chkstk.into_owned()));
+    let probe = call(10, CallTarget::Extern(crate::symbol::test_symbol(&chkstk)));
     let mut funcs = vec![
         func("main", &MAIN, Vec::new()),
         func("big", &BIG, vec![probe]),
@@ -156,10 +156,10 @@ fn the_programs_unwind_data_is_the_exception_directory() {
 
 #[test]
 fn a_function_for_another_instruction_set_is_refused() {
-    let page = torajs_codegen::reloc::Reloc {
+    let page = crate::symbol::lt::Reloc {
         byte_offset: 0,
-        kind: torajs_codegen::reloc::RelocKind::Page21 {
-            target_sym: "x".into(),
+        kind: crate::symbol::lt::RelocKind::Page21 {
+            target_sym: crate::symbol::test_symbol("x"),
         },
     };
     let cfg = config_in(Pe, vec![func("main", &MAIN, vec![page])]);

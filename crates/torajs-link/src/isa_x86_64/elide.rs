@@ -3,8 +3,8 @@
 //! length once the judgment assumes them away (a whole-body site is
 //! the caller's own code, written as is).
 
-use torajs_codegen::CompiledFunction;
-use torajs_codegen::reloc::{CallTarget, RelocKind};
+use crate::symbol::lt::CompiledFunction;
+use crate::symbol::lt::{CallTarget, RelocKind};
 use torajs_x86::{Gpr, mov32_ri, nop};
 
 use crate::dead_strip_elide::{CallReplacement, SiteShape};
@@ -20,7 +20,7 @@ pub(crate) fn patch_x86_64(f: &mut CompiledFunction, shape: &SiteShape) -> Resul
         SiteShape::FnAddr {
             addr_offset,
             target,
-        } => patch_fn_addr(f, *addr_offset, target),
+        } => patch_fn_addr(f, *addr_offset, target.spelled()),
         SiteShape::Body { bytes, relocs } => {
             crate::dead_strip_elide_patch::replace_body(f, bytes, relocs);
             Ok(())
@@ -106,7 +106,7 @@ fn patch_fn_addr(f: &mut CompiledFunction, field: u32, target: &str) -> Result<(
     let idx = reloc_index(
         f,
         field,
-        |k| matches!(k, RelocKind::Pc32 { target_sym } if target_sym == target),
+        |k| matches!(k, RelocKind::Pc32 { target_sym } if target_sym.spelled() == target),
         "Pc32",
     )?;
     let (at, lea) = insn_at(f, field, 3, 7)?;
@@ -128,14 +128,14 @@ fn patch_fn_addr(f: &mut CompiledFunction, field: u32, target: &str) -> Result<(
 
 #[cfg(test)]
 mod tests {
+    use crate::symbol::lt::{CallTarget, Reloc};
     use torajs_codegen::frame::FrameLayout;
-    use torajs_codegen::reloc::{CallTarget, Reloc};
 
     use super::*;
 
     fn func(bytes: &[u8], at: u32, kind: RelocKind) -> CompiledFunction {
         CompiledFunction {
-            name: "m".into(),
+            name: crate::symbol::test_function("m"),
             bytes: bytes.to_vec(),
             relocs: vec![Reloc {
                 byte_offset: at,
@@ -148,7 +148,7 @@ mod tests {
 
     fn call() -> RelocKind {
         RelocKind::CallSite {
-            target: CallTarget::Extern("__torajs_drain".into()),
+            target: CallTarget::Extern(crate::symbol::test_symbol("__torajs_drain")),
         }
     }
 
@@ -228,12 +228,12 @@ mod tests {
             lea,
             3,
             RelocKind::Pc32 {
-                target_sym: t.clone(),
+                target_sym: crate::symbol::test_symbol(&t.clone()),
             },
         );
         let shape = SiteShape::FnAddr {
             addr_offset: 3,
-            target: t,
+            target: crate::symbol::test_symbol(&t),
         };
         patch_x86_64(&mut f, &shape).map(|()| f)
     }

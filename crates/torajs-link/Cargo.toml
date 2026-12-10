@@ -14,9 +14,13 @@ publish = false
 [lints]
 workspace = true
 
+[features]
+test-support = []
+
 [dependencies]
 torajs-abi = { path = "../torajs-abi" }
 torajs-codegen = { path = "../torajs-codegen" }
+torajs-core = { path = "../torajs-core" }
 torajs-crypto = { path = "../torajs-crypto" }
 torajs-elf = { path = "../torajs-elf" }
 torajs-macho = { path = "../torajs-macho" }
@@ -26,13 +30,10 @@ torajs-rtimage = { path = "../torajs-rtimage" }
 # the linux syscall numbers `_start` traps with
 torajs-syscall = { path = "../torajs-syscall" }
 torajs-target = { path = "../torajs-target" }
+torajs-unit = { path = "../torajs-unit" }
 torajs-x86 = { path = "../torajs-x86" }
 
 [dev-dependencies]
-# Test fixtures hand-build SSA `Function`s to exercise reloc patching
-# paths end-to-end. The production link API consumes
-# `&[CompiledFunction]`, never touching the SSA types directly.
-torajs-core = { path = "../torajs-core" }
 # the runtime image the tests and examples link against
 torajs-rtimage-test = { path = "../torajs-rtimage-test" }
 

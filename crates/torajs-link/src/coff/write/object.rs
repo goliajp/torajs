@@ -40,12 +40,23 @@ struct Section {
     relocs: Vec<(u32, u16, Target)>,
 }
 
+use crate::symbol::{LinkerOwn, RowName};
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct RelocName(String);
+
 /// What a relocation reaches: a symbol of this object by its row, or
 /// a name, defined here or not.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Target {
     Row(u32),
-    Name(String),
+    Name(RelocName),
+}
+
+impl Target {
+    pub(crate) fn named(name: RowName<'_>) -> Self {
+        Self::Name(RelocName(name.spelled().to_owned()))
+    }
 }
 
 struct Symbol {
@@ -96,14 +107,14 @@ impl Object {
     /// members when `external`; answers its row.
     pub(crate) fn define(
         &mut self,
-        name: &str,
+        name: RowName<'_>,
         section: u16,
         value: u32,
         external: bool,
         function: bool,
     ) -> u32 {
         self.symbols.push(Symbol {
-            name: name.to_string(),
+            name: name.spelled().to_owned(),
             section,
             value,
             external,
@@ -124,7 +135,13 @@ impl Object {
     /// it and to the symbols its entries count from.
     pub(crate) fn function_table(&mut self, t: FunctionTable) {
         let xdata = self.section(".xdata", RDATA, 4, t.xdata);
-        let xdata = self.define(".xdata", xdata, 0, false, false);
+        let xdata = self.define(
+            RowName::Linker(LinkerOwn::CoffXdata),
+            xdata,
+            0,
+            false,
+            false,
+        );
         let pdata: Vec<u8> = (t.entries.iter())
             .flat_map(|e| [e.begin, e.end, e.xdata])
             .flat_map(u32::to_le_bytes)
@@ -182,8 +199,8 @@ impl Object {
         for (_, _, t) in self.sections.iter().flat_map(|s| &s.relocs) {
             if let Target::Name(n) = t {
                 let next = (self.symbols.len() + undefined.len()) as u32;
-                by_name.entry(n.as_str()).or_insert_with(|| {
-                    undefined.push(n.as_str());
+                by_name.entry(n.0.as_str()).or_insert_with(|| {
+                    undefined.push(n.0.as_str());
                     next
                 });
             }
@@ -196,7 +213,7 @@ impl Object {
     fn section_bytes(&self, rows: &Rows<'_>, at: usize) -> (Vec<SectionHeader>, Vec<u8>) {
         let row = |t: &Target| match t {
             Target::Row(r) => *r,
-            Target::Name(n) => rows.by_name[n.as_str()],
+            Target::Name(n) => rows.by_name[n.0.as_str()],
         };
         let mut body = Vec::new();
         let mut headers = Vec::new();

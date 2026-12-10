@@ -22,7 +22,7 @@
 //! the first cut stripped every dispatchable method body):
 //! - the entry wrapper (`_main`),
 //! - every `FuncId` a link-emitted table takes the address of to
-//!   CALL: vtable `slot_syms` (`__torajs_fn_<fid>`-shaped) + class-
+//!   CALL: vtable `slot_fids` (`__torajs_fn_<fid>`-shaped) + class-
 //!   method rows' `adapter_fn_id` / `twin_fn_id`. The fn-name
 //!   registry is not a root (r502): its rows LABEL an address (`f.name`
 //!   / `[Function: f]` look a cell's entry up by it), so a row whose
@@ -49,8 +49,8 @@
 
 use crate::fn_addr_syms::parse_fn_addr_alias;
 use crate::link_config::{LinkConfig, UserClassLayoutEntry, UserVtableEntry};
-use torajs_codegen::CompiledFunction;
-use torajs_codegen::reloc::{CallTarget, RelocKind};
+use crate::symbol::lt::CompiledFunction;
+use crate::symbol::lt::{CallTarget, RelocKind};
 
 /// The symbol names a reloc can carry (mirrors the link layer's
 /// `reloc_target_name`, plus the `Func(fid)` edge it skips).
@@ -66,11 +66,11 @@ fn reloc_edge(kind: &RelocKind) -> Edge<'_> {
         } => Edge::Fid(fid.0 as usize),
         RelocKind::CallSite {
             target: CallTarget::Extern(name),
-        } => Edge::Name(name),
+        } => Edge::Name(name.spelled()),
         RelocKind::Page21 { target_sym }
         | RelocKind::PageOff12 { target_sym }
         | RelocKind::Pc32 { target_sym }
-        | RelocKind::AbsPtr64 { target_sym } => Edge::Name(target_sym),
+        | RelocKind::AbsPtr64 { target_sym } => Edge::Name(target_sym.spelled()),
     }
 }
 
@@ -81,7 +81,7 @@ pub fn strip_dead_user_fns<F>(cfg: &mut LinkConfig<F>) -> Vec<bool> {
     let roots = table_root_fids(cfg);
     let entry = cfg.entry.clone();
     let diag = std::env::var_os("TORAJS_USER_DEAD_STRIP_DIAG").is_some();
-    let live = strip_with_roots(&mut cfg.funcs, &entry, &roots, diag);
+    let live = strip_with_roots(&mut cfg.funcs, entry.spelled(), &roots, diag);
     drop_stripped_fn_name_rows(&mut cfg.fn_name_globals, &cfg.funcs);
     live
 }
@@ -94,9 +94,10 @@ pub(crate) fn drop_stripped_fn_name_rows(
     rows: &mut Vec<crate::link_config::UserFnNameEntry>,
     funcs: &[CompiledFunction],
 ) {
-    rows.retain(|e| {
-        parse_fn_addr_alias(&e.fn_addr_sym)
-            .is_none_or(|i| funcs.get(i).is_some_and(|f| !f.bytes.is_empty()))
+    rows.retain(|entry| {
+        funcs
+            .get(entry.func_id.0 as usize)
+            .is_some_and(|f| !f.bytes.is_empty())
     });
 }
 
@@ -127,8 +128,8 @@ pub(crate) fn table_root_fids_with(
 ) -> Vec<usize> {
     vtables
         .iter()
-        .flat_map(|vt| vt.slot_syms.iter().flatten())
-        .filter_map(|s| parse_fn_addr_alias(s))
+        .flat_map(|vt| vt.slot_fids.iter().flatten())
+        .map(|id| id.0 as usize)
         .chain(class_layouts.iter().flat_map(|cl| {
             cl.methods.iter().flat_map(|m| {
                 m.adapter_fn_id
@@ -188,7 +189,7 @@ fn live_with_roots(
     let idx_by_name: torajs_codegen::id_hash::HashMap<&str, usize> = funcs
         .iter()
         .enumerate()
-        .map(|(i, f)| (f.name.as_str(), i))
+        .map(|(i, f)| (f.name.spelled(), i))
         .collect();
     let mut live = vec![false; n];
     let mut stack: Vec<usize> = Vec::new();
@@ -235,13 +236,13 @@ fn live_with_roots(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::symbol::lt::Reloc;
     use torajs_codegen::frame::FrameLayout;
-    use torajs_codegen::reloc::Reloc;
     use torajs_core::ssa::FuncId;
 
     fn f(name: &str, relocs: Vec<Reloc>) -> CompiledFunction {
         CompiledFunction {
-            name: name.into(),
+            name: crate::symbol::test_function(name),
             bytes: vec![0; 4],
             relocs,
             frame: FrameLayout::leaf_no_spill(),
@@ -260,7 +261,7 @@ mod tests {
         Reloc {
             byte_offset: 0,
             kind: RelocKind::CallSite {
-                target: CallTarget::Extern(n.into()),
+                target: CallTarget::Extern(crate::symbol::test_symbol(n)),
             },
         }
     }
@@ -328,7 +329,7 @@ mod tests {
             format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![f("_main", Vec::new()), f("__boxed___cm_P__m", Vec::new())],
-            entry: "_main".into(),
+            entry: crate::symbol::test_symbol("_main"),
             sym_table: SymTable::new(),
             codesign_ident: "tora".into(),
             dead_strip: false,
@@ -370,8 +371,8 @@ mod tests {
         use crate::link_config::UserFnNameEntry;
         use crate::resolve::SymTable;
         let row = |i: usize| UserFnNameEntry {
-            fn_addr_sym: format!("__torajs_fn_{i}"),
-            name_ptr_sym: "__torajs_str_dyn_0".into(),
+            func_id: torajs_codegen::FuncId(i as u32),
+            name_ptr_sym: crate::symbol::test_symbol("__torajs_str_dyn_0"),
             name_len: 1,
             arity: 0,
             src_ptr_sym: None,
@@ -388,7 +389,7 @@ mod tests {
                     vec![call_name("___torajs_any_member_get_tag")],
                 ),
             ],
-            entry: "_main".into(),
+            entry: crate::symbol::test_symbol("_main"),
             sym_table: SymTable::new(),
             codesign_ident: "tora".into(),
             dead_strip: false,
@@ -411,7 +412,7 @@ mod tests {
         assert!(!cfg.funcs[1].bytes.is_empty());
         assert!(cfg.funcs[2].bytes.is_empty(), "a row alone roots nothing");
         assert_eq!(cfg.fn_name_globals.len(), 1, "the stripped fn's row goes");
-        assert_eq!(cfg.fn_name_globals[0].fn_addr_sym, "__torajs_fn_1");
+        assert_eq!(cfg.fn_name_globals[0].func_id, torajs_codegen::FuncId(1));
     }
 
     #[test]

@@ -2,8 +2,8 @@
 //! pair of a function's address, rewritten in place once the judgment
 //! assumes them away.
 
-use torajs_codegen::CompiledFunction;
-use torajs_codegen::reloc::{CallTarget, RelocKind};
+use crate::symbol::lt::CompiledFunction;
+use crate::symbol::lt::{CallTarget, RelocKind};
 
 use super::{NOP, reloc_index};
 use crate::dead_strip_elide::CallReplacement;
@@ -93,13 +93,13 @@ pub(crate) fn patch_fn_addr(
     let page = reloc_index(
         f,
         off,
-        |k| matches!(k, RelocKind::Page21 { target_sym } if target_sym == target),
+        |k| matches!(k, RelocKind::Page21 { target_sym } if target_sym.spelled() == target),
         "Page21",
     )?;
     let pageoff = reloc_index(
         f,
         off + 4,
-        |k| matches!(k, RelocKind::PageOff12 { target_sym } if target_sym == target),
+        |k| matches!(k, RelocKind::PageOff12 { target_sym } if target_sym.spelled() == target),
         "PageOff12",
     )?;
     let adrp = word_at(f, off)?;
@@ -132,8 +132,8 @@ pub(crate) fn patch_fn_addr(
 
 #[cfg(test)]
 mod tests {
+    use crate::symbol::lt::Reloc;
     use torajs_codegen::frame::FrameLayout;
-    use torajs_codegen::reloc::Reloc;
     use torajs_core::ssa::FuncId;
 
     use super::*;
@@ -146,7 +146,7 @@ mod tests {
 
     fn elided(words: &[u32], target: CallTarget) -> Vec<u32> {
         let mut f = CompiledFunction {
-            name: "m".into(),
+            name: crate::symbol::test_function("m"),
             bytes: words.iter().flat_map(|w| w.to_le_bytes()).collect(),
             relocs: vec![Reloc {
                 byte_offset: 0,
@@ -171,7 +171,7 @@ mod tests {
         let got = elided(&[BL, SUB_SP_4096, SUB_SP_16, SUB_SP_16], user());
         assert_eq!(got, [NOP, NOP, NOP, SUB_SP_16]);
         // a runtime kernel releases nothing
-        let kernel = CallTarget::Extern("__torajs_drain".into());
+        let kernel = CallTarget::Extern(crate::symbol::test_symbol("__torajs_drain"));
         assert_eq!(elided(&[BL, SUB_SP_16], kernel), [NOP, SUB_SP_16]);
     }
 }

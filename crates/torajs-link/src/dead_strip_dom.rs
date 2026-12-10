@@ -209,7 +209,7 @@ fn user_fns_by_root<F>(
             if let Some(node) = node_for_global_name(name, merged, &r.members)
                 && seen.insert(node)
             {
-                by_root.entry(node).or_default().push(f.name.clone());
+                by_root.entry(node).or_default().push(f.name.to_string());
             }
         }
     }

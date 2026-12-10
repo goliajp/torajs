@@ -188,7 +188,7 @@ fn descriptor_init(
         .sym_name(&s.symtab, sym_index)
         .map_err(|err| TlvTemplateError::Symtab { member, err })?;
     let target = sym_table
-        .vaddr(name)
+        .image_vaddr(crate::symbol::ImageName::read(name))
         .or_else(|| {
             resolve_local_nsect(
                 s.obj.sym(&s.symtab, sym_index),

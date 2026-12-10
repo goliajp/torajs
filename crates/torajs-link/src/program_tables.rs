@@ -75,7 +75,11 @@ pub fn lay_pointer_tables<F>(cfg: &LinkConfig<F>, cursor: u32, vaddr: u64) -> Po
         .fn_name_globals
         .iter()
         .map(|e| FnNameTableEntryLayout {
-            fn_addr_sym: e.fn_addr_sym.clone(),
+            fn_addr_sym: crate::symbol::program_symbol(crate::symbol::ProgramName::FnAddr(
+                e.func_id.0,
+            ))
+            .symbol()
+            .clone(),
             name_ptr_sym: e.name_ptr_sym.clone(),
             name_len: e.name_len,
             arity: e.arity,
@@ -282,7 +286,7 @@ mod tests {
             format: MachO::ARM64,
             user_loops: Default::default(),
             funcs: Vec::new(),
-            entry: "_main".into(),
+            entry: crate::symbol::test_symbol("_main"),
             sym_table: SymTable::new(),
             codesign_ident: "tora".into(),
             dead_strip: false,
@@ -291,12 +295,12 @@ mod tests {
             guarded_stubs: Vec::new(),
             image: torajs_rtimage::image::build(&[]).unwrap().into(),
             strings: vec![UserStringEntry {
-                sym: "__torajs_str_lit_0".into(),
+                sym: crate::symbol::test_function("__torajs_str_lit_0"),
                 bytes: b"Point".to_vec(),
                 is_latin1: true,
                 length: 5,
                 kind: UserStringKind::StaticStr,
-                payload_alias: Some("__torajs_str_dyn_0".into()),
+                payload_alias: Some(crate::symbol::test_function("__torajs_str_dyn_0")),
             }],
             data_globals: Vec::new(),
             vtable_globals: Vec::new(),
@@ -306,7 +310,7 @@ mod tests {
             force_emit_fn_name_globals: false,
             class_names: vec![UserClassNameEntry {
                 class_tag: 1,
-                name_ptr_sym: "__torajs_str_dyn_0".into(),
+                name_ptr_sym: crate::symbol::test_symbol("__torajs_str_dyn_0"),
                 name_len: 5,
                 shown: (0, 0),
             }],

@@ -119,6 +119,6 @@ pub(crate) fn emit_body_call(ctx: &mut LowerCtx<'_>, body: FuncId) {
 mod tests {
     #[test]
     fn the_body_is_a_local_label() {
-        assert!(crate::ssa::is_local_label(super::BODY_NAME));
+        assert!(super::BODY_NAME.starts_with(crate::ssa::LOCAL_LABEL_PREFIX));
     }
 }

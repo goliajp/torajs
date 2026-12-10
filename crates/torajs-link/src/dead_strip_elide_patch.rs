@@ -4,8 +4,8 @@
 //! shapes are `SiteShape`'s, and each instruction set writes them in
 //! its own encoding ([`ShapePatcher`]).
 
-use torajs_codegen::CompiledFunction;
-use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
+use crate::symbol::lt::CompiledFunction;
+use crate::symbol::lt::{CallTarget, Reloc, RelocKind};
 
 use crate::dead_strip_elide::{ElidableSite, SiteShape};
 use crate::isa_arm64::{patch_call, patch_fn_addr};
@@ -24,7 +24,7 @@ pub(crate) fn patch_arm64(f: &mut CompiledFunction, shape: &SiteShape) -> Result
         SiteShape::FnAddr {
             addr_offset,
             target,
-        } => patch_fn_addr(f, *addr_offset, target),
+        } => patch_fn_addr(f, *addr_offset, target.spelled()),
         SiteShape::Body { bytes, relocs } => {
             replace_body(f, bytes, relocs);
             Ok(())
@@ -55,7 +55,7 @@ pub(crate) fn site_fns(
             Some(&i) if sites[k - 1].func == site.func => i,
             _ => funcs
                 .iter()
-                .position(|f| f.name == site.func)
+                .position(|f| *f.name.symbol() == site.func)
                 .ok_or_else(|| format!("elidable site: no fn named {}", site.func))?,
         };
         at.push(i);
@@ -103,20 +103,20 @@ mod tests {
     use super::*;
     use crate::dead_strip_elide::{CallReplacement, Guard};
     use crate::isa_arm64::NOP;
+    use crate::symbol::lt::Reloc;
     use torajs_codegen::frame::FrameLayout;
-    use torajs_codegen::reloc::Reloc;
 
     fn fn_with_bl(name: &str, callee: &str) -> CompiledFunction {
         let mut bytes = Vec::new();
         bytes.extend_from_slice(&NOP.to_le_bytes());
         bytes.extend_from_slice(&0x9400_0000u32.to_le_bytes());
         CompiledFunction {
-            name: name.into(),
+            name: crate::symbol::test_function(name),
             bytes,
             relocs: vec![Reloc {
                 byte_offset: 4,
                 kind: RelocKind::CallSite {
-                    target: CallTarget::Extern(callee.into()),
+                    target: CallTarget::Extern(crate::symbol::test_symbol(callee)),
                 },
             }],
             frame: FrameLayout::leaf_no_spill(),
@@ -126,7 +126,7 @@ mod tests {
 
     fn call_site(func: &str, off: u32) -> ElidableSite {
         ElidableSite {
-            func: func.into(),
+            func: crate::symbol::test_symbol(func),
             guard: Guard::Symbols(Vec::new()),
             shape: SiteShape::Call {
                 byte_offset: off,
@@ -180,18 +180,18 @@ mod tests {
         funcs[0].relocs.push(Reloc {
             byte_offset: 8,
             kind: RelocKind::CallSite {
-                target: CallTarget::Extern("_main_user".into()),
+                target: CallTarget::Extern(crate::symbol::test_symbol("_main_user")),
             },
         });
         let site = ElidableSite {
-            func: "_main".into(),
+            func: crate::symbol::test_symbol("_main"),
             guard: Guard::Symbols(Vec::new()),
             shape: SiteShape::Body {
                 bytes: 0x9400_0000u32.to_le_bytes().to_vec(),
                 relocs: vec![Reloc {
                     byte_offset: 0,
                     kind: RelocKind::CallSite {
-                        target: CallTarget::Extern("_main_user".into()),
+                        target: CallTarget::Extern(crate::symbol::test_symbol("_main_user")),
                     },
                 }],
             },
@@ -232,19 +232,19 @@ mod tests {
         bytes.extend_from_slice(&(0x9100_0000u32 | (9 << 5) | 10).to_le_bytes());
         let t = "__torajs_boxed_0".to_string();
         let mut funcs = [CompiledFunction {
-            name: "m".into(),
+            name: crate::symbol::test_function("m"),
             bytes,
             relocs: vec![
                 Reloc {
                     byte_offset: 0,
                     kind: RelocKind::Page21 {
-                        target_sym: t.clone(),
+                        target_sym: crate::symbol::test_symbol(&t.clone()),
                     },
                 },
                 Reloc {
                     byte_offset: 4,
                     kind: RelocKind::PageOff12 {
-                        target_sym: t.clone(),
+                        target_sym: crate::symbol::test_symbol(&t.clone()),
                     },
                 },
             ],
@@ -252,11 +252,11 @@ mod tests {
             exported: false,
         }];
         let site = ElidableSite {
-            func: "m".into(),
+            func: crate::symbol::test_symbol("m"),
             guard: Guard::Symbols(Vec::new()),
             shape: SiteShape::FnAddr {
                 addr_offset: 0,
-                target: t,
+                target: crate::symbol::test_symbol(&t),
             },
         };
         let err = patch_arm64(&mut funcs[0], &site.shape).unwrap_err();

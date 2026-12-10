@@ -5,12 +5,14 @@
 //!
 //! Run: `cargo run --release -p torajs-link --example probe_tlv_link -- <out> <lib.a>...`
 
+use torajs_link::symbol::{ProgramName, SsaName, c_symbol, entry, program_symbol};
+
 use std::fs;
 use std::path::PathBuf;
 
-use torajs_codegen::CompiledFunction;
 use torajs_codegen::frame::FrameLayout;
-use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
+use torajs_link::symbol::lt::CompiledFunction;
+use torajs_link::symbol::lt::{CallTarget, Reloc, RelocKind};
 
 use torajs_link::link_config::LinkConfig;
 use torajs_link::link_to_exec_with_archives;
@@ -27,12 +29,20 @@ fn fn_calls_extern_then_returns(name: &str, extern_name: &str) -> CompiledFuncti
     bytes.extend_from_slice(&ldp_post);
     bytes.extend_from_slice(&ret);
     CompiledFunction {
-        name: name.into(),
+        name: program_symbol(ProgramName::Fn {
+            name: SsaName::function(&torajs_core::ssa::Function::new(
+                name,
+                torajs_core::ssa::Type::I64,
+            )),
+            local: false,
+        }),
         bytes,
         relocs: vec![Reloc {
             byte_offset: 4,
             kind: RelocKind::CallSite {
-                target: CallTarget::Extern(extern_name.into()),
+                target: CallTarget::Extern(c_symbol::<torajs_link::format::MachO>(
+                    torajs_link::format::c_name(extern_name),
+                )),
             },
         }],
         frame: FrameLayout::leaf_no_spill(),
@@ -50,7 +60,7 @@ fn main() {
         format: torajs_link::format::MachO::ARM64,
         user_loops: Default::default(),
         funcs: vec![fn_calls_extern_then_returns("_main", "_probe_tlv")],
-        entry: "_main".into(),
+        entry: entry::<torajs_link::format::MachO>().symbol().clone(),
         sym_table: SymTable::new(),
         codesign_ident: "tora".into(),
         dead_strip: false,

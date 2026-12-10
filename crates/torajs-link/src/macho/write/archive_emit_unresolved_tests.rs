@@ -11,9 +11,9 @@ use crate::layout_types::ArchiveLayoutError;
 use crate::link_config::LinkConfig;
 use crate::macho::read::archive::{AR_HEADER_SIZE, AR_MAGIC};
 use crate::resolve::SymTable;
-use torajs_codegen::CompiledFunction;
+use crate::symbol::lt::CompiledFunction;
+use crate::symbol::lt::{CallTarget, Reloc, RelocKind};
 use torajs_codegen::frame::FrameLayout;
-use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
 
 const BL_PLACEHOLDER: [u8; 4] = [0x00, 0x00, 0x00, 0x94];
 const RET_BYTES: [u8; 4] = [0xC0, 0x03, 0x5F, 0xD6];
@@ -43,14 +43,14 @@ fn calls(name: &str, callees: &[&str]) -> CompiledFunction {
         relocs.push(Reloc {
             byte_offset: bytes.len() as u32,
             kind: RelocKind::CallSite {
-                target: CallTarget::Extern((*c).into()),
+                target: CallTarget::Extern(crate::symbol::test_symbol(c)),
             },
         });
         bytes.extend_from_slice(&BL_PLACEHOLDER);
     }
     bytes.extend_from_slice(&RET_BYTES);
     CompiledFunction {
-        name: name.into(),
+        name: crate::symbol::test_function(name),
         bytes,
         relocs,
         frame: FrameLayout::leaf_no_spill(),
@@ -61,13 +61,13 @@ fn calls(name: &str, callees: &[&str]) -> CompiledFunction {
 /// `_main` calls the archive's `_drain` (at 0) and `_missing` (at 4),
 /// which nothing defines.
 fn config(dead_strip: bool, elidable_sites: Vec<ElidableSite>) -> LinkConfig<MachO> {
-    let drain = torajs_obj::write_object(&[calls("_drain", &[])]);
+    let drain = crate::symbol::write_test_object(&[calls("_drain", &[])]);
     let archive = short_name_archive("drain.o", &drain);
     LinkConfig {
         format: MachO::ARM64,
         user_loops: Default::default(),
         funcs: vec![calls("_main", &["_drain", "_missing"])],
-        entry: "_main".into(),
+        entry: crate::symbol::test_symbol("_main"),
         sym_table: SymTable::new(),
         codesign_ident: "tora".into(),
         dead_strip,
@@ -92,7 +92,7 @@ fn config(dead_strip: bool, elidable_sites: Vec<ElidableSite>) -> LinkConfig<Mac
 
 fn drain_site() -> ElidableSite {
     ElidableSite {
-        func: "_main".into(),
+        func: crate::symbol::test_symbol("_main"),
         guard: Guard::Member {
             prefix: "torajs_x-".into(),
             ignore: Vec::new(),

@@ -16,13 +16,34 @@ use torajs_runtime_image::OPTIONAL_FEATURES;
 
 const OPTIONAL: &str = "___torajs_optional_probe";
 
+/// [`calls`] as the link takes it: `_main` calling `callees`.
+fn link_calls(callees: &[&str]) -> torajs_link::symbol::lt::CompiledFunction {
+    let f = calls("_main", callees);
+    torajs_link::symbol::lt::CompiledFunction {
+        name: torajs_link::symbol::entry::<MachO>(),
+        bytes: f.bytes,
+        relocs: (callees.iter().enumerate())
+            .map(|(i, c)| torajs_link::symbol::lt::Reloc {
+                byte_offset: 4 * i as u32,
+                kind: torajs_link::symbol::lt::RelocKind::CallSite {
+                    target: torajs_link::symbol::lt::CallTarget::Extern(
+                        torajs_link::symbol::c_symbol::<torajs_link::format::Elf64>(c),
+                    ),
+                },
+            })
+            .collect(),
+        frame: f.frame,
+        exported: f.exported,
+    }
+}
+
 /// The in-process link of `_main` calling `callee`.
 fn link_calling(callee: &str) -> ProgramLinkError {
     let cfg = LinkConfig {
         format: MachO::ARM64,
         user_loops: Default::default(),
-        funcs: vec![calls("_main", &[callee])],
-        entry: "_main".into(),
+        funcs: vec![link_calls(&[callee])],
+        entry: torajs_link::symbol::entry::<MachO>().symbol().clone(),
         sym_table: Default::default(),
         codesign_ident: "tora".into(),
         dead_strip: false,

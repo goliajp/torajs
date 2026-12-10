@@ -37,12 +37,12 @@ pub(crate) fn trim16(raw: &[u8; 16]) -> &[u8] {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use torajs_codegen::CompiledFunction;
+    use crate::symbol::lt::CompiledFunction;
     use torajs_codegen::frame::FrameLayout;
 
     fn leaf(name: &str) -> CompiledFunction {
         CompiledFunction {
-            name: name.into(),
+            name: crate::symbol::test_function(name),
             bytes: vec![0xC0, 0x03, 0x5F, 0xD6],
             relocs: Vec::new(),
             frame: FrameLayout::leaf_no_spill(),
@@ -66,7 +66,7 @@ mod tests {
 
     #[test]
     fn only_a_subsections_object_splits_at_its_symbols() {
-        let mut obj = torajs_obj::write_object(&[leaf("_a"), leaf("_b"), leaf("_c")]);
+        let mut obj = crate::symbol::write_test_object(&[leaf("_a"), leaf("_b"), leaf("_c")]);
         assert!(!splits_at_symbols(&obj));
         assert_eq!(text_atoms(&obj), [(0, 12)]);
 

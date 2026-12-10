@@ -25,7 +25,7 @@ use crate::archives_merge::{
 };
 use crate::dead_strip_reach_cache::ReachCache;
 use crate::exec_user_entries::UserDataGlobalEntry;
-use crate::rtlinked_build::{PROGRAM_ONLY_TABLES, USER_TABLE_NAMES, link_cfg, root_fn};
+use crate::rtlinked_build::{PROGRAM_ONLY_TABLES, USER_TABLES, link_cfg, root_fn};
 
 fn parse<'a>(what: &str, bytes: &'a [u8]) -> Result<Image<'a>, Vec<String>> {
     Image::parse(bytes).map_err(|e| vec![format!("{what} image: {e:?}")])
@@ -101,11 +101,7 @@ fn undefined(image: &[u8]) -> Result<BTreeSet<String>, String> {
         .filter(|(n, s)| nameable_by_program(n, merged.member(s.archive_idx, s.member_idx).name))
         .map(|(n, _)| n)
         .collect();
-    let mut cfg = link_cfg(
-        &[],
-        root_fn(&roots),
-        &USER_TABLE_NAMES[..PROGRAM_ONLY_TABLES],
-    );
+    let mut cfg = link_cfg(&[], root_fn(&roots), &USER_TABLES[..PROGRAM_ONLY_TABLES]);
     let mut cache = ReachCache::default();
     let mut undefined: BTreeSet<String> = BTreeSet::new();
     loop {
@@ -116,7 +112,9 @@ fn undefined(image: &[u8]) -> Result<BTreeSet<String>, String> {
                 undefined.extend(names.iter().cloned());
                 cfg.data_globals
                     .extend(names.into_iter().map(|sym| UserDataGlobalEntry {
-                        sym,
+                        sym: crate::symbol::Definition::placeholder(
+                            crate::symbol::ImageName::read(&sym),
+                        ),
                         size: 8,
                         align_log2: 3,
                     }));
@@ -130,9 +128,9 @@ fn undefined(image: &[u8]) -> Result<BTreeSet<String>, String> {
 mod tests {
     use super::*;
     use crate::macho::read::archive::{AR_HEADER_SIZE, AR_MAGIC};
-    use torajs_codegen::CompiledFunction;
+    use crate::symbol::lt::CompiledFunction;
+    use crate::symbol::lt::{CallTarget, Reloc, RelocKind};
     use torajs_codegen::frame::FrameLayout;
-    use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
 
     /// An archive of one member holding `name`, which calls `callees`.
     fn archive(member: &str, name: &str, callees: &[&str]) -> Vec<u8> {
@@ -140,20 +138,20 @@ mod tests {
             .map(|(i, c)| Reloc {
                 byte_offset: 4 * i as u32,
                 kind: RelocKind::CallSite {
-                    target: CallTarget::Extern((*c).into()),
+                    target: CallTarget::Extern(crate::symbol::test_symbol(c)),
                 },
             })
             .collect();
         let mut bytes = [0x00, 0x00, 0x00, 0x94].repeat(callees.len());
         bytes.extend_from_slice(&[0xC0, 0x03, 0x5F, 0xD6]);
         let f = CompiledFunction {
-            name: name.into(),
+            name: crate::symbol::test_function(name),
             bytes,
             relocs,
             frame: FrameLayout::leaf_no_spill(),
             exported: false,
         };
-        let data = torajs_obj::write_object(&[f]);
+        let data = crate::symbol::write_test_object(&[f]);
         let mut out = AR_MAGIC.to_vec();
         let mut header = [b' '; AR_HEADER_SIZE];
         header[..member.len()].copy_from_slice(member.as_bytes());

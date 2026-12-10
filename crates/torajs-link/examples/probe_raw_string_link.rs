@@ -14,13 +14,14 @@
 
 use std::fs;
 
-use torajs_codegen::CompiledFunction;
 use torajs_codegen::frame::FrameLayout;
-use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
+use torajs_link::symbol::lt::CompiledFunction;
+use torajs_link::symbol::lt::{CallTarget, Reloc, RelocKind};
 
 use torajs_link::link_config::{LinkConfig, UserStringEntry, UserStringKind};
 use torajs_link::link_to_exec_with_archives;
 use torajs_link::resolve::SymTable;
+use torajs_link::symbol::{ProgramName, entry, program_symbol};
 
 /// Hand-encoded aarch64 `_main`:
 ///   stp x29, x30, [sp, #-16]!
@@ -57,25 +58,27 @@ fn build_main() -> CompiledFunction {
     bytes.extend_from_slice(&ret); // @32
 
     CompiledFunction {
-        name: "_main".into(),
+        name: entry::<torajs_link::format::MachO>(),
         bytes,
         relocs: vec![
             Reloc {
                 byte_offset: 4,
                 kind: RelocKind::Page21 {
-                    target_sym: "__torajs_str_dyn_0".into(),
+                    target_sym: program_symbol(ProgramName::StrDyn(0)).symbol().clone(),
                 },
             },
             Reloc {
                 byte_offset: 8,
                 kind: RelocKind::PageOff12 {
-                    target_sym: "__torajs_str_dyn_0".into(),
+                    target_sym: program_symbol(ProgramName::StrDyn(0)).symbol().clone(),
                 },
             },
             Reloc {
                 byte_offset: 20,
                 kind: RelocKind::CallSite {
-                    target: CallTarget::Extern("_write".into()),
+                    target: CallTarget::Extern(torajs_link::symbol::c_symbol::<
+                        torajs_link::format::MachO,
+                    >("write")),
                 },
             },
         ],
@@ -90,7 +93,7 @@ fn main() {
         format: torajs_link::format::MachO::ARM64,
         user_loops: Default::default(),
         funcs: vec![main_cf],
-        entry: "_main".into(),
+        entry: entry::<torajs_link::format::MachO>().symbol().clone(),
         sym_table: SymTable::new(),
         codesign_ident: "tora".into(),
         dead_strip: false,
@@ -99,7 +102,7 @@ fn main() {
         guarded_stubs: Vec::new(),
         image: torajs_rtimage::image::build(&[]).unwrap().into(),
         strings: vec![UserStringEntry {
-            sym: "__torajs_str_dyn_0".into(),
+            sym: program_symbol(ProgramName::StrDyn(0)),
             bytes: b"world\n".to_vec(),
             is_latin1: true,
             length: 6,

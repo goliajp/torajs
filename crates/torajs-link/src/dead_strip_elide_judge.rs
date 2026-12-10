@@ -11,7 +11,7 @@
 
 use std::collections::BTreeSet;
 
-use torajs_codegen::CompiledFunction;
+use crate::symbol::lt::CompiledFunction;
 
 use crate::archives_merge::reloc_target_name;
 use crate::dead_strip_elide::Guard;
@@ -140,7 +140,7 @@ pub(crate) fn judge(
         let mut widened = false;
         let stubs = cfg.guarded_stubs.iter().zip(&applied).zip(&mut called);
         for ((stub, _), c) in stubs.filter(|s| *s.0.1 && !*s.1) {
-            if probe.runtime_calls(&stub.sym) || fn_named.contains(&*stub.sym) {
+            if probe.runtime_calls(stub.sym.spelled()) || fn_named.contains(stub.sym.spelled()) {
                 *c = true;
                 // the closure's seeds are the names the user fns'
                 // relocs carry: code that names only names some fn
@@ -234,8 +234,8 @@ pub(crate) fn user_fn_reloc_names(funcs: &[CompiledFunction]) -> BTreeSet<&str> 
 mod tests {
     use super::*;
     use crate::dead_strip_elide::{GuardedStub, StubCode};
+    use crate::symbol::lt::{CallTarget, Reloc, RelocKind};
     use torajs_codegen::frame::FrameLayout;
-    use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
 
     /// What one probe was handed: each fn's name and whether it has
     /// code.
@@ -258,7 +258,9 @@ mod tests {
             self.shadows
         }
         fn probe(&mut self, funcs: &[CompiledFunction]) -> Result<(), String> {
-            let seen = funcs.iter().map(|f| (f.name.clone(), !f.bytes.is_empty()));
+            let seen = funcs
+                .iter()
+                .map(|f| (f.name.to_string(), !f.bytes.is_empty()));
             self.seen.push(seen.collect());
             Ok(())
         }
@@ -280,7 +282,7 @@ mod tests {
         vec![Reloc {
             byte_offset: 0,
             kind: RelocKind::CallSite {
-                target: CallTarget::Extern(target.into()),
+                target: CallTarget::Extern(crate::symbol::test_symbol(target)),
             },
         }]
     }
@@ -292,7 +294,11 @@ mod tests {
             relocs: call(target),
             frame: FrameLayout::leaf_no_spill(),
         };
-        GuardedStub::new(sym.into(), code, Guard::Symbols(Vec::new()))
+        GuardedStub::new(
+            crate::symbol::test_function(sym),
+            code,
+            Guard::Symbols(Vec::new()),
+        )
     }
 
     /// `_main_user` calls `_puts`; the stub `_called`, which the
@@ -316,7 +322,7 @@ mod tests {
         live_at: &'static [usize],
     ) -> (Option<Judged>, Fake) {
         let main = CompiledFunction {
-            name: "_main_user".into(),
+            name: crate::symbol::test_function("_main_user"),
             bytes: 0x9400_0000u32.to_le_bytes().to_vec(),
             relocs: call("_puts"),
             frame: FrameLayout::leaf_no_spill(),
@@ -333,7 +339,7 @@ mod tests {
             fn_name_globals: &[],
             patch: crate::dead_strip_elide_patch::patch_arm64,
         };
-        let columns = Columns::guards("_");
+        let columns = Columns::guards::<crate::format::MachO>();
         let guards = guard_list(&input, &columns);
         let mut probe = Fake {
             shadows,
@@ -351,7 +357,7 @@ mod tests {
     fn a_batch_sharing_one_guard_asks_it_once() {
         let mut stubs = vec![stub("_a", "_pad")];
         stubs.push(GuardedStub {
-            sym: "_b".into(),
+            sym: crate::symbol::test_function("_b"),
             ..stubs[0].clone()
         });
         stubs.push(stub("_c", "_pad"));
@@ -367,7 +373,9 @@ mod tests {
 
     fn linked(judged: &Judged) -> Seen {
         let funcs = judged.assumed.funcs.iter();
-        funcs.map(|f| named(&f.name, !f.bytes.is_empty())).collect()
+        funcs
+            .map(|f| named(f.name.spelled(), !f.bytes.is_empty()))
+            .collect()
     }
 
     #[test]

@@ -7,7 +7,7 @@
 //! the stream's segments there unchanged and applies its chained fixups
 //! as dyld would.
 
-use torajs_codegen::reloc::{CallTarget, RelocKind};
+use crate::symbol::lt::{CallTarget, RelocKind};
 
 use crate::archive_link::ArchiveLayoutError;
 use crate::format::{MachO, ObjectFormat};
@@ -44,12 +44,12 @@ fn target_name(kind: &RelocKind) -> Option<&str> {
     match kind {
         RelocKind::CallSite {
             target: CallTarget::Extern(n),
-        } => Some(n),
+        } => Some(n.spelled()),
         RelocKind::CallSite { .. } => None,
         RelocKind::Page21 { target_sym }
         | RelocKind::PageOff12 { target_sym }
         | RelocKind::Pc32 { target_sym }
-        | RelocKind::AbsPtr64 { target_sym } => Some(target_sym),
+        | RelocKind::AbsPtr64 { target_sym } => Some(target_sym.spelled()),
     }
 }
 
@@ -58,10 +58,10 @@ fn target_name(kind: &RelocKind) -> Option<&str> {
 fn program_defined<F>(cfg: &LinkConfig<F>) -> impl Iterator<Item = &str> {
     let funcs = cfg.funcs.iter().filter(|f| !f.bytes.is_empty());
     funcs
-        .map(|f| f.name.as_str())
-        .chain(cfg.strings.iter().map(|e| e.sym.as_str()))
-        .chain(cfg.data_globals.iter().map(|e| e.sym.as_str()))
-        .chain(cfg.vtable_globals.iter().map(|e| e.sym.as_str()))
+        .map(|f| f.name.spelled())
+        .chain(cfg.strings.iter().map(|e| e.sym.spelled()))
+        .chain(cfg.data_globals.iter().map(|e| e.sym.spelled()))
+        .chain(cfg.vtable_globals.iter().map(|e| e.sym.spelled()))
         .filter(|n| !USER_TABLE_NAMES.contains(n))
 }
 
@@ -91,14 +91,22 @@ pub fn link_program_for_image(
             let Some(name) = target_name(&r.kind) else {
                 continue;
             };
-            if sym_table.contains_key(name) {
+            if crate::resolve::SymLookup::image_vaddr(
+                &sym_table,
+                crate::symbol::ImageName::read(name),
+            )
+            .is_some()
+            {
                 continue;
             }
             if let Some(off) = img.export(name).map_err(ProgramLinkError::Image)? {
                 let at = (image_at + u64::from(off))
                     .checked_sub(shift)
                     .ok_or_else(|| ProgramLinkError::OutOfRange(name.to_string()))?;
-                sym_table.insert(name.to_string(), at);
+                sym_table.define(
+                    crate::resolve::Defined::Member(crate::symbol::ImageName::read(name)),
+                    at,
+                );
             }
         }
     }

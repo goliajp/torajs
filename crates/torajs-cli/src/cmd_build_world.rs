@@ -3,15 +3,14 @@
 //! elidable sites the link in `torajs_unit_build::back::link_config`
 //! asks for.
 
-use torajs_codegen::CompiledFunction;
 use torajs_codegen::isa::Complete;
 use torajs_core::ssa::Module;
 use torajs_link::format::ObjectFormat;
 use torajs_link::link_config::{GuardedStub, LinkConfig, UserClassLayoutEntry, UserVtableEntry};
+use torajs_link::symbol::lt::CompiledFunction;
 use torajs_target::CapabilitySet;
 use torajs_unit_build::back::glue::Glue;
 use torajs_unit_build::back::link_config::ClosedWorld;
-use torajs_unit_build::back::synthesize::ENTRY_SYM;
 use torajs_unit_build::back::units::PlacedFacts;
 
 /// What the program is linked against, and the capabilities it is
@@ -68,14 +67,11 @@ impl ClosedWorld for World {
             judged_stubs = crate::cmd_build_dispatch_stubs::regexp_world_stubs::<F, I>(
                 true, false, true, true,
             );
-            judged_stubs.extend(crate::cmd_build_guarded_stubs::buffer_stubs::<I>(
-                F::SYMBOL_PREFIX,
-                true,
-            ));
+            judged_stubs.extend(crate::cmd_build_guarded_stubs::buffer_stubs::<F, I>(true));
         } else if !crate::cmd_build_dispatch_stubs::stub_off() {
             let live = torajs_link::user_dead_strip::live_user_fns(
                 funcs,
-                ENTRY_SYM,
+                torajs_unit_build::back::synthesize::entry::<F>().spelled(),
                 vtable_globals,
                 class_layouts,
             );
@@ -116,30 +112,25 @@ impl ClosedWorld for World {
         match *self {
             World::Prelinked { deny } => {
                 // no stub shadows a runtime placed already
-                crate::cmd_build_deny::retarget_denied(F::SYMBOL_PREFIX, deny, &mut cfg.funcs);
+                crate::cmd_build_deny::retarget_denied::<F>(deny, &mut cfg.funcs);
             }
             World::Archives { deny, .. } => {
-                let deny_stubs =
-                    crate::cmd_build_deny::deny_stubs::<I>(F::SYMBOL_PREFIX, deny, &cfg.funcs);
+                let deny_stubs = crate::cmd_build_deny::deny_stubs::<F, I>(deny, &cfg.funcs);
                 cfg.guarded_stubs.extend(deny_stubs);
             }
         }
         // the drains and the adapter mints are conditional on their
         // guards' liveness (policy in cmd_build_elide)
-        cfg.elidable_sites =
-            crate::cmd_build_elide::collect_elidable_sites(F::SYMBOL_PREFIX, &cfg.funcs);
+        cfg.elidable_sites = crate::cmd_build_elide::collect_elidable_sites::<F>(&cfg.funcs);
         // and the class register calls, when no class cell leaves its
         // prologue (policy in cmd_build_elide_class); and the entry's
         // environment capture, when nothing reads it
         cfg.elidable_sites
-            .extend(crate::cmd_build_elide_class::class_register_sites(
-                F::SYMBOL_PREFIX,
-                &cfg.funcs,
-                ssa_module,
+            .extend(crate::cmd_build_elide_class::class_register_sites::<F>(
+                &cfg.funcs, ssa_module,
             ));
         cfg.elidable_sites
-            .extend(torajs_unit_build::back::synthesize::entry_site::<I>(
-                F::SYMBOL_PREFIX,
+            .extend(torajs_unit_build::back::synthesize::entry_site::<F, I>(
                 &cfg.funcs,
             ));
     }

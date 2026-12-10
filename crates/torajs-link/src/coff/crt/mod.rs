@@ -30,11 +30,13 @@ use torajs_codegen::unwind::{Prologue, Step};
 
 use crate::coff::unwind::FunctionTable;
 use crate::coff::write::object::{DATA, Object, RDATA, TEXT, Target};
-use code::{Code, ENTRY, Frame};
+use code::{Code, CrtTarget, Frame};
 pub(crate) use dlls::dll_of;
 
 /// The symbol the image starts at when the link supplies the start code.
-pub(crate) const START: &str = code::MAIN_CRT_STARTUP.name;
+use crate::symbol::{ImageName, LinkerOwn, RowName};
+
+pub(crate) const START: &str = code::MAIN_CRT_STARTUP.name.spelled();
 /// The null in `.CRT$XLA` that opens the TLS callback list, linked
 /// whenever the image has a TLS directory; the directory points 8 bytes
 /// past it. A member of its own, so an input that defines it (as the
@@ -59,13 +61,19 @@ pub(crate) fn members(entry: &str) -> Vec<(&'static str, Vec<u8>)> {
     let mut out: Vec<(&'static str, Vec<u8>)> =
         [CHKSTK, FLOOR, CEIL, TRUNC, ROUND, STRLEN, STRNCMP, WRITE]
             .iter()
-            .map(|c| (c.name, text(&[*c], entry).bytes()))
+            .map(|c| (c.name.spelled(), text(&[*c], entry).bytes()))
             .collect();
     let mut exit = text(&[ATEXIT, EXIT], entry);
     let table = exit.bss(".bss", 8, 8 * ATEXIT_SLOTS + 4);
-    exit.define("__torajs_atexit_fns", table, 0, true, false);
     exit.define(
-        "__torajs_atexit_count",
+        RowName::Linker(LinkerOwn::CoffAtexitFunctions),
+        table,
+        0,
+        true,
+        false,
+    );
+    exit.define(
+        RowName::Linker(LinkerOwn::CoffAtexitCount),
         table,
         8 * ATEXIT_SLOTS,
         true,
@@ -75,37 +83,55 @@ pub(crate) fn members(entry: &str) -> Vec<(&'static str, Vec<u8>)> {
     out.push((START, text(&[MAIN_CRT_STARTUP], entry).bytes()));
     let mut init = Object::default();
     for (section, name) in [
-        (".CRT$XIA", "__xi_a"),
-        (".CRT$XIZ", "__xi_z"),
-        (".CRT$XCA", "__xc_a"),
-        (".CRT$XCZ", "__xc_z"),
+        (".CRT$XIA", LinkerOwn::CoffInitBegin),
+        (".CRT$XIZ", LinkerOwn::CoffInitEnd),
+        (".CRT$XCA", LinkerOwn::CoffCtorBegin),
+        (".CRT$XCZ", LinkerOwn::CoffCtorEnd),
     ] {
         let s = init.section(section, RDATA, 8, vec![0; 8]);
-        init.define(name, s, 0, true, false);
+        init.define(RowName::Linker(name), s, 0, true, false);
     }
     out.push(("initializers", init.bytes()));
     let mut start = Object::default();
     let s = start.section(".CRT$XLA", RDATA, 8, vec![0; 8]);
-    start.define(TLS_CALLBACKS_START, s, 0, true, false);
+    start.define(
+        RowName::Linker(LinkerOwn::CoffTlsCallbacksBegin),
+        s,
+        0,
+        true,
+        false,
+    );
     out.push(("tls_start", start.bytes()));
     let mut tls = Object::default();
     let end = tls.section(".CRT$XLZ", RDATA, 8, vec![0; 8]);
-    tls.define(TLS_CALLBACKS_END, end, 0, true, false);
+    tls.define(
+        RowName::Linker(LinkerOwn::CoffTlsCallbacksEnd),
+        end,
+        0,
+        true,
+        false,
+    );
     // a template to point the directory at when no input has one
     let template = tls.section(".tls$ZZZ", DATA, 1, vec![0]);
-    tls.define("_tls_end", template, 0, true, false);
+    tls.define(
+        RowName::Linker(LinkerOwn::CoffTlsEnd),
+        template,
+        0,
+        true,
+        false,
+    );
     out.push(("tls", tls.bytes()));
     let mut fltused = Object::default();
     // the value the MSVC runtime gives it; only the definition matters
     let s = fltused.section(".rdata", RDATA, 4, 0x9875u32.to_le_bytes().to_vec());
-    fltused.define("_fltused", s, 0, true, false);
+    fltused.define(RowName::Linker(LinkerOwn::CoffFloatUsed), s, 0, true, false);
     out.push(("_fltused", fltused.bytes()));
     out
 }
 
 /// Synthesized function `name`'s bytes and rel32 fields.
 #[cfg(test)]
-pub(crate) fn code_of(name: &str) -> (&'static [u8], &'static [(u32, &'static str)]) {
+pub(crate) fn code_of(name: &str) -> (&'static [u8], Vec<(u32, &'static str)>) {
     use code::*;
     let all = [
         CHKSTK,
@@ -122,9 +148,15 @@ pub(crate) fn code_of(name: &str) -> (&'static [u8], &'static [(u32, &'static st
     ];
     let c = all
         .iter()
-        .find(|c| c.name == name)
+        .find(|c| c.name.spelled() == name)
         .expect("a synthesized function");
-    (c.bytes, c.relocs)
+    (
+        c.bytes,
+        c.relocs
+            .iter()
+            .map(|(offset, name)| (*offset, name.spelled()))
+            .collect(),
+    )
 }
 
 /// One `.text` holding `codes`, each 16-byte aligned, with their
@@ -140,15 +172,13 @@ fn text(codes: &[Code], entry: &str) -> Object {
     }
     let s = o.section(".text", TEXT, 16, bytes);
     for (c, &base) in codes.iter().zip(&at) {
-        o.define(c.name, s, base, true, true);
+        o.define(RowName::Linker(c.name), s, base, true, true);
         for &(site, target) in c.relocs {
-            let target = if target == ENTRY { entry } else { target };
-            o.reloc(
-                s,
-                base + site,
-                IMAGE_REL_AMD64_REL32,
-                Target::Name(target.to_string()),
-            );
+            let target = match target {
+                CrtTarget::ProgramEntry => RowName::Member(ImageName::read(entry)),
+                CrtTarget::Linker(which) => RowName::Linker(which),
+            };
+            o.reloc(s, base + site, IMAGE_REL_AMD64_REL32, Target::named(target));
         }
     }
     for c in codes {
@@ -161,7 +191,7 @@ fn text(codes: &[Code], entry: &str) -> Object {
 
 /// The `RUNTIME_FUNCTION` and `UNWIND_INFO` of function `func`, defined
 /// in `o` and `len` bytes long, whose prologue is `frame`.
-fn unwind(o: &mut Object, func: &str, len: u32, frame: Frame) {
+fn unwind(o: &mut Object, func: LinkerOwn, len: u32, frame: Frame) {
     let mut steps = Vec::new();
     let mut end = 0u32;
     for &reg in frame.pushes {
@@ -179,6 +209,6 @@ fn unwind(o: &mut Object, func: &str, len: u32, frame: Frame) {
         steps,
     };
     let mut t = FunctionTable::default();
-    t.add(&Target::Name(func.to_string()), 0, &[p]);
+    t.add(&Target::named(RowName::Linker(func)), 0, &[p]);
     o.function_table(t);
 }

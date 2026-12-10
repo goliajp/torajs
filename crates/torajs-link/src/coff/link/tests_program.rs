@@ -3,8 +3,8 @@
 //! runtime's, and a runtime member's reference to a name the program
 //! also uses for a data global reaches the runtime's definition.
 
+use crate::symbol::lt::CallTarget;
 use torajs_codegen::frame::FrameLayout;
-use torajs_codegen::reloc::CallTarget;
 use torajs_core::ssa::FuncId;
 use torajs_pe::{IMAGE_REL_AMD64_REL32, IMAGE_SCN_MEM_EXECUTE};
 
@@ -19,9 +19,22 @@ use crate::coff::write::program::write_program_object;
 fn member(name: &str, code: &[u8], call: Option<(u32, &str)>) -> Vec<u8> {
     let mut o = Object::default();
     let s = o.section(".text", TEXT, 16, code.to_vec());
-    o.define(name, s, 0, true, true);
+    o.define(
+        crate::symbol::RowName::Ours(&crate::symbol::test_symbol(name)),
+        s,
+        0,
+        true,
+        true,
+    );
     if let Some((site, to)) = call {
-        o.reloc(s, site, IMAGE_REL_AMD64_REL32, Target::Name(to.into()));
+        o.reloc(
+            s,
+            site,
+            IMAGE_REL_AMD64_REL32,
+            Target::named(crate::symbol::RowName::Ours(&crate::symbol::test_symbol(
+                to,
+            ))),
+        );
     }
     o.bytes()
 }
@@ -65,7 +78,10 @@ fn a_program_object_links_and_a_member_reaches_the_runtime_pow() {
     ];
     let relocs = vec![
         call(1, CallTarget::Func(FuncId(1))),
-        call(6, CallTarget::Extern("__torajs_rt".into())),
+        call(
+            6,
+            CallTarget::Extern(crate::symbol::test_symbol("__torajs_rt")),
+        ),
         pc32(13, "pow"),
     ];
     let mut funcs = vec![

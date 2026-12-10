@@ -16,14 +16,39 @@ fn program(xla: bool) -> Vec<u8> {
     code[0] = 0xc3;
     code[16] = 0xc3;
     let text = o.section(".text", TEXT, 16, code);
-    o.define("main", text, 0, true, true);
-    o.define("cb", text, 16, true, true);
+    o.define(
+        crate::symbol::RowName::Ours(&crate::symbol::test_symbol("main")),
+        text,
+        0,
+        true,
+        true,
+    );
+    o.define(
+        crate::symbol::RowName::Ours(&crate::symbol::test_symbol("cb")),
+        text,
+        16,
+        true,
+        true,
+    );
     let a = o.section(".CRT$XLA", RDATA, 8, vec![0; 8]);
     if xla {
-        o.define("__xl_a", a, 0, true, false);
+        o.define(
+            crate::symbol::RowName::Ours(&crate::symbol::test_symbol("__xl_a")),
+            a,
+            0,
+            true,
+            false,
+        );
     }
     let b = o.section(".CRT$XLB", RDATA, 8, vec![0; 8]);
-    o.reloc(b, 0, IMAGE_REL_AMD64_ADDR64, Target::Name("cb".into()));
+    o.reloc(
+        b,
+        0,
+        IMAGE_REL_AMD64_ADDR64,
+        Target::named(crate::symbol::RowName::Ours(&crate::symbol::test_symbol(
+            "cb",
+        ))),
+    );
     o.bytes()
 }
 

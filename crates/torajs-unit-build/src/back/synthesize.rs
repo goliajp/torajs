@@ -20,25 +20,24 @@
 //! config reads them for `LinkConfig.entry` and the user-main rename
 //! pass.
 
-use torajs_codegen::CompiledFunction;
 use torajs_codegen::frame::FrameLayout;
-use torajs_codegen::reloc::{CallTarget, RelocKind};
-use torajs_link::format::{ObjectFormat, names_macho, respell_all};
+use torajs_link::format::{ObjectFormat, c_name};
 use torajs_link::link_config::{ElidableSite, Guard, SiteShape};
+use torajs_link::symbol::lt::CompiledFunction;
+use torajs_link::symbol::lt::{CallTarget, RelocKind};
+use torajs_link::symbol::{Definition, ProgramName, StandIn, c_symbol, program_symbol, stand_in};
 
 use super::glue::{Code, Glue};
 
-/// Mach-O `MH_EXECUTE` entry-point symbol. ld64 / dyld both look up
-/// `_main` (with the Apple Silicon underscore prefix); ssa_lower
-/// emits the synthesized top-level wrapper as `"main"` so we rename
-/// after compile to land at the right name in `LinkConfig.entry`.
-pub const ENTRY_SYM: &str = "_main";
+pub use torajs_link::symbol::entry;
 
 /// Renamed user-main sym — the `__torajs_main_entry` wrapper below
 /// occupies the real `_main` symbol so it can run argv-init before
 /// jumping to the user main body: a `__torajs_argv_init(argc,
 /// argv, envp)` call ahead of the user `main`'s entry block.
-pub const USER_MAIN_SYM: &str = "_main_user";
+pub fn user_main() -> Definition {
+    program_symbol(ProgramName::TopLevel)
+}
 
 /// The readers of what `__torajs_argv_init` captures, in Mach-O's
 /// spelling: `process.argv`, `process.env.NAME`, the runtime's own
@@ -60,7 +59,7 @@ const CAPTURE_READERS: [&str; 4] = [
 /// that never reads its environment runs no instruction for it.
 /// `None` when a user fn calls a reader itself: the capture stays,
 /// and the judgment needs no round to find that out.
-pub fn entry_site<I: Glue>(p: &str, funcs: &[CompiledFunction]) -> Option<ElidableSite> {
+pub fn entry_site<F: ObjectFormat, I: Glue>(funcs: &[CompiledFunction]) -> Option<ElidableSite> {
     let mut readers = CAPTURE_READERS.to_vec();
     if cfg!(torajs_census) {
         // the census dump may be inlined into the exit every program ends in
@@ -70,17 +69,17 @@ pub fn entry_site<I: Glue>(p: &str, funcs: &[CompiledFunction]) -> Option<Elidab
         f.relocs.iter().any(|r| match &r.kind {
             RelocKind::CallSite {
                 target: CallTarget::Extern(name),
-            } => names_macho(p, name, &readers),
+            } => readers.iter().any(|r| *name == c_symbol::<F>(c_name(r))),
             _ => false,
         })
     };
     if funcs.iter().filter(|f| !f.bytes.is_empty()).any(called) {
         return None;
     }
-    let (bytes, relocs) = I::entry_wrapper(&[USER_MAIN_SYM.into()]);
+    let (bytes, relocs) = I::entry_wrapper(&[user_main().symbol().clone()]);
     Some(ElidableSite {
-        func: ENTRY_SYM.to_string(),
-        guard: Guard::Symbols(respell_all(p, &readers)),
+        func: entry::<F>().symbol().clone(),
+        guard: Guard::Symbols(readers.iter().map(|r| c_symbol::<F>(c_name(r))).collect()),
         shape: SiteShape::Body { bytes, relocs },
     })
 }
@@ -91,10 +90,10 @@ pub fn entry_site<I: Glue>(p: &str, funcs: &[CompiledFunction]) -> Option<Elidab
 /// takes no arguments ([`Glue::entry_wrapper`]); [`entry_site`] offers
 /// the link the same wrapper without that call.
 pub(crate) fn synthesize_main_argv_wrapper<F: ObjectFormat, I: Glue>() -> CompiledFunction {
-    let argv_init = [F::SYMBOL_PREFIX, "__torajs_argv_init"].concat();
+    let argv_init = c_symbol::<F>("__torajs_argv_init");
     hand_written(
-        ENTRY_SYM.to_string(),
-        I::entry_wrapper(&[argv_init, USER_MAIN_SYM.into()]),
+        entry::<F>(),
+        I::entry_wrapper(&[argv_init, user_main().symbol().clone()]),
         I::ENTRY_FRAME,
         false,
     )
@@ -111,8 +110,8 @@ pub(crate) fn synthesize_main_argv_wrapper<F: ObjectFormat, I: Glue>() -> Compil
 /// arguments.
 pub(crate) fn synthesize_obj_drop_sized<F: ObjectFormat, I: Glue>() -> CompiledFunction {
     hand_written(
-        [F::SYMBOL_PREFIX, "__torajs_obj_drop_sized"].concat(),
-        I::tail_jump([F::SYMBOL_PREFIX, "__torajs_free"].concat()),
+        stand_in::<F>(OBJ_DROP_SIZED),
+        I::tail_jump(c_symbol::<F>("__torajs_free")),
         FrameLayout::leaf_no_spill(),
         true,
     )
@@ -126,15 +125,18 @@ pub(crate) fn synthesize_obj_drop_sized<F: ObjectFormat, I: Glue>() -> CompiledF
 /// and its answer flows straight back to the caller.
 pub(crate) fn synthesize_obj_alloc<F: ObjectFormat, I: Glue>() -> CompiledFunction {
     hand_written(
-        [F::SYMBOL_PREFIX, "__torajs_obj_alloc"].concat(),
-        I::tail_jump([F::SYMBOL_PREFIX, "__torajs_malloc"].concat()),
+        stand_in::<F>(OBJ_ALLOC),
+        I::tail_jump(c_symbol::<F>("__torajs_malloc")),
         FrameLayout::leaf_no_spill(),
         true,
     )
 }
 
+const OBJ_DROP_SIZED: StandIn = StandIn::__torajs_obj_drop_sized;
+const OBJ_ALLOC: StandIn = StandIn::__torajs_obj_alloc;
+
 fn hand_written(
-    name: String,
+    name: Definition,
     (bytes, relocs): Code,
     frame: FrameLayout,
     exported: bool,
@@ -152,8 +154,8 @@ fn hand_written(
 mod tests {
     use super::*;
     use torajs_codegen::isa::Arm64;
-    use torajs_codegen::reloc::Reloc;
     use torajs_link::format::MachO;
+    use torajs_link::symbol::lt::Reloc;
 
     fn calls(f: &CompiledFunction) -> Vec<&str> {
         f.relocs
@@ -161,7 +163,7 @@ mod tests {
             .map(|r| match &r.kind {
                 RelocKind::CallSite {
                     target: CallTarget::Extern(n),
-                } => n.as_str(),
+                } => n.spelled(),
                 _ => panic!("the wrappers only call by name"),
             })
             .collect()
@@ -171,21 +173,21 @@ mod tests {
     fn the_entry_site_swaps_in_the_plain_wrapper() {
         let argv = synthesize_main_argv_wrapper::<MachO, Arm64>();
         assert_eq!(argv.bytes.len(), 36);
-        assert_eq!(calls(&argv), ["___torajs_argv_init", USER_MAIN_SYM]);
+        assert_eq!(calls(&argv), ["___torajs_argv_init", user_main().spelled()]);
         let user = CompiledFunction {
-            name: USER_MAIN_SYM.into(),
+            name: user_main(),
             bytes: vec![0; 4],
             relocs: vec![Reloc {
                 byte_offset: 0,
                 kind: RelocKind::CallSite {
-                    target: CallTarget::Extern("___torajs_print_i64".into()),
+                    target: CallTarget::Extern(c_symbol::<MachO>("__torajs_print_i64")),
                 },
             }],
             frame: FrameLayout::leaf_no_spill(),
             exported: false,
         };
-        let site = entry_site::<Arm64>("_", &[user.clone(), argv.clone()]).expect("offered");
-        assert_eq!(site.func, ENTRY_SYM);
+        let site = entry_site::<MachO, Arm64>(&[user.clone(), argv.clone()]).expect("offered");
+        assert_eq!(site.func, *entry::<MachO>().symbol());
         assert_eq!(
             site.guard.to_string(),
             "syms:___torajs_process_argv|___torajs_process_getenv|\
@@ -198,7 +200,8 @@ mod tests {
         assert_eq!(bytes[..20], argv.bytes[..20], "same prelude and frame");
         assert_eq!(relocs.len(), 1);
         assert_eq!(relocs[0].byte_offset, 20);
-        let elf = entry_site::<Arm64>("", std::slice::from_ref(&user)).expect("offered");
+        let elf = entry_site::<torajs_link::format::Elf64, Arm64>(std::slice::from_ref(&user))
+            .expect("offered");
         assert!(
             elf.guard
                 .to_string()
@@ -207,12 +210,12 @@ mod tests {
         // a user fn that reads argv itself keeps the capture unjudged
         let mut reader = user;
         reader.relocs[0].kind = RelocKind::CallSite {
-            target: CallTarget::Extern("___torajs_process_argv".into()),
+            target: CallTarget::Extern(c_symbol::<MachO>("__torajs_process_argv")),
         };
-        assert!(entry_site::<Arm64>("_", &[reader.clone()]).is_none());
+        assert!(entry_site::<MachO, Arm64>(&[reader.clone()]).is_none());
         reader.bytes.clear();
         assert!(
-            entry_site::<Arm64>("_", &[reader]).is_some(),
+            entry_site::<MachO, Arm64>(&[reader]).is_some(),
             "a stripped fn calls nothing"
         );
     }

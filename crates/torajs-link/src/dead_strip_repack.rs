@@ -15,7 +15,7 @@ use torajs_macho::{
     SECTION_TYPE,
 };
 
-use torajs_codegen::CompiledFunction;
+use crate::symbol::lt::CompiledFunction;
 
 use crate::archive_link_extra_syms::collect_extra_defined_syms;
 use crate::archives_merge::{MergedArchives, compute_required_members_cached};
@@ -67,9 +67,8 @@ pub(crate) fn strip_archives<'a, F: ObjectFormat>(
 ) -> Result<StripOutput, String> {
     let mut t = PhaseTimer::start(2);
     let extra = collect_extra_defined_syms(cfg);
-    let judged = crate::dead_strip_elide::judge_and_patch(
+    let judged = crate::dead_strip_elide::judge_and_patch::<F>(
         &cfg.elide_input(crate::isa_ops::IsaOps::of(cfg.format.isa()).shape_patcher),
-        F::SYMBOL_PREFIX,
         merged,
         &extra,
         cache,

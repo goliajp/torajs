@@ -5,16 +5,20 @@
 
 use std::sync::OnceLock;
 
-use torajs_codegen::CompiledFunction;
 use torajs_codegen::frame::FrameLayout;
-use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
 use torajs_link::exec_user_entries::{UserDataGlobalEntry, UserVtableEntry};
 use torajs_link::format::MachO;
 use torajs_link::link_config::LinkConfig;
 use torajs_link::rtlinked_build::{USER_TABLE_NAMES, build_rtlinked_image};
 use torajs_link::rtlinked_format::RtLinkedImage;
 use torajs_link::rtlinked_program::{ProgramLinkError, link_program_for_image};
+use torajs_link::symbol::lt::CompiledFunction;
+use torajs_link::symbol::lt::{CallTarget, Reloc, RelocKind};
 use torajs_macho::load_command::LC_MAIN;
+
+use torajs_link::symbol::{
+    ProgramName, SsaName, StandIn, c_symbol, entry, program_symbol, stand_in,
+};
 
 const BASE: u64 = 0x100_0000_0000;
 const PROGRAM_AT: u64 = BASE - (64 << 20);
@@ -36,12 +40,18 @@ fn calls_rc_inc(name: &str) -> CompiledFunction {
     let mut bytes = 0x9400_0000u32.to_le_bytes().to_vec();
     bytes.extend_from_slice(&0xD65F_03C0u32.to_le_bytes());
     CompiledFunction {
-        name: name.into(),
+        name: program_symbol(ProgramName::Fn {
+            name: SsaName::function(&torajs_core::ssa::Function::new(
+                name,
+                torajs_core::ssa::Type::I64,
+            )),
+            local: false,
+        }),
         bytes,
         relocs: vec![Reloc {
             byte_offset: 0,
             kind: RelocKind::CallSite {
-                target: CallTarget::Extern(RC_INC.into()),
+                target: CallTarget::Extern(c_symbol::<MachO>("__torajs_rc_inc")),
             },
         }],
         frame: FrameLayout::leaf_no_spill(),
@@ -54,7 +64,7 @@ fn cfg(funcs: Vec<CompiledFunction>) -> LinkConfig<MachO> {
         format: MachO::ARM64,
         user_loops: Default::default(),
         funcs,
-        entry: "_main".into(),
+        entry: entry::<MachO>().symbol().clone(),
         sym_table: Default::default(),
         codesign_ident: "tora".into(),
         dead_strip: false,
@@ -114,8 +124,8 @@ fn a_then_twins_table_is_reported_not_refused() {
     let img = image();
     let mut c = cfg(vec![calls_rc_inc("_main")]);
     c.vtable_globals.push(UserVtableEntry {
-        sym: THEN_TWINS.into(),
-        slot_syms: vec![None],
+        sym: stand_in::<MachO>(StandIn::__torajs_then_twins),
+        slot_fids: vec![None],
     });
     let prog = link_program_for_image(c, &img, BASE, PROGRAM_AT).expect("link");
     let i = USER_TABLE_NAMES
@@ -132,7 +142,13 @@ fn a_program_global_named_like_an_export_is_refused() {
     let img = image();
     let mut c = cfg(vec![calls_rc_inc("_main")]);
     c.data_globals.push(UserDataGlobalEntry {
-        sym: TAIL_ARGV.into(),
+        sym: program_symbol(ProgramName::Data(SsaName::data(
+            &torajs_core::ssa::DataGlobal {
+                name: TAIL_ARGV.into(),
+                ty: torajs_core::ssa::Type::I64,
+                kind: torajs_core::ssa::DataGlobalKind::Binding,
+            },
+        ))),
         size: 8,
         align_log2: 3,
     });

@@ -94,19 +94,33 @@ fn code_matches_the_assembled_source() {
     let text_relocs = relocs(&o, 1);
     for (k, &(at, name)) in starts.iter().enumerate() {
         let end = starts.get(k + 1).map_or(text.len() as u64, |s| s.0);
-        let c = ALL.iter().find(|c| c.name.as_bytes() == name).unwrap();
-        assert_eq!(&text[at as usize..end as usize], c.bytes, "{}", c.name);
+        let c = ALL
+            .iter()
+            .find(|c| c.name.spelled().as_bytes() == name)
+            .unwrap();
+        assert_eq!(
+            &text[at as usize..end as usize],
+            c.bytes,
+            "{}",
+            c.name.spelled()
+        );
         let want: Vec<_> = c
             .relocs
             .iter()
-            .map(|&(site, t)| (at as u32 + site, IMAGE_REL_AMD64_REL32, t.to_string()))
+            .map(|&(site, t)| {
+                (
+                    at as u32 + site,
+                    IMAGE_REL_AMD64_REL32,
+                    t.spelled().to_string(),
+                )
+            })
             .collect();
         let got: Vec<_> = text_relocs
             .iter()
             .filter(|r| (at..end).contains(&u64::from(r.0)))
             .cloned()
             .collect();
-        assert_eq!(got, want, "{}", c.name);
+        assert_eq!(got, want, "{}", c.name.spelled());
     }
     // one RUNTIME_FUNCTION per function with a frame, in source order
     let xdata = o.payload(4).unwrap();
@@ -114,18 +128,26 @@ fn code_matches_the_assembled_source() {
     let framed: Vec<_> = starts
         .iter()
         .filter_map(|&(at, n)| {
-            let c = ALL.iter().find(|c| c.name.as_bytes() == n).unwrap();
+            let c = ALL
+                .iter()
+                .find(|c| c.name.spelled().as_bytes() == n)
+                .unwrap();
             c.frame.map(|f| (at as u32, c, f))
         })
         .collect();
     assert_eq!(pdata.len(), 12 * framed.len());
     for (k, (at, c, f)) in framed.into_iter().enumerate() {
         let e = &pdata[12 * k..];
-        assert_eq!(u32_at(e, 0), at, "{}", c.name);
-        assert_eq!(u32_at(e, 4), at + c.bytes.len() as u32, "{}", c.name);
+        assert_eq!(u32_at(e, 0), at, "{}", c.name.spelled());
+        assert_eq!(
+            u32_at(e, 4),
+            at + c.bytes.len() as u32,
+            "{}",
+            c.name.spelled()
+        );
         let x = u32_at(e, 8) as usize;
         let info = unwind_info(f.pushes, f.alloc);
-        assert_eq!(xdata[x..x + info.len()], info, "{}", c.name);
+        assert_eq!(xdata[x..x + info.len()], info, "{}", c.name.spelled());
     }
 }
 
@@ -180,7 +202,7 @@ fn each_member_defines_its_names_and_reaches_the_rest() {
     let start = parse(&members[9].1);
     let calls: Vec<_> = relocs(&start, 1).into_iter().map(|r| r.2).collect();
     assert!(calls.contains(&"program_main".to_string()));
-    assert!(!calls.contains(&ENTRY.to_string()));
+    assert!(!calls.contains(&ENTRY.spelled().to_string()));
     assert_eq!(start.payload(1).unwrap(), MAIN_CRT_STARTUP.bytes);
     assert_eq!(
         start.payload(2).unwrap(),

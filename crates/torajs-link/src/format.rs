@@ -14,6 +14,8 @@ pub use crate::member_record::{
     SymbolRecord, SymbolScope,
 };
 
+pub use crate::symbol::{Definition, Made, Origin, ProgramKind, ProgramName, StandIn, Symbol};
+
 use crate::link_config::LinkConfig;
 use torajs_target::Isa;
 
@@ -26,9 +28,10 @@ pub trait ObjectFormat: Copy + core::fmt::Debug + 'static {
     const IMAGE_BASE: u64;
     /// Prefix the C symbol names carry in this format's symbol tables.
     const SYMBOL_PREFIX: &'static str;
-    /// The symbol `name`, a C name, as this format spells it.
-    fn c_symbol(name: &str) -> String {
-        [Self::SYMBOL_PREFIX, name].concat()
+    /// Spelling shared by all executable entry wrappers.
+    const ENTRY_SYMBOL: &'static str = "_main";
+    fn c_symbol(name: &str) -> Symbol {
+        crate::symbol::c_symbol::<Self>(name)
     }
     /// The instruction set this instance's executables are for, the one
     /// the user functions must be compiled for.
@@ -81,7 +84,7 @@ pub fn names_macho(prefix: &str, name: &str, machos: &[&str]) -> bool {
 }
 
 /// The C name of `macho`, a symbol in Mach-O's spelling.
-fn c_name(macho: &str) -> &str {
+pub fn c_name(macho: &str) -> &str {
     macho
         .strip_prefix(MachO::SYMBOL_PREFIX)
         .unwrap_or_else(|| panic!("{macho} is not a Mach-O C symbol"))

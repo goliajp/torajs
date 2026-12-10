@@ -38,16 +38,17 @@ pub(crate) mod tests;
 
 use std::collections::HashMap;
 
-use torajs_codegen::reloc::{CallTarget, RelocKind};
-use torajs_codegen::{CompiledFunction, isa::X86_64Win64};
+use crate::symbol::lt::CompiledFunction;
+use crate::symbol::lt::{CallTarget, RelocKind};
+use crate::symbol::{LinkerOwn, RowName, Symbol};
+use torajs_codegen::isa::X86_64Win64;
 
 use crate::coff::unwind::FunctionTable;
 use crate::coff::write::object::{Object, RDATA, TEXT, Target};
 use crate::fn_addr_syms::fn_addr_alias_index;
-use crate::format::{ObjectFormat, names_macho};
+use crate::format::ObjectFormat;
 use crate::link_config::LinkConfig;
 use crate::link_defs::{self, Kind, PlacedDef};
-use crate::rtlinked_build::USER_TABLE_NAMES;
 
 /// Where the layouts below put `.text` and `.rdata`: apart, so a
 /// pointer slot's target names its section by its range. The object's
@@ -69,7 +70,7 @@ enum Place<'c> {
     /// `off` bytes into section `sec` of the object.
     In(Sec, u32),
     /// A definition of another input.
-    Extern(&'c str),
+    Extern(&'c Symbol),
 }
 
 /// A relocation of the object before section numbers and rows exist.
@@ -83,7 +84,7 @@ struct Reloc {
 #[derive(Debug, PartialEq, Eq)]
 enum To {
     Sec(Sec),
-    Name(String),
+    Name(Symbol),
 }
 
 /// The object `cfg`'s program links from.
@@ -111,7 +112,7 @@ pub(crate) fn write_program_object_with_defs<F: ObjectFormat>(
     let mut data = data::lay(cfg, &text.fn_vaddrs(), definitions.is_some());
     let places = Places::new(&cfg.funcs, &text.fn_offs, text.syms().chain(data.syms()));
     assert!(
-        places.by_name.contains_key(cfg.entry.as_str()),
+        places.by_name.contains_key(cfg.entry.spelled()),
         "the entry {} is no function with a body",
         cfg.entry
     );
@@ -122,18 +123,36 @@ pub(crate) fn write_program_object_with_defs<F: ObjectFormat>(
     // each section's number and the row of its symbol
     let mut sections = HashMap::new();
     let s = o.section(".text", TEXT, text::FN_ALIGN, code);
-    sections.insert(Sec::Text, (s, o.define(".text", s, 0, false, false)));
+    sections.insert(
+        Sec::Text,
+        (
+            s,
+            o.define(RowName::Linker(LinkerOwn::CoffText), s, 0, false, false),
+        ),
+    );
     if !data.rdata.is_empty() {
         let s = o.section(".rdata", RDATA, 8, std::mem::take(&mut data.rdata));
-        sections.insert(Sec::Rdata, (s, o.define(".rdata", s, 0, false, false)));
+        sections.insert(
+            Sec::Rdata,
+            (
+                s,
+                o.define(RowName::Linker(LinkerOwn::CoffRdata), s, 0, false, false),
+            ),
+        );
     }
     if let Some((size, align)) = data.bss {
         let s = o.bss(".bss", align, size);
-        sections.insert(Sec::Bss, (s, o.define(".bss", s, 0, false, false)));
+        sections.insert(
+            Sec::Bss,
+            (
+                s,
+                o.define(RowName::Linker(LinkerOwn::CoffBss), s, 0, false, false),
+            ),
+        );
     }
     let target = |to: To| match to {
         To::Sec(s) => Target::Row(sections[&s].1),
-        To::Name(n) => Target::Name(n),
+        To::Name(n) => Target::named(RowName::Ours(&n)),
     };
     for (sec, relocs) in [(Sec::Text, code_relocs), (Sec::Rdata, data_relocs)] {
         for r in relocs {
@@ -141,10 +160,10 @@ pub(crate) fn write_program_object_with_defs<F: ObjectFormat>(
         }
     }
     let faces = (text.faces(cfg))
-        .chain(text.table_faces::<F>())
-        .chain(data.faces::<F>());
+        .chain(text.table_faces())
+        .chain(data.faces());
     for (name, sec, off, function) in faces {
-        o.define(name, sections[&sec].0, off, true, function);
+        o.define(RowName::Ours(name), sections[&sec].0, off, true, function);
     }
     let unwind = unwind(&cfg.funcs, &text.fn_offs, &target(To::Sec(Sec::Text)));
     if !unwind.entries.is_empty() {
@@ -187,7 +206,7 @@ fn collect_definitions<F>(
         let address = TEXT_AT + u64::from(off?);
         Some(PlacedDef::new(
             Kind::Function,
-            f.name.as_str(),
+            f.name.spelled(),
             address,
             f.bytes.len() as u64,
         ))
@@ -209,12 +228,6 @@ fn collect_definitions<F>(
             size: def.size,
         }
     }));
-}
-
-/// Whether the runtime reads the table `name`, spelled as `F` spells
-/// it, by its name.
-fn runtime_reads<F: ObjectFormat>(name: &str) -> bool {
-    names_macho(F::SYMBOL_PREFIX, name, &USER_TABLE_NAMES)
 }
 
 /// The function table of the functions with bodies, each at its
@@ -252,7 +265,7 @@ impl<'c> Places<'c> {
         let mut by_name = HashMap::with_capacity(funcs.len());
         for (f, off) in funcs.iter().zip(offs) {
             if let Some(off) = *off {
-                by_name.entry(f.name.as_str()).or_insert(off);
+                by_name.entry(f.name.spelled()).or_insert(off);
             }
         }
         let syms = syms.map(|(n, s, off)| (n, (s, off))).collect();
@@ -277,7 +290,8 @@ impl<'c> Places<'c> {
         }
     }
 
-    fn named(&self, name: &'c str) -> Place<'c> {
+    fn named(&self, symbol: &'c Symbol) -> Place<'c> {
+        let name = symbol.spelled();
         if let Some(&off) = self.by_name.get(name) {
             return Place::In(Sec::Text, off);
         }
@@ -286,7 +300,7 @@ impl<'c> Places<'c> {
         }
         match self.syms.get(name) {
             Some(&(s, off)) => Place::In(s, off),
-            None => Place::Extern(name),
+            None => Place::Extern(symbol),
         }
     }
 

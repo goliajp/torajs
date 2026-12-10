@@ -77,7 +77,7 @@ pub(crate) fn compute_layout<F: ObjectFormat>(cfg: &LinkConfig<F>) -> ExecLayout
     // NUL-terminated.
     let mut strsize: u32 = 1;
     for f in &cfg.funcs {
-        strsize += f.name.len() as u32 + 1;
+        strsize += f.name.spelled().len() as u32 + 1;
     }
     // Codesign blob sits after symtab + strtab inside __LINKEDIT.
     // `code_limit` covers every byte up to (but not including) the
@@ -103,7 +103,7 @@ pub(crate) fn compute_layout<F: ObjectFormat>(cfg: &LinkConfig<F>) -> ExecLayout
     let entry_idx = cfg
         .funcs
         .iter()
-        .position(|f| f.name == cfg.entry)
+        .position(|f| *f.name.symbol() == cfg.entry)
         .unwrap_or_else(|| panic!("entry symbol {:?} not in LinkConfig.funcs", cfg.entry));
     let entry_file_offset = text_file_offset + fn_offsets_in_text[entry_idx];
 
@@ -133,7 +133,6 @@ mod tests {
     use crate::format::MachO;
     use crate::macho::write::exec_baseline::link_to_exec;
     use crate::resolve::SymTable;
-    use torajs_codegen::isa::Arm64;
     use torajs_core::ssa::{
         BinOp, Block, BlockId, Function, Inst, InstKind, Operand, Terminator, Type, ValueId,
         ValueInfo,
@@ -171,12 +170,12 @@ mod tests {
 
     #[test]
     fn compute_layout_pin_known_offsets() {
-        let main = Arm64::compile_function(&build_main_returns_42());
+        let main = crate::symbol::compile_test_function(&build_main_returns_42());
         let cfg = LinkConfig {
             format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![main],
-            entry: "_main".into(),
+            entry: crate::symbol::test_symbol("_main"),
             sym_table: SymTable::new(),
             codesign_ident: "tora".into(),
             dead_strip: false,
@@ -241,12 +240,12 @@ mod tests {
 
     #[test]
     fn link_to_exec_produces_expected_total_size() {
-        let main = Arm64::compile_function(&build_main_returns_42());
+        let main = crate::symbol::compile_test_function(&build_main_returns_42());
         let cfg = LinkConfig {
             format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![main],
-            entry: "_main".into(),
+            entry: crate::symbol::test_symbol("_main"),
             sym_table: SymTable::new(),
             codesign_ident: "tora".into(),
             dead_strip: false,
@@ -272,12 +271,12 @@ mod tests {
 
     #[test]
     fn link_to_exec_header_filetype_is_execute() {
-        let main = Arm64::compile_function(&build_main_returns_42());
+        let main = crate::symbol::compile_test_function(&build_main_returns_42());
         let cfg = LinkConfig {
             format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![main],
-            entry: "_main".into(),
+            entry: crate::symbol::test_symbol("_main"),
             sym_table: SymTable::new(),
             codesign_ident: "tora".into(),
             dead_strip: false,
@@ -312,12 +311,12 @@ mod tests {
 
     #[test]
     fn link_to_exec_text_payload_lands_at_text_file_offset() {
-        let main = Arm64::compile_function(&build_main_returns_42());
+        let main = crate::symbol::compile_test_function(&build_main_returns_42());
         let cfg = LinkConfig {
             format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![main.clone()],
-            entry: "_main".into(),
+            entry: crate::symbol::test_symbol("_main"),
             sym_table: SymTable::new(),
             codesign_ident: "tora".into(),
             dead_strip: false,
@@ -352,12 +351,12 @@ mod tests {
     fn otool_accepts_emitted_minimal_executable() {
         use std::process::Command;
 
-        let main = Arm64::compile_function(&build_main_returns_42());
+        let main = crate::symbol::compile_test_function(&build_main_returns_42());
         let cfg = LinkConfig {
             format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![main],
-            entry: "_main".into(),
+            entry: crate::symbol::test_symbol("_main"),
             sym_table: SymTable::new(),
             codesign_ident: "tora".into(),
             dead_strip: false,
@@ -487,12 +486,12 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         use std::process::Command;
 
-        let main = Arm64::compile_function(&build_main_returns_42());
+        let main = crate::symbol::compile_test_function(&build_main_returns_42());
         let cfg = LinkConfig {
             format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: vec![main],
-            entry: "_main".into(),
+            entry: crate::symbol::test_symbol("_main"),
             sym_table: SymTable::new(),
             codesign_ident: "tora".into(),
             dead_strip: false,

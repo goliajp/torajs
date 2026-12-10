@@ -3,7 +3,7 @@
 
 use torajs_pe::IMAGE_REL_AMD64_ADDR64;
 
-use super::{RDATA_AT, Reloc, Sec, TEXT_AT, To, runtime_reads};
+use super::{RDATA_AT, Reloc, Sec, TEXT_AT, To};
 use crate::format::ObjectFormat;
 use crate::link_config::LinkConfig;
 use crate::link_defs::{self, PlacedDef};
@@ -65,10 +65,10 @@ pub(super) fn lay<F: ObjectFormat>(
         );
         definitions.extend(link_defs::data(&g).map(|def| (Sec::Bss, def.into_owned())));
     }
-    let tables = t.syms.into_iter().map(|(n, v)| (n, v - RDATA_AT)).collect();
+    let tables = t.syms.subtract_base(RDATA_AT);
     let bss = (!cfg.data_globals.is_empty()).then(|| (g.total_vmsize, 1 << g.align_log2));
     let globals = (g.entries.into_iter())
-        .map(|e| (e.sym, e.section_offset))
+        .map(|e| (e.sym.to_string(), e.section_offset))
         .collect();
     Data {
         rdata,
@@ -124,15 +124,16 @@ fn target(to: u64) -> Option<(Sec, u32)> {
 impl Data {
     /// The tables' names, then the data globals', with their offsets.
     pub(super) fn syms(&self) -> impl Iterator<Item = (&str, Sec, u32)> {
-        let tables = (self.tables.iter()).map(|(n, &off)| (n.as_str(), Sec::Rdata, off as u32));
+        let tables = (self.tables.iter()).map(|(n, &off)| (n.spelled(), Sec::Rdata, off as u32));
         let globals = (self.globals.iter()).map(|(n, off)| (n.as_str(), Sec::Bss, *off));
         tables.chain(globals)
     }
 
     /// The tables the runtime reads by name.
-    pub(super) fn faces<F: ObjectFormat>(&self) -> impl Iterator<Item = (&str, Sec, u32, bool)> {
-        (self.tables.iter())
-            .filter(|(n, _)| runtime_reads::<F>(n))
-            .map(|(n, &off)| (n.as_str(), Sec::Rdata, off as u32, false))
+    pub(super) fn faces(&self) -> impl Iterator<Item = (&crate::symbol::Symbol, Sec, u32, bool)> {
+        self.tables
+            .definitions()
+            .filter(|(_, _, source)| *source == crate::resolve::By::StandIn)
+            .map(|(n, off, _)| (n, Sec::Rdata, off as u32, false))
     }
 }

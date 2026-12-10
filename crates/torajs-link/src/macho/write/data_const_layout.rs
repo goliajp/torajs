@@ -209,8 +209,8 @@ mod tests {
 
     fn fn_name_entry(fid: u32, sid: u32, name_len: u32) -> UserFnNameEntry {
         UserFnNameEntry {
-            fn_addr_sym: format!("__torajs_fn_{fid}"),
-            name_ptr_sym: format!("__user_string_{sid}"),
+            func_id: torajs_codegen::FuncId(fid),
+            name_ptr_sym: crate::symbol::test_symbol(&format!("__user_string_{sid}")),
             name_len,
             arity: 0,
             src_ptr_sym: None,
@@ -223,7 +223,7 @@ mod tests {
             format: crate::format::MachO::ARM64,
             user_loops: Default::default(),
             funcs: Vec::new(),
-            entry: "_main".into(),
+            entry: crate::symbol::test_symbol("_main"),
             sym_table: crate::resolve::SymTable::new(),
             codesign_ident: "tora".into(),
             dead_strip: false,
@@ -308,8 +308,8 @@ mod tests {
         only_vtables
             .vtable_globals
             .push(crate::link_config::UserVtableEntry {
-                sym: "__vtable_A".into(),
-                slot_syms: vec![Some("__torajs_fn_0".into())],
+                sym: crate::symbol::test_function("__vtable_A"),
+                slot_fids: vec![Some(torajs_codegen::FuncId(0))],
             });
         assert!(!data_const_present(&only_vtables));
         assert_eq!(layout_of(&only_vtables), data_const_present(&only_vtables));

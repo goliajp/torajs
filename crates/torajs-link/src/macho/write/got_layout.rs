@@ -71,8 +71,15 @@ impl GotLayout {
             (names.imported.iter()).map(|(n, i)| (n, la_ptr_vaddr + LA_PTR_SLOT_SIZE * i));
         let own =
             (names.own.iter().enumerate()).map(|(i, n)| (n, vaddr + GOT_SLOT_SIZE * i as u64));
+        let mut slots = SymTable::new();
+        for (name, address) in imported.chain(own) {
+            slots.define(
+                crate::resolve::Defined::Member(crate::symbol::ImageName::read(name)),
+                address,
+            );
+        }
         GotLayout {
-            slots: imported.chain(own).map(|(n, v)| (n.clone(), v)).collect(),
+            slots,
             own: names.own.clone(),
             vaddr,
             file_offset,
@@ -132,7 +139,7 @@ impl GotLayout {
         for (i, name) in self.own.iter().enumerate() {
             let slot = self.vaddr + GOT_SLOT_SIZE * i as u64;
             let v = sym_table
-                .vaddr(name)
+                .image_vaddr(crate::symbol::ImageName::read(name))
                 .ok_or_else(|| MemberRelocApplyError::UnresolvedSymbol { name: name.clone() })?;
             targets.push((slot - data_seg_vmaddr, v - MachO::IMAGE_BASE));
         }
@@ -214,13 +221,10 @@ mod tests {
         let (la, at) = (0x1_0000_8000, 0x1_0000_8020);
         let got = GotLayout::new(&names, la, at, 0x8020);
         let want = [("_a", at), ("_b", at + 8), ("_free", la + 16)];
-        let want: SymTable = want.iter().map(|&(n, v)| (n.to_string(), v)).collect();
+        let want = SymTable::test_addresses(want.iter().copied());
         assert_eq!(got.slots, want);
         assert_eq!(got.size(), 16);
-        let syms: SymTable = [("_a", 0x1_0000_4000), ("_b", 0x1_0000_4100)]
-            .iter()
-            .map(|&(n, v)| (n.to_string(), v))
-            .collect();
+        let syms = SymTable::test_addresses([("_a", 0x1_0000_4000), ("_b", 0x1_0000_4100)]);
         let mut targets = Vec::new();
         got.rebase_targets(&syms, 0x1_0000_8000, &mut targets)
             .unwrap();

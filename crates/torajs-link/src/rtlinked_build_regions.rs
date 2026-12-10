@@ -212,10 +212,10 @@ pub(crate) fn imports(
         let slot = layout.la_ptr_section_vaddr + i as u64 * LA_PTR_SLOT_SIZE;
         parts.imports.push((kind, name.clone(), off(slot, origin)?));
     }
-    for (name, &slot) in got_slots {
+    for (name, &slot) in got_slots.iter() {
         parts
             .imports
-            .push((ImportKind::UserTable, name.clone(), off(slot, origin)?));
+            .push((ImportKind::UserTable, name.to_string(), off(slot, origin)?));
     }
     Ok(())
 }

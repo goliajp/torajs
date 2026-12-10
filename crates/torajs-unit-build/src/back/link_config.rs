@@ -4,18 +4,17 @@
 //! what depends on the world the program is linked into comes from a
 //! [`ClosedWorld`].
 
-use torajs_codegen::CompiledFunction;
 use torajs_codegen::isa::Complete;
-use torajs_core::ssa::{Module, THEN_TWINS_TABLE};
+use torajs_core::ssa::Module;
 use torajs_link::format::ObjectFormat;
 use torajs_link::link_config::{GuardedStub, LinkConfig, UserClassLayoutEntry, UserVtableEntry};
 use torajs_link::phase_timer::PhaseTimer;
 use torajs_link::resolve::SymTable;
+use torajs_link::symbol::lt::CompiledFunction;
 
 use super::compile::compile_module_funcs;
 use super::glue::Glue;
 use super::regex_entries::{build_baked_regex_entries, build_regex_images};
-use super::synthesize::ENTRY_SYM;
 use super::tables::{
     build_class_layout_entries, build_class_names, build_data_globals, build_fn_name_globals,
     build_user_strings, build_vtable_globals,
@@ -69,7 +68,10 @@ pub fn link_config<F: ObjectFormat, I: Complete + Glue, W: ClosedWorld>(
     let (mut funcs, user_loops, placed) = compile_module_funcs::<F, I>(ssa_module, format.isa());
     t.tick("compile_module_funcs");
     let class_layouts = build_class_layout_entries::<F, I>(ssa_module, &mut funcs);
-    let vtable_globals = build_vtable_globals(ssa_module, &F::c_symbol(THEN_TWINS_TABLE));
+    const THEN_TWINS: torajs_link::symbol::StandIn =
+        torajs_link::symbol::StandIn::__torajs_then_twins;
+    let vtable_globals =
+        build_vtable_globals(ssa_module, &torajs_link::symbol::stand_in::<F>(THEN_TWINS));
     let judged_stubs = world.dispatch_stubs::<F, I>(
         &mut funcs,
         ssa_module,
@@ -91,7 +93,7 @@ pub fn link_config<F: ObjectFormat, I: Complete + Glue, W: ClosedWorld>(
         format,
         funcs,
         user_loops,
-        entry: ENTRY_SYM.to_string(),
+        entry: super::synthesize::entry::<F>().symbol().clone(),
         sym_table: SymTable::new(),
         codesign_ident: "tora".into(),
         dead_strip,
@@ -138,6 +140,50 @@ pub fn link_config<F: ObjectFormat, I: Complete + Glue, W: ClosedWorld>(
     };
     // user-fn dead-strip; the roots come from the materialized tables in
     // `cfg` itself
+    if std::env::var_os("TORAJS_LINK_SYMBOL_DIAG").is_some() {
+        use torajs_link::symbol::{Made, ProgramKind};
+        let function_defs = cfg
+            .funcs
+            .iter()
+            .filter(|f| !f.bytes.is_empty())
+            .map(|f| &f.name);
+        let source_defs = function_defs
+            .clone()
+            .chain(cfg.data_globals.iter().map(|entry| &entry.sym));
+        let leading_percent = source_defs
+            .filter(|d| {
+                matches!(
+                    d.symbol().made(),
+                    Made::Program(ProgramKind::Fn { .. } | ProgramKind::Data)
+                )
+            })
+            .filter(|d| d.spelled().starts_with('%'))
+            .count();
+        let (runtime_prefix, rooted_prefix) = cfg
+            .funcs
+            .iter()
+            .enumerate()
+            .filter(|(_, f)| !f.bytes.is_empty())
+            .filter(|(_, f)| {
+                matches!(
+                    f.name.symbol().made(),
+                    Made::Program(ProgramKind::Fn { .. })
+                ) && f.name.legacy_runtime_prefix()
+            })
+            .fold((0, 0), |(ordinary, rooted), (slot, _)| {
+                if ssa_module
+                    .kept_fns
+                    .contains(&torajs_codegen::FuncId(slot as u32))
+                {
+                    (ordinary, rooted + 1)
+                } else {
+                    (ordinary + 1, rooted)
+                }
+            });
+        eprintln!(
+            "link-symbol counts leading_percent={leading_percent} program_runtime_prefix={runtime_prefix} rooted_runtime_prefix={rooted_prefix}"
+        );
+    }
     t.tick("tables");
     torajs_link::user_dead_strip::strip_dead_user_fns(&mut cfg);
     t.tick("user_dead_strip");

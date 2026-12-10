@@ -6,7 +6,7 @@
 //! defines, by a name only an optional runtime library defines, or not
 //! at all yet.
 
-use torajs_codegen::AsmFunction;
+use torajs_codegen::ModuleFunction;
 use torajs_codegen::reloc::{AsmCallTarget as CallTarget, AsmRelocKind as RelocKind, CodeRef};
 use torajs_core::ssa::{FuncId, GlobalTarget, Module};
 use torajs_rtimage::image::{Image, parse_overlay};
@@ -86,7 +86,7 @@ pub struct Census {
 /// and `overlays` its overlays.
 pub fn census(
     module: &Module,
-    funcs: &[(FuncId, AsmFunction)],
+    funcs: &[(FuncId, ModuleFunction)],
     (image, overlays): (&[u8], &[&[u8]]),
 ) -> Census {
     let names = Names::of(module, image, overlays);

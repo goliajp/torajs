@@ -13,7 +13,8 @@ use torajs_codegen::isa::arm64::enc::{
     add_imm, b_imm26, bl_imm26, ldp_post_index, mrs_fpcr, msr_fpcr, orr_imm_bit, ret, stp_pre_index,
 };
 use torajs_codegen::reg::Gpr;
-use torajs_codegen::reloc::{CallTarget, Reloc, RelocKind};
+use torajs_link::symbol::Symbol;
+use torajs_link::symbol::lt::{CallTarget, Reloc, RelocKind};
 
 /// A body and the relocations in it.
 pub type Code = (Vec<u8>, Vec<Reloc>);
@@ -24,16 +25,16 @@ pub trait Glue {
     /// in turn. The first finds the entry's own integer arguments
     /// (argc, argv, envp) unchanged, and the entry answers what the last
     /// one answers.
-    fn entry_wrapper(callees: &[String]) -> Code;
+    fn entry_wrapper(callees: &[Symbol]) -> Code;
 
     /// A jump to `target` that leaves the integer argument registers,
     /// the stack and the return address as the caller left them.
-    fn tail_jump(target: String) -> Code;
+    fn tail_jump(target: Symbol) -> Code;
 
     /// A stub that enters `pad` with its first six integer arguments
     /// unchanged and `fam` as its eighth, and answers what `pad`
     /// answers.
-    fn reject_stub(fam: u32, pad: &str) -> Code;
+    fn reject_stub(fam: u32, pad: &Symbol) -> Code;
 
     /// The frame [`Glue::entry_wrapper`] opens, as the unwind tables of
     /// a target that builds them from a [`FrameLayout`] (PE's `.pdata`
@@ -52,11 +53,11 @@ pub trait Glue {
 }
 
 /// A call to the symbol `name` whose field is at `at`.
-pub(crate) fn call_to(at: usize, name: &str) -> Reloc {
+pub(crate) fn call_to(at: usize, name: &Symbol) -> Reloc {
     Reloc {
         byte_offset: u32::try_from(at).expect("a stub below 4 GiB"),
         kind: RelocKind::CallSite {
-            target: CallTarget::Extern(name.to_string()),
+            target: CallTarget::Extern(name.clone()),
         },
     }
 }
@@ -116,7 +117,7 @@ impl Glue for Arm64 {
     /// X16 (IP0) is dead at kernel entry (only x0..x2 carry argc / argv
     /// / envp) and the prelude holds no branch, so the linker-veneer
     /// hazard that keeps IP0 out of the allocator cannot apply there.
-    fn entry_wrapper(callees: &[String]) -> Code {
+    fn entry_wrapper(callees: &[Symbol]) -> Code {
         let mut bytes = Vec::with_capacity(28 + 4 * callees.len());
         word(&mut bytes, mrs_fpcr(Gpr::X16));
         word(&mut bytes, orr_imm_bit(Gpr::X16, Gpr::X16, FPCR_DN_BIT));
@@ -134,14 +135,14 @@ impl Glue for Arm64 {
     }
 
     /// `b <target>`.
-    fn tail_jump(target: String) -> Code {
+    fn tail_jump(target: Symbol) -> Code {
         (b_imm26(0).to_le_bytes().to_vec(), vec![call_to(0, &target)])
     }
 
     /// `movz x7, #fam` (the eighth C-ABI argument register) + a bare
     /// `b` whose BRANCH26 reloc the link patches into `pad`; x0-x5 pass
     /// through untouched.
-    fn reject_stub(fam: u32, pad: &str) -> Code {
+    fn reject_stub(fam: u32, pad: &Symbol) -> Code {
         let movz: u32 = 0xD280_0000 | (fam << 5) | 7;
         let mut bytes = movz.to_le_bytes().to_vec();
         bytes.extend_from_slice(&[0x00, 0x00, 0x00, 0x14]);
@@ -170,7 +171,7 @@ mod tests {
             .map(|r| match &r.kind {
                 RelocKind::CallSite {
                     target: CallTarget::Extern(n),
-                } => (r.byte_offset, n.as_str()),
+                } => (r.byte_offset, n.spelled()),
                 k => panic!("the glue only calls by name, not {k:?}"),
             })
             .collect()
@@ -181,7 +182,10 @@ mod tests {
     // assembles the listed text into, each branch to offset 0
     #[test]
     fn the_arm64_glue_bytes() {
-        let (bytes, relocs) = Arm64::entry_wrapper(&["a".into(), "b".into()]);
+        let (bytes, relocs) = Arm64::entry_wrapper(&[
+            torajs_link::symbol::c_symbol::<torajs_link::format::Elf64>("a"),
+            torajs_link::symbol::c_symbol::<torajs_link::format::Elf64>("b"),
+        ]);
         #[rustfmt::skip]
         let want = [
             0x10, 0x44, 0x3B, 0xD5,    // mrs  x16, fpcr
@@ -196,10 +200,15 @@ mod tests {
         ];
         assert_eq!(bytes, want);
         assert_eq!(calls(&relocs), [(20, "a"), (24, "b")]);
-        let (bytes, relocs) = Arm64::tail_jump("f".into());
+        let (bytes, relocs) = Arm64::tail_jump(torajs_link::symbol::c_symbol::<
+            torajs_link::format::Elf64,
+        >("f"));
         assert_eq!(bytes, [0x00, 0x00, 0x00, 0x14]); // b f
         assert_eq!(calls(&relocs), [(0, "f")]);
-        let (bytes, relocs) = Arm64::reject_stub(65, "pad");
+        let (bytes, relocs) = Arm64::reject_stub(
+            65,
+            &torajs_link::symbol::c_symbol::<torajs_link::format::Elf64>("pad"),
+        );
         #[rustfmt::skip]
         let want = [
             0x27, 0x08, 0x80, 0xD2,    // movz x7, #65
