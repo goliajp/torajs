@@ -37,10 +37,13 @@
 //! was declared EARLIER (a later one finds the binding in scope on its
 //! own, and hoisting it would answer a question nobody asked).
 
+mod collect;
+
 use std::collections::{HashMap, HashSet};
 
-use crate::ast::{Ast, Expr, ExprId, Stmt};
+use crate::ast::{Ast, ExprId, Stmt};
 use crate::check::{Checker, LocalInfo, Type};
+use collect::collect;
 
 /// A binding hoisted ahead of its declaration.
 #[derive(Clone)]
@@ -127,20 +130,7 @@ fn enter_frame(
         // declaration statement itself re-types it. `type_of` only
         // caches into `expr_types`, which the ordinary pass over
         // this statement overwrites with the same answer.
-        let ty = match type_ann {
-            Some(ann) => annotated_ty(checker, ast, ann, init),
-            None => {
-                // Speculative: the list's own earlier declarations are
-                // not in scope yet, so a closure walked here must be
-                // walked again by the statement itself
-                // (`closure_walk_memo` stays empty for it).
-                checker.speculative_depth += 1;
-                let t = checker.type_of(ast, init).ok();
-                checker.speculative_depth -= 1;
-                t
-            }
-        };
-        let ty = ty.unwrap_or(Type::Any);
+        let ty = plain_ty(checker, ast, type_ann, init);
         checker
             .hoisted_closure_lets
             .insert(name.to_string(), Hoisted { ty, depth });
@@ -174,6 +164,25 @@ fn enter_frame(
             .insert(name.to_string(), Hoisted { ty, depth });
     }
     saved
+}
+
+/// The type an ordinary captured binding hoists with, `any` when its
+/// initializer does not type yet.
+fn plain_ty(checker: &mut Checker, ast: &Ast, type_ann: &Option<String>, init: ExprId) -> Type {
+    let ty = match type_ann {
+        Some(ann) => annotated_ty(checker, ast, ann, init),
+        None => {
+            // Speculative: the list's own earlier declarations are
+            // not in scope yet, so a closure walked here must be
+            // walked again by the statement itself
+            // (`closure_walk_memo` stays empty for it).
+            checker.speculative_depth += 1;
+            let t = checker.type_of(ast, init).ok();
+            checker.speculative_depth -= 1;
+            t
+        }
+    };
+    ty.unwrap_or(Type::Any)
 }
 
 /// The type a binding annotated `ann` hoists with: the annotation, or
@@ -234,85 +243,4 @@ pub(crate) fn capture_binding_mut<'c>(
         .iter_mut()
         .rev()
         .find_map(|s| s.get_mut(name))
-}
-
-/// The list's closure-initialized bindings, and every name any of their
-/// closures captures. `Stmt::Multi` is a transparent grouping that
-/// shares the surrounding scope, so it flattens in; anything that opens
-/// a scope of its own does not — that block runs this pass itself.
-fn collect<'a>(
-    ast: &'a Ast,
-    stmts: &'a [Stmt],
-    decls: &mut Vec<(&'a str, &'a str, &'a Option<String>)>,
-    plain: &mut Vec<(&'a str, &'a Option<String>, crate::ast::ExprId)>,
-    captured: &mut HashSet<&'a str>,
-) {
-    // Ordinary bindings need the captures seen SO FAR, not the list's
-    // union: one captured only by a closure declared after it is
-    // already in scope by then and must stay an ordinary declaration.
-    // The closure-initialized ones keep the union they have always
-    // used — self-reference is the per-statement pass's case and does
-    // not depend on this ordering.
-    let mut seen: HashSet<&'a str> = HashSet::new();
-    collect_inner(ast, stmts, decls, plain, captured, &mut seen);
-}
-
-fn collect_inner<'a>(
-    ast: &'a Ast,
-    stmts: &'a [Stmt],
-    decls: &mut Vec<(&'a str, &'a str, &'a Option<String>)>,
-    plain: &mut Vec<(&'a str, &'a Option<String>, crate::ast::ExprId)>,
-    captured: &mut HashSet<&'a str>,
-    seen: &mut HashSet<&'a str>,
-) {
-    for s in stmts {
-        match s {
-            Stmt::LetDecl {
-                name,
-                type_ann,
-                init,
-                ..
-            } => {
-                if let Expr::Closure { fn_name, captures } = ast.get_expr(*init) {
-                    decls.push((name.as_str(), fn_name.as_str(), type_ann));
-                    for c in captures {
-                        captured.insert(c.as_str());
-                        seen.insert(c.as_str());
-                    }
-                } else {
-                    if seen.contains(name.as_str()) {
-                        plain.push((name.as_str(), type_ann, *init));
-                    }
-                    // A closure minted DEEPER in the init (object-
-                    // literal method, array element, `new` argument)
-                    // forward-references the same way a closure init
-                    // does — its captures mark later bindings for the
-                    // plain hoist. Extra `seen` entries are harmless:
-                    // they only matter when a later binding matches
-                    // one, and matching means it was captured.
-                    let mut nested: Vec<&str> = Vec::new();
-                    crate::ast::nested_closure_captures::collect(ast, *init, &mut nested);
-                    for c in nested {
-                        captured.insert(c);
-                        seen.insert(c);
-                    }
-                }
-            }
-            Stmt::Multi(inner) => collect_inner(ast, inner, decls, plain, captured, seen),
-            // Every other statement position mints closures too — an
-            // assignment, a call argument, a condition, a nested block
-            // of this same region. §8.2.6 creates the block's lexical
-            // bindings on entry, so one of those closures naming a
-            // binding declared LATER in this list means THAT binding,
-            // which is only resolvable if it hoists.
-            other => {
-                let mut caps: Vec<&str> = Vec::new();
-                crate::ast::stmt_closure_captures::collect_stmt(ast, other, &mut caps);
-                for c in caps {
-                    captured.insert(c);
-                    seen.insert(c);
-                }
-            }
-        }
-    }
 }

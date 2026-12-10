@@ -32,11 +32,13 @@ mod annotated;
 pub(crate) mod any_layout_slot;
 pub(crate) mod any_promise_slot;
 pub(crate) mod any_scalar_slot;
+mod cast_slot;
 pub(crate) mod contextual_array;
 mod empty_array;
 pub(crate) mod fn_face_slot;
 pub(crate) mod fresh_map;
 pub(crate) mod held_any;
+mod mv_init;
 pub(crate) use contextual_array::{apply_contextual_array_ann, apply_contextual_array_ann_store};
 
 use crate::ast::{Ast, Expr, ExprId};
@@ -121,17 +123,8 @@ pub(crate) fn check(
             "internal: `{name}` pre-declared as {provisional:?} for its initializer's closures, declared {final_ty:?}"
         ));
     }
-    let held_any = any_layout_slot::holds_any(
-        (&final_ty, &declared),
-        (type_ann.as_deref(), init),
-        (ast, &checker.expr_types),
-        checker.cross_type_widened.contains(&init),
-    );
-    checker.held_any.objects |= held_any;
-    if held_any && checker.scopes.len() == 1 {
-        checker.held_any.globals.insert(name.to_string());
-    }
     let decl = (name, type_ann.as_deref(), init);
+    let held_any = cast_slot::register(checker, ast, decl, (&final_ty, &declared));
     let held_elem = held_any::family::note_elem_decl(checker, ast, decl, &final_ty);
     let held_decl =
         any_scalar_slot::held_decl(checker, ast, (type_ann.as_deref(), init), &final_ty);
@@ -145,7 +138,7 @@ pub(crate) fn check(
     // is a String-receiver builtin method VALUE read (`const m =
     // s.slice`): their `.call`/`.apply`/`.bind` admit any-dispatched
     // (route_early), sidestepping the member table's fixed-arity sig.
-    let builtin_mv = is_builtin_mv_init(checker, ast, init);
+    let builtin_mv = mv_init::is_builtin_mv_init(checker, ast, init);
     let exec_result = crate::check_exec_record::init_is_record(checker, ast, type_ann, init);
     if !matches!(self_ref_closure, SelfRef::None) {
         // Drop the provisional entry the pre-declare pushed — it existed
@@ -265,26 +258,7 @@ pub(crate) fn widen_binding_ty(
     } else {
         ty
     };
-    // RC-4 F1c — a defineProperty receiver's unannotated ObjectLit
-    // binding types as `any`: the define lowering converts the cell
-    // to a DynObj and the write-back only rebinds Any-typed slots,
-    // so a static struct type would strand the defined property on
-    // an orphan cell (test262 gOPN accessor family).
-    //
-    // 2026-07-16 (rotation 121 chunk 5-followup) — the same widen
-    // applies to an unannotated ObjectLit init whose inferred struct
-    // carries a `Type::Undefined` field: pre-bound
-    // `const d1 = { value: undefined }; f(d1)` (arg param typed
-    // `any`) otherwise walks the struct → `box_to_any` refcounted
-    // arm and the callee's `desc.value` read collapses to null
-    // (Type::Undefined field storage is ptr-null, so the any-lane
-    // sees ANY_NULL=0). Widening the binding to `any` routes it
-    // through the dobj lane (mirrors chunk 5's inline-ObjectLit fn
-    // arg fix at the call site — this is the pre-bound analog).
-    if ann.is_none()
-        && matches!(ast.get_expr(init), Expr::ObjectLit { .. })
-        && (checker.dynobj_degraded.contains(&init) || struct_has_undef_field(&ty))
-    {
+    if objlit_widens_to_any(checker, ast, init, ann, &ty) {
         Type::Any
     } else if checker.any_promoted_inits.contains(&init) {
         // S2.35 — pass_2 promoted this toplevel binding to an Any
@@ -306,32 +280,32 @@ pub(crate) fn widen_binding_ty(
     }
 }
 
-/// The checker mirror of the lowering's mint gate (`ssa_lower_member
-/// ::try_lower_str_method_value`): init is a Member read whose
-/// receiver types to a builtin prototype family (String / Number /
-/// Boolean) and whose own type is a Function, and the name interns
-/// to a builtin method id with a spec meta row.
-fn is_builtin_mv_init(checker: &mut Checker, ast: &Ast, init: ExprId) -> bool {
-    let Expr::Member { obj, name } = ast.get_expr(init) else {
-        return false;
-    };
-    // A namespace static (`const f = String.fromCharCode`) is the
-    // other half of the family — same reified-cell lowering, same
-    // reason its signature must not gate the call.
-    if let Expr::Ident(ns) = ast.get_expr(*obj)
-        && torajs_rc::ns_static::ns_static_id(ns, name) >= 0
-        && matches!(checker.type_of(ast, init), Ok(Type::Function(..)))
-    {
-        return true;
-    }
-    let recv_ok = checker
-        .type_of(ast, *obj)
-        .is_ok_and(|t| crate::ssa_lower_member::mv_family_of_checker_ty(&t).is_some());
-    if !recv_ok || !matches!(checker.type_of(ast, init), Ok(Type::Function(..))) {
-        return false;
-    }
-    let mid = torajs_rc::any_method_id(name);
-    mid != torajs_rc::ANY_METHOD_UNKNOWN && torajs_rc::any_method_meta(mid).is_some()
+/// RC-4 F1c — a defineProperty receiver's unannotated ObjectLit
+/// binding types as `any`: the define lowering converts the cell
+/// to a DynObj and the write-back only rebinds Any-typed slots,
+/// so a static struct type would strand the defined property on
+/// an orphan cell (test262 gOPN accessor family).
+///
+/// The same widen
+/// applies to an unannotated ObjectLit init whose inferred struct
+/// carries a `Type::Undefined` field: pre-bound
+/// `const d1 = { value: undefined }; f(d1)` (arg param typed
+/// `any`) otherwise walks the struct → `box_to_any` refcounted
+/// arm and the callee's `desc.value` read collapses to null
+/// (Type::Undefined field storage is ptr-null, so the any-lane
+/// sees ANY_NULL=0). Widening the binding to `any` routes it
+/// through the dobj lane (mirrors the inline-ObjectLit fn
+/// arg fix at the call site — this is the pre-bound analog).
+fn objlit_widens_to_any(
+    checker: &Checker,
+    ast: &Ast,
+    init: ExprId,
+    ann: Option<&str>,
+    ty: &Type,
+) -> bool {
+    ann.is_none()
+        && matches!(ast.get_expr(init), Expr::ObjectLit { .. })
+        && (checker.dynobj_degraded.contains(&init) || struct_has_undef_field(ty))
 }
 
 /// 2026-07-16 (rotation 121 chunk 5-followup) — an ObjectLit init
