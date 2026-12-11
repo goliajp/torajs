@@ -19,6 +19,8 @@ use crate::check::Checker;
 /// - a dynobj-degraded object literal is `any` — the degrade IS the
 ///   any-lane routing decision (`crate::dynobj_degrade`);
 /// - an init a cross-type write widened is `any` (`let_widen`);
+/// - an alias of a built-in object nothing assigns to is `any`, and its
+///   main binding keeps its own type;
 /// - a lifted arrow spells the signature synthesized from its lifted
 ///   decl's annotations (a variadic one carries its rest sentinel: the
 ///   lowerer gives it a Closure slot from the same string and routes
@@ -58,6 +60,9 @@ pub(super) fn synthesized_spelling(
     }
     if !is_var && c.cross_type_widened.contains(&init) {
         return Some((kw::any(), true));
+    }
+    if !is_var && builtin_object_alias(ast, name, init) {
+        return Some((kw::any(), false));
     }
     if let Expr::Closure { fn_name, .. } = ast.get_expr(init) {
         if is_var {
@@ -155,4 +160,23 @@ pub(super) fn synthesized_spelling(
         return Some((ty_ann.clone(), false));
     }
     (!is_var && crate::ast_refs_any_promote::any_promote_init(ast, init)).then(|| (kw::any(), true))
+}
+
+/// An init that is the bare name of a built-in object, on a binding
+/// nothing assigns to. The value such a name reads is already a boxed
+/// one, so the `any` slot holds it as it is and the main binding keeps
+/// the type its init gave it.
+fn builtin_object_alias(ast: &Ast, name: &str, init: ExprId) -> bool {
+    let Expr::Ident(n) = ast.get_expr(init) else {
+        return false;
+    };
+    let builtin = crate::ssa_lower_member_builtin_namespace::proto_method_tag(n).is_some()
+        || matches!(
+            n.as_str(),
+            "Math" | "JSON" | "Reflect" | "console" | "globalThis" | "Proxy"
+        );
+    builtin
+        && !ast.class_parents.contains_key(n)
+        && !crate::ast::toplevel_binds(ast, n)
+        && !crate::ast_throw_info_fixpoint::assigned_names(ast).contains(name)
 }
