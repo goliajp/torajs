@@ -77,6 +77,9 @@ pub const SYS_MMAP: u32 = 197;
 /// `getrlimit(int resource, struct rlimit *rlp) -> int`. SYS_getrlimit == 194.
 pub const SYS_GETRLIMIT: u32 = 194;
 
+/// `setrlimit(int resource, const struct rlimit *rlp) -> int`. SYS_setrlimit == 195.
+pub const SYS_SETRLIMIT: u32 = 195;
+
 /// `lseek(int fd, off_t offset, int whence) -> off_t`.
 pub const SYS_LSEEK: u32 = 199;
 

@@ -1,4 +1,5 @@
 use super::*;
+use crate::registry::Registry;
 use crate::test_pump::pump;
 use registry::Event;
 
