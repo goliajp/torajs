@@ -288,3 +288,36 @@ pub extern "C" fn __torajs_global_eval_value() -> AnyValue {
     let id = torajs_rc::ns_static::ns_static_id("globalThis", "eval");
     box_void_ptr(unsafe { ns_static_cell(id) }.cast())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::MATH_CONSTS;
+    use torajs_rc::ns_own_key::{MATH_DATA_CONSTANTS, builtin_own_key};
+    use torajs_rc::ns_static::NS_STATIC_TABLE;
+
+    /// A namespace object is minted from the table rows under its
+    /// name, Math from its constants besides: the predicate names
+    /// exactly those.
+    #[test]
+    fn namespace_own_key_matches_the_mint() {
+        let minted: Vec<&str> = (MATH_CONSTS.iter())
+            .map(|(n, _)| core::str::from_utf8(n).expect("an ascii name"))
+            .collect();
+        assert_eq!(minted, MATH_DATA_CONSTANTS);
+        for ns in ["Math", "JSON", "Reflect", "console"] {
+            for row in NS_STATIC_TABLE {
+                let filled = NS_STATIC_TABLE
+                    .iter()
+                    .any(|r| r.ns == ns && r.name == row.name);
+                assert_eq!(builtin_own_key(ns, row.name), filled, "{ns}.{}", row.name);
+            }
+            for key in ["prototype", "length", "name", "nope"] {
+                assert!(!builtin_own_key(ns, key), "{ns}.{key}");
+            }
+        }
+        for c in MATH_DATA_CONSTANTS {
+            assert!(builtin_own_key("Math", c));
+            assert!(!builtin_own_key("JSON", c));
+        }
+    }
+}
