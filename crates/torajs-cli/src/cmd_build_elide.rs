@@ -384,8 +384,8 @@ const PTR_RETURNING: [StandIn; 10] = [
 
 /// The symbol-guarded seams whose caller runs no throw check after the
 /// call, so a pending TypeError would be read past or caught by user
-/// code: their stubs land on the trap pad, which writes one line and
-/// aborts.
+/// code: their stubs land on the trap pad, which stops on a trap
+/// instruction.
 const TRAPPING: [StandIn; 3] = [
     StandIn::__torajs_regex_walk_parked,
     StandIn::__torajs_regex_walk_release_parked,

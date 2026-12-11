@@ -195,9 +195,12 @@ pub unsafe extern "C" fn __torajs_dispatch_stub_reject_ptr(
     core::ptr::null_mut()
 }
 
-/// The landing pad for a stubbed seam whose caller has no throw check to run, so a pending
-/// TypeError would be read past or caught by user code: it writes one line naming `fam_id` to
-/// stderr and aborts the process. Same stub shape and arguments as the pads above.
+/// The landing pad for a stubbed seam whose caller runs no throw check after it, so a pending
+/// TypeError would be read past or caught by user code: it stops on a trap instruction, with the
+/// family id still in the eighth argument register (x7 on arm64; at `[rsp+16]` on x86-64 SysV),
+/// where a crash report or debugger reads it. Same stub shape and arguments as the pads above. It
+/// writes no text: a line plus the code that builds it would be 152 B in every product carrying
+/// such a stub.
 ///
 /// # Safety
 /// C-ABI entry; no pointer params are dereferenced.
@@ -210,13 +213,16 @@ pub unsafe extern "C" fn __torajs_dispatch_stub_reject_trap(
     _a4: u64,
     _a5: u64,
     _a6: u64,
-    fam_id: u64,
+    _fam_id: u64,
 ) -> ! {
-    let mut line = *b"stubbed seam reached (link judgment bug), fam 00";
-    let n = line.len();
-    line[n - 2] = b'0' + (fam_id / 10 % 10) as u8;
-    line[n - 1] = b'0' + (fam_id % 10) as u8;
-    torajs_abort::abort_with(&line)
+    #[cfg(target_arch = "aarch64")]
+    unsafe {
+        core::arch::asm!("brk #0x1", options(noreturn, nomem, nostack))
+    }
+    #[cfg(target_arch = "x86_64")]
+    unsafe {
+        core::arch::asm!("ud2", options(noreturn, nomem, nostack))
+    }
 }
 
 /// Record the named TypeError for `fam_id` (the stub's eighth argument, see above): 0..14 = the arm
