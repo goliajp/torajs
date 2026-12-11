@@ -71,6 +71,7 @@
 //! alias inits among them get the view layout at their declaration
 //! (`view_slot_inits`) — and is listed here in neither set.
 
+mod sites;
 mod writes;
 
 use std::collections::HashSet;
@@ -79,6 +80,7 @@ use super::let_owned_elems_alias::{self as alias, AliasNames, Decl};
 use super::let_owned_elems_nest::Nest;
 use super::view_homes;
 use super::{Ast, ExprId, Stmt};
+use sites::Sites;
 use writes::{Query, stmt_writes};
 
 /// Record the init ExprIds of the bindings that must hold owned
@@ -122,6 +124,10 @@ fn low_walk_stmts(
     names: &AliasNames,
     found: &mut Found,
 ) {
+    // every top-level binding's window is this whole list, so what the
+    // walk answers without alias classes is gathered for all of them
+    // at once, by the first binding that asks
+    let mut top: Option<Sites<'_>> = None;
     for (i, s) in stmts.iter().enumerate() {
         view_homes::mark_stmt_homes(ast, s, &mut found.homes);
         if let Stmt::LetDecl {
@@ -147,11 +153,16 @@ fn low_walk_stmts(
                 }
             };
             let candidate = alias::is_candidate(ast, names, name, type_ann.as_deref(), *init);
-            let written = window(&Query {
-                x: name,
-                aliases: None,
-                nest: None,
-            });
+            let written = if top_level {
+                top.get_or_insert_with(|| Sites::of(ast, stmts))
+                    .written(name)
+            } else {
+                window(&Query {
+                    x: name,
+                    aliases: None,
+                    nest: None,
+                })
+            };
             // The alias-aware walk is asked only when its answer can
             // matter, which leaves every verdict as it was. Without a
             // nest, the alias tests only ever veto a write, so this
