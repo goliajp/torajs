@@ -2,7 +2,6 @@
 //! into whole messages, and what the connection's end means for the
 //! message being read.
 
-use super::io::flush;
 use super::{Event, Kind, Registry};
 use crate::inbound::End;
 
@@ -55,7 +54,7 @@ impl Registry {
                 h.out
                     .extend_from_slice(b"HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
                 h.closing = true;
-                let _ = flush(h);
+                self.flushed(at);
                 self.ready.push_back(Event::Closed { conn: id });
             }
             (Some(_), Some(_)) => {

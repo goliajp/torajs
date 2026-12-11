@@ -32,6 +32,6 @@ pub(crate) fn pump(reg: &mut Registry, http: bool, stream: bool, cap_ms: i32) ->
     };
     poll_for(&mut fds, wait).unwrap();
     queue_turn_for(reg, 0);
-    reg.dispatch(|slot| fds[slot as usize].revents);
+    reg.dispatch();
     true
 }

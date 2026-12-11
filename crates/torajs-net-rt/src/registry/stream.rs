@@ -97,8 +97,12 @@ impl Registry {
             }
         };
         let id = self.add_stream(fd, Kind::Opened { connecting });
-        if !connecting {
-            self.watch(slot_of(id));
+        let at = slot_of(id);
+        if connecting {
+            let h = &mut self.handles[at];
+            unsafe { (*super::queue::io()).writable(&mut h.tx, h.fd) };
+        } else {
+            self.watch(at);
             self.stream_ready.push_back(Event::Connected { id });
         }
         Ok(id)

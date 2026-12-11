@@ -212,7 +212,10 @@ impl Registry {
             .map(|i| self.clients.swap_remove(i).1.stage);
         if let Some(at) = self.at(id) {
             let h = &mut self.handles[at];
-            unsafe { (*super::queue::io()).close(&mut h.rx) };
+            unsafe {
+                (*super::queue::io()).close(&mut h.rx);
+                (*super::queue::io()).close(&mut h.tx);
+            }
             let _ = close(h.fd);
             self.handles.remove(at);
         }

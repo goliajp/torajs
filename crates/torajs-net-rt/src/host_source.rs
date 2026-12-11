@@ -16,7 +16,6 @@ unsafe extern "C" {
     /// torajs-microtask — `kind` 2 is the sockets' slot.
     fn __torajs_host_source_install(kind: u32, src: *const HostSource);
     fn __torajs_wait_set_add(set: *mut c_void, fd: i32, events: i16) -> u32;
-    fn __torajs_wait_set_revents(set: *const c_void, slot: u32) -> i16;
     /// torajs-microtask — the process's one completion queue, a
     /// `torajs_ioq::Ioq`.
     pub(crate) fn __torajs_loop_io() -> *mut c_void;
@@ -45,10 +44,6 @@ unsafe extern "C" fn __torajs_host_source_install(_kind: u32, _src: *const HostS
 #[cfg(test)]
 unsafe extern "C" fn __torajs_wait_set_add(_set: *mut c_void, _fd: i32, _events: i16) -> u32 {
     panic!("torajs-net-rt test stub: __torajs_wait_set_add");
-}
-#[cfg(test)]
-unsafe extern "C" fn __torajs_wait_set_revents(_set: *const c_void, _slot: u32) -> i16 {
-    panic!("torajs-net-rt test stub: __torajs_wait_set_revents");
 }
 
 /// Each test thread's own queue, standing for the loop's.
@@ -143,26 +138,27 @@ unsafe extern "C" fn net_run_ready() -> i32 {
     1
 }
 
-/// Alive exactly while [`net_arm`] adds a descriptor or a limit: a
+/// Alive exactly while a socket has a completion due or a limit: a
 /// socket with output to write, or any open socket while the module
 /// waits.
 unsafe extern "C" fn net_alive() -> i32 {
     i32::from(registry().has_wants(waiting()))
 }
 
-/// Add the sockets' descriptors to the wait; a limit only while a
-/// listener rests.
+/// Add the completion queue's descriptors to the wait; a limit while
+/// the queue has work left over or a listener rests.
 unsafe extern "C" fn net_arm(set: *mut c_void) -> i32 {
     registry().arm(waiting(), |fd, events| unsafe {
         __torajs_wait_set_add(set, fd, events)
     })
 }
 
-/// Turn the completion queue (what arrived on the connections), then
-/// act on what the wait found; whole messages become events, which
-/// the next [`net_run_ready`] hands to the module.
-unsafe extern "C" fn net_dispatch(set: *const c_void) {
+/// Turn the completion queue (accepts, reads, handshakes, room to
+/// write), then finish the wait; whole messages become events, which
+/// the next [`net_run_ready`] hands to the module. The sockets' own
+/// readiness is the queue's: the wait's revents say nothing here.
+unsafe extern "C" fn net_dispatch(_set: *const c_void) {
     // no reference to the registry across the turn: its callbacks take one
     crate::registry::queue_turn(0);
-    registry().dispatch(|slot| unsafe { __torajs_wait_set_revents(set, slot) });
+    registry().dispatch();
 }

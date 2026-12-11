@@ -47,9 +47,10 @@
 //! (FinalizationRegistry cleanup, child processes). The host loop asks it for a ready job
 //! (fulfil the waiting promise once events are queued), whether it is
 //! alive (some socket has output to write, or the module waits and
-//! holds a socket), then has it arm its descriptors for the loop's one
-//! `poll` and dispatch what that wait found: accept, write, read and
-//! cut messages into events. Fulfilling a promise only queues its
+//! holds a socket), then has it arm the completion queue's own
+//! descriptors for the loop's one `poll` and turn the queue after it:
+//! accepts, reads, handshakes and room to write arrive as callbacks
+//! that cut messages into events. Fulfilling a promise only queues its
 //! reactions as microtasks (`torajs-promise`'s `drain_callbacks`), so
 //! nothing of the program runs inside the source; the module's loop
 //! takes the events with `__torajs_net_next` and waits again while it
@@ -324,5 +325,7 @@ mod test_pump;
 mod tests;
 #[cfg(test)]
 mod tests_client;
+#[cfg(test)]
+mod tests_queue;
 #[cfg(test)]
 mod tests_stream;

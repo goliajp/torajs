@@ -185,7 +185,7 @@ fn a_loopback_server_and_client_exchange_messages() {
 }
 
 /// Wait until an event is ready and take it.
-fn next_event(reg: &mut Registry) -> registry::Event {
+pub(crate) fn next_event(reg: &mut Registry) -> registry::Event {
     loop {
         if let Some(event) = reg.ready.pop_front() {
             return event;
@@ -273,7 +273,7 @@ fn a_refused_connection_fails_with_its_errno() {
 
 /// One wait with the module's loop waiting. Answers whether there was
 /// anything to wait on.
-fn step(reg: &mut Registry) -> bool {
+pub(crate) fn step(reg: &mut Registry) -> bool {
     pump(reg, true, false, -1)
 }
 
@@ -389,40 +389,5 @@ fn a_response_then_the_peers_end_in_a_later_wait_closes_quietly() {
         }
     }
     assert!(seen.is_empty(), "no event after the response: {seen:?}");
-    assert!(reg.is_idle());
-}
-
-/// Arm as the host loop does: the descriptors added, their events, and
-/// the wait's limit.
-fn arm_events(reg: &mut Registry) -> (Vec<i16>, i32) {
-    let mut events = Vec::new();
-    let limit = reg.arm(true, |_, e| {
-        events.push(e);
-        (events.len() - 1) as u32
-    });
-    (events, limit)
-}
-
-#[test]
-fn a_stalled_listener_rests_through_one_wait_then_reads_again() {
-    use torajs_syscall::spawn::POLLIN;
-    let mut reg = Registry::default();
-    let listener = reg.listen([127, 0, 0, 1], 0, 4).unwrap();
-    assert_eq!(arm_events(&mut reg), (vec![POLLIN], -1));
-    // an accept that fails during the wait rests the listener through
-    // the next one, not just to the end of this dispatch
-    reg.stall(listener);
-    reg.dispatch(|_| 0);
-    assert_eq!(arm_events(&mut reg), (vec![], 100));
-    // the rest is over once that wait is
-    reg.dispatch(|_| 0);
-    assert_eq!(arm_events(&mut reg), (vec![POLLIN], -1));
-    // a wait the module does not make does not end the rest
-    reg.stall(listener);
-    reg.dispatch(|_| 0);
-    assert_eq!(reg.arm(false, |_, _| 0), -1);
-    reg.dispatch(|_| 0);
-    assert_eq!(arm_events(&mut reg), (vec![], 100));
-    reg.close(listener);
     assert!(reg.is_idle());
 }

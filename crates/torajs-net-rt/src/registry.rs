@@ -1,10 +1,10 @@
 //! The open sockets and the events they produced, and the two halves
-//! of a wait on them: arm (which descriptors, for what) and dispatch
-//! (accept, connect and write whatever the wait found ready). A
-//! connection reads through the loop's completion queue (`queue`): its
-//! bytes arrive in a callback while dispatch turns the queue. The wait
-//! itself is the host loop's one `poll`, which the queue's own
-//! descriptor joins.
+//! of a wait on them: arm (the wait's limit) and dispatch (what the
+//! wait left to do). Every socket works through the loop's completion
+//! queue (`queue`): a listener's accepts, a connection's reads, the end
+//! of a handshake and room to write after a full socket all arrive in
+//! callbacks while dispatch turns the queue. The wait itself is the
+//! host loop's one `poll`, which only the queue's own descriptors join.
 //!
 //! A handle's id names it alone: once the socket went, an id the module
 //! still holds names nothing rather than another socket (see `slab`).
@@ -15,7 +15,6 @@ use torajs_http1::{Framing, Version, encode_chunk, encode_last_chunk};
 use torajs_http1::{encode_request_head, encode_response_head};
 use torajs_ioq::Completion;
 use torajs_syscall::net::{self, Connect};
-use torajs_syscall::spawn::{POLLERR, POLLHUP, POLLOUT};
 use torajs_syscall::{Errno, close};
 
 use crate::inbound::{Inbound, Message, Side};
@@ -28,7 +27,7 @@ mod read;
 mod slab;
 mod stream;
 use client::{Client, Completions};
-use io::{flush, polled, resting};
+use io::{flush, resting};
 #[cfg(test)]
 pub(crate) use queue::turn_for as queue_turn_for;
 pub(crate) use queue::turn_now as queue_turn;
@@ -77,9 +76,12 @@ struct Handle {
     stream: Option<Stream>,
     /// What the handle counts toward in the slab, as last counted.
     counted: u8,
-    /// Its read on the completion queue, registered once it is
-    /// connected.
+    /// Its read (a listener's accept) on the completion queue,
+    /// registered once it is connected (listening).
     rx: Completion,
+    /// Its wait for room to write, or for the handshake to end, set up
+    /// while output is left.
+    tx: Completion,
     /// An opened HTTP connection handed on a response to the request
     /// it sent last: the peer may end it without that being a failure.
     answered: bool,
@@ -144,11 +146,11 @@ pub struct Registry {
     pub stream_ready: VecDeque<Event>,
     /// Whether a loop waits on the byte streams' events.
     pub stream_waiting: bool,
-    /// The handles of the wait being armed, with their slots.
-    armed: Vec<(u64, u32)>,
-    /// The listeners resting through the wait being armed: they try
+    /// The listeners resting through the wait being made: they try
     /// again once it is over, and only they.
     rested: Vec<u64>,
+    /// The listeners resting since an accept failed, by id.
+    stalled: Vec<u64>,
 }
 
 impl Registry {
@@ -161,7 +163,10 @@ impl Registry {
     #[cfg(test)]
     pub fn stall(&mut self, id: u64) {
         let at = self.at(id).unwrap();
-        self.handles[at].kind = Kind::Listener { stalled: true };
+        let h = &mut self.handles[at];
+        h.kind = Kind::Listener { stalled: true };
+        unsafe { (*queue::io()).pause(&mut h.rx) };
+        self.stalled.push(id);
     }
 
     pub fn listen(&mut self, addr: [u8; 4], port: u16, backlog: i32) -> Result<u64, Errno> {
@@ -173,7 +178,10 @@ impl Registry {
             let _ = close(fd);
             return Err(e);
         }
-        Ok(self.add(fd, Kind::Listener { stalled: false }, Side::Server))
+        let id = self.add(fd, Kind::Listener { stalled: false }, Side::Server);
+        let h = &mut self.handles[slab::slot_of(id)];
+        unsafe { (*queue::io()).accept(&mut h.rx, h.fd) };
+        Ok(id)
     }
 
     pub fn connect(&mut self, addr: [u8; 4], port: u16) -> Result<u64, Errno> {
@@ -189,8 +197,12 @@ impl Registry {
             }
         };
         let id = self.add(fd, Kind::Opened { connecting }, Side::Client(Vec::new()));
-        if !connecting {
-            self.watch(slab::slot_of(id));
+        let at = slab::slot_of(id);
+        if connecting {
+            let h = &mut self.handles[at];
+            unsafe { (*queue::io()).writable(&mut h.tx, h.fd) };
+        } else {
+            self.watch(at);
         }
         Ok(id)
     }
@@ -288,6 +300,12 @@ impl Registry {
         if self.handles[at].stream.is_some() {
             self.stream_flushed(at);
         }
+        // the rest goes once the queue reports room; a wait already in
+        // progress is left as it is
+        let h = &mut self.handles[at];
+        if left > 0 && !matches!(h.kind, Kind::Opened { connecting: true }) {
+            unsafe { (*queue::io()).writable(&mut h.tx, h.fd) };
+        }
         self.handles.recount(at);
         left
     }
@@ -303,44 +321,39 @@ impl Registry {
     }
 
     /// Whether some socket has something to wait for: [`Registry::arm`]
-    /// would add at least one descriptor, or answer a limit.
+    /// would answer a limit, or a completion is due.
     pub fn has_wants(&self, waiting: bool) -> bool {
         let alive = self.handles.alive(waiting, self.stream_waiting);
         debug_assert_eq!(alive, self.scan_wants(waiting));
         alive
     }
 
-    /// Hand every socket with something to wait for to `add` (its
-    /// descriptor and `poll` events, answering a slot), without
-    /// blocking: a listener while the module waits, and a socket with
-    /// output left or a handshake to end. A connection's input comes
-    /// through the completion queue, whose own descriptors join the
-    /// wait. Answers how long the wait may last: 0 while the queue has
-    /// reads left over, [`STALL_MS`] while a listener rests, else no
-    /// limit (-1).
+    /// Hand the completion queue's own descriptors to `add` (each with
+    /// its `poll` events), without blocking: every socket waits through
+    /// the queue. Answers how long the wait may last: 0 while the queue
+    /// has work left over, [`STALL_MS`] while a listener the module
+    /// waits on rests, else no limit (-1).
     pub fn arm(&mut self, waiting: bool, mut add: impl FnMut(i32, i16) -> u32) -> i32 {
-        self.armed.clear();
         self.rested.clear();
         #[cfg(test)]
         for waiting in [false, true] {
             assert_eq!(self.has_wants(waiting), self.scan_wants(waiting));
         }
-        for h in self.handles.iter() {
-            let waiting = self.waits_on(h, waiting);
-            let events = polled(h, waiting);
-            if events != 0 {
-                self.armed.push((h.id, add(h.fd, events)));
-            }
-            if resting(h, waiting) {
-                self.rested.push(h.id);
+        // a listener closed while it rested is gone
+        let mut stalled = core::mem::take(&mut self.stalled);
+        stalled.retain(|&id| self.at(id).is_some());
+        for &id in &stalled {
+            let h = &self.handles[slab::slot_of(id)];
+            if resting(h, self.waits_on(h, waiting)) {
+                self.rested.push(id);
             }
         }
+        self.stalled = stalled;
         let io = queue::io();
         if unsafe { (*io).submit() }.is_err() {
             queue::fatal()
         }
         let backlog = unsafe { (*io).has_backlog() };
-        // the queue's descriptors are turned in dispatch, not answered by slot
         if !backlog {
             unsafe {
                 (*io).poll_fds(|fd, ev| {
@@ -361,89 +374,27 @@ impl Registry {
         self.client_limit(limit)
     }
 
-    /// Act on what the wait saw, by the slots [`Registry::arm`] took:
-    /// accept, finish connecting and write. Whole messages, which the
-    /// completion queue's turn before it brought, are events in
-    /// [`Registry::ready`].
-    pub fn dispatch(&mut self, revents: impl Fn(u32) -> i16) {
-        let armed = core::mem::take(&mut self.armed);
-        for &(id, slot) in &armed {
-            let r = revents(slot);
-            if r != 0 {
-                self.ready_one(id, r);
-            }
-        }
-        self.armed = armed;
-        self.armed.clear();
-        // a listener that rested through this wait tries again; one
-        // that stalled during it rests through the next
+    /// What is left after the completion queue's turn, whose callbacks
+    /// made the events in [`Registry::ready`]: listeners that rested
+    /// through this wait take their waiting connections again (one that
+    /// stalled during it rests through the next), deadlines pass, and
+    /// closed handles go.
+    pub fn dispatch(&mut self) {
         for id in core::mem::take(&mut self.rested) {
-            if let Some(at) = self.at(id)
-                && let Kind::Listener { stalled } = &mut self.handles[at].kind
-            {
+            let Some(at) = self.at(id) else {
+                continue;
+            };
+            let h = &mut self.handles[at];
+            if let Kind::Listener { stalled } = &mut h.kind {
                 *stalled = false;
+                unsafe { (*queue::io()).resume(&mut h.rx) };
+                self.stalled.retain(|&s| s != id);
             }
         }
         if !self.clients.is_empty() {
             self.expire();
         }
         self.reap();
-    }
-
-    fn ready_one(&mut self, id: u64, revents: i16) {
-        let Some(at) = self.at(id) else {
-            return;
-        };
-        self.ready_at(at, revents);
-        self.handles.recount(at);
-    }
-
-    fn ready_at(&mut self, at: usize, revents: i16) {
-        if matches!(self.handles[at].kind, Kind::Listener { .. }) {
-            return self.accept_all(at);
-        }
-        let h = &mut self.handles[at];
-        if revents & (POLLOUT | POLLERR | POLLHUP) != 0
-            && let Kind::Opened { connecting: true } = h.kind
-        {
-            let done = net::connect_result(h.fd);
-            stats::io(&done);
-            if let Err(Errno(e)) = done {
-                return self.fail(at, e);
-            }
-            h.kind = Kind::Opened { connecting: false };
-            if h.stream.is_some() {
-                self.stream_ready.push_back(Event::Connected { id: h.id });
-            }
-            self.watch(at);
-        }
-        let h = &self.handles[at];
-        if !h.out.is_empty() || h.stream.is_some() {
-            self.flushed(at);
-        }
-    }
-
-    /// Accept every pending connection. A connection that failed before
-    /// it was accepted is skipped; any other error (out of descriptors
-    /// or memory, most likely) rests the listener instead of spinning
-    /// on it.
-    fn accept_all(&mut self, at: usize) {
-        let fd = self.handles[at].fd;
-        loop {
-            let got = net::accept_nonblock(fd);
-            stats::accept(&got);
-            match got {
-                Ok(Some(conn)) => {
-                    self.add_accepted(conn, at);
-                }
-                Ok(None) => return,
-                Err(Errno(EINTR | net::ECONNABORTED | net::EPROTO)) => {}
-                Err(_) => {
-                    self.handles[at].kind = Kind::Listener { stalled: true };
-                    return;
-                }
-            }
-        }
     }
 
     pub(super) fn fail(&mut self, at: usize, errno: i32) {
