@@ -75,7 +75,7 @@ const SEAMS: [&str; 3] = [
 /// which takes the same mid, and the judgment reads that mid off the
 /// resolver call (`tail_method_slots`), so the families the shim
 /// dispatches are kept as an ordinary method call's are.
-const EXEMPT: [(&str, &str); 4] = [
+const EXEMPT: [(&str, &str); 2] = [
     (
         "__torajs_any_tail_method_shim",
         "dispatches only the mid its site passes to __torajs_any_tail_method, \
@@ -86,20 +86,6 @@ const EXEMPT: [(&str, &str); 4] = [
         "leaves the closure entry only for a callee that is no closure cell: \
          a Proxy, whose __torajs_proxy symbols already make the judgment fall \
          back, or a class object, whose call is a TypeError",
-    ),
-    (
-        "__torajs_any_call",
-        "calls a closure with an undefined this, which the method-unit guard \
-         rejects without asking class_ctor_has_instance (it asks only for a \
-         this that is a cell); a Proxy goes to its apply trap, and the \
-         __torajs_proxy symbols already make the judgment fall back; a class \
-         object's call is a TypeError or an Error-hierarchy construct",
-    ),
-    (
-        "__torajs_closure_call_variadic",
-        "calls a closure with an undefined this, which the method-unit guard \
-         rejects without asking class_ctor_has_instance, or hands any other \
-         callee to __torajs_any_call",
     ),
 ];
 

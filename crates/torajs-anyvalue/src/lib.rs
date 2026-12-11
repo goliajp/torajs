@@ -1015,6 +1015,19 @@ mod tests {
     ) -> i64 {
         unsafe { crate::proxy_seam::__torajs_proxy_receiver_set_entry(recv, key, tag, value) }
     }
+    // the instanceof read over a class object with no own prototype
+    // (libtorajs_dispatch.a), forwarding as the shipped default does
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn __torajs_class_has_instance_inherited(
+        v: u64,
+        cell: *mut c_void,
+    ) -> i64 {
+        unsafe {
+            crate::construct_has_instance::inherited::__torajs_class_has_instance_inherited_impl(
+                v, cell,
+            )
+        }
+    }
     // rotation 266 — the RegExpEscape arm's kernel (shipped binary
     // resolves libtorajs_regex.a).
     #[unsafe(no_mangle)]

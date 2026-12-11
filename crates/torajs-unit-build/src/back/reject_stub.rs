@@ -34,8 +34,8 @@ pub fn reject_stub_in<F: ObjectFormat, I: Glue>(fam_id: u32, ptr: bool) -> Code 
     I::reject_stub(fam_id, &c_symbol_static::<F>(pad))
 }
 
-/// [`reject_stub_body`] landing on the trap pad, which writes one line
-/// and aborts: for a seam whose caller runs no throw check after it.
+/// [`reject_stub_body`] landing on the trap pad, which stops on a trap
+/// instruction: for a seam whose caller runs no throw check after it.
 pub fn trap_stub_in<F: ObjectFormat, I: Glue>(fam_id: u32) -> Code {
     let pad = MachoName::literal("___torajs_dispatch_stub_reject_trap");
     I::reject_stub(fam_id, &c_symbol_static::<F>(pad))

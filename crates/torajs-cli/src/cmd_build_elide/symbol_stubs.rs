@@ -6,7 +6,7 @@
 /// species probe's enablers are the two props-bag creators.
 use torajs_link::symbol::StandIn;
 
-pub(super) const SYMBOL_STUBS: [(StandIn, &[&str], u32); 37] = [
+pub(super) const SYMBOL_STUBS: [(StandIn, &[&str], u32); 38] = [
     (
         StandIn::__torajs_arr_join_exotic,
         &["___torajs_arr_flag_exotic"],
@@ -237,6 +237,15 @@ pub(super) const SYMBOL_STUBS: [(StandIn, &[&str], u32); 37] = [
         StandIn::__torajs_regex_walk_release_parked,
         &["___torajs_regex_compile_inplace"],
         68,
+    ),
+    // the instanceof read over a class object with no own prototype:
+    // only the Proxy constructor value's entry makes such a class
+    // object. The caller uses the answer as a boolean, so it lands on
+    // the trap pad; id 69 is named only in its line.
+    (
+        StandIn::__torajs_class_has_instance_inherited,
+        &["___torajs_proxy_ctor_value"],
+        69,
     ),
 ];
 
