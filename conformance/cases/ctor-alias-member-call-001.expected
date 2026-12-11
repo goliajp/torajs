@@ -1,0 +1,11 @@
+2 true
+2 a false 7
+2 4 2 true
+true 1.5 255 9007199254740991
+A true 1577836800000 -1n
+2 1 [2,2]
+x,y 3.5 5
+TypeError
+TypeError
+2
+x

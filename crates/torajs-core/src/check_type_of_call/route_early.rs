@@ -40,22 +40,10 @@ pub(crate) fn try_route(
     if let Some(demoted) = checker.try_demote_cm_rewrite(ast, eid, args) {
         return Some(demoted);
     }
-    // Any-method-call RFC 20260704 — a method call whose receiver
-    // types as `any` is legal per TS (`any` absorbs every call)
-    // and answers `any`; lowering routes it to the runtime method
-    // dispatcher. Must run before every typed dispatch arm below —
-    // their name-based matches would otherwise claim the call and
-    // typecheck the receiver as a concrete type. (After cm_demote:
-    // class instances behind `any` keep their existing rewrite.)
-    if let Expr::Member { obj, .. } = ast.get_expr(*callee)
-        && matches!(checker.type_of(ast, *obj), Ok(Type::Any))
-    {
-        for a in args {
-            if let Err(e) = checker.type_of(ast, *a) {
-                return Some(Err(e));
-            }
-        }
-        return Some(Ok(Type::Any));
+    // a receiver that decides the callee at run time: an `any`, or a
+    // built-in object reached as a value
+    if let Some(r) = super::route_by_value::try_route(checker, ast, callee, args) {
+        return Some(r);
     }
     if let Some(r) = super::route_fn_value::try_builtin_mv_fn_surface(checker, ast, callee, args) {
         return Some(r);
