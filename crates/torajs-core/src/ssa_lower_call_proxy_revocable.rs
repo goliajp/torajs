@@ -18,13 +18,11 @@ pub(crate) fn try_lower(
     let Expr::Member { obj: ns_id, name } = ctx.ast.get_expr(callee) else {
         return None;
     };
-    if name != "revocable" {
+    if !matches!(ctx.ast.get_expr(*ns_id), Expr::Ident(ns) if ns == "Proxy") {
+        refuse_alias(ctx, *ns_id);
         return None;
     }
-    let Expr::Ident(ns) = ctx.ast.get_expr(*ns_id) else {
-        return None;
-    };
-    if ns != "Proxy" {
+    if name != "revocable" {
         return None;
     }
     let ops = crate::ssa_lower_new::lower_borrowed_any_pair(ctx, args);
@@ -39,4 +37,20 @@ pub(crate) fn try_lower(
     crate::ssa_lower_new::release_borrowed_any_pair(ctx, ops);
     ctx.check_kernel();
     Some(Operand::Value(v))
+}
+
+/// A member call whose receiver the checker types as the Proxy
+/// constructor but which is not the bare `Proxy` (`const P = Proxy;
+/// P.revocable(..)`). The members of that value are typed on their own
+/// and do not yet agree with its runtime shape, so the call is refused
+/// here rather than reaching the callee resolver as an unknown shape.
+fn refuse_alias(ctx: &LowerCtx<'_>, recv: ExprId) {
+    if matches!(
+        ctx.expr_types.get(&recv),
+        Some(crate::check::Type::Object("Proxy"))
+    ) {
+        crate::unsupported::unsupported(
+            "a member of the Proxy constructor read through an alias".to_string(),
+        );
+    }
 }

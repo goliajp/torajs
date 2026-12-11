@@ -1,0 +1,57 @@
+function Proxy() { [native code] }
+function Proxy() { [native code] }
+function revocable() { [native code] }
+[class Proxy]
+[Function: revocable]
+[
+  [class Proxy], [Function: revocable]
+]
+pa function Proxy() { [native code] }
+pb function Proxy() { [native code] }
+pc function Proxy() { [native code] }
+pd function Proxy() { [native code] }
+pe function Proxy() { [native code] }
+pf function Proxy() { [native code] }
+pg function Proxy() { [native code] }
+ph true
+ra function revocable() { [native code] }
+rb function revocable() { [native code] }
+rc function revocable() { [native code] }
+rd function revocable() { [native code] }
+re function revocable() { [native code] }
+rf function revocable() { [native code] }
+rg function revocable() { [native code] }
+rh true
+{
+  p: [class Proxy],
+  r: [Function: revocable],
+}
+Map(2) {
+  1: [class Proxy],
+  2: [Function: revocable],
+}
+Set(2) {
+  [class Proxy],
+  [Function: revocable],
+}
+x [class Proxy] [Function: revocable]
+[
+  [
+    [class Proxy]
+  ], [
+    [Function: revocable]
+  ]
+]
+{
+  value: [Function: revocable],
+  writable: true,
+  enumerable: false,
+  configurable: true,
+}
+true true false
+function Proxy() { [native code] }
+[class Proxy]
+zz
+function revocable() { [native code] }
+[Function: revocable]
+1 function revocable() { [native code] }

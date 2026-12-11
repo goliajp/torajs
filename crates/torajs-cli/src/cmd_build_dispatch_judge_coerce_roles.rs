@@ -105,14 +105,16 @@ pub(crate) const KEYED_WRITERS: [(&str, usize, Option<usize>); 29] = [
 ];
 
 /// Bulk definers, prototype relinks, the descriptor bag of every own
-/// property (it holds the `__proto__` setter), and `eval`.
-pub(crate) const INSTALLERS: [&str; 7] = [
+/// property (it holds the `__proto__` setter), `eval`, and the Proxy
+/// constructor handed out as a value (its proxies run user traps).
+pub(crate) const INSTALLERS: [&str; 8] = [
     "__torajs_anyv_assign",
     "__torajs_anyv_get_property_descriptors",
     "__torajs_anyv_proto_member_set",
     "__torajs_anyv_set_prototype_of",
     "__torajs_dynobj_define_properties_from",
     "__torajs_global_eval_value",
+    "__torajs_proxy_ctor_value",
     "__torajs_reflect_set_prototype_of",
 ];
 

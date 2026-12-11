@@ -174,9 +174,21 @@ pub(crate) fn tag_base(ast: &Ast) -> u32 {
         .unwrap_or(0)
 }
 
-/// The highest named class tag, or [`tag_base`] when it is higher: the
-/// anonymous shapes' tags begin after it.
+/// The last tag before the anonymous shapes: the %Proxy% constructor
+/// object's when the program reads it as a value, else [`named_top`].
 pub(crate) fn named_tag_end(ast: &Ast, class_name_to_tag: &HashMap<String, u32>) -> u32 {
+    proxy_ctor_tag(ast, class_name_to_tag).unwrap_or_else(|| named_top(ast, class_name_to_tag))
+}
+
+/// The tag of the %Proxy% constructor object in a program that reads
+/// it as a value: one past the named classes, before the anonymous
+/// shapes, so it stays inside the class registry like any class.
+pub(crate) fn proxy_ctor_tag(ast: &Ast, class_name_to_tag: &HashMap<String, u32>) -> Option<u32> {
+    crate::ssa_lower_ident_proxy::reads_value(ast).then(|| named_top(ast, class_name_to_tag) + 1)
+}
+
+/// The highest named class tag, or [`tag_base`] when it is higher.
+fn named_top(ast: &Ast, class_name_to_tag: &HashMap<String, u32>) -> u32 {
     let top = class_name_to_tag.values().copied().max().unwrap_or(0);
     tag_base(ast).max(top)
 }

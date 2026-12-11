@@ -47,6 +47,22 @@ pub extern "C" fn __torajs_class_mark_intrinsic(tag: i64) {
     unsafe { INTRINSIC_BY_TAG[tag as usize] = true };
 }
 
+/// Register the class object the runtime minted for an intrinsic that
+/// has no `prototype` (%Proxy%). The registry then answers its name
+/// and class form by `tag`; the empty prototype slot keeps §10.1.13's
+/// fallback on what the constructor itself built.
+#[unsafe(no_mangle)]
+pub extern "C" fn __torajs_class_adopt_intrinsic(tag: i64, cell: *const c_void) {
+    if !in_range(tag) {
+        return;
+    }
+    // SAFETY: single-threaded JS runtime, direct indexed writes.
+    unsafe {
+        CLASSES_BY_TAG_IMM[tag as usize] = cell as u64;
+        INTRINSIC_BY_TAG[tag as usize] = true;
+    }
+}
+
 /// Is `cell` the class object of an INJECTED class? This answers the
 /// §10.1.13 question only — which prototype an object gets when
 /// `newTarget.prototype` is not an object.

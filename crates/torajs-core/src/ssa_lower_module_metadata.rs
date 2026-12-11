@@ -163,6 +163,15 @@ pub(crate) fn populate_class_layouts(
         module,
         snapshot,
     ));
+    // the %Proxy% constructor object: a name for the runtime's class
+    // registry to answer, no fields and no methods
+    if let Some(tag) = crate::ssa_lower_pass_0_5::proxy_ctor_tag(ast, class_name_to_tag) {
+        let row = ClassLayoutMeta {
+            class_name: "Proxy".to_string(),
+            ..ClassLayoutMeta::reserved()
+        };
+        rows.push((tag, row));
+    }
     anon::place(rows, snapshot.0.borrow().snapshot_end(), module);
     generic_methods
 }

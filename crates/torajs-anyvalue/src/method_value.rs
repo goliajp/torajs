@@ -127,10 +127,12 @@ pub(crate) const TABLE_SIZE: usize = 256;
 // Family axis (RFC 20260721-string-proto-cluster 刀 3) — split to
 // the `family.rs` sibling; re-exported to keep the consumer face.
 pub(crate) mod family;
+mod reflect_name;
 pub(crate) use family::{
     BIGINT_PROTO_FAMILY, BOOL_PROTO_FAMILY, FAMILY_ROWS, FN_PROTO_FAMILY, NUM_PROTO_FAMILY,
     STR_PROTO_FAMILY, builtin_method_family, recv_proto_family,
 };
+pub(crate) use reflect_name::builtin_method_name;
 
 /// Per-mid interned cells. Atomic-static, NOT `thread_local!` —
 /// std's lazy TLS machinery is unavailable inside the baked
@@ -299,27 +301,6 @@ pub(crate) fn mint_immortal_str(name: &[u8]) -> *mut u8 {
         }
         cell
     }
-}
-
-/// The reflection name of a reified method cell, `None` for
-/// ordinary closures — the inspect Closure arms print
-/// `[Function: <name>]` from this ahead of the fn-addr registry
-/// lookup (a method cell's `fn_addr` is the throwing native entry,
-/// never a table hit).
-///
-/// # Safety
-/// `ptr` is a live `Tag::Closure` cell.
-pub(crate) unsafe fn builtin_method_name(ptr: *mut c_void) -> Option<&'static str> {
-    if let Some(name) = unsafe { ns_static::ns_static_name(ptr) } {
-        return Some(name);
-    }
-    // 刀 3 (RFC 20260720) — a ctor cell's mid slot is the UNKNOWN
-    // sentinel, so it must answer BEFORE the mid chain misses.
-    if let Some(tag) = ctor::ctor_tag_of_cell(ptr) {
-        return ctor::ctor_meta(tag).map(|(name, _)| name);
-    }
-    let mid = unsafe { builtin_method_mid(ptr) }?;
-    torajs_rc::any_method_meta(mid).map(|(name, _)| name)
 }
 
 /// The interned `.name` Str cell of a reified method cell, `None`

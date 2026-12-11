@@ -23,6 +23,8 @@ use crate::nanbox_encode::__torajs_anyv_box_pointer;
 use crate::nanbox_ffi::__torajs_anyv_rc_dec;
 use crate::proxy::{HANDLER_OFF, TARGET_OFF};
 
+pub(crate) mod ctor_value;
+
 // ---- closure cell layout (ssa_lower closure-env mirror) ----
 const CLOSURE_FN_ADDR_OFF: usize = torajs_abi::closure::FN_ADDR_OFF;
 const CLOSURE_DROP_FN_OFF: usize = torajs_abi::closure::DROP_FN_OFF;

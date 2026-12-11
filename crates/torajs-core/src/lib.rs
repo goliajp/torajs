@@ -506,6 +506,7 @@ pub(crate) mod ssa_lower_generics_monomorph;
 pub(crate) mod ssa_lower_generics_tvdefault;
 pub(crate) mod ssa_lower_ident;
 pub(crate) mod ssa_lower_ident_global;
+pub(crate) mod ssa_lower_ident_proxy;
 pub(crate) mod ssa_lower_ident_site_bound;
 pub(crate) mod ssa_lower_iface;
 pub(crate) mod ssa_lower_iface_opt;
