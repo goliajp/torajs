@@ -3,6 +3,7 @@
 # rust semantics: different — blocking std::net with one thread per
 # connection on each end (2048 threads), where main.ts drives every
 # connection on one event loop.
-# 1024 connections hold over 2048 descriptors: the runner needs a
-# descriptor limit above that (`ulimit -n 4096`; macOS defaults to 256).
+# 1024 connections hold over 2048 descriptors, above the 256 a macOS
+# shell starts a process with. At most 100 connections wait to be
+# accepted at a time, under the listen queue's 128.
 args = "1024 50 64"

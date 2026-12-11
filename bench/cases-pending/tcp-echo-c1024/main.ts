@@ -7,11 +7,21 @@ const c = parseInt(process.argv[2], 10);
 const rounds = parseInt(process.argv[3], 10);
 const size = parseInt(process.argv[4], 10);
 
+// connections started but not yet accepted are kept under the listen
+// queue's length (kern.ipc.somaxconn is 128 on macOS): a connection
+// that finds the queue full is reset
+const WINDOW = 100;
+let started = 0;
+let accepted = 0;
+let port = 0;
+
 const server = createServer();
 server.on("connection", (s: Socket) => {
+  accepted++;
   s.on("data", (chunk: Buffer) => {
     s.write(chunk);
   });
+  startMore();
 });
 
 let open = c;
@@ -50,7 +60,14 @@ function client(port: number, k: number): void {
   });
 }
 
+function startMore(): void {
+  while (started < c && started - accepted < WINDOW) {
+    client(port, started);
+    started++;
+  }
+}
+
 server.listen(0, "127.0.0.1", () => {
-  const port: number = server.address().port;
-  for (let k = 0; k < c; k++) client(port, k);
+  port = server.address().port;
+  startMore();
 });
