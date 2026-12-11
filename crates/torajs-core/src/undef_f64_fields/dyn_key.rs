@@ -68,16 +68,15 @@ pub(super) fn nullish_write(
 pub(super) fn fields_read(ctx: &LowerCtx<'_>, via: ViaAny, out: &mut HashSet<PropKey>) {
     for id in 0..ctx.ast.exprs.len() {
         let eid = ExprId(id as u32);
-        if !matches!(ctx.expr_types.get(&eid), Some(Type::String)) {
-            continue;
-        }
+        // the shape first: few nodes are a read, and the type is a table lookup
+        let is_str = || matches!(ctx.expr_types.get(&eid), Some(Type::String));
         match ctx.ast.get_expr(eid) {
-            Expr::Member { name, .. } if via.any_key => {
+            Expr::Member { name, .. } if via.any_key && is_str() => {
                 out.insert(PropKey::from(name));
             }
             Expr::Index { obj, index } => {
                 let numeric = matches!(ctx.ast.get_expr(*index), Expr::Number(_));
-                if via.any_key || numeric {
+                if (via.any_key || numeric) && is_str() {
                     let read =
                         crate::ssa_lower_nullable_guard::literal_field_read(ctx, *obj, *index);
                     out.extend(read);

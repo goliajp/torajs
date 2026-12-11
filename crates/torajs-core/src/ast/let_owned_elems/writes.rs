@@ -103,12 +103,14 @@ fn expr_writes(ast: &Ast, eid: ExprId, q: &Query<'_>) -> bool {
             // the whole array handed to a callee: an escape, unless the
             // callee is a container's store and the argument goes along
             // one of its alias edges
-            let stored = q.alias_store(ast, eid).unwrap_or_default();
-            if args
-                .iter()
-                .any(|a| is_bare(ast, *a, x) && !stored.contains(a))
-            {
-                return true;
+            if args.iter().any(|a| is_bare(ast, *a, x)) {
+                let stored = q.alias_store(ast, eid).unwrap_or_default();
+                if args
+                    .iter()
+                    .any(|a| is_bare(ast, *a, x) && !stored.contains(a))
+                {
+                    return true;
+                }
             }
             expr_writes(ast, *callee, q) || args.iter().any(|a| expr_writes(ast, *a, q))
         }
@@ -131,10 +133,9 @@ fn expr_writes(ast: &Ast, eid: ExprId, q: &Query<'_>) -> bool {
             // the layout. The same edge, seen from the value side, is
             // then no escape either.
             let rebound = is_x(*target);
-            let alias = q.alias_store(ast, eid).is_some();
             // the whole array stored anywhere: an escape
             target_is_through_x
-                || ((rebound || is_bare(ast, *value, x)) && !alias)
+                || ((rebound || is_bare(ast, *value, x)) && q.alias_store(ast, eid).is_none())
                 || expr_writes(ast, *target, q)
                 || expr_writes(ast, *value, q)
         }
