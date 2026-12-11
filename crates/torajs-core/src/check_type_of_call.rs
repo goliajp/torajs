@@ -34,6 +34,7 @@ mod opt_args;
 pub(crate) use fn_slot_ret::method_args::{carrier_values, closure_args};
 pub(crate) mod reduce_acc;
 mod route_arity_widen;
+mod route_by_value;
 mod route_collections;
 mod route_early;
 mod route_early_promise;
