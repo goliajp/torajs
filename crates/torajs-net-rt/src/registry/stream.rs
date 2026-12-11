@@ -5,7 +5,7 @@
 //! a stream loop never take each other's events.
 //!
 //! A stream's events: `Connected` once a connection it opened is up,
-//! `Data` (what one read-until-`EAGAIN` brought), `End` (the peer ended
+//! `Data` (what one read completion brought), `End` (the peer ended
 //! its writing side; the stream still writes), `Drained` (every write
 //! the socket did not take at once is now with the kernel), `Finished`
 //! (its own FIN went), `Closed` (both sides ended and the socket
@@ -17,11 +17,10 @@
 use std::collections::VecDeque;
 
 use torajs_syscall::net::{self, Connect, Name, Shutdown};
-use torajs_syscall::spawn::EAGAIN;
 use torajs_syscall::{Errno, close};
 
 use super::slab::slot_of;
-use super::{EINTR, Event, Handle, Kind, Registry};
+use super::{Event, Handle, Kind, Registry};
 use crate::inbound::Side;
 use crate::stats;
 
@@ -39,10 +38,6 @@ pub(super) struct Stream {
     /// program's write callbacks are measured against.
     pub(super) taken: u64,
 }
-
-/// The most one wake reads off a stream before it lets the others
-/// have their turn.
-const READ_MAX: usize = 256 * 1024;
 
 impl Registry {
     /// The events queue of a handle: the streams' or the module's.
@@ -103,6 +98,7 @@ impl Registry {
         };
         let id = self.add_stream(fd, Kind::Opened { connecting });
         if !connecting {
+            self.watch(slot_of(id));
             self.stream_ready.push_back(Event::Connected { id });
         }
         Ok(id)
@@ -118,6 +114,7 @@ impl Registry {
         } else {
             self.add(conn, Kind::Accepted { from }, Side::Server)
         };
+        self.watch(slot_of(id));
         self.queue(stream)
             .push_back(Event::Accepted { conn: id, from });
         id
@@ -199,44 +196,24 @@ impl Registry {
         }
     }
 
-    /// Read what has arrived on the stream at `at`, up to `EAGAIN` (or
-    /// [`READ_MAX`]), as one `Data` event; then `End` if the peer ended.
-    pub(super) fn stream_read(&mut self, at: usize) {
-        let mut chunk = [0u8; 16 * 1024];
-        let mut got = Vec::new();
-        let h = &mut self.handles[at];
-        let ended = loop {
-            let r = unsafe { torajs_syscall::read(h.fd, &mut chunk) };
-            stats::io(&r);
-            match r {
-                Ok(0) => break Some(0),
-                Ok(n) => {
-                    got.extend_from_slice(&chunk[..n]);
-                    if got.len() >= READ_MAX {
-                        break None;
-                    }
-                }
-                Err(Errno(EINTR)) => {}
-                Err(Errno(EAGAIN)) => break None,
-                Err(Errno(e)) => break Some(e),
-            }
-        };
-        let id = h.id;
-        if !got.is_empty() {
-            self.stream_ready.push_back(Event::Data { id, bytes: got });
-        }
-        match ended {
-            None => {}
-            Some(0) => {
-                // a hang-up seen again (POLLHUP while writing) ends nothing new
-                let Some(s) = self.handles[at].stream.as_mut().filter(|s| !s.peer_ended) else {
-                    return;
-                };
-                s.peer_ended = true;
-                self.stream_ready.push_back(Event::End { id });
-                self.stream_done(at);
-            }
-            Some(e) => self.fail(at, e),
+    /// A read completion of the stream at `at`: `res` bytes at `buf`
+    /// (valid only during the call) as one `Data` event, the peer's end
+    /// (0) as `End`, or `-errno`.
+    pub(super) fn stream_rx(&mut self, at: usize, res: i64, buf: *const u8) {
+        let id = self.handles[at].id;
+        if res > 0 {
+            let bytes = unsafe { core::slice::from_raw_parts(buf, res as usize) }.to_vec();
+            self.stream_ready.push_back(Event::Data { id, bytes });
+        } else if res == 0 {
+            // a hang-up seen again ends nothing new
+            let Some(s) = self.handles[at].stream.as_mut().filter(|s| !s.peer_ended) else {
+                return;
+            };
+            s.peer_ended = true;
+            self.stream_ready.push_back(Event::End { id });
+            self.stream_done(at);
+        } else {
+            self.fail(at, -res as i32);
         }
     }
 }

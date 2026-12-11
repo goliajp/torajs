@@ -211,7 +211,10 @@ impl Registry {
             .client_at(id)
             .map(|i| self.clients.swap_remove(i).1.stage);
         if let Some(at) = self.at(id) {
-            let _ = close(self.handles.remove(at).fd);
+            let h = &mut self.handles[at];
+            unsafe { (*super::queue::io()).close(&mut h.rx) };
+            let _ = close(h.fd);
+            self.handles.remove(at);
         }
         let mut done = Vec::new();
         while let Some(i) = self.done.0.iter().position(|c| c.0 == id) {

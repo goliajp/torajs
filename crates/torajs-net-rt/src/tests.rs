@@ -277,35 +277,119 @@ fn step(reg: &mut Registry) -> bool {
     pump(reg, true, false, -1)
 }
 
-fn armed(reg: &mut Registry, waiting: bool) -> u32 {
+#[test]
+fn alive_answers_exactly_when_a_wait_has_something_to_do() {
+    let mut reg = Registry::default();
+    assert!(!reg.has_wants(true) && !reg.has_wants(false));
+    let listener = reg.listen([127, 0, 0, 1], 0, 4).unwrap();
+    // a listening socket is waited on only while the module waits
+    assert!(reg.has_wants(true) && !reg.has_wants(false));
+    let port = reg.local_port(listener).unwrap();
+    let client = reg.connect([127, 0, 0, 1], port).unwrap();
+    let registry::Event::Accepted { conn, .. } = next_event(&mut reg) else {
+        panic!("an accept");
+    };
+    // more than the socket takes at once: output left to write
+    let big = vec![b'x'; 8 * 1024 * 1024];
+    assert!(
+        reg.head(client, 0, "POST", "/", &[], big.len() as f64)
+            .is_ok()
+    );
+    assert!(reg.send(client, &big, false, false).unwrap() > 0);
+    // a client with output left is waited on whether or not the module waits
+    assert!(reg.has_wants(true) && reg.has_wants(false));
+    reg.close(conn);
+    reg.close(client);
+    reg.close(listener);
+    while step(&mut reg) {}
+    assert!(reg.is_idle() && !reg.has_wants(true) && !reg.has_wants(false));
+}
+
+/// How many descriptors one wait would hand to `poll`.
+#[cfg(all(target_os = "macos", not(torajs_ioq_poll)))]
+fn descriptors(reg: &mut Registry) -> u32 {
     let mut n = 0u32;
-    let _ = reg.arm(waiting, |_, _| {
+    let _ = reg.arm(true, |_, _| {
         n += 1;
         n - 1
     });
     n
 }
 
+/// Wait until no socket has output left or a handshake to end.
+#[cfg(all(target_os = "macos", not(torajs_ioq_poll)))]
+fn settle(reg: &mut Registry) {
+    while reg.has_wants(false) {
+        assert!(pump(reg, true, false, 10));
+    }
+}
+
+/// Only the kqueue backend keeps a connection's read out of the
+/// descriptors: the poll backend waits on one per registered read.
+#[cfg(all(target_os = "macos", not(torajs_ioq_poll)))]
 #[test]
-fn alive_answers_exactly_when_arm_adds_a_descriptor() {
+fn an_idle_connection_adds_no_descriptor_to_the_wait() {
     let mut reg = Registry::default();
-    assert!(!reg.has_wants(true));
-    assert_eq!(armed(&mut reg, true), 0);
     let listener = reg.listen([127, 0, 0, 1], 0, 4).unwrap();
-    // a listening socket is waited on only while the module waits
-    assert!(reg.has_wants(true) && !reg.has_wants(false));
-    assert_eq!((armed(&mut reg, true), armed(&mut reg, false)), (1, 0));
     let port = reg.local_port(listener).unwrap();
+    let first = reg.connect([127, 0, 0, 1], port).unwrap();
+    let registry::Event::Accepted { conn: a, .. } = next_event(&mut reg) else {
+        panic!("an accept");
+    };
+    settle(&mut reg);
+    let before = descriptors(&mut reg);
+    let second = reg.connect([127, 0, 0, 1], port).unwrap();
+    let registry::Event::Accepted { conn: b, .. } = next_event(&mut reg) else {
+        panic!("an accept");
+    };
+    settle(&mut reg);
+    assert_eq!(descriptors(&mut reg), before);
+    for id in [first, a, second, b, listener] {
+        reg.close(id);
+    }
+    while step(&mut reg) {}
+    assert!(reg.is_idle());
+}
+
+#[test]
+fn a_response_then_the_peers_end_in_a_later_wait_closes_quietly() {
+    use std::io::{Read, Write};
+    let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = server.local_addr().unwrap().port();
+    let mut reg = Registry::default();
     let client = reg.connect([127, 0, 0, 1], port).unwrap();
     assert!(reg.head(client, 0, "GET", "/", &[], -2.0).is_ok());
-    // written or still queued, the client socket is waited on while
-    // the module waits
-    assert_eq!(armed(&mut reg, true), 2);
-    assert_eq!(reg.has_wants(false), armed(&mut reg, false) > 0);
-    reg.close(client);
-    reg.close(listener);
-    while step(&mut reg) {}
-    assert!(reg.is_idle() && !reg.has_wants(true));
+    // connected and the request written
+    while reg.has_wants(false) {
+        assert!(pump(&mut reg, true, false, 10));
+    }
+    let (mut peer, _) = server.accept().unwrap();
+    let mut got = Vec::new();
+    let mut chunk = [0u8; 1024];
+    while !got.windows(4).any(|w| w == b"\r\n\r\n") {
+        let n = peer.read(&mut chunk).unwrap();
+        assert_ne!(n, 0, "the request is whole before the end");
+        got.extend_from_slice(&chunk[..n]);
+    }
+    peer.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
+        .unwrap();
+    let response = next_event(&mut reg);
+    let registry::Event::Response { conn, msg } = response else {
+        panic!("the response: {response:?}");
+    };
+    assert_eq!((conn, msg.body.as_slice()), (client, &b"ok"[..]));
+    // the program keeps the connection; the peer ends it later
+    drop(peer);
+    let mut seen = Vec::new();
+    for _ in 0..50 {
+        let more = pump(&mut reg, true, false, 20);
+        seen.extend(reg.ready.drain(..));
+        if !more {
+            break;
+        }
+    }
+    assert!(seen.is_empty(), "no event after the response: {seen:?}");
+    assert!(reg.is_idle());
 }
 
 /// Arm as the host loop does: the descriptors added, their events, and

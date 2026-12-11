@@ -158,8 +158,11 @@ unsafe extern "C" fn net_arm(set: *mut c_void) -> i32 {
     })
 }
 
-/// Act on what the wait found; whole messages become events, which
+/// Turn the completion queue (what arrived on the connections), then
+/// act on what the wait found; whole messages become events, which
 /// the next [`net_run_ready`] hands to the module.
 unsafe extern "C" fn net_dispatch(set: *const c_void) {
+    // no reference to the registry across the turn: its callbacks take one
+    crate::registry::queue_turn(0);
     registry().dispatch(|slot| unsafe { __torajs_wait_set_revents(set, slot) });
 }

@@ -1,5 +1,5 @@
-//! What a wait arms each socket for, and the writes and reads that do
-//! not wait.
+//! What a wait arms each socket for, and the writes (and the reads of
+//! a closing connection) that do not wait.
 
 use torajs_syscall::Errno;
 use torajs_syscall::net::{self, Shutdown};
@@ -42,6 +42,18 @@ pub(super) fn wants(h: &Handle, waiting: bool) -> i16 {
         events |= POLLIN;
     }
     events
+}
+
+/// The `poll` events a handle adds to the wait: a listener's [`wants`],
+/// and only output (or a handshake) for any other, whose input comes
+/// through the completion queue.
+pub(super) fn polled(h: &Handle, waiting: bool) -> i16 {
+    let events = wants(h, waiting);
+    if matches!(h.kind, Kind::Listener { .. }) {
+        events
+    } else {
+        events & !POLLIN
+    }
 }
 
 /// A resting listener the module waits on: no descriptor, a limit.

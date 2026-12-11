@@ -15,9 +15,11 @@
 
 use core::ops::{Index, IndexMut};
 
+use torajs_ioq::Completion;
 use torajs_syscall::close;
 
 use super::io::linger;
+use super::queue::{io, on_rx};
 use super::{Handle, Kind, Registry};
 use crate::inbound::{Inbound, Side};
 
@@ -179,6 +181,8 @@ impl Registry {
             own: false,
             stream: None,
             counted: 0,
+            rx: Completion::new(on_rx),
+            answered: false,
         })
     }
 
@@ -194,10 +198,11 @@ impl Registry {
     }
 
     /// Drop every queued handle still closing with all output written,
-    /// in this order: its writing side ends and what already arrived is
-    /// read off (a connection), the descriptor closes, the handle is
-    /// freed and its slot's generation goes up. A connection ends its
-    /// writing side first, so the peer reads everything before the end.
+    /// in this order: its read leaves the completion queue, its writing
+    /// side ends and what already arrived is read off (a connection),
+    /// the descriptor closes, the handle is freed and its slot's
+    /// generation goes up. A connection ends its writing side first, so
+    /// the peer reads everything before the end.
     pub(super) fn reap(&mut self) {
         for id in core::mem::take(&mut self.handles.goes) {
             let Some(at) = self.at(id) else {
@@ -209,6 +214,7 @@ impl Registry {
                 h.counted &= !GOES;
                 continue;
             }
+            unsafe { (*io()).close(&mut h.rx) };
             if !matches!(h.kind, Kind::Listener { .. }) {
                 linger(h.fd);
             }

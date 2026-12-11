@@ -1,40 +1,38 @@
-//! Reading an HTTP connection: everything that has arrived, cut into
-//! whole messages, and what the connection's end means for the message
-//! being read.
-
-use torajs_syscall::Errno;
-use torajs_syscall::spawn::EAGAIN;
+//! Reading an HTTP connection: what one read completion brought, cut
+//! into whole messages, and what the connection's end means for the
+//! message being read.
 
 use super::io::flush;
-use super::{EINTR, Event, Kind, Registry};
+use super::{Event, Kind, Registry};
 use crate::inbound::End;
-use crate::stats;
 
 impl Registry {
-    pub(super) fn read_all(&mut self, at: usize) {
-        let mut chunk = [0u8; 16 * 1024];
+    /// A read completion of the HTTP connection at `at`: `res` bytes at
+    /// `buf` (valid only during the call), the peer's end (0) or
+    /// `-errno`.
+    pub(super) fn received(&mut self, at: usize, res: i64, buf: *const u8) {
         let mut msgs = Vec::new();
         let h = &mut self.handles[at];
-        let ended = loop {
-            let got = unsafe { torajs_syscall::read(h.fd, &mut chunk) };
-            stats::io(&got);
-            match got {
-                Ok(0) => break Some(0),
-                Ok(n) => {
-                    if h.inbound.feed(&chunk[..n], &mut msgs).is_err() {
-                        break Some(-1);
-                    }
-                }
-                Err(Errno(EAGAIN | EINTR)) => break None,
-                Err(Errno(e)) => break Some(e),
+        let ended = if res > 0 {
+            let bytes = unsafe { core::slice::from_raw_parts(buf, res as usize) };
+            if h.inbound.feed(bytes, &mut msgs).is_err() {
+                Some(-1)
+            } else {
+                None
             }
+        } else if res == 0 {
+            Some(0)
+        } else {
+            Some(-res as i32)
         };
         let (id, kind) = (h.id, &h.kind);
         let from = match *kind {
             Kind::Accepted { from } => Some(from),
             _ => None,
         };
-        let answered = !msgs.is_empty();
+        if from.is_none() && !msgs.is_empty() {
+            self.handles[at].answered = true;
+        }
         for msg in msgs {
             let event = match from {
                 Some(from) => Event::Request {
@@ -71,7 +69,9 @@ impl Registry {
                     self.emit(at, Event::Response { conn: id, msg });
                 }
                 // a peer that ends before any response is a hang-up
-                End::Clean if e == 0 && answered => self.handles[at].closing = true,
+                End::Clean if e == 0 && self.handles[at].answered => {
+                    self.handles[at].closing = true
+                }
                 _ => self.fail(at, e),
             },
         }
