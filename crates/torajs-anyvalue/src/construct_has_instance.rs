@@ -14,12 +14,13 @@ use torajs_rc::{HeapHeader, Tag};
 
 use crate::nanbox::{AnyValue, as_void_ptr, is_cell};
 
-mod inherited;
+pub(crate) mod inherited;
 
 unsafe extern "C" {
     fn __torajs_throw_type_error(msg: *const core::ffi::c_char);
     fn __torajs_anyv_get_proto_of_any(v: u64) -> u64;
     fn __torajs_throw_check() -> i64;
+    fn __torajs_class_has_instance_inherited(v: AnyValue, cell: *mut c_void) -> i64;
 }
 
 /// §7.3.22 OrdinaryHasInstance(C, O) where C is a plain-fn VALUE —
@@ -248,7 +249,7 @@ pub(crate) unsafe fn class_ctor_has_instance(v: AnyValue, cell: *mut c_void) -> 
             return None;
         }
         let Some((ptag, pval)) = crate::closure_proto::class_prototype_pair(cell) else {
-            return Some(inherited::has_instance(v, cell));
+            return Some(__torajs_class_has_instance_inherited(v, cell) != 0);
         };
         // §7.3.22 step 6 — "If P is not an Object, throw a TypeError".
         // This used to answer `None`, which means "not a class object"

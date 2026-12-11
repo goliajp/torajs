@@ -386,9 +386,10 @@ const PTR_RETURNING: [StandIn; 10] = [
 /// call, so a pending TypeError would be read past or caught by user
 /// code: their stubs land on the trap pad, which writes one line and
 /// aborts.
-const TRAPPING: [StandIn; 2] = [
+const TRAPPING: [StandIn; 3] = [
     StandIn::__torajs_regex_walk_parked,
     StandIn::__torajs_regex_walk_release_parked,
+    StandIn::__torajs_class_has_instance_inherited,
 ];
 
 #[cfg(test)]
@@ -632,7 +633,7 @@ mod tests {
     #[test]
     fn exotic_slow_path_stubs_are_symbol_guarded_loud_rejects() {
         let stubs = guarded_stubs::<torajs_link::format::MachO, Arm64>();
-        assert_eq!(stubs.len(), 39);
+        assert_eq!(stubs.len(), 40);
         assert_eq!(
             stubs[22].sym.spelled(),
             "___torajs_dynobj_define_from_desc_forward"
@@ -658,7 +659,7 @@ mod tests {
             &held.code.bytes[..4],
             &(0xD280_0000u32 | (66 << 5) | 7).to_le_bytes()
         );
-        let result_thenable = &stubs[38];
+        let result_thenable = &stubs[39];
         assert_eq!(
             result_thenable.sym.spelled(),
             "___torajs_combinator_result_thenable_slow"
@@ -877,6 +878,25 @@ mod tests {
             };
             assert_eq!(pad.spelled(), "___torajs_dispatch_stub_reject_trap");
         }
+    }
+
+    #[test]
+    fn class_inherited_seam_stub_lands_on_the_trap_pad() {
+        let stubs = guarded_stubs::<torajs_link::format::MachO, Arm64>();
+        let seam = &stubs[38];
+        assert_eq!(seam.sym.spelled(), "___torajs_class_has_instance_inherited");
+        assert_eq!(seam.guard.to_string(), "syms:___torajs_proxy_ctor_value");
+        assert_eq!(
+            &seam.code.bytes[..4],
+            &(0xD280_0000u32 | (69 << 5) | 7).to_le_bytes()
+        );
+        let RelocKind::CallSite {
+            target: CallTarget::Extern(pad),
+        } = &seam.code.relocs[0].kind
+        else {
+            panic!("a reject stub branches to its pad");
+        };
+        assert_eq!(pad.spelled(), "___torajs_dispatch_stub_reject_trap");
     }
 
     /// A stub that calls opens a frame under Microsoft x64, whose unwind

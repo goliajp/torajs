@@ -20,6 +20,8 @@ mod fn_kind;
 mod capture_box;
 // a guarded replace walk's roads past a `compile`
 mod regex_walk;
+// instanceof over a class object with no own prototype
+mod class_inherited;
 
 unsafe extern "C" {
     fn __torajs_arr_join_exotic_impl(

@@ -119,6 +119,7 @@ stand_ins! {
     __torajs_capture_box_release_held,
     __torajs_regex_walk_parked,
     __torajs_regex_walk_release_parked,
+    __torajs_class_has_instance_inherited,
     // zero stubs
     __torajs_combinator_result_thenable_slow,
     // function-kind seams
