@@ -35,7 +35,7 @@ use crate::cmd_build_dispatch_judge_coerce_roles::{Role, listed_role};
 use crate::cmd_build_dispatch_judge_ctor_reach::{CLASS_REGISTER, GET_PAIR, OPEN_READERS};
 use crate::cmd_build_dispatch_judge_ctor_uses::{CTOR_KEY, KEYED_READERS};
 use crate::cmd_build_dispatch_judge_regexp_unseen::{
-    KEY_WALKERS, KEYED_CALLS, PROTOCOL_NAMES, PROTOCOL_SYMBOL_IDX,
+    KEY_WALKERS, KEYED_CALLS, PROTOCOL_NAMES, PROTOCOL_SYMBOL_IDX, walks_keys_by_value,
 };
 use crate::cmd_build_dispatch_judge_regexp_world::{makes_unplain, mints_regexp};
 use crate::cmd_build_dispatch_judge_scan::Seen;
@@ -153,6 +153,11 @@ impl Flags {
         self.unseen_protocol |= (name == "__torajs_symbol_well_known"
             && !matches!(args.first(), Some(Arg::Int(i)) if !PROTOCOL_SYMBOL_IDX.contains(i)))
             || KEY_WALKERS.iter().any(|p| name.starts_with(p))
+            || (name == NS_STATIC_CELL
+                && walks_keys_by_value(match args.first() {
+                    Some(Arg::Int(id)) => Some(*id),
+                    _ => None,
+                }))
             || ((KEYED_READERS.contains(&name) || KEYED_CALLS.iter().any(|p| name.starts_with(p)))
                 && !lit(1));
         self.regexp_escapes |= mints_regexp(name);

@@ -161,3 +161,24 @@ fn a_proxy_walks_keys_of_its_own() {
     x.call("__torajs_proxy_new", Vec::new(), Type::Any);
     assert!(x.unseen());
 }
+
+#[test]
+fn the_descriptor_bag_static_held_as_a_value_walks_keys() {
+    let id = |name| torajs_rc::ns_static::ns_static_id("Object", name);
+    let (bag, keys) = (id("getOwnPropertyDescriptors"), id("keys"));
+    assert!(bag >= 0 && keys >= 0);
+    let mut x = Fixture::new();
+    x.call(
+        "__torajs_ns_static_cell",
+        vec![Operand::ConstI64(bag)],
+        Type::Any,
+    );
+    assert!(x.unseen());
+    let mut y = Fixture::new();
+    y.call(
+        "__torajs_ns_static_cell",
+        vec![Operand::ConstI64(keys)],
+        Type::Any,
+    );
+    assert!(!y.unseen());
+}

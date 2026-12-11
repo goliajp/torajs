@@ -30,7 +30,9 @@ use std::collections::{HashMap, HashSet};
 use torajs_core::ssa::{Function, InstKind, Module, Operand, Type, ValueId};
 
 use crate::cmd_build_dispatch_judge::MID_CARRIERS;
+use crate::cmd_build_dispatch_judge_code_entry::ALL_DESCRIPTORS_STATIC;
 use crate::cmd_build_dispatch_judge_ctor_uses::{KEYED_READERS, Use, use_lists};
+use crate::cmd_build_dispatch_judge_unit::NS_STATIC_CELL;
 
 /// The String.prototype / RegExp.prototype method names whose call
 /// can enter the protocol seam.
@@ -76,6 +78,18 @@ const PROTO_METHOD_VALUE: &str = "__torajs_builtin_proto_method_value";
 pub(crate) const KEY_WALKERS: [&str; 2] =
     ["__torajs_anyv_get_property_descriptors", "__torajs_proxy"];
 
+/// The mint of a namespace static's cell whose call hands out
+/// values under keys the program never names: the descriptor
+/// bag reader, or an id the scan cannot read.
+pub(crate) fn walks_keys_by_value(id: Option<i64>) -> bool {
+    match id {
+        Some(id) => {
+            torajs_rc::ns_static_meta(id).is_some_and(|r| (r.ns, r.name) == ALL_DESCRIPTORS_STATIC)
+        }
+        None => true,
+    }
+}
+
 /// True when some call in `module` can reach a protocol method under
 /// an id the judgment scan does not observe (see the module doc).
 /// `diag` names the first reason.
@@ -116,6 +130,14 @@ fn unseen_in(module: &Module, f: &Function) -> Option<&'static str> {
                     return Some("reads a protocol symbol");
                 }
                 if KEY_WALKERS.iter().any(|p| name.starts_with(p)) {
+                    return Some("walks keys");
+                }
+                if name == NS_STATIC_CELL
+                    && walks_keys_by_value(match args.first() {
+                        Some(Operand::ConstI64(id)) => Some(*id),
+                        _ => None,
+                    })
+                {
                     return Some("walks keys");
                 }
                 if (KEYED_READERS.contains(&name)
