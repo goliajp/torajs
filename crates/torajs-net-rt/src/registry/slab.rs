@@ -11,7 +11,7 @@
 //! which closing handles have all their output written. Every change to
 //! a handle's state ends in [`Slab::recount`], which moves those counts
 //! and queues a handle that may go; [`Registry::reap`] frees the queued
-//! ones, outside the dispatch of any socket's readiness.
+//! ones, outside the completion queue's callbacks.
 
 use core::ops::{Index, IndexMut};
 

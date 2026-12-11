@@ -5,30 +5,30 @@ use crate::registry::{self, Registry};
 use crate::test_pump::pump;
 use crate::tests::{next_event, step};
 
-/// Arm as the host loop does: the wait's limit.
-fn arm_events(reg: &mut Registry) -> i32 {
-    reg.arm(true, |_, _| 0)
+/// The wait's limit while the module waits.
+fn limit(reg: &mut Registry) -> i32 {
+    reg.limit(true)
 }
 
 #[test]
 fn a_stalled_listener_rests_through_one_wait_then_reads_again() {
     let mut reg = Registry::default();
     let listener = reg.listen([127, 0, 0, 1], 0, 4).unwrap();
-    assert_eq!(arm_events(&mut reg), -1);
+    assert_eq!(limit(&mut reg), -1);
     // an accept that fails during the wait rests the listener through
-    // the next one, not just to the end of this dispatch
+    // the next one, not just to the end of this settle
     reg.stall(listener);
-    reg.dispatch();
-    assert_eq!(arm_events(&mut reg), 100);
+    reg.settle();
+    assert_eq!(limit(&mut reg), 100);
     // the rest is over once that wait is
-    reg.dispatch();
-    assert_eq!(arm_events(&mut reg), -1);
+    reg.settle();
+    assert_eq!(limit(&mut reg), -1);
     // a wait the module does not make does not end the rest
     reg.stall(listener);
-    reg.dispatch();
-    assert_eq!(reg.arm(false, |_, _| 0), -1);
-    reg.dispatch();
-    assert_eq!(arm_events(&mut reg), 100);
+    reg.settle();
+    assert_eq!(reg.limit(false), -1);
+    reg.settle();
+    assert_eq!(limit(&mut reg), 100);
     reg.close(listener);
     assert!(reg.is_idle());
 }
@@ -48,6 +48,45 @@ fn a_failed_accept_rests_the_listener_until_the_next_wait_ends() {
     assert!(step(&mut reg));
     let accepted = reg.ready.pop_front();
     let Some(registry::Event::Accepted { conn, from }) = accepted else {
+        panic!("an accept: {accepted:?}");
+    };
+    assert_eq!(from, listener);
+    drop(peer);
+    reg.close(conn);
+    reg.close(listener);
+    while step(&mut reg) {}
+    assert!(reg.is_idle());
+}
+
+#[test]
+fn a_listener_whose_accept_registration_failed_accepts_after_its_rest() {
+    use std::os::fd::IntoRawFd;
+    let mut reg = Registry::default();
+    let listener = reg.listen([127, 0, 0, 1], 0, 4).unwrap();
+    let port = reg.local_port(listener).unwrap();
+    // a descriptor number that is not open
+    let gone = std::net::UdpSocket::bind("127.0.0.1:0")
+        .unwrap()
+        .into_raw_fd();
+    torajs_syscall::close(gone).unwrap();
+    // the kernel refuses the accept: the record ends, not pauses
+    reg.accept_refused(listener, gone);
+    assert!(pump(&mut reg, true, false, 1000));
+    assert!(reg.ready.is_empty(), "{:?}", reg.ready);
+    assert_eq!(limit(&mut reg), 100);
+    // the rest ends with a wait; then a connection is taken
+    assert!(pump(&mut reg, true, false, 1000));
+    let peer = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+    let mut waits = 0;
+    let accepted = loop {
+        if let Some(event) = reg.ready.pop_front() {
+            break event;
+        }
+        waits += 1;
+        assert!(waits <= 20, "no accept after {waits} waits");
+        assert!(pump(&mut reg, true, false, 100));
+    };
+    let registry::Event::Accepted { conn, from } = accepted else {
         panic!("an accept: {accepted:?}");
     };
     assert_eq!(from, listener);

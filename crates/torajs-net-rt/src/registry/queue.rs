@@ -39,29 +39,13 @@ fn owner() -> &'static mut Registry {
     unsafe { &mut *p }
 }
 
-/// Turn the queue once for `reg`, as the host loop turns it for the
-/// process's registry.
+/// Turn the queue once for `reg`, waiting at most `timeout_ms`
+/// milliseconds, as the host loop turns it for the process's registry.
 #[cfg(test)]
 pub(crate) fn turn_for(reg: &mut Registry, timeout_ms: i32) {
     OWNER.set(reg as *mut Registry);
-    turn_now(timeout_ms);
+    unsafe { Ioq::turn(io(), timeout_ms) }.unwrap();
     OWNER.set(core::ptr::null_mut());
-}
-
-/// Turn the queue once, waiting at most `timeout_ms` milliseconds. No
-/// reference to the registry may be held across it: the callbacks take
-/// their own.
-pub(crate) fn turn_now(timeout_ms: i32) {
-    if unsafe { Ioq::turn(io(), timeout_ms) }.is_err() {
-        fatal()
-    }
-}
-
-#[cold]
-pub(super) fn fatal() -> ! {
-    let msg = b"fatal: the event loop's poll failed\n";
-    unsafe { torajs_syscall::extern_api::__torajs_syscall_write(2, msg.as_ptr(), msg.len()) };
-    torajs_syscall::extern_api::__torajs_syscall_abort()
 }
 
 /// A read completion of the handle whose `rx` is `rec`.
@@ -99,6 +83,19 @@ impl Registry {
         unsafe { (*io()).recv(&mut h.rx, h.fd) }
     }
 
+    /// Register the listener's accept again on `fd`, a descriptor that
+    /// is not open: the kernel refuses the registration and the next
+    /// turn ends the record with the failure.
+    #[cfg(test)]
+    pub(crate) fn accept_refused(&mut self, id: u64, fd: i32) {
+        let at = self.at(id).unwrap();
+        let h = &mut self.handles[at];
+        unsafe {
+            (*io()).close(&mut h.rx);
+            (*io()).accept(&mut h.rx, fd);
+        }
+    }
+
     fn rx_done(&mut self, at: usize, res: i64, buf: *const u8) {
         let listener = matches!(self.handles[at].kind, Kind::Listener { .. });
         // a closing connection drops what arrives, the end included; a
@@ -121,7 +118,7 @@ impl Registry {
     /// An accept completion of the listener at `at`: a connection, or
     /// `-errno` after which the queue has paused the accept and the
     /// listener rests through the next wait the module makes.
-    fn accepted(&mut self, at: usize, res: i64) {
+    pub(super) fn accepted(&mut self, at: usize, res: i64) {
         if res >= 0 {
             // the slab may grow here: no reference into it is held across
             self.add_accepted(res as i32, at);
@@ -165,5 +162,29 @@ impl Registry {
         if !h.out.is_empty() || h.stream.is_some() {
             self.flushed(at);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Registry;
+    use std::os::fd::IntoRawFd;
+
+    #[test]
+    fn a_closing_listener_closes_what_it_accepts() {
+        let mut reg = Registry::default();
+        let listener = reg.listen([127, 0, 0, 1], 0, 4).unwrap();
+        let port = reg.local_port(listener).unwrap();
+        let peer = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        // a descriptor standing for the connection an accept answered
+        let fd = peer.try_clone().unwrap().into_raw_fd();
+        let at = reg.at(listener).unwrap();
+        reg.handles[at].closing = true;
+        reg.rx_done(at, i64::from(fd), core::ptr::null());
+        assert_eq!(torajs_syscall::close(fd), Err(torajs_syscall::Errno(9)));
+        assert!(reg.ready.is_empty(), "{:?}", reg.ready);
+        reg.handles.recount(at);
+        reg.reap();
+        assert!(reg.is_idle());
     }
 }

@@ -305,14 +305,16 @@ fn alive_answers_exactly_when_a_wait_has_something_to_do() {
     assert!(reg.is_idle() && !reg.has_wants(true) && !reg.has_wants(false));
 }
 
-/// How many descriptors one wait would hand to `poll`.
+/// How many descriptors the completion queue waits on in one wait.
 #[cfg(all(target_os = "macos", not(torajs_ioq_poll)))]
 fn descriptors(reg: &mut Registry) -> u32 {
+    let _ = reg.limit(true);
+    let q = unsafe { crate::host_source::__torajs_loop_io() }.cast::<torajs_ioq::Ioq>();
     let mut n = 0u32;
-    let _ = reg.arm(true, |_, _| {
-        n += 1;
-        n - 1
-    });
+    unsafe {
+        (*q).submit().unwrap();
+        (*q).poll_fds(|_, _| n += 1);
+    }
     n
 }
 

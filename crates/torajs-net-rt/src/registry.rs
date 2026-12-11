@@ -1,10 +1,10 @@
 //! The open sockets and the events they produced, and the two halves
-//! of a wait on them: arm (the wait's limit) and dispatch (what the
-//! wait left to do). Every socket works through the loop's completion
-//! queue (`queue`): a listener's accepts, a connection's reads, the end
-//! of a handshake and room to write after a full socket all arrive in
-//! callbacks while dispatch turns the queue. The wait itself is the
-//! host loop's one `poll`, which only the queue's own descriptors join.
+//! of a wait on them: limit (how long the wait may last) and settle
+//! (what the wait left to do). Every socket works through the loop's
+//! completion queue (`queue`): a listener's accepts, a connection's
+//! reads, the end of a handshake and room to write after a full socket
+//! all arrive in callbacks while the host loop turns the queue between
+//! the two. That turn is the process's one wait.
 //!
 //! A handle's id names it alone: once the socket went, an id the module
 //! still holds names nothing rather than another socket (see `slab`).
@@ -30,7 +30,6 @@ use client::{Client, Completions};
 use io::{flush, resting};
 #[cfg(test)]
 pub(crate) use queue::turn_for as queue_turn_for;
-pub(crate) use queue::turn_now as queue_turn;
 use slab::Slab;
 use stream::Stream;
 
@@ -159,14 +158,13 @@ impl Registry {
         self.handles.is_empty()
     }
 
-    /// Rest a listener as a failed accept would.
+    /// Rest a listener as a failed accept does: the queue pauses the
+    /// accept, then reports the failure (EMFILE).
     #[cfg(test)]
     pub fn stall(&mut self, id: u64) {
         let at = self.at(id).unwrap();
-        let h = &mut self.handles[at];
-        h.kind = Kind::Listener { stalled: true };
-        unsafe { (*queue::io()).pause(&mut h.rx) };
-        self.stalled.push(id);
+        unsafe { (*queue::io()).pause(&mut self.handles[at].rx) };
+        self.accepted(at, -24);
     }
 
     pub fn listen(&mut self, addr: [u8; 4], port: u16, backlog: i32) -> Result<u64, Errno> {
@@ -320,7 +318,7 @@ impl Registry {
         self.reap();
     }
 
-    /// Whether some socket has something to wait for: [`Registry::arm`]
+    /// Whether some socket has something to wait for: [`Registry::limit`]
     /// would answer a limit, or a completion is due.
     pub fn has_wants(&self, waiting: bool) -> bool {
         let alive = self.handles.alive(waiting, self.stream_waiting);
@@ -328,12 +326,12 @@ impl Registry {
         alive
     }
 
-    /// Hand the completion queue's own descriptors to `add` (each with
-    /// its `poll` events), without blocking: every socket waits through
-    /// the queue. Answers how long the wait may last: 0 while the queue
-    /// has work left over, [`STALL_MS`] while a listener the module
-    /// waits on rests, else no limit (-1).
-    pub fn arm(&mut self, waiting: bool, mut add: impl FnMut(i32, i16) -> u32) -> i32 {
+    /// How long the wait may last, without blocking: 0 while the
+    /// completion queue has work left over, [`STALL_MS`] while a
+    /// listener the module waits on rests, else no limit (-1), each
+    /// bounded by the clients' deadlines. Every socket waits through the
+    /// queue, which the host loop turns once the limit is known.
+    pub fn limit(&mut self, waiting: bool) -> i32 {
         self.rested.clear();
         #[cfg(test)]
         for waiting in [false, true] {
@@ -349,19 +347,7 @@ impl Registry {
             }
         }
         self.stalled = stalled;
-        let io = queue::io();
-        if unsafe { (*io).submit() }.is_err() {
-            queue::fatal()
-        }
-        let backlog = unsafe { (*io).has_backlog() };
-        if !backlog {
-            unsafe {
-                (*io).poll_fds(|fd, ev| {
-                    add(fd, ev);
-                })
-            }
-        }
-        let limit = if backlog {
+        let limit = if unsafe { (*queue::io()).has_backlog() } {
             0
         } else if self.rested.is_empty() {
             -1
@@ -376,10 +362,10 @@ impl Registry {
 
     /// What is left after the completion queue's turn, whose callbacks
     /// made the events in [`Registry::ready`]: listeners that rested
-    /// through this wait take their waiting connections again (one that
-    /// stalled during it rests through the next), deadlines pass, and
-    /// closed handles go.
-    pub fn dispatch(&mut self) {
+    /// through this wait register their accept again (one that stalled
+    /// during it rests through the next), deadlines pass, and closed
+    /// handles go.
+    pub fn settle(&mut self) {
         for id in core::mem::take(&mut self.rested) {
             let Some(at) = self.at(id) else {
                 continue;
@@ -387,7 +373,15 @@ impl Registry {
             let h = &mut self.handles[at];
             if let Kind::Listener { stalled } = &mut h.kind {
                 *stalled = false;
-                unsafe { (*queue::io()).resume(&mut h.rx) };
+                // registered afresh, not resumed: a failure to register
+                // the accept ends the record, and a resume leaves an
+                // ended record ended, so the listener would never accept
+                // again
+                let io = queue::io();
+                unsafe {
+                    (*io).close(&mut h.rx);
+                    (*io).accept(&mut h.rx, h.fd);
+                }
                 self.stalled.retain(|&s| s != id);
             }
         }

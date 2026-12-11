@@ -2,9 +2,9 @@
 //! (torajs-microtask `host`, kind slot 3): `run_ready` runs the next
 //! immediate or due timer of the loop's turn ([`crate::tick`]),
 //! `alive` holds the process open while a referenced one is armed or
-//! queued, and `arm` bounds the loop's one wait by the time to the
-//! next expiry, or makes it a poll when an immediate is queued. Neither
-//! waits on a descriptor, so `dispatch` has nothing to read.
+//! queued, and `limit` bounds the loop's one wait by the time to the
+//! next expiry, or makes it a zero wait when an immediate is queued.
+//! Neither waits on a descriptor, so the source has nothing to settle.
 
 use core::ffi::c_void;
 use std::sync::atomic::{AtomicPtr, AtomicU64, AtomicUsize, Ordering};
@@ -33,8 +33,8 @@ unsafe extern "C" {
 struct HostSource {
     run_ready: unsafe extern "C" fn() -> i32,
     alive: unsafe extern "C" fn() -> i32,
-    arm: unsafe extern "C" fn(set: *mut c_void) -> i32,
-    dispatch: unsafe extern "C" fn(set: *const c_void),
+    limit: unsafe extern "C" fn() -> i32,
+    settle: Option<unsafe extern "C" fn()>,
 }
 
 /// torajs-microtask `KIND_TIMER`.
@@ -43,8 +43,8 @@ const KIND_TIMER: u32 = 3;
 static TIMER_SOURCE: HostSource = HostSource {
     run_ready,
     alive,
-    arm: arm_wait,
-    dispatch,
+    limit,
+    settle: None,
 };
 
 /// The arming order the next armed timer takes.
@@ -298,8 +298,8 @@ unsafe extern "C" fn alive() -> i32 {
 }
 
 /// The milliseconds until the earliest expiry, 0 while an immediate is
-/// queued (no descriptor to add).
-unsafe extern "C" fn arm_wait(_: *mut c_void) -> i32 {
+/// queued.
+unsafe extern "C" fn limit() -> i32 {
     let q = Queue::take();
     let queued = q.len();
     q.put_back();
@@ -314,5 +314,3 @@ unsafe extern "C" fn arm_wait(_: *mut c_void) -> i32 {
         None => -1,
     }
 }
-
-unsafe extern "C" fn dispatch(_: *const c_void) {}

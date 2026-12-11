@@ -1,7 +1,7 @@
 //! The kernels behind byte streams (the built-in `net` module): TCP
 //! connections whose bytes are handed on as they arrive, with their
 //! own events queue and waiter beside the `http` module's, on the same
-//! host source and the same `poll`.
+//! host source and the same wait.
 //!
 //! | kernel | does | answers |
 //! |---|---|---|

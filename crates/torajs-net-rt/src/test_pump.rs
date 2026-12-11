@@ -1,7 +1,6 @@
 //! The one wait the tests drive the registry with, made the way the
-//! host loop makes it: arm, wait, turn the completion queue, dispatch.
-
-use torajs_syscall::spawn::{PollFd, poll_for};
+//! host loop makes it: the limit, one turn of the completion queue,
+//! settle.
 
 use crate::registry::{Registry, queue_turn_for};
 
@@ -12,16 +11,7 @@ use crate::registry::{Registry, queue_turn_for};
 /// deadline.
 pub(crate) fn pump(reg: &mut Registry, http: bool, stream: bool, cap_ms: i32) -> bool {
     reg.stream_waiting = stream;
-    let mut fds: Vec<PollFd> = Vec::new();
-    let limit = reg.arm(http, |fd, events| {
-        fds.push(PollFd {
-            fd,
-            events,
-            revents: 0,
-        });
-        (fds.len() - 1) as u32
-    });
-    // the queue's descriptor stays in the table once made: ask the sockets
+    let limit = reg.limit(http);
     if !reg.has_wants(http) && limit < 0 {
         return false;
     }
@@ -30,8 +20,7 @@ pub(crate) fn pump(reg: &mut Registry, http: bool, stream: bool, cap_ms: i32) ->
         (l, _) if l >= 0 => l,
         (_, c) => c,
     };
-    poll_for(&mut fds, wait).unwrap();
-    queue_turn_for(reg, 0);
-    reg.dispatch();
+    queue_turn_for(reg, wait);
+    reg.settle();
     true
 }
