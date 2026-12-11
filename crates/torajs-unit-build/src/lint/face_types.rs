@@ -14,7 +14,7 @@
 use torajs_core::ast::{ClassMethod, Expr, Param, Stmt};
 
 use super::{Out, Rule};
-use crate::surface::Exported;
+use crate::surface::{Exported, Surface};
 
 impl Out<'_> {
     /// Every member face of an exported generic class that names one of
@@ -129,6 +129,34 @@ impl Out<'_> {
             self.push(Rule::ThenInSource, name, at);
         }
     }
+}
+
+/// The exported generic classes none of whose faces names a type
+/// parameter of its own, by name, sorted: a program reaches each
+/// through the one instance the unit compiled, whatever type
+/// arguments it writes. A class with a breach of
+/// [`Rule::TypeParamInFace`] is left out, a known breach too.
+pub fn single_instance(s: &Surface) -> Vec<String> {
+    let mut out = Out { s, v: Vec::new() };
+    out.face_types();
+    let breached = |class: &str| {
+        out.v.iter().any(|v| {
+            v.rule == Rule::TypeParamInFace
+                && v.name
+                    .strip_prefix(class)
+                    .is_some_and(|r| r.starts_with('.'))
+        })
+    };
+    let mut names: Vec<String> = (s.exports.iter())
+        .filter_map(|e| match e {
+            Exported::Class(Stmt::ClassDecl {
+                name, type_params, ..
+            }) if !type_params.is_empty() && !breached(name) => Some(name.clone()),
+            _ => None,
+        })
+        .collect();
+    names.sort();
+    names
 }
 
 /// Whether the type annotation `ann` names one of `params`.

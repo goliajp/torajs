@@ -15,7 +15,7 @@ use crate::ast::type_ann::nullish::strip_nullish;
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 use crate::check::Type;
 use crate::lexer::Span;
-pub(crate) use cell::{cell_ann, cell_ty, field_ty, returns_any_into_cell};
+pub(crate) use cell::{cell_ann, cell_ty, field_ty, passes_any_to_cell, returns_any_into_cell};
 pub(crate) use lit_member::{
     Leaf, lit_arg_casts_member, lit_casts_member, lit_has_any_member, lit_into_binding_casts,
     lit_member_meets,

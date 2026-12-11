@@ -27,11 +27,11 @@
 //! temp, and a generator / Set / string Ident indexed is not
 //! spread — the array literal here is what runs §7.4 on it.
 
-use super::apply_spread_evidence::{ArrayEvidence, collect_array_evident};
+use super::apply_spread_evidence::{ArrayEvidence, evidence_for_spreads};
 use super::{Ast, Expr, ExprId, Stmt};
 
 pub(super) fn apply_spread_hoist(ast: &mut Ast) {
-    let evident = collect_array_evident(ast);
+    let evident = evidence_for_spreads(ast);
     let mut counter = 0usize;
     let mut stmts = std::mem::take(&mut ast.stmts);
     for s in &mut stmts {

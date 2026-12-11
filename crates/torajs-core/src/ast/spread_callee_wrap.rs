@@ -49,7 +49,7 @@
 //! silently-uninitialized fields.
 
 use super::apply_args::peel_hidden_params;
-use super::apply_spread_evidence::{ArrayEvidence, collect_array_evident};
+use super::apply_spread_evidence::{ArrayEvidence, evidence_for_spreads};
 use super::forwarders_object::{snapshot_fn_sigs, synthesize_forwarder_decls};
 use super::{Ast, Expr, ExprId};
 use std::collections::HashSet;
@@ -59,7 +59,7 @@ pub fn wrap_dynamic_spread_callees(ast: &mut Ast) {
     if fn_sigs.is_empty() {
         return;
     }
-    let evident = collect_array_evident(ast);
+    let evident = evidence_for_spreads(ast);
     // A module that installs a `Symbol.iterator` stands the static
     // expanders down wholesale (`apply_spread_args`), so the question
     // below — "will one of them take this site?" — is already
@@ -217,7 +217,7 @@ fn needs_call_site_default(ast: &Ast, user: &[super::Param]) -> bool {
 
 /// Mirror of the static expanders' accept conditions — `true` means
 /// a later pass will consume this site, so the wrap stands aside.
-/// `evident` is `apply_spread_evidence::collect_array_evident`: the
+/// `evident` is `apply_spread_evidence::evidence_for_spreads`: the
 /// fixed-arity expander index-reads its source, so it takes an Ident
 /// only when that Ident is syntactically an array (rotation 626); a
 /// generator / Set / string Ident is this pass's to wrap, and the

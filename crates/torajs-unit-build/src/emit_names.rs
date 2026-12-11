@@ -37,6 +37,11 @@ pub fn printed_name(m: &torajs_core::ssa::Module, target: &CodeRef) -> String {
 /// image; a unit that takes none has no such fact.
 pub const OVERLAY_NAMES: &str = "overlay_names";
 
+/// The scan fact naming, one per line, the exported generic classes a
+/// program reaches through one instance
+/// ([`crate::lint::single_instance`]); a unit with none has no such fact.
+pub const SINGLE_INSTANCE: &str = "single_instance";
+
 /// A reference to a program symbol as the current linker spells it.
 pub fn program_symbol(prefix: &str, name: ProgramName<&str>) -> String {
     match name {
@@ -47,8 +52,9 @@ pub fn program_symbol(prefix: &str, name: ProgramName<&str>) -> String {
 }
 
 /// The scan facts of `unit` over its functions `ids`: its link facts,
-/// its class cells' escape, and the [`OVERLAY_NAMES`] fact when it
-/// takes any name from an overlay.
+/// its class cells' escape, the [`OVERLAY_NAMES`] fact when it takes
+/// any name from an overlay, and the [`SINGLE_INSTANCE`] fact when it
+/// exports a generic class a program reaches through one instance.
 pub(crate) fn scan_facts(unit: &Unit, ids: &[FuncId]) -> Result<Vec<ScanFact>, String> {
     let m = &unit.module;
     let mut out = vec![
@@ -68,6 +74,13 @@ pub(crate) fn scan_facts(unit: &Unit, ids: &[FuncId]) -> Result<Vec<ScanFact>, S
         out.push(ScanFact {
             name: OVERLAY_NAMES.to_string(),
             data: spelled.join("\n").into_bytes(),
+        });
+    }
+    let single = crate::lint::single_instance(&unit.surface);
+    if !single.is_empty() {
+        out.push(ScanFact {
+            name: SINGLE_INSTANCE.to_string(),
+            data: single.join("\n").into_bytes(),
         });
     }
     Ok(out)

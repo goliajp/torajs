@@ -77,6 +77,19 @@ enum Verdict {
     Not,
 }
 
+/// [`collect_array_evident`] for the passes that ask only about the
+/// source or the receiver of a spread argument: a module that holds no
+/// spread has nothing to ask about, and its bindings are not read.
+pub(super) fn evidence_for_spreads(ast: &Ast) -> ArrayEvidence {
+    if !ast.exprs.iter().any(|e| matches!(e, Expr::Spread { .. })) {
+        return ArrayEvidence {
+            seen: HashMap::new(),
+            written: OnceCell::new(),
+        };
+    }
+    collect_array_evident(ast)
+}
+
 pub(super) fn collect_array_evident(ast: &Ast) -> ArrayEvidence {
     let mut seen: HashMap<String, Verdict> = HashMap::new();
     walk_stmts(&ast.stmts, &mut |s| match s {

@@ -113,6 +113,21 @@ fn a_type_parameter_in_an_exported_face() {
 }
 
 #[test]
+fn a_generic_export_with_no_type_parameter_in_a_face_is_single_instance() {
+    let single = |src: &str| single_instance(&Surface::parse(&[src]).unwrap());
+    let src = "export class C<T> {\n  n: number = 0;\n  m(x: any): void {}\n  \
+               private h(y: T): void {}\n}\n\
+               export class D { m(x: any): void {} }\n\
+               export class B<U, V> { get v(): number { return 1; } }";
+    assert_eq!(single(src), ["B", "C"]);
+    let none = Vec::<String>::new();
+    assert_eq!(single("export class C<T> { m(x: T): void {} }"), none);
+    let field = "export class C<T> {\n  v: Array<T>;\n  constructor(n: number) { this.v = []; }\n}";
+    assert_eq!(single(field), none);
+    assert_eq!(single("class C<T> { m(x: any): void {} }"), none);
+}
+
+#[test]
 fn a_member_or_a_string_then() {
     let src = "export class C { then(f: any): void {} }";
     assert_eq!(breaches(src), one(Rule::ThenInSource, "C.then"));
