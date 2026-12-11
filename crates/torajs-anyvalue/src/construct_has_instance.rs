@@ -14,6 +14,8 @@ use torajs_rc::{HeapHeader, Tag};
 
 use crate::nanbox::{AnyValue, as_void_ptr, is_cell};
 
+mod inherited;
+
 unsafe extern "C" {
     fn __torajs_throw_type_error(msg: *const core::ffi::c_char);
     fn __torajs_anyv_get_proto_of_any(v: u64) -> u64;
@@ -232,9 +234,9 @@ pub(crate) unsafe fn proxy_has_instance(v: AnyValue, target: AnyValue) -> Option
 /// own entry on the class dynobj itself, pointing at the very object
 /// every instance's [[Prototype]] links to.
 ///
-/// `None` when the cell is not a class object, or carries no
-/// object-shaped `prototype` — the caller decides which spec step
-/// that is.
+/// `None` when the cell is not a class object — the caller decides
+/// which spec step that is. A class object with no own `prototype`
+/// (or an own `undefined` one) takes the full `Get` in [`inherited`].
 ///
 /// # Safety
 /// `cell` is a live heap cell.
@@ -245,7 +247,9 @@ pub(crate) unsafe fn class_ctor_has_instance(v: AnyValue, cell: *mut c_void) -> 
         {
             return None;
         }
-        let (ptag, pval) = crate::closure_proto::class_prototype_pair(cell)?;
+        let Some((ptag, pval)) = crate::closure_proto::class_prototype_pair(cell) else {
+            return Some(inherited::has_instance(v, cell));
+        };
         // §7.3.22 step 6 — "If P is not an Object, throw a TypeError".
         // This used to answer `None`, which means "not a class object"
         // to the caller, and the caller's fallthrough raises "Right-hand
