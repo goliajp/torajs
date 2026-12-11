@@ -46,27 +46,19 @@ pub(crate) fn try_lower(
 ) -> Option<Operand> {
     let (obj, name) = admit::claims(ctx, callee)?;
     let name = name.clone();
+    Some(lower_claimed(ctx, callee, obj, &name, args))
+}
 
-    let recv = ctx.lower_expr(obj);
-    // Backfill chunk 2 — an `xs as any` receiver reaches here as a
-    // typed-Arr SSA value (the As cast is a pass-through for heap
-    // values), so this call IS its typed→any coercion boundary:
-    // mark the elem kind or the kind-aware arms (fill / splice /
-    // concat spread) see UNSET. Self-gates on the operand's SSA
-    // type — already-Any receivers no-op.
-    ctx.emit_arr_mark_kind(&recv);
-    // RFC 20260725-str-method-value-reify — a typed Closure receiver
-    // (reified method-value binding on its .call/.apply/.bind) boxes
-    // at this any-lane boundary. Cluster #4 widened this to EVERY
-    // non-Any receiver (Arr / Str / f64 / fn addr — the concrete
-    // receiver of a catch-all-Any member call). Borrow-shaped box
-    // (box_to_any is RC-NEUTRAL, the kernel borrows the receiver) —
-    // no release.
-    let recv = if matches!(ctx.operand_ty(&recv), Type::Any) {
-        recv
-    } else {
-        ctx.box_to_any(recv)
-    };
+/// The method call `obj.name(args…)` through the runtime method
+/// dispatcher, for a callee the caller has already claimed.
+pub(crate) fn lower_claimed(
+    ctx: &mut LowerCtx<'_>,
+    callee: ExprId,
+    obj: ExprId,
+    name: &str,
+    args: &[ExprId],
+) -> Operand {
+    let recv = boxed_recv(ctx, obj);
     // Rotation 550 — an owned receiver (`mk(i).toString(boom())`) is
     // live across every argument's lower; park it so an arg's throw
     // path releases it (40MB / 600k caught throws before).
@@ -75,12 +67,12 @@ pub(crate) fn try_lower(
 
     let result = if crate::ssa_lower_tail_call::method_site(ctx, callee) {
         let site = (obj, recv, recv_tok, recv_slot);
-        match crate::ssa_lower_tail_call::method::emit(ctx, site, &name, args) {
-            Ok(tail) => return Some(tail),
+        match crate::ssa_lower_tail_call::method::emit(ctx, site, name, args) {
+            Ok(tail) => return tail,
             Err(result) => result,
         }
     } else {
-        emit_any_method_call(ctx, recv, &name, recv_slot, args)
+        emit_any_method_call(ctx, recv, name, recv_slot, args)
     };
     ctx.unpark_owned_temp(recv_tok);
     // A Call-shaped receiver (`s.bold().italics()`) is an owned Any
@@ -93,7 +85,30 @@ pub(crate) fn try_lower(
     // answer a fresh cell alongside the pending TypeError; the
     // catch can't know about it).
     ctx.emit_throw_check_owned(None, Operand::Value(result), Type::Any);
-    Some(Operand::Value(result))
+    Operand::Value(result)
+}
+
+/// The receiver lowered and, unless it already is one, boxed to `any`.
+fn boxed_recv(ctx: &mut LowerCtx<'_>, obj: ExprId) -> Operand {
+    let recv = ctx.lower_expr(obj);
+    // an `xs as any` receiver reaches here as a
+    // typed-Arr SSA value (the As cast is a pass-through for heap
+    // values), so this call IS its typed→any coercion boundary:
+    // mark the elem kind or the kind-aware arms (fill / splice /
+    // concat spread) see UNSET. Self-gates on the operand's SSA
+    // type — already-Any receivers no-op.
+    ctx.emit_arr_mark_kind(&recv);
+    // every non-Any receiver (a typed closure from a reified method
+    // value on its .call/.apply/.bind, Arr / Str / f64 / fn addr — the
+    // concrete receiver of a catch-all-Any member call) boxes at this
+    // any-lane boundary. Borrow-shaped box
+    // (box_to_any is RC-NEUTRAL, the kernel borrows the receiver) —
+    // no release.
+    if matches!(ctx.operand_ty(&recv), Type::Any) {
+        recv
+    } else {
+        ctx.box_to_any(recv)
+    }
 }
 
 /// The receiver's variable slot: Ident receivers ride it along so

@@ -1,5 +1,4 @@
-//! `Proxy.revocable(target, handler)` lowering per §28.2.2.1 —
-//! RFC 20260823-proxy-substrate 刀 3.
+//! `Proxy.revocable(target, handler)` lowering per §28.2.2.1.
 //!
 //! Statics wedge in the `Iterator.from` shape. Both arguments box to
 //! `any` — and a literal argument takes the dynobj lane for the same
@@ -19,8 +18,7 @@ pub(crate) fn try_lower(
         return None;
     };
     if !matches!(ctx.ast.get_expr(*ns_id), Expr::Ident(ns) if ns == "Proxy") {
-        refuse_alias(ctx, *ns_id);
-        return None;
+        return lower_alias(ctx, callee, *ns_id, name, args);
     }
     if name != "revocable" {
         return None;
@@ -41,16 +39,24 @@ pub(crate) fn try_lower(
 
 /// A member call whose receiver the checker types as the Proxy
 /// constructor but which is not the bare `Proxy` (`const P = Proxy;
-/// P.revocable(..)`). The members of that value are typed on their own
-/// and do not yet agree with its runtime shape, so the call is refused
-/// here rather than reaching the callee resolver as an unknown shape.
-fn refuse_alias(ctx: &LowerCtx<'_>, recv: ExprId) {
-    if matches!(
+/// P.revocable(..)`). The receiver holds the constructor object, and
+/// its members live on that value, so the runtime method dispatcher
+/// answers the call as it does for an `any` alias.
+fn lower_alias(
+    ctx: &mut LowerCtx<'_>,
+    callee: ExprId,
+    recv: ExprId,
+    name: &str,
+    args: &[ExprId],
+) -> Option<Operand> {
+    if !matches!(
         ctx.expr_types.get(&recv),
         Some(crate::check::Type::Object("Proxy"))
     ) {
-        crate::unsupported::unsupported(
-            "a member of the Proxy constructor read through an alias".to_string(),
-        );
+        return None;
     }
+    let name = name.to_string();
+    Some(crate::ssa_lower_any_method_call::lower_claimed(
+        ctx, callee, recv, &name, args,
+    ))
 }
