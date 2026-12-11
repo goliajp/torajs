@@ -1,4 +1,5 @@
 use super::*;
+use crate::registry::Registry;
 use crate::test_pump::pump;
 
 fn server_feed(parts: &[&[u8]]) -> Vec<Message> {

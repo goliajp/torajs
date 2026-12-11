@@ -71,8 +71,6 @@
 //! An archive member of its own: only a program that imports the
 //! module links it.
 
-use core::sync::atomic::{AtomicPtr, Ordering};
-
 use torajs_anyvalue::nanbox::{AnyValue, as_void_ptr};
 use torajs_buffer::typedarray::{Kind, is_typedarray, kind_of, resolve, resolve_for_write};
 use torajs_syscall::Errno;
@@ -82,6 +80,7 @@ mod host_source;
 mod inbound;
 mod not_capable;
 mod registry;
+mod sockets;
 mod stats;
 mod stream_kernels;
 mod text;
@@ -92,10 +91,11 @@ use host_source::install;
 pub use inbound::{End, Inbound, Message, Side};
 pub use not_capable::__torajs_net_not_capable;
 pub use registry::HIGH_WATER;
+use registry::HeadError;
 pub use registry::client::{
     Arrival, BodyOutcome, BodySink, Cancelled, Failure, Outcome, Request, Sink,
 };
-use registry::{HeadError, Registry};
+pub(crate) use sockets::registry;
 pub use stream_kernels::{
     __torajs_net_stream_address, __torajs_net_stream_connect, __torajs_net_stream_destroy,
     __torajs_net_stream_end, __torajs_net_stream_listen, __torajs_net_stream_next,
@@ -119,21 +119,6 @@ pub const LATIN1: u32 = 1;
 pub const CHUNK: u32 = 2;
 /// `flags` of a send: the last chunk follows.
 pub const LAST: u32 = 4;
-
-/// The sockets, made on first use. The JS runtime is single-threaded:
-/// a kernel or a host source entry runs alone, and none keeps the reference past
-/// its return.
-static REGISTRY: AtomicPtr<Registry> = AtomicPtr::new(core::ptr::null_mut());
-
-pub(crate) fn registry() -> &'static mut Registry {
-    let mut p = REGISTRY.load(Ordering::Relaxed);
-    if p.is_null() {
-        p = Box::into_raw(Box::default());
-        REGISTRY.store(p, Ordering::Relaxed);
-    }
-    // SAFETY: made above and never freed; see REGISTRY
-    unsafe { &mut *p }
-}
 
 pub(crate) fn errno_answer(e: Errno) -> f64 {
     -f64::from(e.0)
