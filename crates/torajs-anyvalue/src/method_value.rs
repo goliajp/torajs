@@ -95,6 +95,7 @@ mod ns_static_coerce;
 mod ns_static_externs;
 // Ctor-static arms (RFC 20260720-ctor-static-reflection 刀 1).
 mod ns_static_ctor;
+mod ns_static_define;
 pub(crate) mod symbol_static;
 // Object / Symbol arm bodies (file-size split, batch 6).
 mod ns_static_math;

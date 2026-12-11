@@ -67,16 +67,8 @@ pub fn ns_static_judge(id: i64) -> NsStaticJudge {
         ("Number", "isInteger" | "isNaN" | "isFinite" | "isSafeInteger") => Keep(0),
         ("Array", "isArray") => Keep(0),
         ("Object", "is" | "isFrozen" | "isExtensible" | "isSealed") => Keep(0),
-        // loud-TypeError call faces (constant message, no arm) and
         // the empty-list symbols kernel.
-        (
-            "Object",
-            "getOwnPropertyDescriptors"
-            | "create"
-            | "defineProperty"
-            | "defineProperties"
-            | "getOwnPropertySymbols",
-        ) => Keep(0),
+        ("Object", "getOwnPropertySymbols") => Keep(0),
         ("Array", "from") => Keep(0),
         ("globalThis", "eval") => Keep(0),
         // strict String gate (non-string throws, no coercion).

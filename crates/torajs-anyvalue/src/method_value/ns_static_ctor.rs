@@ -423,23 +423,6 @@ pub(super) unsafe fn gopd_static(argv: *const u64, argc: i64) -> u64 {
         d
     }
 }
-/// §20.1.2.{9,2,4,3} getOwnPropertyDescriptors / create /
-/// defineProperty / defineProperties as detached calls — the define
-/// family's kernels are dynobj-slot shaped (a resize relocates the
-/// receiver and a receiver-less cell call has no writeback target),
-/// so the arm stays a loud reject until the any-tier define kernel
-/// lands (RFC 20260721 records the face). The cells exist for the
-/// reflection surface.
-pub(super) unsafe fn define_face_reject() -> u64 {
-    unsafe {
-        __torajs_throw_type_error(
-            c"builtin namespace static called through a detached value is not supported for the define family"
-                .as_ptr(),
-        )
-    };
-    VALUE_UNDEFINED
-}
-
 /// §23.1.2.1 Array.from through the value cell (RFC
 /// 20260808-construct-channel B6 刀 1+2) — the cell is recv-first
 /// (`this_aware_id`), so argv[0] is the call-site thisArg (undefined

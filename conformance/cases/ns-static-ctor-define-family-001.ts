@@ -1,11 +1,10 @@
-// Descriptor-family statics reified (RFC 20260721-object-descriptor-
-// cluster 刀 4) — Object.{getOwnPropertyDescriptor,
+// Descriptor-family statics reified — Object.{getOwnPropertyDescriptor,
 // getOwnPropertyDescriptors, create, defineProperty, defineProperties}
 // enter the ns-static table for the reflection surface (typeof / name /
 // length / gOPD identity / hasOwnProperty); gOPD also settles as a
-// detached call through the meta descriptor kernel. The define trio's
-// detached-call face stays a recorded loud reject (dynobj-slot
-// writeback), not covered here — direct calls keep their typed lowering.
+// detached call through the meta descriptor kernel. The define trio:
+// their calls through a value are covered by ns-define-by-value-001 —
+// direct calls keep their typed lowering.
 const g: any = Object.getOwnPropertyDescriptor;
 console.log(typeof g, g.name, g.length);
 const gd: any = g({ a: 1 }, "a");

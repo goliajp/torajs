@@ -198,7 +198,7 @@ unsafe fn dispatch(id: i64, argv: *const u64, argc: i64) -> u64 {
                 super::ns_static_promise::promise_keyed_fn(*settled, argv, argc)
             }
             Disp::Gopd => super::ns_static_ctor::gopd_static(argv, argc),
-            Disp::DefineFace => super::ns_static_ctor::define_face_reject(),
+            Disp::Define(which) => super::ns_static_define::define_static(*which, argv, argc),
             Disp::OwnSymbols => super::ns_static_obj::own_symbols_value(arg_at(argv, argc, 0)),
             // recv-first cells (this_aware_id): argv[0] is the
             // thisArg every honoring caller prepended.
