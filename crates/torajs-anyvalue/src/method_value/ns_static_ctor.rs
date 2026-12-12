@@ -408,18 +408,19 @@ unsafe extern "C" {
 }
 
 /// §20.1.2.8 Object.getOwnPropertyDescriptor as a detached call —
-/// ToString(P) into the meta descriptor kernel (the same face every
-/// gOPD lowering consumes). The coerced key temp stays ours to
-/// release.
+/// ToPropertyKey(P) (a string or symbol key) into the meta descriptor
+/// kernel (the same face every gOPD lowering consumes). The converted
+/// key stays ours to release.
 pub(super) unsafe fn gopd_static(argv: *const u64, argc: i64) -> u64 {
     unsafe {
         let o = arg_at(argv, argc, 0);
-        let key = crate::nanbox_ffi::__torajs_anyv_to_str(arg_at(argv, argc, 1));
-        if __torajs_throw_check() != 0 {
+        let key = crate::index_any_keyed::__torajs_anyv_to_property_key(arg_at(argv, argc, 1));
+        if key.is_null() || __torajs_throw_check() != 0 {
+            crate::index_any_keyed::__torajs_anyv_property_key_drop(key);
             return VALUE_UNDEFINED;
         }
         let d = __torajs_anyv_get_property_descriptor(o, key as *const c_void);
-        crate::__torajs_str_drop(key);
+        crate::index_any_keyed::__torajs_anyv_property_key_drop(key);
         d
     }
 }

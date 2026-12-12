@@ -39,8 +39,8 @@ unsafe extern "C" {
 /// §28.1.5 Reflect.getOwnPropertyDescriptor as a detached call —
 /// step 1 is a **strict** IsObject check (every primitive throws, no
 /// ToObject wrap, unlike the §20.1.2.8 Object flavor); a passing
-/// target rides the same ToString(P) + descriptor-kernel path as
-/// [`gopd_static`].
+/// target rides the same ToPropertyKey(P) + descriptor-kernel path
+/// as [`gopd_static`].
 pub(super) unsafe fn reflect_gopd_static(argv: *const u64, argc: i64) -> u64 {
     unsafe {
         __torajs_anyv_throw_typeerror_if_not_object(arg_at(argv, argc, 0));
@@ -101,8 +101,7 @@ pub(super) unsafe fn reflect_is_extensible(argv: *const u64, argc: i64) -> u64 {
 }
 
 /// §28.1.3 Reflect.deleteProperty as a detached call — strict gate,
-/// ToString(P) key (the [`gopd_static`] posture; a symbol key rides
-/// the wedge-lowered call face, not this cell), then the same
+/// ToPropertyKey(P) (a string or symbol key), then the same
 /// OrdinaryDelete kernel the `delete` expression lowers to.
 pub(super) unsafe fn reflect_delete_property(argv: *const u64, argc: i64) -> u64 {
     unsafe {
@@ -110,15 +109,16 @@ pub(super) unsafe fn reflect_delete_property(argv: *const u64, argc: i64) -> u64
         if __torajs_throw_check() != 0 {
             return VALUE_UNDEFINED;
         }
-        let key = crate::nanbox_ffi::__torajs_anyv_to_str(arg_at(argv, argc, 1));
-        if __torajs_throw_check() != 0 {
+        let key = crate::index_any_keyed::__torajs_anyv_to_property_key(arg_at(argv, argc, 1));
+        if key.is_null() || __torajs_throw_check() != 0 {
+            crate::index_any_keyed::__torajs_anyv_property_key_drop(key);
             return VALUE_UNDEFINED;
         }
         let deleted = crate::prop_delete::__torajs_any_prop_delete_soft(
             arg_at(argv, argc, 0),
             key as *const core::ffi::c_void,
         );
-        crate::__torajs_str_drop(key);
+        crate::index_any_keyed::__torajs_anyv_property_key_drop(key);
         if deleted != 0 {
             VALUE_TRUE
         } else {
@@ -179,10 +179,10 @@ pub(super) unsafe fn reflect_set_prototype_of(argv: *const u64, argc: i64) -> u6
     }
 }
 
-/// §28.1.13 Reflect.set as a detached call — strict gate, ToString(P)
-/// key (the [`gopd_static`] posture; a symbol key rides the
-/// wedge-lowered call face, not this cell), then the [[Set]] kernel's
-/// no-throw flavor. The owned unbox mints the payload +1 the entry
+/// §28.1.13 Reflect.set as a detached call — strict gate,
+/// ToPropertyKey(P) (a string or symbol key, converted before the
+/// value's share is taken), then the [[Set]] kernel's no-throw
+/// flavor. The owned unbox mints the payload +1 the entry
 /// write consumes. The receiver rides a local slot (the
 /// [`reflect_define_property`] posture — a dynobj resize swaps the
 /// cell within the kernel; the caller's box is not written back).
@@ -192,8 +192,9 @@ pub(super) unsafe fn reflect_set(argv: *const u64, argc: i64) -> u64 {
         if __torajs_throw_check() != 0 {
             return VALUE_UNDEFINED;
         }
-        let key = crate::nanbox_ffi::__torajs_anyv_to_str(arg_at(argv, argc, 1));
-        if __torajs_throw_check() != 0 {
+        let key = crate::index_any_keyed::__torajs_anyv_to_property_key(arg_at(argv, argc, 1));
+        if key.is_null() || __torajs_throw_check() != 0 {
+            crate::index_any_keyed::__torajs_anyv_property_key_drop(key);
             return VALUE_UNDEFINED;
         }
         let v = arg_at(argv, argc, 2);
@@ -220,15 +221,15 @@ pub(super) unsafe fn reflect_set(argv: *const u64, argc: i64) -> u64 {
             value as u64,
             &mut recv as *mut u64,
         );
-        crate::__torajs_str_drop(kp);
+        crate::index_any_keyed::__torajs_anyv_property_key_drop(kp);
         if wrote != 0 { VALUE_TRUE } else { VALUE_FALSE }
     }
 }
 
-/// §28.1.6 Reflect.get as a detached call — strict gate, ToString(P),
-/// then the shared receiver-aware [[Get]] (§28.1.6 step 3: an omitted
-/// receiver is the target, which is the ordinary read every other
-/// caller performs).
+/// §28.1.6 Reflect.get as a detached call — strict gate,
+/// ToPropertyKey(P) (a string or symbol key), then the shared
+/// receiver-aware [[Get]] (§28.1.6 step 3: an omitted receiver is the
+/// target, which is the ordinary read every other caller performs).
 pub(super) unsafe fn reflect_get(argv: *const u64, argc: i64) -> u64 {
     unsafe {
         __torajs_anyv_throw_typeerror_if_not_object(arg_at(argv, argc, 0));
@@ -241,19 +242,21 @@ pub(super) unsafe fn reflect_get(argv: *const u64, argc: i64) -> u64 {
         } else {
             target
         };
-        let key = crate::nanbox_ffi::__torajs_anyv_to_str(arg_at(argv, argc, 1));
-        if __torajs_throw_check() != 0 {
+        let key = crate::index_any_keyed::__torajs_anyv_to_property_key(arg_at(argv, argc, 1));
+        if key.is_null() || __torajs_throw_check() != 0 {
+            crate::index_any_keyed::__torajs_anyv_property_key_drop(key);
             return VALUE_UNDEFINED;
         }
         let kp = key as *const core::ffi::c_void;
         let out =
             crate::member_get_receiver::__torajs_any_member_get_with_receiver(target, kp, receiver);
-        crate::__torajs_str_drop(key);
+        crate::index_any_keyed::__torajs_anyv_property_key_drop(key);
         out
     }
 }
 
-/// §28.1.9 Reflect.has as a detached call — strict gate, then the
+/// §28.1.9 Reflect.has as a detached call — strict gate,
+/// ToPropertyKey(P) (a string or symbol key), then the
 /// `in`-operator kernel (own + inherited walk, Bool answer).
 pub(super) unsafe fn reflect_has(argv: *const u64, argc: i64) -> u64 {
     unsafe {
@@ -261,15 +264,16 @@ pub(super) unsafe fn reflect_has(argv: *const u64, argc: i64) -> u64 {
         if __torajs_throw_check() != 0 {
             return VALUE_UNDEFINED;
         }
-        let key = crate::nanbox_ffi::__torajs_anyv_to_str(arg_at(argv, argc, 1));
-        if __torajs_throw_check() != 0 {
+        let key = crate::index_any_keyed::__torajs_anyv_to_property_key(arg_at(argv, argc, 1));
+        if key.is_null() || __torajs_throw_check() != 0 {
+            crate::index_any_keyed::__torajs_anyv_property_key_drop(key);
             return VALUE_UNDEFINED;
         }
         let hit = crate::prop_has_chain::__torajs_any_has_property(
             arg_at(argv, argc, 0),
             key as *const core::ffi::c_void,
         );
-        crate::__torajs_str_drop(key);
+        crate::index_any_keyed::__torajs_anyv_property_key_drop(key);
         if hit != 0 { VALUE_TRUE } else { VALUE_FALSE }
     }
 }

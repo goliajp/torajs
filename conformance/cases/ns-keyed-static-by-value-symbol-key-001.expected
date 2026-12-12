@@ -1,0 +1,10 @@
+deleteProperty true,0
+has true
+get 1
+set true,3
+reflect gopd {"value":1,"writable":true,"enumerable":true,"configurable":true}
+object gopd {"value":1,"writable":true,"enumerable":true,"configurable":true}
+hasOwn true
+defineProperty true,5
+deleteProperty hook true,key,0
+deleteProperty bad-target TypeError,
