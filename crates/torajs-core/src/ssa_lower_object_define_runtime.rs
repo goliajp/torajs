@@ -90,29 +90,9 @@ pub(crate) fn emit_define_runtime_desc(
             return true;
         }
     };
-    // Receiver storage gate — Any (dynobj-backed), typed Arr, and
-    // typed Closure (kernel expando arm, RFC 20260721 刀 2)
-    // receivers carry a define surface here; other shapes keep the
-    // caller's fall-through.
-    if !matches!(
-        obj_ty,
-        Type::Any | Type::Arr(_) | Type::Closure(_) | Type::FnSig(_) | Type::Obj(_)
-    ) {
+    let Some(obj_ptr) = define_receiver_cell(ctx, obj_op, &obj_ty) else {
         pop_parked(ctx);
-        return false;
-    }
-    let obj_ptr: Operand = match &obj_ty {
-        Type::Any => Operand::Value(ctx.any_unbox_value_as_ptr(obj_op)),
-        Type::Arr(_) => {
-            // Kernel element writes are kind-aware — mark at the
-            // reflection boundary (mirror of the literal Arr arm).
-            ctx.emit_arr_mark_kind(&obj_op);
-            obj_op
-        }
-        // Typed Closure, and a class instance — the operand is the
-        // cell ptr, and the kernel's receiver dispatch descends into
-        // whichever `+24` expando dict the tag names.
-        _ => obj_op,
+        return true;
     };
     let slot = ctx.alloca(Type::Ptr, Some("__dynobj_slot"));
     ctx.f.append_void(
@@ -142,4 +122,26 @@ pub(crate) fn emit_define_runtime_desc(
         ctx.emit_any_dynobj_writeback(receiver_ident, slot);
     }
     true
+}
+
+/// the pointer a define kernel takes for a receiver of static type `obj_ty`; `None` for a type that is no
+/// object, where the receiver gate has already thrown
+pub(crate) fn define_receiver_cell(
+    ctx: &mut LowerCtx,
+    obj_op: Operand,
+    obj_ty: &Type,
+) -> Option<Operand> {
+    match obj_ty {
+        Type::Any => Some(Operand::Value(ctx.any_unbox_value_as_ptr(obj_op))),
+        Type::Arr(_) => {
+            // kernel element writes are kind-aware, so mark at the reflection boundary
+            ctx.emit_arr_mark_kind(&obj_op);
+            Some(obj_op)
+        }
+        // the operand is the cell ptr; the kernel's receiver dispatch targets whichever +24
+        // expando dict the tag names, and none of these cells relocates
+        Type::Closure(_) | Type::FnSig(_) | Type::Obj(_) => Some(obj_op),
+        t if crate::ssa_lower_index::shape_has_expando_bag(t) => Some(obj_op),
+        _ => None,
+    }
 }
