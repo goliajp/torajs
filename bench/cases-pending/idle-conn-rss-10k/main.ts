@@ -4,6 +4,13 @@ import { createServer, connect, Socket } from "node:net";
 // process, so 2n descriptors), then closed; the reading is the peak RSS
 const n = parseInt(process.argv[2], 10);
 
+// connections started but not yet accepted are kept under the listen
+// queue's length (kern.ipc.somaxconn is 128 on macOS): a connection
+// that finds the queue full is reset
+const WINDOW = 100;
+let started = 0;
+let port = 0;
+
 const accepted: Socket[] = [];
 const opened: Socket[] = [];
 let up = 0;
@@ -15,19 +22,10 @@ function settle(): void {
   for (const s of opened) s.end();
 }
 
-const server = createServer();
-server.on("connection", (s: Socket) => {
-  accepted.push(s);
-  s.on("close", () => {
-    closed++;
-    if (closed === n) server.close();
-  });
-  settle();
-});
-
-server.listen(0, "127.0.0.1", () => {
-  const port: number = server.address().port;
-  for (let k = 0; k < n; k++) {
+function startMore(): void {
+  while (started < n && started - accepted.length < WINDOW) {
+    const k = started;
+    started++;
     const c = connect(port, "127.0.0.1");
     c.on("connect", () => {
       up++;
@@ -39,4 +37,20 @@ server.listen(0, "127.0.0.1", () => {
     });
     opened.push(c);
   }
+}
+
+const server = createServer();
+server.on("connection", (s: Socket) => {
+  accepted.push(s);
+  s.on("close", () => {
+    closed++;
+    if (closed === n) server.close();
+  });
+  startMore();
+  settle();
+});
+
+server.listen(0, "127.0.0.1", () => {
+  port = server.address().port;
+  startMore();
 });
