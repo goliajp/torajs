@@ -128,10 +128,10 @@ pub(super) unsafe fn reflect_delete_property(argv: *const u64, argc: i64) -> u64
 }
 
 /// §28.1.2 Reflect.defineProperty as a detached call — strict gate
-/// on the target, §6.2.6.5 desc-object gate, ToString(P) key (the
-/// [`reflect_delete_property`] posture; a symbol key rides the
-/// wedge-lowered call face, not this cell), then the boolean-answer
-/// runtime-descriptor define kernel. The target cell rides a local
+/// on the target, ToPropertyKey(P) (a string or symbol key; it runs
+/// before the §6.2.6.5 desc-object gate, so a key hook fires even for
+/// a bad desc), then the boolean-answer runtime-descriptor define
+/// kernel. The target cell rides a local
 /// slot (the anyvalue member_set posture — a dynobj resize swaps the
 /// cell within the kernel; the caller's box is not written back).
 pub(super) unsafe fn reflect_define_property(argv: *const u64, argc: i64) -> u64 {
@@ -140,12 +140,14 @@ pub(super) unsafe fn reflect_define_property(argv: *const u64, argc: i64) -> u64
         if __torajs_throw_check() != 0 {
             return VALUE_UNDEFINED;
         }
-        __torajs_anyv_throw_typeerror_if_not_desc_object(arg_at(argv, argc, 2));
-        if __torajs_throw_check() != 0 {
+        let key = crate::index_any_keyed::__torajs_anyv_to_property_key(arg_at(argv, argc, 1));
+        if key.is_null() || __torajs_throw_check() != 0 {
+            crate::index_any_keyed::__torajs_anyv_property_key_drop(key);
             return VALUE_UNDEFINED;
         }
-        let key = crate::nanbox_ffi::__torajs_anyv_to_str(arg_at(argv, argc, 1));
+        __torajs_anyv_throw_typeerror_if_not_desc_object(arg_at(argv, argc, 2));
         if __torajs_throw_check() != 0 {
+            crate::index_any_keyed::__torajs_anyv_property_key_drop(key);
             return VALUE_UNDEFINED;
         }
         let mut target = crate::nanbox_encode::__torajs_anyv_cell_ptr(arg_at(argv, argc, 0))
@@ -153,7 +155,7 @@ pub(super) unsafe fn reflect_define_property(argv: *const u64, argc: i64) -> u64
         let desc = crate::nanbox_encode::__torajs_anyv_cell_ptr(arg_at(argv, argc, 2))
             as *const core::ffi::c_void;
         let ok = __torajs_dynobj_define_from_desc_soft(&mut target, key, desc);
-        crate::__torajs_str_drop(key);
+        crate::index_any_keyed::__torajs_anyv_property_key_drop(key);
         if __torajs_throw_check() != 0 {
             return VALUE_UNDEFINED;
         }
