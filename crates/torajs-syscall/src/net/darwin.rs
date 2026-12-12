@@ -10,6 +10,7 @@ use crate::sysno::*;
 
 pub(super) const EINPROGRESS: i32 = 36;
 pub(super) const EADDRINUSE: i32 = 48;
+pub(super) const EADDRNOTAVAIL: i32 = 49;
 pub(super) const ECONNRESET: i32 = 54;
 pub(super) const ECONNREFUSED: i32 = 61;
 pub(super) const ECONNABORTED: i32 = 53;

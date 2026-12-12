@@ -81,11 +81,12 @@ fn message_fields(msg: Message, out: &mut Vec<Vec<u8>>) -> Vec<u8> {
 
 /// The name Node gives a socket errno.
 pub fn errno_code(e: i32) -> &'static str {
-    use torajs_syscall::net::{EADDRINUSE, ECONNREFUSED, ECONNRESET, EINPROGRESS};
+    use torajs_syscall::net::{EADDRINUSE, EADDRNOTAVAIL, ECONNREFUSED, ECONNRESET, EINPROGRESS};
     match e {
         ECONNREFUSED => "ECONNREFUSED",
         ECONNRESET => "ECONNRESET",
         EADDRINUSE => "EADDRINUSE",
+        EADDRNOTAVAIL => "EADDRNOTAVAIL",
         EINPROGRESS => "EINPROGRESS",
         32 => "EPIPE",
         e => torajs_syscall::spawn::errno_name(e).map_or("UNKNOWN", |(code, _)| code),

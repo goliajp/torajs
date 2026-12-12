@@ -271,6 +271,15 @@ fn a_refused_connection_fails_with_its_errno() {
     assert!(reg.is_idle());
 }
 
+#[test]
+fn errno_code_names_address_not_available() {
+    assert_eq!(
+        errno_code(torajs_syscall::net::EADDRNOTAVAIL),
+        "EADDRNOTAVAIL"
+    );
+    assert_eq!(errno_code(9999), "UNKNOWN");
+}
+
 /// One wait with the module's loop waiting. Answers whether there was
 /// anything to wait on.
 pub(crate) fn step(reg: &mut Registry) -> bool {

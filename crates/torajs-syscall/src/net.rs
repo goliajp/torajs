@@ -22,11 +22,12 @@ mod linux;
 use linux as os;
 
 /// The errors a caller of this module tells apart: a connect still in
-/// progress, an address already bound, a refused or reset connection,
-/// and a connection that failed while it waited to be accepted (the
-/// listener itself is fine). A descriptor that is not ready answers [`crate::spawn::EAGAIN`].
+/// progress, an address already bound, an address that is not available,
+/// a refused or reset connection, and a connection that failed while it
+/// waited to be accepted (the listener itself is fine). A descriptor that is not ready answers [`crate::spawn::EAGAIN`].
 pub const EINPROGRESS: i32 = os::EINPROGRESS;
 pub const EADDRINUSE: i32 = os::EADDRINUSE;
+pub const EADDRNOTAVAIL: i32 = os::EADDRNOTAVAIL;
 pub const ECONNREFUSED: i32 = os::ECONNREFUSED;
 pub const ECONNRESET: i32 = os::ECONNRESET;
 pub const ECONNABORTED: i32 = os::ECONNABORTED;

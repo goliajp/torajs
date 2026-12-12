@@ -9,6 +9,7 @@ use crate::sysno::ENOSYS;
 /// The C runtime's `<errno.h>` values.
 pub const EINPROGRESS: i32 = 112;
 pub const EADDRINUSE: i32 = 100;
+pub const EADDRNOTAVAIL: i32 = 101;
 pub const ECONNREFUSED: i32 = 107;
 pub const ECONNRESET: i32 = 108;
 pub const ECONNABORTED: i32 = 106;
