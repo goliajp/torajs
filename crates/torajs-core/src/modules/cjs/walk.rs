@@ -53,6 +53,10 @@ pub(in crate::modules) struct Walked {
 type Loaded = (Vec<Stmt>, usize, PathBuf, LibTableDelta);
 
 impl Walk {
+    pub(in crate::modules) fn is_empty(&self) -> bool {
+        self.imported.is_empty() && self.libs.is_empty()
+    }
+
     /// At a walk's start: the ES modules the entry's literal requires
     /// (`sites`, resolved against `base_dir`) reach join `work`.
     pub(in crate::modules) fn begin(

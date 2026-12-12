@@ -20,7 +20,7 @@ pub(super) fn walk(
     entry: Option<&Path>,
     conditions: &[&str],
     dyn_off: bool,
-) -> Result<Option<(assemble::Walked, bool)>, String> {
+) -> Result<Option<(assemble::Walked, bool, bool)>, String> {
     tsconfig::reset();
     let mut st = resolve_state::ResolveState::new(ast, base_dir, entry, conditions, dyn_off);
     st.meta_keys = super::import_meta::entry_keys(ast, base_dir, entry)?;
@@ -195,6 +195,44 @@ pub(super) fn walk(
             ns_star_feed,
         );
     }
+    let closed = ast.has_console_class_key()
+        && !ast.sloppy_script_goal
+        && entry.is_some_and(is_esm_name)
+        && !ast.dyn_import_present
+        && dyn_table.is_empty()
+        && st.defer.is_empty()
+        && !st.graph.defers()
+        && sites.is_empty()
+        && st.cjs.is_empty()
+        && entry_seed.entry_path.as_deref().is_some_and(is_esm_source)
+        && st.closure_paths.iter().all(|p| is_esm_source(p))
+        && st.graph.reachable(&entry_seed.static_roots) == st.closure_paths;
     record::settle(ast, &st.graph);
-    assemble::assemble(ast, st, &entry_seed, &dyn_table)
+    Ok(assemble::assemble(ast, st, &entry_seed, &dyn_table)?
+        .map(|(walked, wanted)| (walked, wanted, closed)))
+}
+
+fn is_esm_source(path: &Path) -> bool {
+    path.is_absolute() && is_esm_name(path)
+}
+
+fn is_esm_name(path: &Path) -> bool {
+    matches!(
+        path.extension().and_then(std::ffi::OsStr::to_str),
+        Some("ts" | "mts")
+    ) && path
+        .file_name()
+        .and_then(std::ffi::OsStr::to_str)
+        .is_some_and(|n| !n.ends_with(".d.ts") && !n.ends_with(".d.mts"))
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::{Path, is_esm_name};
+    use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+
+    #[test]
+    fn k1_each_unrecognized_entry_name_is_not_esm() {
+        assert!(!is_esm_name(Path::new(OsStr::from_bytes(b"\xff.d.ts"))));
+    }
 }

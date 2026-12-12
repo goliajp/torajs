@@ -78,6 +78,8 @@ pub fn record_source_spellings(ast: &mut Ast, tokens: &[Spanned]) {
 /// [`ProgramCensus::note`].
 #[derive(PartialEq, Debug, Clone, Copy, Default)]
 pub(crate) struct ProgramCensus {
+    /// The current program completed a closed static module walk.
+    pub(crate) closed_console_modules: bool,
     /// An `arguments` identifier may be in the arena: spelled by a
     /// token stream (§10.4.4 makes the object observable only through
     /// that name) or minted by a pass.
