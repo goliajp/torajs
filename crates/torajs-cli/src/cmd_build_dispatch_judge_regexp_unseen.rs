@@ -143,37 +143,50 @@ fn unseen_in(module: &Module, f: &Function) -> Option<&'static str> {
             }
             InstKind::Call(fid, args) => {
                 let name = module.funcs[fid.0 as usize].name.as_str();
-                if name == "__torajs_symbol_well_known"
-                    && !matches!(args.first(), Some(Operand::ConstI64(i))
-                        if !PROTOCOL_SYMBOL_IDX.contains(i))
-                {
-                    return Some("reads a protocol symbol");
-                }
-                if KEY_WALKERS.iter().any(|p| name.starts_with(p)) {
-                    return Some("walks keys");
-                }
-                if name == REFLECT_NS {
-                    return Some("holds the Reflect namespace as a value");
-                }
-                if name == NS_STATIC_CELL
-                    && walks_keys_by_value(match args.first() {
-                        Some(Operand::ConstI64(id)) => Some(*id),
-                        _ => None,
-                    })
-                {
-                    return Some("walks keys");
-                }
-                if (KEYED_READERS.contains(&name)
-                    || KEYED_CALLS.iter().any(|p| name.starts_with(p)))
-                    && !matches!(args.get(1), Some(Operand::Value(v)) if fixed.contains(v))
-                    && !matches!(args.first(), Some(Operand::Value(v))
-                        if name != PROTO_METHOD_VALUE && no_protocol_face(f, &boxes, *v))
-                {
-                    return Some("uses a key it cannot pin");
+                if let Some(why) = unseen_call(f, name, args, &fixed, &boxes) {
+                    return Some(why);
                 }
             }
             _ => {}
         }
+    }
+    None
+}
+
+/// The reason a call to `name` with `args` can carry a protocol id unseen.
+fn unseen_call(
+    f: &Function,
+    name: &str,
+    args: &[Operand],
+    fixed: &HashSet<ValueId>,
+    boxes: &HashMap<ValueId, ValueId>,
+) -> Option<&'static str> {
+    if name == "__torajs_symbol_well_known"
+        && !matches!(args.first(), Some(Operand::ConstI64(i))
+            if !PROTOCOL_SYMBOL_IDX.contains(i))
+    {
+        return Some("reads a protocol symbol");
+    }
+    if KEY_WALKERS.iter().any(|p| name.starts_with(p)) {
+        return Some("walks keys");
+    }
+    if name == REFLECT_NS {
+        return Some("holds the Reflect namespace as a value");
+    }
+    if name == NS_STATIC_CELL
+        && walks_keys_by_value(match args.first() {
+            Some(Operand::ConstI64(id)) => Some(*id),
+            _ => None,
+        })
+    {
+        return Some("walks keys");
+    }
+    if (KEYED_READERS.contains(&name) || KEYED_CALLS.iter().any(|p| name.starts_with(p)))
+        && !matches!(args.get(1), Some(Operand::Value(v)) if fixed.contains(v))
+        && !matches!(args.first(), Some(Operand::Value(v))
+            if name != PROTO_METHOD_VALUE && no_protocol_face(f, boxes, *v))
+    {
+        return Some("uses a key it cannot pin");
     }
     None
 }
