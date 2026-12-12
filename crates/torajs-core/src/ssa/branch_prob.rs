@@ -74,17 +74,20 @@
 use std::cell::OnceCell;
 
 use crate::ssa::{
-    BinOp, BlockId, Function, GlobalTarget, IPred, InstKind, Operand, RuntimeStatic, Terminator,
-    ValueId,
+    BlockId, Function, GlobalTarget, IPred, InstKind, Operand, RuntimeStatic, Terminator, ValueId,
 };
 
 mod bounds;
+mod boxed;
 mod class_touched;
 mod defs;
+mod flag_guard;
 mod hole;
 use bounds::{length_cells, out_of_bounds_arm};
+use boxed::{is_boxed_guard, is_int_pair_test};
 use class_touched::is_class_touched_probe;
 use defs::{Defs, single_defs, value_def};
+use flag_guard::{is_flag_guard, is_kind_test};
 use hole::hole_arm;
 
 /// Odds of an arm that runs only when an exception is in flight or
@@ -195,39 +198,6 @@ impl Arms<'_, '_> {
             })
     }
 
-    /// The arm of a header flag guard neither arm of which calls that
-    /// only tests again in front of a call: no call or store of its own,
-    /// and a branch exactly one arm of which calls (an `any[]` read's
-    /// slot-hole arm, behind the dense test).
-    fn guard_arm(&self, t: BlockId, e: BlockId) -> Option<BlockId> {
-        let guards = |b: BlockId| {
-            let block = &self.func.blocks[self.blocks[b.0 as usize]];
-            let pure = block.insts.iter().all(|i| {
-                !matches!(
-                    i.kind,
-                    InstKind::Call(..)
-                        | InstKind::CallIndirect(..)
-                        | InstKind::RcDecAny(_)
-                        | InstKind::Store(..)
-                )
-            });
-            match block.term {
-                Terminator::CondBr {
-                    then_blk, else_blk, ..
-                } => pure && self.calls(then_blk) != self.calls(else_blk),
-                _ => false,
-            }
-        };
-        if self.calls(t) || self.calls(e) {
-            return None;
-        }
-        match (guards(t), guards(e)) {
-            (true, false) => Some(t),
-            (false, true) => Some(e),
-            _ => None,
-        }
-    }
-
     fn ends_unreachable(&self, b: BlockId) -> bool {
         matches!(self.term(b), Terminator::Unreachable)
     }
@@ -278,12 +248,6 @@ fn is_throw_probe(cond: &InstKind, defs: &Defs) -> bool {
     )
 }
 
-/// Bytes of the refcount-and-flags word at the head of every heap cell.
-const FLAGS_WORD_BYTES: u64 = 8;
-
-/// The type tag's bits in the refcount-and-flags word.
-const TYPE_TAG_BITS: u64 = 0xFFFF << (8 * std::mem::offset_of!(torajs_abi::HeapHeader, type_tag));
-
 /// A constant: an immediate, or the value `iconst_hoist` minted for one.
 fn is_const(op: &Operand, defs: &Defs) -> bool {
     matches!(op, Operand::ConstI64(_))
@@ -291,78 +255,6 @@ fn is_const(op: &Operand, defs: &Defs) -> bool {
             value_def(op, defs),
             Some(InstKind::Copy(_, Operand::ConstI64(_)))
         )
-}
-
-/// `icmp eq|ne (and (load p +off), MASK), K` — a test of header bits —
-/// or `icmp eq|ne (xor (and (load p +off), MASK), C), K`, the same test
-/// with its constant folded into a register cell.
-fn is_flag_guard(cond: &InstKind, defs: &Defs) -> bool {
-    let InstKind::ICmp(IPred::Ne | IPred::Eq, masked, k) = cond else {
-        return false;
-    };
-    // a guard on the 32-bit flags half (a field store's frozen / exotic
-    // test) spells its mask and constant as i32
-    if !is_const(k, defs) && !matches!(k, Operand::ConstI32(_)) {
-        return false;
-    }
-    let masked = match value_def(masked, defs) {
-        Some(InstKind::BinOp(BinOp::Xor, m, Operand::ConstI64(_))) => m,
-        _ => masked,
-    };
-    let Some(InstKind::BinOp(BinOp::And, word, Operand::ConstI64(_) | Operand::ConstI32(_))) =
-        value_def(masked, defs)
-    else {
-        return false;
-    };
-    let Some(InstKind::Load(_, p, off)) = value_def(word, defs) else {
-        return false;
-    };
-    // a typed slot mem2reg left in place also loads at offset 0; an
-    // `alloca_bytes` may be a stack-promoted cell with a real header
-    *off < FLAGS_WORD_BYTES && !matches!(value_def(p, defs), Some(InstKind::Alloca(_)))
-}
-
-/// A header test whose mask is the type tag alone: it asks what kind
-/// of cell this is, and a kind is no slow-path bit.
-fn is_kind_test(cond: &InstKind, defs: &Defs) -> bool {
-    let InstKind::ICmp(_, masked, _) = cond else {
-        return false;
-    };
-    let Some(InstKind::BinOp(BinOp::And, word, mask)) = value_def(masked, defs) else {
-        return false;
-    };
-    let mask = match mask {
-        Operand::ConstI64(m) => *m as u64,
-        Operand::ConstI32(m) => u64::from(*m as u32),
-        _ => return false,
-    };
-    let Some(InstKind::Load(_, _, off)) = value_def(word, defs) else {
-        return false;
-    };
-    // a wider mask (the 64-bit read at +4 that also tests the class
-    // tag) must not lose its high bits to the shift
-    let s = 8 * *off;
-    *off < FLAGS_WORD_BYTES && (mask << s) >> s == mask && mask << s == TYPE_TAG_BITS
-}
-
-/// A compare of `ptrtoint v`, or of its tag bits, with a constant; or
-/// an `and` / `or` of two such compares (`depth` bounds the nesting).
-fn is_boxed_guard(cond: &InstKind, defs: &Defs, depth: u32) -> bool {
-    let is_bits = |op: &Operand| matches!(value_def(op, defs), Some(InstKind::PtrToInt(_)));
-    match cond {
-        InstKind::ICmp(IPred::Eq | IPred::Ne, x, k) if is_const(k, defs) => {
-            is_bits(x)
-                || matches!(
-                    value_def(x, defs),
-                    Some(InstKind::BinOp(BinOp::And | BinOp::LShr, w, Operand::ConstI64(_)))
-                        if is_bits(w)
-                )
-        }
-        InstKind::BinOp(BinOp::And | BinOp::Or, a, b) if depth > 0 => [a, b]
-            .iter()
-            .all(|op| value_def(op, defs).is_some_and(|c| is_boxed_guard(c, defs, depth - 1))),
-        _ => false,
-    }
 }
 
 /// The arm a prototype slot probe takes once the prototype is minted:
@@ -390,29 +282,10 @@ fn minted_arm(cond: &InstKind, defs: &Defs, t: BlockId, e: BlockId) -> Option<Bl
     probe.then(|| if *pred == IPred::Ne { t } else { e })
 }
 
-/// `and (icmp eq (lshr (ptrtoint a), 48), K), (icmp eq (lshr (ptrtoint b), 48), K)`.
-fn is_int_pair_test(cond: &InstKind, defs: &Defs) -> bool {
-    let not_a_call_answer = |w: &Operand| match value_def(w, defs) {
-        Some(InstKind::PtrToInt(v)) => !matches!(
-            value_def(v, defs),
-            Some(InstKind::Call(..) | InstKind::CallIndirect(..))
-        ),
-        _ => false,
-    };
-    let tag = |op: &Operand| match value_def(op, defs) {
-        Some(InstKind::ICmp(IPred::Eq, x, k)) if is_const(k, defs) => matches!(
-            value_def(x, defs),
-            Some(InstKind::BinOp(BinOp::LShr, w, Operand::ConstI64(48))) if not_a_call_answer(w)
-        ),
-        _ => false,
-    };
-    matches!(cond, InstKind::BinOp(BinOp::And, a, b) if tag(a) && tag(b))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ssa::{Block, FuncId, Inst, Type, ValueId};
+    use crate::ssa::{BinOp, Block, FuncId, Inst, Type, ValueId};
 
     fn func(blocks: Vec<Block>) -> Function {
         Function {
