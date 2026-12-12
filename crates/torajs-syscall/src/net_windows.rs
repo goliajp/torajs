@@ -14,6 +14,11 @@ pub const ECONNREFUSED: i32 = 107;
 pub const ECONNRESET: i32 = 108;
 pub const ECONNABORTED: i32 = 106;
 pub const EPROTO: i32 = 134;
+pub const ENETDOWN: i32 = 116;
+pub const ENETUNREACH: i32 = 118;
+pub const ENOTCONN: i32 = 126;
+pub const ETIMEDOUT: i32 = 138;
+pub const EHOSTUNREACH: i32 = 110;
 
 /// Which direction [`shutdown`] closes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

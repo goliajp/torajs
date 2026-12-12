@@ -32,6 +32,14 @@ pub const ECONNREFUSED: i32 = os::ECONNREFUSED;
 pub const ECONNRESET: i32 = os::ECONNRESET;
 pub const ECONNABORTED: i32 = os::ECONNABORTED;
 pub const EPROTO: i32 = os::EPROTO;
+/// The remaining ways a connection fails that a caller only names:
+/// the network or the host cannot be reached, the peer never
+/// answered, or the socket is not connected.
+pub const ENETDOWN: i32 = os::ENETDOWN;
+pub const ENETUNREACH: i32 = os::ENETUNREACH;
+pub const ENOTCONN: i32 = os::ENOTCONN;
+pub const ETIMEDOUT: i32 = os::ETIMEDOUT;
+pub const EHOSTUNREACH: i32 = os::EHOSTUNREACH;
 
 const AF_INET: i64 = 2;
 const SOCK_STREAM: i64 = 1;

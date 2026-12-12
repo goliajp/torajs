@@ -280,6 +280,41 @@ fn errno_code_names_address_not_available() {
     assert_eq!(errno_code(9999), "UNKNOWN");
 }
 
+#[test]
+fn errno_code_names_the_other_connection_errors() {
+    use torajs_syscall::net::{
+        ECONNABORTED, EHOSTUNREACH, ENETDOWN, ENETUNREACH, ENOTCONN, EPROTO, ETIMEDOUT,
+    };
+    let named = [
+        (ECONNABORTED, "ECONNABORTED"),
+        (EHOSTUNREACH, "EHOSTUNREACH"),
+        (ENETDOWN, "ENETDOWN"),
+        (ENETUNREACH, "ENETUNREACH"),
+        (ENOTCONN, "ENOTCONN"),
+        (EPROTO, "EPROTO"),
+        (ETIMEDOUT, "ETIMEDOUT"),
+    ];
+    for (errno, name) in named {
+        assert_eq!(errno_code(errno), name);
+    }
+    // the numbers against a second source: the kind std gives each
+    #[cfg(unix)]
+    {
+        use std::io::{Error, ErrorKind};
+        let kinds = [
+            (ECONNABORTED, ErrorKind::ConnectionAborted),
+            (EHOSTUNREACH, ErrorKind::HostUnreachable),
+            (ENETDOWN, ErrorKind::NetworkDown),
+            (ENETUNREACH, ErrorKind::NetworkUnreachable),
+            (ENOTCONN, ErrorKind::NotConnected),
+            (ETIMEDOUT, ErrorKind::TimedOut),
+        ];
+        for (errno, kind) in kinds {
+            assert_eq!(Error::from_raw_os_error(errno).kind(), kind);
+        }
+    }
+}
+
 /// One wait with the module's loop waiting. Answers whether there was
 /// anything to wait on.
 pub(crate) fn step(reg: &mut Registry) -> bool {

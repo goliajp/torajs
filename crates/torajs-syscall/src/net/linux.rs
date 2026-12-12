@@ -15,6 +15,11 @@ pub(super) const ECONNRESET: i32 = 104;
 pub(super) const ECONNREFUSED: i32 = 111;
 pub(super) const ECONNABORTED: i32 = 103;
 pub(super) const EPROTO: i32 = 71;
+pub(super) const ENETDOWN: i32 = 100;
+pub(super) const ENETUNREACH: i32 = 101;
+pub(super) const ENOTCONN: i32 = 107;
+pub(super) const ETIMEDOUT: i32 = 110;
+pub(super) const EHOSTUNREACH: i32 = 113;
 
 pub(super) const SOL_SOCKET: i64 = 1;
 pub(super) const SO_REUSEADDR: i64 = 2;
