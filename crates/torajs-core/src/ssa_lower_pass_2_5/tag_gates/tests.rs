@@ -392,3 +392,92 @@ fn a_class_release_test_of_an_open_sid_reads_the_type_tag_and_misses_by_header()
     );
     assert_eq!(f.blocks[tests[0].0 as usize].insts.len(), 2);
 }
+
+#[test]
+fn a_tag_test_behind_an_undefined_test_asks_the_type_tag_first() {
+    use crate::ssa_lower_emit_drop_value::class_drop_cells::emit_is_undef;
+    use crate::ssa_lower_emit_drop_value::class_drop_fill::{DropHooks, Hook, Test};
+    let mut m = module();
+    let mut f = Function::new("__drop_X", Type::Void);
+    let p = Operand::Value(f.add_param(Type::Ptr, "p"));
+    let entry = f.add_block();
+    let undef = f.add_block();
+    let (test, own, miss, after) = (f.add_block(), f.add_block(), f.add_block(), f.add_block());
+    f.set_term(entry, Terminator::Br(undef));
+    let cond = emit_is_undef(&mut f, undef, p);
+    f.set_term(
+        undef,
+        Terminator::CondBr {
+            cond,
+            then_blk: after,
+            else_blk: test,
+        },
+    );
+    let tag = InstKind::Load(Type::I32, p, crate::ssa_lower::OBJ_CLASS_TAG_OFF);
+    let tag = Operand::Value(f.append_inst(test, tag, Type::I32, None));
+    let hit = InstKind::ICmp(IPred::Eq, tag, Operand::ConstI32(1));
+    let hit = Operand::Value(f.append_inst(test, hit, Type::Bool, None));
+    f.set_term(
+        test,
+        Terminator::CondBr {
+            cond: hit,
+            then_blk: own,
+            else_blk: miss,
+        },
+    );
+    f.set_term(own, Terminator::Br(after));
+    f.append_void(
+        miss,
+        InstKind::call(CallTarget::post_settle(BY_ROW_FN), vec![p]),
+    );
+    f.set_term(miss, Terminator::Br(after));
+    f.set_term(after, Terminator::Ret(None));
+    let fid = FuncId(m.funcs.len() as u32);
+    m.funcs.push(f);
+    let hooks = DropHooks {
+        hooks: vec![Hook {
+            fid,
+            sid: 0,
+            test: Test::Tag,
+            blk: test,
+        }],
+        tags: HashMap::new(),
+        class_sids: Default::default(),
+        names: HashMap::new(),
+    };
+    let mut late = Late::new(frees(&m));
+    late.holds = vec![Holds::Any];
+    assert_eq!(harden_class_drops(&mut m, &hooks, &late), [(fid, 0)]);
+    let f = &m.funcs[fid.0 as usize];
+    let last = BlockId(f.blocks.len() as u32 - 1);
+    let kinds = |b: BlockId| {
+        let insts = f.blocks[b.0 as usize].insts.iter();
+        insts.map(|i| &i.kind).collect::<Vec<_>>()
+    };
+    let obj = torajs_abi::Tag::Obj as i32;
+    assert!(matches!(
+        kinds(undef)[..],
+        [
+            InstKind::Load(Type::I32, q, 4),
+            InstKind::BinOp(BinOp::And, _, Operand::ConstI32(0xFFFF)),
+            InstKind::ICmp(IPred::Eq, _, Operand::ConstI32(k)),
+        ] if *q == p && *k == obj
+    ));
+    assert!(matches!(
+        f.blocks[undef.0 as usize].term,
+        Terminator::CondBr { then_blk, else_blk, .. } if then_blk == test && else_blk == last
+    ));
+    assert!(matches!(
+        kinds(last)[..],
+        [InstKind::GlobalRef(_), InstKind::ICmp(..)]
+    ));
+    assert!(matches!(
+        f.blocks[last.0 as usize].term,
+        Terminator::CondBr { then_blk, else_blk, .. } if then_blk == after && else_blk == miss
+    ));
+    assert_eq!(f.blocks[test.0 as usize].insts.len(), 2);
+    assert!(matches!(
+        &f.blocks[miss.0 as usize].insts[0].kind,
+        InstKind::Call(c, _) if c.fid() == BY_HEADER_FN
+    ));
+}

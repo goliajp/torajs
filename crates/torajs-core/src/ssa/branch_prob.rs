@@ -16,9 +16,11 @@
 //!    bit tests and the array element-kind test guarding a runtime slow
 //!    path. When neither arm calls, an arm that only tests again in
 //!    front of a call is the cold one: the `any[]` read's dense test,
-//!    whose other arm tries the slot-hole cell before the call. Object
-//!    fields start past the 32-byte header, so a user's
-//!    `(o.flags & 4) !== 0` never reads as one; nor does a load of a
+//!    whose other arm tries the slot-hole cell before the call. A test
+//!    of the type tag alone is not read this way: the arm that tests
+//!    again narrows the kind (a struct, then which class) and is the
+//!    common one. Object fields start past the 32-byte header, so a
+//!    user's `(o.flags & 4) !== 0` never reads as one; nor does a load of a
 //!    typed stack slot (`alloca`), which also sits at offset 0.
 //! 4. **Length guard** — the out-of-bounds arm of an unsigned compare
 //!    against the array length word (`bounds`).
@@ -143,7 +145,7 @@ pub fn cold_arms(func: &Function) -> Vec<(BlockId, BlockId, f64)> {
         } else if cond.is_some_and(|c| is_flag_guard(c, &defs)) && one_calls() {
             Some((calling_arm(), P_SLOW_PATH))
         } else if let Some(g) = cond
-            .filter(|c| is_flag_guard(c, &defs))
+            .filter(|c| is_flag_guard(c, &defs) && !is_kind_test(c, &defs))
             .and_then(|_| arms.guard_arm(t, e))
         {
             Some((g, P_SLOW_PATH))
@@ -279,6 +281,9 @@ fn is_throw_probe(cond: &InstKind, defs: &Defs) -> bool {
 /// Bytes of the refcount-and-flags word at the head of every heap cell.
 const FLAGS_WORD_BYTES: u64 = 8;
 
+/// The type tag's bits in the refcount-and-flags word.
+const TYPE_TAG_BITS: u64 = 0xFFFF << (8 * std::mem::offset_of!(torajs_abi::HeapHeader, type_tag));
+
 /// A constant: an immediate, or the value `iconst_hoist` minted for one.
 fn is_const(op: &Operand, defs: &Defs) -> bool {
     matches!(op, Operand::ConstI64(_))
@@ -315,6 +320,29 @@ fn is_flag_guard(cond: &InstKind, defs: &Defs) -> bool {
     // a typed slot mem2reg left in place also loads at offset 0; an
     // `alloca_bytes` may be a stack-promoted cell with a real header
     *off < FLAGS_WORD_BYTES && !matches!(value_def(p, defs), Some(InstKind::Alloca(_)))
+}
+
+/// A header test whose mask is the type tag alone: it asks what kind
+/// of cell this is, and a kind is no slow-path bit.
+fn is_kind_test(cond: &InstKind, defs: &Defs) -> bool {
+    let InstKind::ICmp(_, masked, _) = cond else {
+        return false;
+    };
+    let Some(InstKind::BinOp(BinOp::And, word, mask)) = value_def(masked, defs) else {
+        return false;
+    };
+    let mask = match mask {
+        Operand::ConstI64(m) => *m as u64,
+        Operand::ConstI32(m) => u64::from(*m as u32),
+        _ => return false,
+    };
+    let Some(InstKind::Load(_, _, off)) = value_def(word, defs) else {
+        return false;
+    };
+    // a wider mask (the 64-bit read at +4 that also tests the class
+    // tag) must not lose its high bits to the shift
+    let s = 8 * *off;
+    *off < FLAGS_WORD_BYTES && (mask << s) >> s == mask && mask << s == TYPE_TAG_BITS
 }
 
 /// A compare of `ptrtoint v`, or of its tag bits, with a constant; or
@@ -496,6 +524,82 @@ mod tests {
             vec![(BlockId(0), BlockId(2), P_SLOW_PATH)]
         );
         assert_eq!(cold_arms(&f(vec![])), vec![]);
+    }
+
+    /// A drop's test of the type tag: neither arm calls, the struct arm
+    /// tests the class tag before falling through and is the common one.
+    #[test]
+    fn a_kind_test_arm_that_tests_again_before_a_call_predicts_nothing() {
+        let test = |mask: i32, pred, k: i32| {
+            vec![
+                inst(1, InstKind::Load(Type::I32, v(0), 4)),
+                inst(
+                    2,
+                    InstKind::BinOp(BinOp::And, v(1), Operand::ConstI32(mask)),
+                ),
+                inst(3, InstKind::ICmp(pred, v(2), Operand::ConstI32(k))),
+            ]
+        };
+        let f = |head: Vec<Inst>| {
+            func(vec![
+                block(0, head, cond_br(3, 1, 2)),
+                block(
+                    1,
+                    vec![
+                        inst(4, InstKind::Load(Type::I32, v(0), 8)),
+                        inst(5, InstKind::ICmp(IPred::Eq, v(4), Operand::ConstI32(38))),
+                    ],
+                    cond_br(5, 3, 5),
+                ),
+                block(
+                    2,
+                    vec![
+                        inst(
+                            6,
+                            InstKind::GlobalRef(GlobalTarget::Runtime(RuntimeStatic::UndefCell)),
+                        ),
+                        inst(7, InstKind::ICmp(IPred::Eq, v(0), v(6))),
+                    ],
+                    cond_br(7, 4, 5),
+                ),
+                block(3, vec![], Terminator::Ret(None)),
+                block(4, vec![call()], Terminator::Ret(None)),
+                block(5, vec![call()], Terminator::Ret(None)),
+            ])
+        };
+        assert_eq!(cold_arms(&f(test(0xFFFF, IPred::Eq, 1))), vec![]);
+        assert_eq!(
+            cold_arms(&f(test(-2146435072, IPred::Ne, 0))),
+            vec![(BlockId(0), BlockId(1), P_SLOW_PATH)]
+        );
+        let type_and_class = vec![
+            inst(1, InstKind::Load(Type::I64, v(0), 4)),
+            inst(
+                2,
+                InstKind::BinOp(
+                    BinOp::And,
+                    v(1),
+                    Operand::ConstI64(0xFFFF_FFFF_0000_FFFF_u64 as i64),
+                ),
+            ),
+            inst(
+                3,
+                InstKind::ICmp(IPred::Eq, v(2), Operand::ConstI64(0x2A_0000_0001)),
+            ),
+        ];
+        assert_eq!(
+            cold_arms(&f(type_and_class)),
+            vec![(BlockId(0), BlockId(1), P_SLOW_PATH)]
+        );
+        let one_calls = func(vec![
+            block(0, test(0xFFFF, IPred::Eq, 1), cond_br(3, 1, 2)),
+            block(1, vec![], Terminator::Ret(None)),
+            block(2, vec![call()], Terminator::Ret(None)),
+        ]);
+        assert_eq!(
+            cold_arms(&one_calls),
+            vec![(BlockId(0), BlockId(2), P_SLOW_PATH)]
+        );
     }
 
     /// The null test of a builtin prototype slot: the minted arm is
