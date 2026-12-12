@@ -1,0 +1,14 @@
+object 1 true 1 true
+true true null
+boolean 1 true 1 true
+true true true
+number 1 true 1 true
+true true 1
+string 1 true 1 true
+true true s
+bigint 1 true 1 true
+true true 1
+symbol 1 true 1 true
+true true Symbol(q)
+true p true
+true true

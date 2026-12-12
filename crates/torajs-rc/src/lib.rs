@@ -126,6 +126,7 @@ pub mod any_method_meta;
 pub mod any_method_regexp;
 pub use torajs_abi::{arr_kind, color, flags};
 pub mod collection_kind;
+pub mod ns_own_key;
 pub mod ns_static;
 pub mod ns_static_judge;
 pub mod null_guard;

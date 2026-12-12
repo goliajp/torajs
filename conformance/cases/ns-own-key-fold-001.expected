@@ -1,0 +1,21 @@
+Map true,true,true,true,false,false same
+Set true,true,true,false same
+Object true,true,true,true,true,false,true same
+Array true,true,true,false,true same
+Date true,true,true,true,true,true,false same
+Promise true,true,true,true,false,true same
+Symbol true,true,true,true,true,false same
+RegExp true,true,true,true,false same
+Error true,true,true,true,false same
+Function true,true,true,false same
+Number true,true,true,true,true,false same
+String true,true,true,false same
+Boolean true,false same
+BigInt true,true,false same
+Math true,true,true,true,false,false same
+JSON true,true,true,true,false same
+Reflect true,true,true,true,false same
+console true,true,true,true,true,false same
+Promise.allKeyed agrees same
+false false false
+true true

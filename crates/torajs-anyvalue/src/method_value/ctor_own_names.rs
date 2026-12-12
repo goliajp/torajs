@@ -91,3 +91,42 @@ pub unsafe extern "C" fn __torajs_builtin_ctor_own_names(
     });
     n
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use torajs_rc::ns_own_key::{NUMBER_DATA_CONSTANTS, WELL_KNOWN_SYMBOL_NAMES, builtin_own_key};
+    use torajs_rc::ns_static::NS_STATIC_TABLE;
+
+    /// What the runtime answers as own names of one constructor:
+    /// the enumeration, plus the two every function carries.
+    fn enumerated(tag: i64) -> Vec<String> {
+        let mut names = vec!["length".to_string(), "name".to_string()];
+        for_each_own_name(tag, |cell| {
+            let name = unsafe { super::super::ns_static_ctor::key_utf8(cell as *const c_void) };
+            names.push(name.expect("a utf-8 key cell").to_string());
+        });
+        names
+    }
+
+    /// The compiler's predicate and the runtime's enumeration name
+    /// the same keys on every constructor a fold is made for.
+    #[test]
+    fn ctor_own_key_matches_the_enumeration() {
+        for tag in 0..=13i64 {
+            let ns = super::super::ns_static_ctor::ctor_ns_name(tag);
+            let rt = enumerated(tag);
+            let candidates = (NS_STATIC_TABLE.iter().map(|r| r.name))
+                .chain(NUMBER_DATA_CONSTANTS)
+                .chain(WELL_KNOWN_SYMBOL_NAMES)
+                .chain(["prototype", "length", "name", "BYTES_PER_ELEMENT", "nope"]);
+            for cand in candidates {
+                let listed = rt.iter().any(|n| n == cand);
+                assert_eq!(builtin_own_key(ns, cand), listed, "{ns}.{cand}");
+            }
+            for n in &rt {
+                assert!(builtin_own_key(ns, n), "{ns}.{n}");
+            }
+        }
+    }
+}

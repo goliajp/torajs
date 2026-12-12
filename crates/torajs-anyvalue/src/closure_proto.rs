@@ -60,6 +60,9 @@ unsafe extern "C" {
     /// torajs-dynobj — entry probes (tag 5 = absent).
     fn __torajs_dynobj_get_tag(obj: *const c_void, key: *const c_void) -> u64;
     fn __torajs_dynobj_get_value(obj: *const c_void, key: *const c_void) -> u64;
+    /// torajs-dynobj — 1 when the table has an entry for `key`,
+    /// whatever its value.
+    fn __torajs_dynobj_has(obj: *const c_void, key: *const c_void) -> i32;
     /// torajs-throw — record a pending catchable TypeError.
     fn __torajs_throw_type_error(msg: *const core::ffi::c_char);
     /// torajs-throw — peek the pending tag (does NOT clear `active`;
@@ -144,6 +147,8 @@ unsafe fn has_fn_proto_flag(ptr: *const c_void) -> bool {
 /// just-minted twin and repeated `Reflect.construct(C)` products
 /// diverged. The probe makes the mint once-per-cell wherever the
 /// call comes from; the member-get pre-probes stay as fast paths.
+/// An entry holding `undefined` answers `(5, 0)`, which callers
+/// treat as a non-object.
 pub(crate) unsafe fn fn_prototype_pair(ptr: *mut c_void) -> Option<(u64, u64)> {
     if !unsafe { has_fn_proto_flag(ptr) } {
         // A builtin constructor reached as a VALUE (`const O: any =
@@ -169,6 +174,12 @@ pub(crate) unsafe fn fn_prototype_pair(ptr: *mut c_void) -> Option<(u64, u64)> {
             let tag = __torajs_dynobj_get_tag(props, key);
             if tag != 5 {
                 return Some((tag, __torajs_dynobj_get_value(props, key)));
+            }
+            // Tag 5 is also what an entry holding `undefined` answers.
+            // `f.prototype = undefined` is such an entry: the function
+            // owns the key, so nothing is minted over it.
+            if __torajs_dynobj_has(props, key) != 0 {
+                return Some((tag, 0));
             }
         }
         // Fresh prototype object with the `constructor` back-ref.

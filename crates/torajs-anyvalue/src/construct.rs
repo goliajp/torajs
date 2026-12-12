@@ -446,14 +446,24 @@ unsafe fn construct_plain_fn(
     new_target: AnyValue,
 ) -> AnyValue {
     unsafe {
-        let Some((_ptag, pval)) = crate::closure_proto::fn_prototype_pair(cell) else {
+        let Some((ptag, pval)) = crate::closure_proto::fn_prototype_pair(cell) else {
             // Unreachable behind the is_constructor gate, but a loud
             // answer beats UB if the gate ever drifts.
             __torajs_throw_type_error(c"value is not a constructor".as_ptr());
             return VALUE_UNDEFINED;
         };
         let this_obj = __torajs_dynobj_alloc();
-        __torajs_object_create_link_proto(this_obj, __torajs_anyv_box_pointer(pval as *mut c_void));
+        // §10.1.14 GetPrototypeFromConstructor step 4 — a `prototype`
+        // that is not an Object leaves the instance on
+        // %Object.prototype%, which a fresh dynobj already inherits
+        // from. The tag is read first: only a heap payload is a
+        // pointer, and a string, a symbol and a bigint are cells too.
+        let proto = __torajs_anyv_box_pointer(pval as *mut c_void);
+        if ptag == torajs_abi::AnySlotTag::Heap as u64
+            && crate::construct_has_instance::is_heap_object(proto)
+        {
+            __torajs_object_create_link_proto(this_obj, proto);
+        }
         let this_av = __torajs_anyv_box_pointer(this_obj);
         let entry = crate::method_call_closure_dispatch::boxed_entry_of(cell as *const u8);
         let ctor_face = crate::construct_new_target::ctor_face_entry(entry);
