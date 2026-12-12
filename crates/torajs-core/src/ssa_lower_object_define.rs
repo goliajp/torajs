@@ -16,10 +16,8 @@
 //! - [`try_lower_define_properties`] — `Object.defineProperties(obj,
 //!   { k1: d1, ... })` (RFC C2): when `props` is a compile-time
 //!   `ObjectLit` and `obj` is an Ident, unfold to one `emit_define_one`
-//!   per field. Nested descriptors stored inside an `any` object aren't
-//!   readable as dynobjs (their fields don't round-trip through dynamic
-//!   member access), so a runtime `props` variable can't be walked —
-//!   that shape falls through to the prior no-op.
+//!   per field; a runtime `props` walks in the kernel for every object
+//!   receiver.
 
 mod field_define;
 mod literal;
