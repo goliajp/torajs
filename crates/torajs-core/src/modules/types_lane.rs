@@ -216,6 +216,7 @@ pub(super) fn inject_ambient_classes(ast: &mut Ast, st: &mut ResolveState) {
                 .insert(orig.clone(), name.clone());
         }
     }
+    crate::ast::class_computed_owner::retire_shapes(ast, &front);
     ast.stmts.splice(0..0, front);
 }
 

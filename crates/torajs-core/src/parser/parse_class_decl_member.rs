@@ -291,7 +291,8 @@ impl<'a> Parser<'a> {
                 // desugar_classes emits the ToPropertyKey +
                 // define patch at the class-decl position.
                 let key_expr = self.parse_assign()?;
-                let sentinel = format!("__ccm_{}__", self.ast.class_computed_keys.len());
+                let sentinel = format!("__ccm_{}__", self.ast.next_computed_key);
+                self.ast.next_computed_key += 1;
                 self.ast
                     .class_computed_keys
                     .insert((name.to_string(), sentinel.clone()), key_expr);
