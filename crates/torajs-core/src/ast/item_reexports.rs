@@ -35,6 +35,7 @@ pub use super::delete_arr_widen::widen_deleted_array_bindings;
 pub use super::delete_bare_name::triage_delete_bare_names;
 pub(crate) use super::desugar_with::{WITH_OBJ_FN, WITH_OBJ_PREFIX};
 pub use super::desugar_with::{WithReject, desugar_with};
+pub(crate) use super::early_label_errors::lib_label_errors;
 pub use super::early_label_errors::{early_label_errors, early_label_errors_in};
 pub use super::enum_fold::{ENUM_CONST_ANN, ENUM_MERGE_ANN, ENUM_OBJECT_ANN, desugar_enums};
 pub use super::escape_analyze::escape_analyze_array_literals;

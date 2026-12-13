@@ -15,6 +15,8 @@
 use crate::ast::{Ast, Expr, ExprId, Stmt};
 use std::collections::{HashMap, HashSet};
 
+use super::class_scope::{RenameScope, SiteKind};
+
 /// Does any OTHER statement of the lib — or any arrow value in the
 /// lib's arena slice — rebind `name`? True means the blind arena
 /// rewrite is unsound for this spelling.
@@ -69,19 +71,27 @@ pub(super) fn rewrite_lib_refs(
     lib_expr_offset: usize,
     mangles: &HashMap<String, String>,
 ) {
-    for e in ast.exprs[lib_expr_offset..].iter_mut() {
-        match e {
-            Expr::Ident(n) => {
-                if let Some(m) = mangles.get(n) {
-                    *n = m.clone();
-                }
-            }
-            Expr::New { class_name, .. } => {
-                if let Some(m) = mangles.get(class_name) {
-                    *class_name = m.clone();
-                }
-            }
-            _ => {}
+    rewrite_lib_refs_with_scope(&RenameScope::default(), ast, lib_expr_offset, mangles);
+}
+
+pub(super) fn rewrite_lib_refs_with_scope(
+    class_scope: &RenameScope,
+    ast: &mut Ast,
+    lib_expr_offset: usize,
+    mangles: &HashMap<String, String>,
+) {
+    for (position, expr) in ast.exprs.iter_mut().enumerate().skip(lib_expr_offset) {
+        let name = match expr {
+            Expr::Ident(name)
+            | Expr::New {
+                class_name: name, ..
+            } => name,
+            _ => continue,
+        };
+        if let Some(mangled) = mangles.get(name)
+            && !class_scope.keeps_local(ExprId(position as u32), SiteKind::Reference)
+        {
+            *name = mangled.clone();
         }
     }
 }

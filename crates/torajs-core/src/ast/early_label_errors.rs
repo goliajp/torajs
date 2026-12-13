@@ -64,8 +64,32 @@ pub fn early_label_errors(ast: &Ast) -> Option<String> {
 /// lib's `break;` is that module's SyntaxError at link time rather
 /// than a whole-program parse error after the splice.
 pub fn early_label_errors_in(stmts: &[Stmt], exprs: &[Expr]) -> Option<String> {
+    check_labels(stmts, exprs, None)
+}
+
+pub(crate) fn lib_label_errors(
+    stmts: &[Stmt],
+    exprs: &[Expr],
+    first_shadowing_class: &mut Option<u32>,
+    non_class_body: &mut bool,
+) -> Option<String> {
+    check_labels(stmts, exprs, Some((first_shadowing_class, non_class_body)))
+}
+
+fn check_labels(
+    stmts: &[Stmt],
+    exprs: &[Expr],
+    mut lib: Option<(&mut Option<u32>, &mut bool)>,
+) -> Option<String> {
     let mut err = None;
-    walk_block(stmts, &mut Vec::new(), Enclosing::default(), &mut err);
+    let mut labels = Vec::new();
+    for stmt in stmts {
+        let first = lib.as_mut().map(|(first, blocked)| {
+            **blocked |= !matches!(stmt, Stmt::ClassDecl { .. } | Stmt::Expr(_));
+            &mut **first
+        });
+        walk_stmt(stmt, &mut labels, Enclosing::default(), &mut err, first);
+    }
     // Every function body, wherever it sits: the label set resets at
     // the boundary, so the context it is reached through is irrelevant.
     for e in exprs {
@@ -107,6 +131,16 @@ fn in_loop(enc: Enclosing) -> Enclosing {
 }
 
 fn walk(s: &Stmt, labels: &mut Vec<LabelFrame>, enc: Enclosing, err: &mut Option<String>) {
+    walk_stmt(s, labels, enc, err, None);
+}
+
+fn walk_stmt(
+    s: &Stmt,
+    labels: &mut Vec<LabelFrame>,
+    enc: Enclosing,
+    err: &mut Option<String>,
+    mut first_shadowing_class: Option<&mut Option<u32>>,
+) {
     if err.is_some() {
         return;
     }
@@ -196,12 +230,24 @@ fn walk(s: &Stmt, labels: &mut Vec<LabelFrame>, enc: Enclosing, err: &mut Option
         // starts from nothing.
         Stmt::FnDecl { body, .. } => walk_block(body, &mut Vec::new(), Enclosing::default(), err),
         Stmt::ClassDecl {
+            name,
+            decl_id,
             methods,
             static_methods,
             ..
         } => {
             for m in methods.iter().chain(static_methods) {
-                walk_block(&m.body, &mut Vec::new(), Enclosing::default(), err);
+                let mut labels = Vec::new();
+                for stmt in &m.body {
+                    if let Some(first) = first_shadowing_class.as_deref_mut()
+                        && let Stmt::ClassDecl { name: local, .. } = stmt
+                        && local == name
+                        && first.is_none()
+                    {
+                        *first = Some(*decl_id);
+                    }
+                    walk(stmt, &mut labels, Enclosing::default(), err);
+                }
             }
         }
         Stmt::ExportDecl { inner, .. } => {

@@ -7,6 +7,7 @@
 //! restore / gated-COPY rules (ownership mechanisms 1-3, parent
 //! module doc).
 
+use super::super::class_scope::{RenameScope, SiteKind};
 use super::swap_prefix;
 use crate::ast::{Ast, PropKey, Stmt};
 use std::collections::{HashMap, HashSet};
@@ -38,6 +39,9 @@ pub(in crate::modules) fn snapshot_class_tables(ast: &Ast) -> ClassTableSnapshot
 /// module) has the empty delta.
 #[derive(Default)]
 pub(in crate::modules) struct LibTableDelta {
+    pub(in crate::modules) first_shadowing_class: Option<u32>,
+    pub(in crate::modules) non_class_body: bool,
+    pub(in crate::modules) closed_class_request: bool,
     explicit_new: HashSet<String>,
     synth_new: HashSet<String>,
     parent_args_new: HashSet<String>,
@@ -50,6 +54,9 @@ pub(in crate::modules) struct LibTableDelta {
 
 pub(in crate::modules) fn diff_class_tables(ast: &Ast, snap: &ClassTableSnapshot) -> LibTableDelta {
     LibTableDelta {
+        first_shadowing_class: None,
+        non_class_body: false,
+        closed_class_request: false,
         explicit_new: ast
             .explicit_ctor_classes
             .difference(&snap.explicit)
@@ -96,9 +103,18 @@ pub(in crate::modules) fn diff_class_tables(ast: &Ast, snap: &ClassTableSnapshot
 
 /// Tables whose rows carry an ExprId — ownership is exact by arena
 /// offset, no delta needed.
-pub(super) fn migrate_exprid_tables(ast: &mut Ast, lib_expr_offset: usize, old: &str, new: &str) {
+pub(super) fn migrate_exprid_tables(
+    class_scope: &RenameScope,
+    ast: &mut Ast,
+    lib_expr_offset: usize,
+    old: &str,
+    new: &str,
+) {
     for (eid, cls) in ast.static_this_sites.iter_mut() {
-        if (eid.0 as usize) >= lib_expr_offset && cls == old {
+        if (eid.0 as usize) >= lib_expr_offset
+            && cls == old
+            && !class_scope.keeps_local(*eid, SiteKind::StaticReceiver)
+        {
             *cls = new.to_string();
         }
     }

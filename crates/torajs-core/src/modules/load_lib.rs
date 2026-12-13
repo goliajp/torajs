@@ -259,7 +259,12 @@ pub(super) fn load_lib_section(
     // §14.8.1 / §14.9.1 — this module's own `break` / `continue`
     // early errors, judged here rather than on the spliced program
     // (where they would read as the entry's parse error).
-    if let Some(msg) = ast::early_label_errors_in(&lib_section, &ast.exprs[lib_expr_offset..]) {
+    if let Some(msg) = ast::lib_label_errors(
+        &lib_section,
+        &ast.exprs[lib_expr_offset..],
+        &mut table_delta.first_shadowing_class,
+        &mut table_delta.non_class_body,
+    ) {
         return Err(format!(
             "module resolution failure (SyntaxError): import {} parse: {msg}",
             target_path.display()
