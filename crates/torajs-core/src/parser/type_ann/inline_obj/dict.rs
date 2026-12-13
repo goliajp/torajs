@@ -37,6 +37,8 @@ impl Parser<'_> {
             name,
             type_params,
             fields: alias_fields(ann),
+            interface: false,
+            optional: None,
         })
     }
 

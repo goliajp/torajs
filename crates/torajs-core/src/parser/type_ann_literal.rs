@@ -65,7 +65,13 @@ impl Parser<'_> {
         let parsed = parse(self);
         self.keep_literals = was;
         let mut stmt = parsed?;
-        if let Stmt::TypeDecl { name, fields, .. } = &mut stmt {
+        if let Stmt::TypeDecl {
+            name,
+            fields,
+            optional,
+            ..
+        } = &mut stmt
+        {
             let widened: Vec<(PropKey, String)> = fields
                 .iter()
                 .map(|(k, t)| (k.clone(), widen_literal_types(t)))
@@ -80,6 +86,9 @@ impl Parser<'_> {
                 None => {
                     record.insert(name.clone(), wrote_literal.then_some(precise));
                 }
+            }
+            if optional.is_some() {
+                self.note_deferred_type_members();
             }
         }
         Ok(stmt)

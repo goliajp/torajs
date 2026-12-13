@@ -20,6 +20,7 @@ mod type_params;
 
 use super::*;
 use crate::ast::type_ann::alias::alias_fields;
+use std::sync::Arc;
 
 impl<'a> Parser<'a> {
     /// V3-18 wedge — `interface X { ... }` parsing. Per TS spec
@@ -75,7 +76,7 @@ impl<'a> Parser<'a> {
                 ));
             }
         }
-        self.parse_type_decl_fields(&name, &mut fields)?;
+        let members = self.parse_type_decl_fields(&name, &mut fields)?;
         match self.peek() {
             Token::RBrace => self.pos += 1,
             t => {
@@ -92,6 +93,8 @@ impl<'a> Parser<'a> {
             name,
             type_params,
             fields,
+            interface: true,
+            optional: members.map(Arc::new),
         })
     }
 
@@ -143,6 +146,8 @@ impl<'a> Parser<'a> {
                 name,
                 type_params,
                 fields: alias_fields(ann),
+                interface: false,
+                optional: None,
             });
         }
         match self.peek() {
@@ -155,7 +160,7 @@ impl<'a> Parser<'a> {
             }
         }
         let mut fields: Vec<(PropKey, String)> = Vec::new();
-        self.parse_type_decl_fields(&name, &mut fields)?;
+        let members = self.parse_type_decl_fields(&name, &mut fields)?;
         match self.peek() {
             Token::RBrace => self.pos += 1,
             t => {
@@ -172,6 +177,8 @@ impl<'a> Parser<'a> {
             name,
             type_params,
             fields,
+            interface: false,
+            optional: members.map(Arc::new),
         })
     }
 
@@ -182,21 +189,23 @@ impl<'a> Parser<'a> {
         &mut self,
         owner: &str,
         fields: &mut Vec<(PropKey, String)>,
-    ) -> Result<(), String> {
+    ) -> Result<Option<Vec<(PropKey, bool)>>, String> {
+        let mut members = None;
         while !matches!(self.peek(), Token::RBrace) {
-            fields.push(self.parse_type_decl_field(owner)?);
+            fields.push(self.parse_type_decl_field(owner, &mut members)?);
             if matches!(self.peek(), Token::Comma | Token::Semi) {
                 self.pos += 1;
             } else if !self.has_newline_before(self.pos) {
                 break;
             }
         }
-        Ok(())
+        Ok(members)
     }
 
-    pub(super) fn parse_type_decl_field(
+    fn parse_type_decl_field(
         &mut self,
         owner: &str,
+        members: &mut Option<Vec<(PropKey, bool)>>,
     ) -> Result<(PropKey, String), String> {
         // V3-18 wedge — `readonly` modifier on a type-body field
         // (`interface X { readonly id: number }`). TS-side only;
@@ -225,14 +234,13 @@ impl<'a> Parser<'a> {
         let optional = matches!(self.peek(), Token::Question);
         if optional {
             self.pos += 1;
-            let at = (owner.to_string(), name.clone());
-            self.ast.optional_members.all.insert(at);
         }
         // `m?(p: T): R` — an optional method is an optional member of
         // the method's fn type
         if optional && matches!(self.peek(), Token::LParen | Token::Lt) {
             let ann = self.with_fn_type_params(Self::parse_method_shape_ann)?;
             let ann = crate::ast::type_ann::nullish::optional_ann(ann, true);
+            self.record_type_decl_member(owner, &name, false, members);
             return Ok((name, ann));
         }
         match self.peek() {
@@ -246,11 +254,37 @@ impl<'a> Parser<'a> {
             }
         }
         let ty_raw = self.parse_type_ann()?;
-        if optional && !crate::ast::type_ann::nullish::is_nullish_marker(&ty_raw) {
-            let at = (owner.to_string(), name.clone());
-            self.ast.optional_members.plain.insert(at);
+        if optional {
+            let plain = !crate::ast::type_ann::nullish::is_nullish_marker(&ty_raw);
+            self.record_type_decl_member(owner, &name, plain, members);
         }
         let ty = crate::ast::type_ann::nullish::optional_ann(ty_raw, optional);
         Ok((name, ty))
+    }
+
+    fn record_type_decl_member(
+        &mut self,
+        owner: &str,
+        key: &PropKey,
+        plain: bool,
+        members: &mut Option<Vec<(PropKey, bool)>>,
+    ) {
+        if !self.ast.optional_members.defer_type_declarations
+            && (self.stmt_depth == 1 || self.enum_exported())
+        {
+            self.ast.optional_members.publish_member(owner, key, plain);
+        } else {
+            members
+                .get_or_insert_with(Vec::new)
+                .push((key.clone(), plain));
+        }
+    }
+
+    pub(super) fn note_deferred_type_members(&mut self) {
+        if self.ast.optional_members.defer_type_declarations
+            && (self.stmt_depth == 1 || self.enum_exported())
+        {
+            self.ast.optional_members.has_deferred_top_type = true;
+        }
     }
 }

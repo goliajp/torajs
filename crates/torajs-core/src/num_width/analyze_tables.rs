@@ -144,6 +144,7 @@ pub(super) fn collect_generic_decls(ast: &Ast) -> GenericStructDecls {
             name,
             type_params,
             fields,
+            ..
         } = stmt
             && !type_params.is_empty()
         {

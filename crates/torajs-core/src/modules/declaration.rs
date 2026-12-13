@@ -22,6 +22,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
+use crate::ast::optional_members::OptionalMembers;
 use crate::ast::{Ast, Stmt};
 use crate::{lexer, parser};
 
@@ -56,14 +57,14 @@ pub(super) fn faces_for(
     declaration: Option<Declaration<'_>>,
     closure_paths: &mut HashSet<PathBuf>,
     closure_files: &mut Vec<(PathBuf, Vec<u8>)>,
-) -> Faces {
+) -> (Faces, Option<usize>) {
     let Some(Declaration {
         file: dts,
         faces,
         read,
     }) = declaration
     else {
-        return Faces::new();
+        return (Faces::new(), None);
     };
     // a file read as absent still keys the build: a fix to it changes
     // what the program means
@@ -71,17 +72,22 @@ pub(super) fn faces_for(
         closure_files.push((dts.to_path_buf(), read.text.as_bytes().to_vec()));
     }
     let Ok(declared) = &read.declared else {
-        return Faces::new();
+        return (Faces::new(), None);
     };
     let faces = if faces {
         by_local(lib, declared.faces.clone())
     } else {
         Faces::new()
     };
-    if declared.types {
-        lib.extend(type_decls(ast, &read.text).into_iter().map(exported));
-    }
-    faces
+    let marked = if declared.types {
+        let start = lib.len();
+        let (types, marked) = type_decls(ast, &read.text);
+        lib.extend(types.into_iter().map(exported));
+        marked.then_some(start)
+    } else {
+        None
+    };
+    (faces, marked)
 }
 
 /// Every name a module landed a declaration under that the module's
@@ -126,14 +132,17 @@ fn parse_apart(text: &str) -> Result<(Ast, Vec<Stmt>), String> {
 
 /// The type declarations of the declaration file `text`, parsed into the
 /// program's arena (a type declaration keeps side tables there).
-fn type_decls(ast: &mut Ast, text: &str) -> Vec<Stmt> {
+fn type_decls(ast: &mut Ast, text: &str) -> (Vec<Stmt>, bool) {
     let dialect = parser::Dialect::Dts;
     let Ok(tokens) = lexer::tokenize_as(text, false, dialect) else {
-        return Vec::new();
+        return (Vec::new(), false);
     };
     let (expr_offset, types_at) = (ast.exprs.len(), ast.type_ann_spans.len());
-    let Ok(at) = parser::parse_into_as(text, &tokens, ast, dialect) else {
-        return Vec::new();
+    let (parsed, marked) = OptionalMembers::defer_types(ast, |ast| {
+        parser::parse_into_as(text, &tokens, ast, dialect)
+    });
+    let Ok(at) = parsed else {
+        return (Vec::new(), false);
     };
     // spans index the program's source text, not this file's
     ast.expr_spans[expr_offset..].fill(lexer::Span { start: 0, end: 0 });
@@ -147,7 +156,7 @@ fn type_decls(ast: &mut Ast, text: &str) -> Vec<Stmt> {
             s => push_types(s, &mut out),
         }
     }
-    out
+    (out, marked)
 }
 
 fn push_types(s: Stmt, out: &mut Vec<Stmt>) {

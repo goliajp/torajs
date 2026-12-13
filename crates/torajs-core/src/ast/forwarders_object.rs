@@ -153,6 +153,7 @@ fn snapshot_type_field_anns(
             name,
             type_params,
             fields,
+            ..
         } = s
         {
             struct_field_anns.insert(name.clone(), fields.iter().cloned().collect());

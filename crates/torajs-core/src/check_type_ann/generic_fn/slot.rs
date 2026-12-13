@@ -105,6 +105,7 @@ fn generic_fn_ann<'a>(ast: &'a Ast, ann: &'a str) -> Option<&'a str> {
             name,
             type_params,
             fields,
+            ..
         } if name == ann && type_params.is_empty() => {
             alias::alias_target(fields).filter(|a| mentions(a))
         }

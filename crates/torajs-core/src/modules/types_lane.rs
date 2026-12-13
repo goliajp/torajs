@@ -14,11 +14,14 @@ use crate::ast::type_ann::alias::alias_fields;
 use crate::ast::type_ann::array;
 use crate::ast::{Ast, Stmt};
 
+use super::deconflict::LibTableDelta;
 use super::export_faces::collect_bare_exports;
 use super::inject_export::rename_decl;
 use super::resolve_path;
 use super::resolve_state::ResolveState;
 use super::work_item::WorkItem;
+
+pub(super) mod optional;
 
 /// The ledger entry of an injected type declaration — apart from the
 /// value names the ledger also holds, since TypeScript lets a type and
@@ -55,11 +58,13 @@ pub(super) fn walk_types(
     {
         return Ok(());
     }
-    let (lib_section, _, target_dir, _) = st.load_section(ast, path, base_dir)?;
+    let (lib_section, _, target_dir, LibTableDelta { types: origins, .. }) =
+        st.load_section(ast, path, base_dir)?;
     let (bare, other_faces) = collect_bare_exports(&lib_section, &HashSet::new(), false);
     let mut out = st.injections_by_path.remove(path).unwrap_or_default();
     let ledger = st.injected_names.entry(path.to_path_buf()).or_default();
-    for s in lib_section {
+    let mut marked = false;
+    for (index, s) in lib_section.into_iter().enumerate() {
         let (decl, exported) = match s {
             Stmt::ImportDecl { ref source, .. } => {
                 note_type_aliases(&mut st.type_aliases, &target_dir, &s, conditions);
@@ -104,13 +109,18 @@ pub(super) fn walk_types(
         // every face of the one declaration: a type carries no
         // identity, so each lands as its own copy
         let others = other_faces.get(&face).cloned().unwrap_or_default();
+        let origin = origins.as_deref().and_then(|types| types.at(index));
         for face in std::iter::once(face).chain(others) {
             if ledger.insert(type_key(&face)) {
                 let mut decl = decl.clone();
                 rename_decl(&mut decl, face);
+                marked |= optional::carry(origin, &mut decl);
                 out.push(decl);
             }
         }
+    }
+    if marked {
+        optional::note_path(&mut st.optional_types, path);
     }
     st.graph.record(path.to_path_buf(), Vec::new(), Vec::new());
     st.injections_by_path.insert(path.to_path_buf(), out);
@@ -282,5 +292,7 @@ pub(super) fn alias_decl(alias: &str, target_name: &str, params: Vec<String>) ->
         name: alias.to_string(),
         type_params: params,
         fields: alias_fields(target),
+        interface: false,
+        optional: None,
     }
 }

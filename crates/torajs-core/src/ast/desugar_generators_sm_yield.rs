@@ -163,6 +163,7 @@ fn spelled_in_other_order(ast: &Ast, ty: &str, val: ExprId) -> bool {
             name,
             type_params,
             fields,
+            ..
         } if name == ty && type_params.is_empty() => Some(fields),
         _ => None,
     }) else {

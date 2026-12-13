@@ -6,6 +6,7 @@ use crate::ast::{Ast, Stmt};
 use crate::{lexer, parser};
 use std::path::{Path, PathBuf};
 
+use super::types_lane::optional::{self, Origins};
 use super::{dyn_import, resolve_state, static_resolution};
 
 /// Every file a walk visited, with its bytes.
@@ -50,6 +51,7 @@ pub(super) fn assemble(
     super::declaration::asked::forget();
     declare_late(ast, &mut st)?;
     st.declarations.retract_types(&mut st.injections_by_path);
+    let optional_types = optional::retained(st.optional_types.take(), &mut st.injections_by_path);
     super::types_lane::inject_ambient_classes(ast, &mut st);
     super::module_scope::mark_foreign_reads(ast, &st, entry_seed);
     // §16.2.1.5/.6 post-BFS judgment + final assembly + dead-copy
@@ -70,6 +72,7 @@ pub(super) fn assemble(
         &st.entry_self_bindings,
         &st.defer,
     )?;
+    optional::publish(&mut ast.optional_members, optional_types);
     // after the splice: a poisoned candidate's placeholder binding is
     // minted for the aliases that share its object (`ns.shared`)
     st.repeat_aliases.append(&mut st.ns.shared);
@@ -147,7 +150,7 @@ fn declare_late(ast: &mut Ast, st: &mut resolve_state::ResolveState) -> Result<(
     late.sort();
     for path in late {
         let mut lib = module_statements(&path)?;
-        let faces = super::declaration::faces_for(
+        let (faces, declaration_marked) = super::declaration::faces_for(
             ast,
             &mut lib,
             st.declarations.file(&path),
@@ -157,19 +160,31 @@ fn declare_late(ast: &mut Ast, st: &mut resolve_state::ResolveState) -> Result<(
         if !faces.is_empty() {
             st.declared_faces.insert(path.clone(), faces);
         }
+        let mut origins = None;
+        if let Some(start) = declaration_marked {
+            Origins::collect(&mut origins, start, &mut lib[start..]);
+        }
+        let marked_path = origins.as_ref().map(|_| path.clone());
         let claimed = st.injected_names.entry(path.clone()).or_default();
         let out = st.injections_by_path.entry(path).or_default();
         // a JavaScript module declares no type itself: each one here
         // is its declaration file's
-        for s in lib {
+        let mut marked = false;
+        for (index, s) in lib.into_iter().enumerate() {
             if let Stmt::ExportDecl {
-                inner: Some(inner), ..
+                inner: Some(mut inner),
+                ..
             } = s
                 && let Stmt::TypeDecl { name, .. } = &*inner
                 && claimed.insert(super::types_lane::type_key(name))
             {
+                let origin = origins.as_deref().and_then(|types| types.at(index));
+                marked |= optional::carry(origin, inner.as_mut());
                 out.push(*inner);
             }
+        }
+        if marked && let Some(path) = marked_path {
+            optional::note_path(&mut st.optional_types, path);
         }
     }
     Ok(())

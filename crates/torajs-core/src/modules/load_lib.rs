@@ -2,6 +2,7 @@
 //! roots, [`pop::pop_next`] picks the request to walk, [`load_lib_section`]
 //! reads and parses the module it names into the shared arena.
 
+use crate::ast::optional_members::OptionalMembers;
 use crate::ast::{self, Ast, Stmt};
 use crate::lexer;
 use crate::parser;
@@ -10,6 +11,7 @@ use std::path::{Path, PathBuf};
 
 use super::graph::ModuleGraph;
 use super::resolve_state::ResolveState;
+use super::types_lane::optional::Origins;
 use super::{WorkItem, deconflict};
 
 mod pop;
@@ -200,7 +202,8 @@ pub(super) fn load_lib_section(
     // lib's pragmas are its own
     let entry_jsx_at = ast.jsx_at.take();
     let entry_pragmas = std::mem::take(&mut ast.jsx_pragmas);
-    let parsed = text.parse(ast, &tokens, dialect);
+    let (parsed, marked) =
+        OptionalMembers::defer_types(ast, |ast| text.parse(ast, &tokens, dialect));
     let lib_offset = text.finish(ast, lib_expr_offset, parsed).map_err(|e| {
         format!(
             "module resolution failure (SyntaxError): import {} parse: {e}",
@@ -217,7 +220,7 @@ pub(super) fn load_lib_section(
     }
     ast.jsx_at = entry_jsx_at;
     ast.jsx_pragmas = entry_pragmas;
-    let table_delta = deconflict::diff_class_tables(ast, &table_snap);
+    let mut table_delta = deconflict::diff_class_tables(ast, &table_snap);
     // a built-in module has no file an edit could change
     if is_file && closure_paths.insert(target_path.to_path_buf()) {
         closure_files.push((target_path.to_path_buf(), src_text.into_bytes()));
@@ -271,13 +274,19 @@ pub(super) fn load_lib_section(
         ));
     }
     let mut lib_section = super::split_decls::split_module_declarations(ast, lib_section);
-    let faces = super::declaration::faces_for(
+    if marked {
+        Origins::collect(&mut table_delta.types, 0, &mut lib_section);
+    }
+    let (faces, declaration_marked) = super::declaration::faces_for(
         ast,
         &mut lib_section,
         declaration,
         closure_paths,
         closure_files,
     );
+    if let Some(start) = declaration_marked {
+        Origins::collect(&mut table_delta.types, start, &mut lib_section[start..]);
+    }
     if !faces.is_empty() {
         declared_faces.insert(target_path.to_path_buf(), faces);
     }

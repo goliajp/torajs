@@ -45,6 +45,7 @@ pub(in crate::modules) struct LibTableDelta {
     vis_new: HashSet<(String, PropKey)>,
     vis_changed: HashMap<(String, PropKey), crate::ast::Visibility>,
     readonly_new: HashSet<(String, PropKey)>,
+    pub(in crate::modules) types: Option<Box<crate::modules::types_lane::optional::Origins>>,
 }
 
 pub(in crate::modules) fn diff_class_tables(ast: &Ast, snap: &ClassTableSnapshot) -> LibTableDelta {
@@ -89,6 +90,7 @@ pub(in crate::modules) fn diff_class_tables(ast: &Ast, snap: &ClassTableSnapshot
             .difference(&snap.readonly)
             .cloned()
             .collect(),
+        types: None,
     }
 }
 

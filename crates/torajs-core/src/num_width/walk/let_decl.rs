@@ -129,6 +129,7 @@ impl Analysis<'_> {
                 name,
                 type_params,
                 fields,
+                ..
             } if name == ann && type_params.is_empty() => alias_target(fields).map(str::to_string),
             _ => None,
         })

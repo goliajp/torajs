@@ -19,6 +19,7 @@ pub(super) fn candidates(ast: &Ast) -> (Vec<Candidate<'_>>, Vec<(&str, String)>)
             name,
             type_params,
             fields,
+            ..
         } = s
             && type_params.is_empty()
             && matches!(ast.class_parents.get(name), Some(None))

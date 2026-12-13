@@ -11,6 +11,8 @@ use super::{
     repeat_request, resolve_state, seed_requests, tsconfig, types_lane, walk_lib_stmt,
 };
 
+type WalkResult = Result<Option<(assemble::Walked, bool, bool)>, String>;
+
 /// One whole resolution, `dyn_off` as `dyn_body::resolve` passes it;
 /// `sites` are the entry's `require` calls (`cjs::entry::scan`).
 pub(super) fn walk(
@@ -20,7 +22,7 @@ pub(super) fn walk(
     entry: Option<&Path>,
     conditions: &[&str],
     dyn_off: bool,
-) -> Result<Option<(assemble::Walked, bool, bool)>, String> {
+) -> WalkResult {
     tsconfig::reset();
     let mut st = resolve_state::ResolveState::new(ast, base_dir, entry, conditions, dyn_off);
     st.meta_keys = super::import_meta::entry_keys(ast, base_dir, entry)?;
@@ -72,7 +74,7 @@ pub(super) fn walk(
         };
 
         let from = (base_dir, entry, conditions);
-        let (mut lib_section, lib_expr_offset, target_dir, table_delta) =
+        let (mut lib_section, lib_expr_offset, target_dir, mut table_delta) =
             cjs::walk::load(&mut st, ast, &target_path, from)?;
 
         deconflict::mangle_colliding_import_bindings(
@@ -168,9 +170,15 @@ pub(super) fn walk(
         let work_mark = st.work.len();
         let inject_mark = injections.len();
         let landed = st.landed_by_path.entry(target_path.clone()).or_default();
-        for (s, orig) in lib_section.into_iter().zip(orig_names) {
+        let mut marked = false;
+        for (index, (mut s, orig)) in lib_section.into_iter().zip(orig_names).enumerate() {
             types_lane::note_type_aliases(&mut st.type_aliases, &target_dir, &s, conditions);
             let before = injections.len();
+            // only the original carries its members when a request adds alias wrappers
+            let restored = table_delta
+                .types
+                .as_deref_mut()
+                .is_some_and(|types| types.restore(index, &mut s));
             walk_lib_stmt(ast, &mut st.work, &target_dir, &mut injections, s, &mut req)?;
             if let Some(orig) = orig {
                 repeat_request::bind_repeat_decls(
@@ -181,6 +189,12 @@ pub(super) fn walk(
                     req.landings.aliases,
                 );
             }
+            if restored {
+                marked |= types_lane::optional::has_origin(&injections[before..]);
+            }
+        }
+        if marked {
+            types_lane::optional::note_path(&mut st.optional_types, target_path.as_path());
         }
 
         repeat_request::close_walk(
@@ -195,6 +209,16 @@ pub(super) fn walk(
             ns_star_feed,
         );
     }
+    finish_walk(ast, st, &entry_seed, &dyn_table, (entry, sites))
+}
+
+fn finish_walk(
+    ast: &mut Ast,
+    st: resolve_state::ResolveState,
+    entry_seed: &super::static_resolution::EntrySeed,
+    dyn_table: &super::dyn_import::DynTable,
+    (entry, sites): (Option<&Path>, &cjs::Sites),
+) -> WalkResult {
     let closed = ast.has_console_class_key()
         && !ast.sloppy_script_goal
         && entry.is_some_and(is_esm_name)
@@ -208,7 +232,7 @@ pub(super) fn walk(
         && st.closure_paths.iter().all(|p| is_esm_source(p))
         && st.graph.reachable(&entry_seed.static_roots) == st.closure_paths;
     record::settle(ast, &st.graph);
-    Ok(assemble::assemble(ast, st, &entry_seed, &dyn_table)?
+    Ok(assemble::assemble(ast, st, entry_seed, dyn_table)?
         .map(|(walked, wanted)| (walked, wanted, closed)))
 }
 

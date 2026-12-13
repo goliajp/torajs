@@ -92,6 +92,7 @@ impl Lookups {
                 name,
                 fields: fs,
                 type_params,
+                ..
             } => {
                 match alias_target(fs) {
                     Some(ann) => {

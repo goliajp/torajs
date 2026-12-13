@@ -131,6 +131,7 @@ pub(crate) fn decl_fields<'a>(
             name: n,
             type_params,
             fields,
+            ..
         } if n == name || (n == bare && !type_params.is_empty()) => {
             let plain = fields
                 .iter()
@@ -158,6 +159,7 @@ pub(crate) fn instance_fields(ast: &Ast, name: &str) -> Option<Vec<(crate::ast::
                 name: n,
                 type_params,
                 fields,
+                ..
             } if n == bare && type_params.len() == args.len() => Some((type_params, fields)),
             _ => None,
         });
@@ -254,6 +256,7 @@ fn field_ann(ast: &Ast, owner: &str, field: &str) -> Option<String> {
             name,
             type_params,
             fields,
+            ..
         } if name == owner && type_params.is_empty() => (fields.iter())
             .find(|(k, _)| *k == field)
             .map(|(_, a)| a.clone()),

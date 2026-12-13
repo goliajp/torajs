@@ -119,6 +119,8 @@ impl Parser<'_> {
             name: alias.clone(),
             type_params: Vec::new(),
             fields: alias_fields(enum_type(members).to_string()),
+            interface: false,
+            optional: None,
         };
         // An exported enum exports its type too: a named import of
         // the value injects the alias only through an export face.

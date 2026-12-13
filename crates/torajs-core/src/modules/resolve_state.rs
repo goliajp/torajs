@@ -62,6 +62,7 @@ pub(super) struct ResolveState {
     /// be walked more than once (a later request asking for a name the
     /// first visit did not want); the later visit appends.
     pub(super) injections_by_path: HashMap<PathBuf, Vec<Stmt>>,
+    pub(super) optional_types: Option<Box<super::types_lane::optional::PendingPaths>>,
     /// The namespace tables — see `ns_tables::NsTables`.
     pub(super) ns: ns_tables::NsTables,
     /// §16.2.1.6.3 ambiguity ledger — see `inject_export::Landings`.
@@ -160,6 +161,7 @@ impl ResolveState {
             repeat_aliases: Vec::new(),
             entry_self_bindings: HashSet::new(),
             injections_by_path: HashMap::new(),
+            optional_types: None,
             ns: ns_tables::NsTables::default(),
             landing_first: HashMap::new(),
             ambiguous_locals: HashSet::new(),

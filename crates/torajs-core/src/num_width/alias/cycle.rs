@@ -17,6 +17,7 @@ pub(super) fn cyclic_alias_names(ast: &Ast) -> HashSet<String> {
             name,
             type_params,
             fields,
+            ..
         } = stmt
         {
             if !type_params.is_empty() || alias_target(fields).is_some() {

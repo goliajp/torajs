@@ -101,6 +101,7 @@ fn types_of(scratch: &Ast, stmts: Vec<Stmt>) -> Types {
             name,
             type_params,
             fields,
+            ..
         } = d
         {
             let (shape, anns) = out.entry(name).or_default();

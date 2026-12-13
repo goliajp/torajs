@@ -40,6 +40,7 @@ fn alias_decl_target<'a>(ast: &'a Ast, name: &str) -> Option<&'a str> {
             name: n,
             type_params,
             fields,
+            ..
         } if n == name && type_params.is_empty() => alias::alias_target(fields),
         _ => None,
     })
