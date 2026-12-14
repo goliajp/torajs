@@ -38,7 +38,10 @@ use crate::ast::{Expr, ExprId, type_ann::kw};
 use crate::ssa::{InstKind, Operand, Type};
 use crate::ssa_lower::LowerCtx;
 
+mod bag_target;
 mod struct_sources;
+pub(crate) use bag_target::checks_as_bag_target;
+use bag_target::{bag_view, is_bag_target};
 use struct_sources::assign_struct_sources;
 
 pub(crate) fn try_lower(
@@ -68,10 +71,18 @@ pub(crate) fn try_lower(
     // the any lane: §20.1.2.1 [[Set]]s each source key, and a value
     // the layout slot cannot spell, or a key the layout lacks, goes
     // where the runtime's [[Set]] puts it
-    if matches!(target_ty, Type::Obj(_))
-        && matches!(ctx.ast.get_expr(args[0]), Expr::As { ty_ann, .. } if ty_ann == kw::ANY)
+    if (matches!(target_ty, Type::Obj(_)) || is_bag_target(&target_ty))
+        && let Expr::As { expr, ty_ann } = ctx.ast.get_expr(args[0])
+        && ty_ann == kw::ANY
     {
-        target_op = ctx.box_to_any(target_op);
+        // the any lane releases the view of an owned target, so a bare
+        // function answered by a call needs a view that holds its own
+        // reference to the function object
+        target_op = if matches!(target_ty, Type::FnSig(_)) && ctx.expr_owned_shape(*expr) {
+            ctx.box_owned_from_expr(*expr, target_op, false)
+        } else {
+            bag_view(ctx, *expr, target_op)
+        };
         target_ty = Type::Any;
     }
     // `any` target — the checker green-lit the runtime §20.1.2.1
@@ -143,13 +154,13 @@ pub(crate) fn try_lower(
         }
         return Some(walk_target);
     }
-    // A RegExp target: the walk writes through a view of the cell and
-    // the call answers the cell. An owned temp target hands its
-    // reference to the answer (released through the view if a source
-    // throws); a borrowed one takes a +1.
-    if matches!(target_ty, Type::RegExp) {
+    // A target that keeps its named properties in a bag: the walk
+    // writes through a view of the cell and the call answers the cell.
+    // An owned temp target hands its reference to the answer (released
+    // through the view if a source throws); a borrowed one takes a +1.
+    if is_bag_target(&target_ty) {
         let owned = ctx.owned_temp_ty(args[0], &target_op).is_some();
-        let view = ctx.box_to_any(target_op);
+        let view = bag_view(ctx, args[0], target_op);
         assign_any_sources(ctx, &args[1..], &view, owned);
         if !owned {
             ctx.emit_owned_result_inc(target_op, target_ty);
