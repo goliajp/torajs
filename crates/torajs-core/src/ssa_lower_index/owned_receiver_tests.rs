@@ -307,10 +307,6 @@ fn owned_paths(body: &Body<'_>, key: &str) -> Vec<Vec<Step>> {
         marks.push((site, Step::Catch));
     }
     let boxed_value = body.value_at(boxed);
-    eprintln!(
-        "{} receiver {receiver:?}, box {boxed:?}, {:?}",
-        body.function.name, marks
-    );
     paths(body, boxed, receiver, |site, inst| {
         assert!(
             !body.drops_box(inst, boxed_value),
@@ -437,9 +433,6 @@ fn assert_shared_pin() {
         unreachable!();
     };
     let read = body.site(|inst| inst.result == Some(prior));
-    eprintln!(
-        "shared pin receiver {receiver:?}, construct {constructed:?}, read {read:?}, write {write:?}"
-    );
     let paths = paths(&body, constructed, receiver, |site, _| match site {
         site if site == read => Some(ReadField),
         site if site == write => Some(WriteField),

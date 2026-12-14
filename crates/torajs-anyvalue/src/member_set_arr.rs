@@ -88,8 +88,21 @@ pub(crate) unsafe fn set_arr_member(
         if hint == ANY_WPROP_ARR_LENGTH || crate::prop_has::key_is(key, b"length") {
             // §10.4.4 — an arguments object's length is an ordinary data
             // property; ArraySetLength below is the Array's rule.
-            if __torajs_arr_arguments_length_set(ptr, key, tag, value) != 0 {
-                return (__torajs_throw_check() == 0) as i64;
+            match __torajs_arr_arguments_length_set(ptr, key, tag, value) {
+                0 => {}
+                // deleted length on a non-extensible object: CreateDataProperty
+                // refuses, and the refusal consumes the payload
+                2 => {
+                    crate::member_set_closure::refuse_new_key_non_extensible(
+                        ptr,
+                        false,
+                        tag,
+                        value,
+                        throw_on_refusal,
+                    );
+                    return 0;
+                }
+                _ => return (__torajs_throw_check() == 0) as i64,
             }
             // §28.1.13 Reflect.set — every refusal the kernel decides
             // (a non-writable length, a seal's shrink, a stopped shrink)
@@ -127,6 +140,15 @@ pub(crate) unsafe fn set_arr_member(
                 // A deleted index is absent — the set re-creates
                 // it as a fresh default data property (chunk C;
                 // the shadow upsert clears the hole sentinel).
+                if crate::member_set_closure::refuse_new_key_non_extensible(
+                    ptr,
+                    false,
+                    tag,
+                    value,
+                    throw_on_refusal,
+                ) {
+                    return 0;
+                }
                 __torajs_arr_index_set(ptr, idx as i64, tag, value);
                 __torajs_arr_index_revive(ptr, key);
                 return 1;

@@ -201,12 +201,19 @@ pub(crate) unsafe fn fn_prototype_pair(ptr: *mut c_void) -> Option<(u64, u64)> {
         if (*props_slot).is_null() {
             *props_slot = __torajs_dynobj_alloc();
         }
+        // an entry minted after a freeze has to mark itself read-only
+        let hflags = (ptr.cast::<u8>().add(6) as *const u16).read();
+        let entry_flags = if hflags & torajs_rc::FLAG_FROZEN != 0 {
+            PROTO_ENTRY_FLAGS & !torajs_abi::dynobj::DEFINE_FLAG_WRITABLE
+        } else {
+            PROTO_ENTRY_FLAGS
+        };
         __torajs_dynobj_define_plain(
             props_slot,
             interned_key(&PROTO_KEY_CELL, b"prototype"),
             ANY_HEAP,
             proto as u64,
-            PROTO_ENTRY_FLAGS,
+            entry_flags,
         );
         Some((ANY_HEAP, proto as u64))
     }

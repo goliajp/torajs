@@ -1,0 +1,35 @@
+open read-after desc w=true e=false c=false true true
+open read-after define-other ok false w=true e=false c=false
+open read-after assign ok false
+open new-after define-other ok false w=true e=false c=false
+open instanceof-after false ok w=true e=false c=false
+open props-map ok w=true e=false c=false
+open names length,name,prototype TypeError true
+open define-accessor TypeError w=true e=false c=false
+noext read-after desc w=true e=false c=false true true
+noext read-after define-other ok false w=true e=false c=false
+noext read-after assign ok false
+noext new-after define-other ok false w=true e=false c=false
+noext instanceof-after false ok w=true e=false c=false
+noext props-map ok w=true e=false c=false
+noext names length,name,prototype TypeError true
+noext define-accessor TypeError w=true e=false c=false
+sealed read-after desc w=true e=false c=false true true
+sealed read-after define-other ok false w=true e=false c=false
+sealed read-after assign ok false
+sealed new-after define-other ok false w=true e=false c=false
+sealed instanceof-after false ok w=true e=false c=false
+sealed props-map ok w=true e=false c=false
+sealed names length,name,prototype TypeError true
+sealed define-accessor TypeError w=true e=false c=false
+frozen read-after desc w=false e=false c=false true true
+frozen read-after define-other TypeError true w=false e=false c=false
+frozen read-after assign TypeError true
+frozen new-after define-other TypeError true w=false e=false c=false
+frozen instanceof-after false TypeError w=false e=false c=false
+frozen props-map TypeError w=false e=false c=false
+frozen names length,name,prototype TypeError true
+frozen define-accessor TypeError w=false e=false c=false
+TypeError true w=false e=false c=false
+ok true w=true e=false c=false
+1 w=true e=false c=false

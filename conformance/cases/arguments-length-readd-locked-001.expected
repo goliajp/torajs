@@ -1,0 +1,4 @@
+open ok ok true 7
+noext ok TypeError false undefined
+sealed ok TypeError false undefined
+frozen ok TypeError false undefined

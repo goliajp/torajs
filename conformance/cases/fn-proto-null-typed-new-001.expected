@@ -1,0 +1,5 @@
+true true 1 function
+true 2
+TypeError
+true false
+true undefined 1

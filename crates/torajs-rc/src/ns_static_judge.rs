@@ -67,7 +67,7 @@ pub fn ns_static_judge(id: i64) -> NsStaticJudge {
         ("Number", "isInteger" | "isNaN" | "isFinite" | "isSafeInteger") => Keep(0),
         ("Array", "isArray") => Keep(0),
         ("Object", "is" | "isFrozen" | "isExtensible" | "isSealed") => Keep(0),
-        // the empty-list symbols kernel.
+        // its kernel answers the empty list of symbols
         ("Object", "getOwnPropertySymbols") => Keep(0),
         ("Array", "from") => Keep(0),
         ("globalThis", "eval") => Keep(0),

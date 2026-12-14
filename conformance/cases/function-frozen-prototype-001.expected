@@ -1,0 +1,84 @@
+open untouched desc w=true e=false c=false
+open untouched define-other ok true w=true e=false c=false
+open untouched define-same ok true w=true e=false c=false
+open untouched reflect true true
+open untouched assign ok true
+open untouched define-writable ok w=false e=false c=false
+open untouched new true true false false
+open read-before desc w=true e=false c=false
+open read-before define-other ok true w=true e=false c=false
+open read-before define-same ok true w=true e=false c=false
+open read-before reflect true true
+open read-before assign ok true
+open read-before define-writable ok w=false e=false c=false
+open read-before new true true false false
+open set-before desc w=true e=false c=false
+open set-before define-other ok true w=true e=false c=false
+open set-before define-same ok true w=true e=false c=false
+open set-before reflect true true
+open set-before assign ok true
+open set-before define-writable ok w=false e=false c=false
+open set-before new true true false false
+noext untouched desc w=true e=false c=false
+noext untouched define-other ok true w=true e=false c=false
+noext untouched define-same ok true w=true e=false c=false
+noext untouched reflect true true
+noext untouched assign ok true
+noext untouched define-writable ok w=false e=false c=false
+noext untouched new true true false false
+noext read-before desc w=true e=false c=false
+noext read-before define-other ok true w=true e=false c=false
+noext read-before define-same ok true w=true e=false c=false
+noext read-before reflect true true
+noext read-before assign ok true
+noext read-before define-writable ok w=false e=false c=false
+noext read-before new true true false false
+noext set-before desc w=true e=false c=false
+noext set-before define-other ok true w=true e=false c=false
+noext set-before define-same ok true w=true e=false c=false
+noext set-before reflect true true
+noext set-before assign ok true
+noext set-before define-writable ok w=false e=false c=false
+noext set-before new true true false false
+sealed untouched desc w=true e=false c=false
+sealed untouched define-other ok true w=true e=false c=false
+sealed untouched define-same ok true w=true e=false c=false
+sealed untouched reflect true true
+sealed untouched assign ok true
+sealed untouched define-writable ok w=false e=false c=false
+sealed untouched new true true false true
+sealed read-before desc w=true e=false c=false
+sealed read-before define-other ok true w=true e=false c=false
+sealed read-before define-same ok true w=true e=false c=false
+sealed read-before reflect true true
+sealed read-before assign ok true
+sealed read-before define-writable ok w=false e=false c=false
+sealed read-before new true true false true
+sealed set-before desc w=true e=false c=false
+sealed set-before define-other ok true w=true e=false c=false
+sealed set-before define-same ok true w=true e=false c=false
+sealed set-before reflect true true
+sealed set-before assign ok true
+sealed set-before define-writable ok w=false e=false c=false
+sealed set-before new true true false true
+frozen untouched desc w=false e=false c=false
+frozen untouched define-other TypeError false w=false e=false c=false
+frozen untouched define-same ok true w=false e=false c=false
+frozen untouched reflect false false
+frozen untouched assign TypeError false
+frozen untouched define-writable ok w=false e=false c=false
+frozen untouched new true true true true
+frozen read-before desc w=false e=false c=false
+frozen read-before define-other TypeError false w=false e=false c=false
+frozen read-before define-same ok true w=false e=false c=false
+frozen read-before reflect false false
+frozen read-before assign TypeError false
+frozen read-before define-writable ok w=false e=false c=false
+frozen read-before new true true true true
+frozen set-before desc w=false e=false c=false
+frozen set-before define-other TypeError false w=false e=false c=false
+frozen set-before define-same ok true w=false e=false c=false
+frozen set-before reflect false false
+frozen set-before assign TypeError false
+frozen set-before define-writable ok w=false e=false c=false
+frozen set-before new true true true true
