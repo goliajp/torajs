@@ -45,7 +45,8 @@ pub(crate) const TYPE_QUERY: &str = "__typeof(";
 
 #[derive(Clone)]
 enum Value {
-    Class,
+    /// a class declaration, by the name its instance type is spelled
+    Class(String),
     Ann(String),
     /// declared, with nothing to infer a type from; shadows outer names
     Opaque,
@@ -210,10 +211,10 @@ impl Values {
         };
         let mut vars = std::mem::take(&mut c.vars);
         for (n, v) in vars.iter_mut() {
-            if let Value::Ann(a) = v
-                && !c.spelled.contains(n)
-            {
-                spell(a);
+            match v {
+                Value::Ann(a) if !c.spelled.contains(n) => spell(a),
+                Value::Class(a) => spell(a),
+                _ => {}
             }
         }
         let (raw, sigs) = self.raw_frame(&c, &vars, names);

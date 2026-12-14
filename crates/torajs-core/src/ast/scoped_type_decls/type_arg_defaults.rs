@@ -40,14 +40,10 @@ pub(super) struct Defaults {
 /// for one without a default, which shadows an outer one of its name.
 pub(super) type InScope = HashMap<String, Option<Rc<Defaults>>>;
 
-/// The declarations directly in `lists`, each under its source name,
-/// with whether it is a `type` / `interface` (which the hoist may
-/// rename). A name declared twice in one scope reads as no default.
-pub(super) fn scope_decls(
-    ast: &Ast,
-    lists: &[&Vec<Stmt>],
-) -> Vec<(String, bool, Option<Rc<Defaults>>)> {
-    let mut out: Vec<(String, bool, Option<Rc<Defaults>>)> = Vec::new();
+/// The declarations directly in `lists`, each under its source name.
+/// A name declared twice in one scope reads as no default.
+pub(super) fn scope_decls(ast: &Ast, lists: &[&Vec<Stmt>]) -> Vec<(String, Option<Rc<Defaults>>)> {
+    let mut out: Vec<(String, Option<Rc<Defaults>>)> = Vec::new();
     for s in lists.iter().flat_map(|l| l.iter()) {
         let s = match s {
             Stmt::ExportDecl {
@@ -55,7 +51,7 @@ pub(super) fn scope_decls(
             } => inner.as_ref(),
             s => s,
         };
-        let (name, is_type, d) = match s {
+        let (name, d) = match s {
             Stmt::TypeDecl {
                 name, type_params, ..
             } => {
@@ -63,17 +59,17 @@ pub(super) fn scope_decls(
                     .then(|| ast.decl_type_params.types.get(name))
                     .flatten()
                     .and_then(Option::as_ref);
-                (name, true, defaults(params))
+                (name, defaults(params))
             }
             Stmt::ClassDecl { name, decl_id, .. } => {
                 let params = ast.decl_type_params.classes.get(decl_id);
-                (name, false, defaults(params))
+                (name, defaults(params))
             }
             _ => continue,
         };
-        match out.iter_mut().find(|(n, ..)| n == name) {
-            Some(seen) => seen.2 = None,
-            None => out.push((name.clone(), is_type, d)),
+        match out.iter_mut().find(|(n, _)| n == name) {
+            Some(seen) => seen.1 = None,
+            None => out.push((name.clone(), d)),
         }
     }
     out
@@ -160,6 +156,7 @@ pub(super) fn heritage_args(
     for a in args.iter_mut() {
         env.sub(a);
     }
+    let parent = parent.map(|p| outer.names.get(&p).cloned().unwrap_or(p));
     if let Some(Some(d)) = parent.and_then(|p| outer.defaults.get(&p)) {
         complete(&mut args, &d.params);
     }
@@ -184,7 +181,8 @@ pub(super) fn new_args(ast: &mut Ast, eid: ExprId, env: &Env) {
     else {
         return;
     };
-    let Some(Some(d)) = env.defaults.get(class_name.as_str()) else {
+    let key = env.names.get(class_name.as_str()).unwrap_or(class_name);
+    let Some(Some(d)) = env.defaults.get(key) else {
         return;
     };
     let written = type_args.len();

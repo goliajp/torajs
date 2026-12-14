@@ -34,6 +34,7 @@
 
 use super::hoist_nested_classes_admit::{class_evaluation_is_observable, class_is_capture_free};
 mod lanes;
+mod type_names;
 use super::hoist_nested_classes_walk::walk_child;
 use super::scope_chain::{list_names, list_names_but_classes};
 use super::*;
@@ -47,6 +48,7 @@ pub(super) fn hoist_nested_classes(ast: &mut Ast) {
         top: Vec::new(),
         shadow: Vec::new(),
         minted: HashMap::new(),
+        type_names: HashMap::new(),
     };
     for s in &ast.stmts {
         collect_decl_name(s, &mut names.top);
@@ -165,6 +167,14 @@ pub(super) fn hoist_nested_classes(ast: &mut Ast) {
     }
 
     ast.stmts.extend(hoisted);
+    // a class the prelude dropped before this hoist (a dead heritage
+    // cycle) still left its spelling in annotations, so the walk keys on
+    // any class declaration having been parsed, not on what was hoisted
+    if ast.next_class_decl_id > 0 {
+        let mut stmts = std::mem::take(&mut ast.stmts);
+        type_names::settle(ast, &mut stmts, &names.type_names);
+        ast.stmts = stmts;
+    }
 }
 
 fn collect_decl_name(s: &Stmt, out: &mut Vec<String>) {
@@ -264,8 +274,8 @@ pub(super) fn walk_container(
             rewrite_capturing(ast, stmts, idx, counter, names);
             continue;
         }
-        let old_name = match &stmts[idx] {
-            Stmt::ClassDecl { name, .. } => name.clone(),
+        let (old_name, decl_id) = match &stmts[idx] {
+            Stmt::ClassDecl { name, decl_id, .. } => (name.clone(), *decl_id),
             _ => unreachable!(),
         };
         // RFC 20260917-class-eval-unit K1 — a unit-class candidate whose
@@ -284,6 +294,7 @@ pub(super) fn walk_container(
             let new_name = super::hoist_nested_classes_rename::apply_collision_rename(
                 ast, stmts, lifted, idx, &old_name, counter,
             );
+            names.type_names.insert(decl_id, new_name.clone());
             names.top.push(new_name.clone());
             residual = Some(new_name);
         } else {

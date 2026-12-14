@@ -93,22 +93,16 @@ impl Env {
         self.sub_opt(ann);
     }
 
-    /// The declarations directly in `lists` come into scope: a class
-    /// under its name, shadowing an outer nested type declaration of
-    /// it, a type declaration under the name the hoist gave it. Their
+    /// The declarations directly in `lists` come into scope, each
+    /// under the name a reference spells once renamed: a nested class
+    /// or type declaration under the name the hoist gave it. Their
     /// defaults are read here, in the scope they are declared in: the
     /// names first, then the references, so one naming a sibling reads
     /// the sibling's with its names already resolved.
     pub(super) fn declare_defaults(&mut self, ast: &Ast, lists: &[&Vec<Stmt>]) {
         let mut keys = Vec::new();
-        for (name, is_type, d) in type_arg_defaults::scope_decls(ast, lists) {
-            let key = match is_type {
-                true => self.names.get(&name).cloned().unwrap_or(name),
-                false => {
-                    self.names.remove(&name);
-                    name
-                }
-            };
+        for (name, d) in type_arg_defaults::scope_decls(ast, lists) {
+            let key = self.names.get(&name).cloned().unwrap_or(name);
             keys.push(key.clone());
             self.defaults.insert(key, d);
         }

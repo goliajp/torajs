@@ -20,6 +20,9 @@ pub(in crate::ast) struct HoistNames {
     /// ran, with the frames around them — the arena scan reaches
     /// them after the chains were computed.
     pub(super) minted: HashMap<ExprId, Vec<String>>,
+    /// The nested classes renamed on a collision, by decl id: the
+    /// names their type-position spellings settle to.
+    pub(super) type_names: HashMap<u32, String>,
 }
 
 /// The capturing lane, recording the frames around each function

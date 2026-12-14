@@ -93,6 +93,13 @@ struct Hoist {
 }
 
 impl Hoist {
+    /// A nested class's name in type positions until the class hoist
+    /// settles the name the class ends up with: the decl id is unique
+    /// program-wide, so the final rewrite reads it in no scope.
+    fn class_spelling(name: &str, decl_id: u32) -> String {
+        format!("{name}$$class{decl_id}")
+    }
+
     fn fresh(&mut self, name: &str) -> String {
         let mut n = 1usize;
         loop {
@@ -118,6 +125,11 @@ impl Hoist {
         let waiting = waiting::waiting_decls(lists, env);
         for list in lists.iter() {
             for s in list.iter() {
+                if let Stmt::ClassDecl { name, decl_id, .. } = s {
+                    let spelled = Self::class_spelling(name, *decl_id);
+                    inner.names.insert(name.clone(), spelled);
+                    continue;
+                }
                 let Stmt::TypeDecl {
                     name,
                     type_params,

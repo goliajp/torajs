@@ -42,17 +42,17 @@ impl Values {
             };
             let (head, name, tail) = (&rest[..i], &after[..j], &after[j + 1..]);
             let v = self.lookup(name);
-            if let (Some(Value::Class), Some(h)) = (v, head.strip_suffix(INSTANCE_TYPE))
+            if let (Some(Value::Class(spelled)), Some(h)) = (v, head.strip_suffix(INSTANCE_TYPE))
                 && let Some(t) = tail.strip_prefix('>')
             {
                 out.push_str(h);
-                out.push_str(name);
+                out.push_str(spelled);
                 rest = t;
                 continue;
             }
             out.push_str(head);
             match v {
-                Some(Value::Class) => out.push_str(kw::ANY),
+                Some(Value::Class(_)) => out.push_str(kw::ANY),
                 Some(Value::Ann(a)) if depth < 8 => {
                     let left = room.checked_sub(out.len())?;
                     out.push_str(&self.rewrite_within(a, depth + 1, left, ok)?);
