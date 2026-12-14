@@ -35,6 +35,7 @@ use torajs_core::{ast, ast_closure_param_tag, ast_closure_param_tag_ns_values};
 
 pub mod back;
 pub mod class_cells;
+pub mod dynamic;
 pub mod emit;
 pub mod emit_names;
 mod emit_rows;

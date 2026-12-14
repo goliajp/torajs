@@ -59,7 +59,14 @@ pub enum UnitSource {
     /// The stream classes the web-global injection splices, every one
     /// it can, each class's prologue an init of its own.
     Streams,
+    /// The source text of a function the `Function` constructor (or
+    /// one of its generator and async kinds) builds at run time.
+    Dynamic,
 }
+
+/// The function a dynamic function's unit exports, whose call returns
+/// the function its source declares.
+pub const DYNAMIC_ENTRY: &str = "__torajs_dynamic_get";
 
 /// The built-in module compiled on its own as a unit: its name
 /// (`events`), the count of class tags the units before it hold, what
@@ -91,6 +98,18 @@ impl UnitSpec {
             source,
             key: symbol::ModuleKey::of(&symbol::builtin_identity(name)),
             deps,
+        }
+    }
+
+    /// The unit compiled from the `seq`th dynamic function's source.
+    pub fn dynamic(tag_base: u32, seq: u32) -> UnitSpec {
+        let module = format!("dynamic{seq}");
+        UnitSpec {
+            key: symbol::ModuleKey::of(&symbol::builtin_identity(&module)),
+            module,
+            tag_base,
+            source: UnitSource::Dynamic,
+            deps: &[],
         }
     }
 
