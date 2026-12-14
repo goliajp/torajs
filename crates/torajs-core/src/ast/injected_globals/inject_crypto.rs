@@ -46,6 +46,8 @@ const HMAC: u8 = 4;
 const GENERATE: u8 = 8;
 const JWK: u8 = 16;
 const EXPORT: u8 = 32;
+/// Every part, for a program that may spell any name at run time.
+pub(super) const ALL_PARTS: u8 = SUBTLE | KEYS | HMAC | GENERATE | JWK | EXPORT;
 
 /// The parts `name` asks for when the program spells it as a member
 /// name or a string; 0 for a name that asks for none.

@@ -92,6 +92,7 @@ fn diff<I: Complete>(view: &UnitView, input: &str, target: Target) -> ExitCode {
         test_patterns: &Default::default(),
         error_unit: None,
         paths_beside_executable: false,
+        compiles_strings: false,
     };
     let m = match crate::cmd_build_lower::lower_to_ssa(input, &front, facts, None) {
         Ok(m) => whole_program(m),

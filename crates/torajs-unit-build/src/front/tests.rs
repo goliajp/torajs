@@ -39,6 +39,7 @@ fn settle(src: &str, withheld: &[&str]) -> (BTreeSet<String>, BTreeSet<String>) 
         test_patterns: &Default::default(),
         error_unit: None,
         paths_beside_executable: false,
+        compiles_strings: false,
     };
     let tokens = lexer::tokenize_as(src, false, Dialect::Ts).expect("the source lexes");
     let mut twins = HashSet::new();
@@ -96,4 +97,36 @@ fn a_requested_any_widened_clone_is_listed_missing() {
     );
     assert!(!shells.contains("__forward_idn$$anywv"));
     assert!(shells.contains("__forward_pick"));
+}
+
+#[test]
+fn compiles_strings_reaches_the_ast() {
+    let src = "console.log(1);\n";
+    let tokens = lexer::tokenize_as(src, false, Dialect::Ts).expect("the source lexes");
+    for compiles_strings in [true, false] {
+        let front = Front {
+            target: None,
+            conditions: &[],
+            jsx: torajs_core::ast::JsxConfig::default(),
+            test_patterns: &Default::default(),
+            error_unit: None,
+            paths_beside_executable: false,
+            compiles_strings,
+        };
+        let mut t = PhaseTimer::start(0);
+        let checked = check_settled(
+            "-",
+            src,
+            &tokens,
+            (false, None),
+            (&mut HashSet::new(), &BTreeSet::new()),
+            &front,
+            (None, &mut t),
+        );
+        let Ok((ast, artifacts, _)) = checked else {
+            panic!("the source compiles")
+        };
+        assert_eq!(ast.compiles_strings, compiles_strings);
+        assert_eq!(artifacts.5.mono_ast.compiles_strings, compiles_strings);
+    }
 }

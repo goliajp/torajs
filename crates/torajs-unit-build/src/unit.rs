@@ -70,7 +70,7 @@ impl Unit {
     /// compiler sources that define it.
     pub fn source_hash(&self) -> [u8; 32] {
         match self.spec.source {
-            UnitSource::Module | UnitSource::Streams => {
+            UnitSource::Module | UnitSource::Streams | UnitSource::Dynamic => {
                 torajs_crypto::sha2::sha256(self.surface.ast.source.as_bytes())
             }
             UnitSource::ErrorHierarchy => torajs_core::ast::unit_marks::stub::ERROR_UNIT_SOURCES,
@@ -98,6 +98,7 @@ pub fn compile_unit<I: Complete>(
         test_patterns: &Default::default(),
         error_unit: at.error_unit.filter(|_| spec.deps.contains(&ERROR_UNIT)),
         paths_beside_executable: false,
+        compiles_strings: false,
     };
     let (surface, src) = surface_of(&spec)?;
     refuse(name, lint::source(&surface))?;
@@ -163,6 +164,7 @@ fn surface_of(spec: &UnitSpec) -> Result<(Surface, String), ExitCode> {
         ),
         UnitSource::ErrorHierarchy => (Ok(Surface::of_error_hierarchy(spec)), String::new()),
         UnitSource::Streams => (Surface::of_streams(spec), String::new()),
+        UnitSource::Dynamic => unreachable!("a dynamic unit is compiled from its source text"),
     };
     let surface = surface.map_err(|e| {
         eprintln!("error: {e}");
@@ -194,7 +196,7 @@ fn refuse(module: &str, breaches: Vec<Violation>) -> Result<(), ExitCode> {
 /// Drop the declarations nothing names, keeping those the e-graph and
 /// the code generator look up by name, as `tr build` does before the
 /// e-graph.
-fn compact(module: &mut Module) {
+pub(crate) fn compact(module: &mut Module) {
     let keep = crate::back::prune::looked_up_by_name();
     torajs_core::ssa::compact::compact_declarations(module, &keep, drop);
 }

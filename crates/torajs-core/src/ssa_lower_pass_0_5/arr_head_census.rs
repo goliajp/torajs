@@ -40,6 +40,7 @@ pub(crate) fn program_pins_arr_head(
     ctor_runs_code: bool,
 ) -> bool {
     !ctor_runs_code
+        && !ast.compiles_strings
         && !ast.exprs.iter().enumerate().any(|(i, e)| {
             !dead_twins.contains(ExprId(i as u32))
                 && expr_may_reach_head_mutation(ast, expr_types, e)

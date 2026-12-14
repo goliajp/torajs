@@ -52,6 +52,9 @@ pub(crate) struct ProgramFacts {
     /// Some `constructor` read may hand out a constructor that runs
     /// source text (`ast::dynamic_code::constructor_reaches_code`).
     pub(crate) ctor_runs_code: bool,
+    /// The program compiles source strings at run time
+    /// (`Ast::compiles_strings`).
+    pub(crate) compiles_strings: bool,
     /// Every name some statement of the program assigns, read once on
     /// first need ([`Proofs::assigned_anywhere`]).
     pub(crate) assigned: std::cell::OnceCell<HashSet<String>>,

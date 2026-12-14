@@ -158,6 +158,7 @@ pub(crate) fn run(args: &[String]) -> ExitCode {
         test_patterns: &test_patterns,
         error_unit: crate::builtin_units::error_for(target),
         paths_beside_executable: paths_beside_executable(source_paths, target.os()),
+        compiles_strings: false,
     };
     let out = (output, no_strip, image, deny);
     build_for(input, out, &front, (target, cpu))

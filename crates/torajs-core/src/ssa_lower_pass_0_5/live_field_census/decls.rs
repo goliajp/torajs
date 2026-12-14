@@ -28,7 +28,7 @@ pub(crate) fn program_live(
         (widths, retargets),
         (dead_twins, twins_open),
     );
-    census.solve(!twins_open && !census.road && !ctor_runs_code)
+    census.solve(!twins_open && !census.road_open() && !ctor_runs_code)
 }
 
 /// Each expression's checked type, by arena slot.

@@ -176,6 +176,9 @@ fn computed_read(ast: &Ast, e: &Expr) -> bool {
 }
 
 fn reach(ast: &Ast) -> Reach {
+    if ast.compiles_strings {
+        return Reach::All;
+    }
     let mut names = HashSet::new();
     let mut callees = HashSet::new();
     let mut definer_bases = HashSet::new();

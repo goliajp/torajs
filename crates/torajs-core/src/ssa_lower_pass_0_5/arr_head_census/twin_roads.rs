@@ -87,10 +87,11 @@ pub(crate) fn unreachable_twin_exprs(
         collect_twin_bodies(ast, s, &twins, &mut inside);
     }
     let callees = callees(ast);
-    let road = ast.exprs.iter().enumerate().any(|(i, e)| {
-        let id = ExprId(i as u32);
-        !inside.contains(id) && is_road(e, id, (&methods, &callees), expr_types, false)
-    });
+    let road = ast.compiles_strings
+        || ast.exprs.iter().enumerate().any(|(i, e)| {
+            let id = ExprId(i as u32);
+            !inside.contains(id) && is_road(e, id, (&methods, &callees), expr_types, false)
+        });
     if road { ExprMask::default() } else { inside }
 }
 

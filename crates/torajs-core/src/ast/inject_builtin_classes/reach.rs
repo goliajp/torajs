@@ -80,7 +80,8 @@ pub(crate) fn instance_shape_observable(ast: &Ast) -> bool {
     // try/catch inside a function body — which is where almost every
     // real one lives (the first gate build failed 181 conformance
     // cases exactly this way).
-    ast.has_try_or_throw || rejection_handler_reachable(ast)
+    // code compiled at run time may catch a native raise itself
+    ast.compiles_strings || ast.has_try_or_throw || rejection_handler_reachable(ast)
 }
 
 /// Door 2 — the rejection face (module doc). `await` itself leaves no

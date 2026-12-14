@@ -98,6 +98,13 @@ pub fn resolve_imports(
     ast.units.vd = crate::ast::unit_marks::vd_switch(ast.units.on)? || ast.units.unit.is_some();
     ast.units.opaque =
         crate::ast::unit_marks::opaque_switch(ast.units.on)? || ast.units.unit.is_some();
+    if (ast.units.unit.as_ref())
+        .is_some_and(|u| u.source == crate::ast::unit_marks::UnitSource::Dynamic)
+    {
+        // the getter a dynamic unit exports is its one entry
+        let entry = crate::ast::unit_marks::DYNAMIC_ENTRY;
+        ast.units.faces.insert(entry.to_string());
+    }
     if ast.units.unit.is_none() {
         ast.units.tags = crate::ast::unit_marks::tags::from_env(ast.units.on, ast.units.vd)?;
         let tags = ast.units.tags.as_deref();

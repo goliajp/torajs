@@ -45,6 +45,36 @@ impl Spelled {
             || (s.enc || s.dec || s.atob || s.btoa || s.navigator || s.sclone || s.event)
             || (s.blob || s.perf || s.form || s.streams || s.request || s.message || s.pattern)
     }
+
+    /// Every name spelled: code compiled from a string at run time may
+    /// read any of them, unseen by [`scan`].
+    fn everything() -> Self {
+        Spelled {
+            crypto: true,
+            dom: true,
+            url: true,
+            params: true,
+            params_spelled: true,
+            subtle_parts: inject_crypto::ALL_PARTS,
+            fetch: true,
+            headers: true,
+            response: true,
+            enc: true,
+            dec: true,
+            atob: true,
+            btoa: true,
+            navigator: true,
+            sclone: true,
+            event: true,
+            blob: true,
+            perf: true,
+            form: true,
+            streams: true,
+            request: true,
+            message: true,
+            pattern: true,
+        }
+    }
 }
 
 /// Allocates nothing: every build runs it.
@@ -115,7 +145,11 @@ pub fn inject_web_globals(ast: &mut Ast, types: super::StreamTypeNames) {
     if super::streams_unit::inject(ast) {
         return;
     }
-    let spelled = scan(ast);
+    let spelled = if ast.compiles_strings {
+        Spelled::everything()
+    } else {
+        scan(ast)
+    };
     // a folded `typeof` no longer spells its name: scan the program again
     if spelled.any() && typeof_probe::fold(ast) {
         return inject_web_globals(ast, types);
