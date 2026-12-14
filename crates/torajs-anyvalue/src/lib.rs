@@ -77,8 +77,7 @@
 // the any-lane promise reactions allocate through mmalloc's `__torajs_libc_*` entry points
 extern crate torajs_mmalloc as _;
 
-use std::ffi::c_void;
-use std::ptr::NonNull;
+use std::{ffi::c_void, ptr::NonNull};
 
 use torajs_rc::{__torajs_rc_inc, AnySlotTag, HeapHeader, HeapHeaderRc, Tag};
 
@@ -114,6 +113,7 @@ pub(crate) mod dispatch_seam;
 mod error_cause;
 mod error_ctor;
 mod finreg;
+mod fn_meta_inherited;
 mod function_proto_cell;
 mod function_subclass;
 pub(crate) mod index_any;

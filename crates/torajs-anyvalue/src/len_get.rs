@@ -298,13 +298,9 @@ unsafe fn closure_length_arm(ptr: *mut c_void, recv: AnyValue) -> Option<AnyValu
             }
             __torajs_str_drop(key as *mut c_void);
         }
-        // chunk C (RFC 20260711) — a tombstoned virtual `length`
-        // with no expando recreate continues along [[Prototype]]:
-        // %Function.prototype% carries an own `length` 0 (§20.2.3),
-        // so `delete f.length; f.length` answers 0 like bun (the
-        // formerly recorded undefined edge).
+        // a deleted virtual `length` continues along [[Prototype]]
         if crate::member_get::header_flag(ptr, torajs_rc::FLAG_FN_LENGTH_DELETED) {
-            return Some(crate::nanbox_encode::__torajs_anyv_box_i64(0));
+            return Some(crate::fn_meta_inherited::inherited_meta(ptr, true));
         }
         // chunk 715 — a reified builtin method cell answers its
         // ES-spec arity; chunk 716 — an ordinary closure walks

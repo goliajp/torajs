@@ -1,0 +1,14 @@
+true "Function" false true
+true 1 false
+true "Function" false true
+true 1 false
+true "Function" false true
+true 1 false
+true "" true 0
+k0 1 1
+OBJ 9 0
+undefined undefined
+"" ""
+""
+TypedArray 0
+P P P P OBJ undefined
