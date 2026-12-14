@@ -496,6 +496,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "torajs-codehost"
+version = "0.1.0"
+
+[[package]]
 name = "torajs-collections"
 version = "0.1.0"
 dependencies = [
@@ -887,6 +891,7 @@ dependencies = [
  "torajs-buffer",
  "torajs-capture-box",
  "torajs-child-process",
+ "torajs-codehost",
  "torajs-collections",
  "torajs-cycle",
  "torajs-date",

@@ -80,3 +80,4 @@ torajs-str-view = { path = "../torajs-str-view" }
 torajs-timer = { path = "../torajs-timer" }
 torajs-flate-rt = { path = "../torajs-flate-rt" }
 torajs-sab = { path = "../torajs-sab" }
+torajs-codehost = { path = "../torajs-codehost" }

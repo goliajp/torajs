@@ -80,7 +80,13 @@ pub fn build_rtlinked_image(
         )));
     }
     let merged = merge_archive_indexes(runtime_image).map_err(ArchiveLayoutError::Merge)?;
-    let cfg = link_cfg(runtime_image, root_fn(&roots(&merged)), &USER_TABLES);
+    let reals = crate::rtlinked_build_wrap::real_names(merged.symbols().map(|(n, _)| n));
+    let cfg = link_cfg(
+        runtime_image,
+        root_fn(&roots(&merged)),
+        &USER_TABLES,
+        &reals,
+    );
     let layout = compute_archive_layout_with_merged(&cfg, &merged, &Default::default())?;
     check_no_program_regions(&layout)?;
 
@@ -140,12 +146,23 @@ pub(crate) fn root_fn(roots: &[&str]) -> CompiledFunction {
 }
 
 /// The `tables` names become 8-byte data globals: the closure treats
-/// them as defined, and their storage is the GOT slot.
+/// them as defined, and their storage is the GOT slot. `reals` are
+/// defined at a placeholder address so the closure takes them as
+/// defined; the image's relocs read the table [`sym_tables`] builds,
+/// where each has its real address.
 pub(crate) fn link_cfg(
     runtime_image: &[u8],
     root: CompiledFunction,
     tables: &[crate::symbol::StandIn],
+    reals: &[String],
 ) -> LinkConfig<MachO> {
+    let mut sym_table = SymTable::new();
+    for name in reals {
+        sym_table.define(
+            crate::resolve::Defined::Member(crate::symbol::ImageName::read(name)),
+            0,
+        );
+    }
     let data_globals = tables
         .iter()
         .map(|s| UserDataGlobalEntry {
@@ -159,7 +176,7 @@ pub(crate) fn link_cfg(
         user_loops: Default::default(),
         funcs: vec![root],
         entry: crate::symbol::entry::<MachO>().into_symbol(),
-        sym_table: SymTable::new(),
+        sym_table,
         codesign_ident: "rtlinked".into(),
         dead_strip: false,
         strip_member_symbols: true,
@@ -221,6 +238,7 @@ fn sym_tables(
         );
     }
     apply_tlv_overrides(layout, merged, &mut table).map_err(ArchiveLayoutError::TlvOverride)?;
+    crate::rtlinked_build_wrap::apply(&mut table)?;
     let mut got_slots = SymTable::new();
     for entry in &layout.user_data_globals_layout.entries {
         got_slots.define(crate::resolve::Defined::Ours(&entry.sym), entry.vaddr);

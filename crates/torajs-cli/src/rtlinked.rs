@@ -13,7 +13,7 @@
 
 /// The image. Only an arm64 Mach-O runtime links into one.
 #[cfg(all(target_arch = "aarch64", target_vendor = "apple"))]
-pub static RTLINKED_IMAGE: &[u8] = torajs_runtime_image::runtime_staticlib_envs!(
+pub static RTLINKED_IMAGE: &[u8] = torajs_runtime_image::runtime_inproc_staticlib_envs!(
     torajs_rtlinked_macro::runtime_linked_image,
     0x100_0000_0000
 );
@@ -38,6 +38,22 @@ mod tests {
         assert_eq!(RTLINKED_IMAGE.as_ptr() as usize % align, 0);
         assert_eq!(img.text().as_ptr() as usize % align, 0);
         assert_eq!(img.data_template().as_ptr() as usize % align, 0);
+    }
+
+    // the image binds each wrapped entry's name to its wrapper and keeps
+    // the original under `__real_`
+    #[test]
+    fn dynamic_code_entry_is_wrapped() {
+        let img = RtLinkedImage::parse(RTLINKED_IMAGE).expect("parse");
+        let off = |n: &str| img.export(n).expect("exports").expect(n);
+        // C names; Mach-O spells each with a leading `_`
+        for c in ["__torajs_dynamic_code", "__torajs_fnkind_ctor_name"] {
+            let name = off(&format!("_{c}"));
+            assert_eq!(name, off(&format!("___wrap_{c}")), "{c}");
+            assert_ne!(name, off(&format!("___real_{c}")), "{c}");
+        }
+        off("___torajs_code_service");
+        off("___torajs_codehost_arm");
     }
 
     // the loader looks each libSystem import up by name when it places

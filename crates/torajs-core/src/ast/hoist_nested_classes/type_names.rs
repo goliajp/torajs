@@ -122,4 +122,25 @@ mod tests {
         }
         assert_eq!(anns, [Some(local)]);
     }
+
+    fn spelled_after_type_decls(src: &str) -> bool {
+        let toks = crate::lexer::tokenize(src).expect("lex");
+        let mut ast = crate::parser::parse(src, &toks).expect("parse");
+        crate::ast::resolve_type_decls(&mut ast).expect("type decls");
+        ast.local_class_spelled
+    }
+
+    #[test]
+    fn top_level_classes_spell_nothing() {
+        assert!(!spelled_after_type_decls(
+            "class A {} const a: A = new A();"
+        ));
+    }
+
+    #[test]
+    fn a_nested_class_is_spelled() {
+        assert!(spelled_after_type_decls(
+            "class A {} function f() { class A {} const a: A = new A(); return a; }"
+        ));
+    }
 }

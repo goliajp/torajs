@@ -49,6 +49,7 @@ members = [
     "crates/torajs-wrapper",
     "crates/torajs-buffer",
     "crates/torajs-abort",
+    "crates/torajs-codehost",
     "crates/torajs-fnname",
     "crates/torajs-crypto",
     "crates/torajs-flate",

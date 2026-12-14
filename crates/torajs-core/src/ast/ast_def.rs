@@ -1642,6 +1642,9 @@ pub struct Ast {
     /// The parser met a §14.11 `with` (sloppy goal only) and emitted its
     /// `{ let __with_<n> = …; body }` shape; else `desugar_with` skips its walk.
     pub has_with_stmt: bool,
+    /// Some annotation may carry a nested class's `<C>$$class<id>`
+    /// spelling, so the class hoist has type names to settle.
+    pub(crate) local_class_spelled: bool,
     /// The program compiles source strings at run time, so code the
     /// compiler never sees may do anything the language allows to the
     /// values it is handed; whole-program proofs stand down.

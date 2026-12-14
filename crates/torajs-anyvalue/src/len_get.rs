@@ -298,13 +298,9 @@ unsafe fn closure_length_arm(ptr: *mut c_void, recv: AnyValue) -> Option<AnyValu
             }
             __torajs_str_drop(key as *mut c_void);
         }
-        // chunk C (RFC 20260711) — a tombstoned virtual `length`
-        // with no expando recreate continues along [[Prototype]]:
-        // %Function.prototype% carries an own `length` 0 (§20.2.3),
-        // so `delete f.length; f.length` answers 0 like bun (the
-        // formerly recorded undefined edge).
+        // a deleted virtual `length` continues along [[Prototype]]
         if crate::member_get::header_flag(ptr, torajs_rc::FLAG_FN_LENGTH_DELETED) {
-            return Some(crate::nanbox_encode::__torajs_anyv_box_i64(0));
+            return Some(crate::fn_meta_inherited::inherited_meta(ptr, true));
         }
         // chunk 715 — a reified builtin method cell answers its
         // ES-spec arity; chunk 716 — an ordinary closure walks
@@ -411,10 +407,18 @@ pub unsafe extern "C" fn __torajs_closure_length(ptr: *mut c_void) -> i64 {
 /// `target` is a live closure-shaped cell pointer.
 pub(crate) unsafe fn bound_target_length(target: u64) -> f64 {
     unsafe {
-        let got = __torajs_any_length_get(crate::nanbox_encode::__torajs_anyv_box_from_pair(
-            4,
-            target as i64,
-        ));
+        let recv = crate::nanbox_encode::__torajs_anyv_box_from_pair(4, target as i64);
+        // Step 5 is HasOwnProperty, not [[Get]]: an inherited `length`
+        // (a deleted own one continues along [[Prototype]]) leaves L
+        // at 0. A Proxy answers through its getOwnPropertyDescriptor
+        // trap, whose abrupt completion stops the step.
+        let key = __torajs_str_alloc(c"length".as_ptr() as *const u8, 6);
+        let own = crate::prop_has::__torajs_any_own_prop_has(recv, key as *const c_void);
+        __torajs_str_drop(key as *mut c_void);
+        if own == 0 || __torajs_throw_check() != 0 {
+            return 0.0;
+        }
+        let got = __torajs_any_length_get(recv);
         let n = if crate::nanbox::is_int32(got) {
             Some(crate::nanbox::as_int32(got) as f64)
         } else if crate::nanbox::is_double(got) {
