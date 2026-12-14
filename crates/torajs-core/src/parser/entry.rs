@@ -254,12 +254,14 @@ fn parse_goal_tables(
         Ok(r)
     });
     let tables = p.doc.take();
+    let marked = std::mem::take(&mut p.invalid_target_ids);
     *target = p.ast;
     if dialect == Dialect::Tsx {
         let pragmas = crate::ast::collect_jsx_pragmas(source, tokens, text_at as usize);
         target.jsx_pragmas.extend(pragmas);
     }
     if result.is_ok() {
+        super::void_expr::settle_shadowed_voids(target, &marked);
         labelled_fn::unwrap_labelled_fn_decls(target, stmt_offset, id_offset as usize);
         crate::ast::ret_written::record_written_returns(target, stmt_offset, id_offset as usize);
         super::fn_kind_split::split_fn_kind_names(

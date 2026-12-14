@@ -1,0 +1,6 @@
+param undefined
+local [null,"undefined",false] undefined
+effect undefined 1
+closure undefined
+catch undefined 9
+compare [false,false,true] [true,true,false]

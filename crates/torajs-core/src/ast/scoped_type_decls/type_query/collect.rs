@@ -86,7 +86,7 @@ impl<'a> Collect<'a> {
         match s {
             Stmt::ClassDecl { name, .. } => {
                 self.bind(name, None);
-                self.vars.insert(name.clone(), Value::Class);
+                self.vars.insert(name.clone(), Value::Class(name.clone()));
             }
             Stmt::FnDecl { .. } => self.fn_decl(s),
             Stmt::ExportDecl { inner: Some(i), .. } => self.stmt(i),

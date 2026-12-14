@@ -239,7 +239,8 @@ fn a_default_reads_the_names_of_its_declaration_scope() {
     };
     assert_eq!(in_body("f", "o").as_deref(), Some("Outer<Inner>"));
     let c = in_body("g", "c").expect("c");
-    assert!(c.starts_with("C<K$$scope"), "{c}");
+    // the nested class is spelled for its scope until the class hoist names it
+    assert!(c.starts_with("C$$class") && c.contains("<K$$scope"), "{c}");
     let news = new_args(&ast);
     assert_eq!(news[0], new("Outer", &[], &["Inner"]));
     assert!(news[1].2[0].starts_with("K$$scope"), "{:?}", news[1]);
