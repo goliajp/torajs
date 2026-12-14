@@ -51,6 +51,7 @@ fn hoist_scoped_type_decls(ast: &mut Ast) -> StreamTypeNames {
         taken: taken::program_type_names(ast, &stmts),
         top,
         hoisted: Vec::new(),
+        spelled_class: false,
     };
     let mut env = Env::default();
     env.declare_defaults(ast, &[&stmts]);
@@ -69,6 +70,7 @@ fn hoist_scoped_type_decls(ast: &mut Ast) -> StreamTypeNames {
         h.list(ast, &mut stmts, &env);
         stmts.append(&mut h.hoisted);
     }
+    ast.local_class_spelled |= h.spelled_class;
     ast.stmts = stmts;
     streams
 }
@@ -90,6 +92,8 @@ struct Hoist {
     /// the type and class names the top level declares
     top: HashSet<String>,
     hoisted: Vec<Stmt>,
+    /// a nested class declaration was given its `$$class` spelling
+    spelled_class: bool,
 }
 
 impl Hoist {
@@ -127,6 +131,7 @@ impl Hoist {
             for s in list.iter() {
                 if let Stmt::ClassDecl { name, decl_id, .. } = s {
                     let spelled = Self::class_spelling(name, *decl_id);
+                    self.spelled_class = true;
                     inner.names.insert(name.clone(), spelled);
                     continue;
                 }

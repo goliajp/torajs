@@ -167,10 +167,9 @@ pub(super) fn hoist_nested_classes(ast: &mut Ast) {
     }
 
     ast.stmts.extend(hoisted);
-    // a class the prelude dropped before this hoist (a dead heritage
-    // cycle) still left its spelling in annotations, so the walk keys on
-    // any class declaration having been parsed, not on what was hoisted
-    if ast.next_class_decl_id > 0 {
+    // the spelling is made only when a nested class is declared, also for
+    // a class the prelude dropped before this hoist, so the flag covers it
+    if ast.local_class_spelled {
         let mut stmts = std::mem::take(&mut ast.stmts);
         type_names::settle(ast, &mut stmts, &names.type_names);
         ast.stmts = stmts;
