@@ -142,7 +142,9 @@ pub unsafe extern "C" fn __torajs_arr_arguments_length_state(
 /// itself carries is untouched. Answers 0 for a plain array (the caller
 /// runs ArraySetLength); 1 when handled, with the value's stake
 /// transferred. A refusal (a length redefined non-writable) records
-/// the TypeError the dynobj define raises.
+/// the TypeError the dynobj define raises. Answers 2 when `length` is
+/// deleted and the object is non-extensible: nothing is written and the
+/// value's stake stays with the caller.
 ///
 /// # Safety
 /// `arr` is a live `Tag::Arr` heap pointer; `key` is a live `"length"`
@@ -163,6 +165,9 @@ pub unsafe extern "C" fn __torajs_arr_arguments_length_set(
             1 => P_VALUE | P_WRITABLE | F_WRITABLE | P_ENUMERABLE | P_CONFIGURABLE | F_CONFIGURABLE,
             // Deleted: OrdinarySet creates a fresh all-true property.
             2 => {
+                if header_flags(arr) & torajs_rc::FLAG_NON_EXTENSIBLE != 0 {
+                    return 2;
+                }
                 P_VALUE
                     | P_WRITABLE
                     | F_WRITABLE
