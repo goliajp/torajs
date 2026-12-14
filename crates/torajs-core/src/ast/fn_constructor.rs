@@ -384,13 +384,23 @@ pub fn synthesize_fn_constructors(ast: &mut Ast) {
         // function's prototype object (with its `constructor` back-ref)
         // on first touch. This is what makes `new F().constructor === F`
         // and the classic `F.prototype.m = ...` method pattern resolve.
+        // a null prototype falls back to %Object.prototype% per §10.1.14,
+        // while a literal `__proto__: null` would set a null prototype;
+        // the fallback is `false`, which a literal `__proto__` ignores like
+        // any non-object, and unlike `undefined` it needs no name lookup
+        // that a parameter of F named `undefined` could capture
         let proto_base = ast.add_expr(Expr::Ident(c.name.clone()));
         let proto_read = ast.add_expr(Expr::Member {
             obj: proto_base,
             name: "prototype".into(),
         });
+        let ignored = ast.add_expr(Expr::Bool(false));
+        let proto_or_default = ast.add_expr(Expr::Nullish {
+            lhs: proto_read,
+            rhs: ignored,
+        });
         let empty_obj = ast.add_expr(Expr::ObjectLit {
-            fields: vec![("__proto__".into(), proto_read)],
+            fields: vec![("__proto__".into(), proto_or_default)],
         });
         let let_this = Stmt::LetDecl {
             mutable: true,
