@@ -5,8 +5,8 @@ use crate::ast::{
     class_computed_owner::owns,
     desugar_async_sm_walk::visit_expr_children,
     desugar_with::walk::{stmt_children_ref, stmt_exprs},
-    dynamic_code::names_code_global,
 };
+use safe_names::{safe_binding, safe_property};
 
 pub(super) fn rewrite(ast: &mut Ast) {
     for (original, key) in proven_keys(ast).0 {
@@ -476,25 +476,7 @@ fn children(ast: &Ast, id: ExprId, mut visit: impl FnMut(ExprId)) {
     }
 }
 
-fn safe_binding(name: &str) -> bool {
-    !matches!(name, "console" | "Object" | "JSON" | "undefined")
-        && !names_code_global(name)
-        && !name.starts_with("__ccmk_")
-}
-
-fn safe_property(name: &str) -> bool {
-    !names_code_global(name)
-        && !name.starts_with("__")
-        && !matches!(
-            name,
-            "constructor"
-                | "getOwnPropertyDescriptor"
-                | "getOwnPropertyDescriptors"
-                | "defineProperty"
-                | "defineProperties"
-                | "getPrototypeOf"
-        )
-}
+mod safe_names;
 
 #[cfg(test)]
 mod tests;

@@ -115,11 +115,6 @@ fn check_package(tree: &Tree, entry: &str, importer: &str, key: &str, agree: boo
     ));
     assert!(files.iter().any(|(path, _)| path.ends_with(importer)));
     assert!(counts[1] > 0);
-    println!(
-        "package {entry} {key} agree={agree} {:?} {:?} {counts:?}",
-        names(&ast),
-        marks(&ast, "T", key)
-    );
     assert_eq!(names(&ast), if agree { &["T"][..] } else { &[] });
     if agree {
         check_fields(&ast, "T", key, "__undef(number)");
@@ -161,11 +156,6 @@ fn check_wrapper(ast: &Ast, key: &str) {
 
 fn check_import(tree: &Tree, entry: &str, key: &str) {
     let (ast, counts) = counted_resolve(tree, entry);
-    println!(
-        "entry={entry:?} key={key} {:?} {:?} {counts:?}",
-        names(&ast),
-        marks(&ast, "T", key)
-    );
     assert_eq!(counts[4], 1);
     assert_eq!(marks(&ast, "T", key), (true, true));
     check_fields(&ast, "T", key, "__undef(number)");
@@ -184,7 +174,6 @@ fn structural_types_retain_optional_fields_across_import_forms() {
         for key in ["__alias__", "ordinary"] {
             let lib = format!("export {kind} T {eq} {{ {key}?: number }};");
             tree.write("lib.ts", &lib);
-            println!("{lib}");
             for entry in [
                 "import type { T } from './lib';",
                 "import type { T as Local } from './lib';",
@@ -279,11 +268,6 @@ fn check_publication(mut ast: Ast, key: &str, landed: bool) {
     optional::publish(&mut ast.optional_members, retained);
     ast.stmts = injections.remove(path).unwrap();
     let counts = COUNTS.take().unwrap();
-    println!(
-        "injection {key} {:?} {:?} {counts:?}",
-        names(&ast),
-        marks(&ast, "T", key)
-    );
     assert_eq!(counts[4], usize::from(landed));
     assert_eq!(marks(&ast, "T", key), (landed, landed));
     if landed {

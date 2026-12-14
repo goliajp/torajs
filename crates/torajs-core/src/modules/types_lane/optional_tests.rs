@@ -269,7 +269,6 @@ fn commonjs_json_failure_keeps_published_esm_members_only_in_that_ast() {
     assert!(error.contains("/data.json"), "{error}");
     assert_eq!(names(&failed), ["T"]);
     assert_eq!(marks(&failed, "T", "before"), (true, true));
-    println!("cjs failure: {error}; retained {:?}", names(&failed));
 
     tree.write("data.json", r#"{"x": 1}"#);
     tree.write(
@@ -281,10 +280,6 @@ fn commonjs_json_failure_keeps_published_esm_members_only_in_that_ast() {
     assert_eq!(marks(&retried, "T", "before"), (false, false));
     assert_eq!(marks(&retried, "T", "after"), (true, false));
     assert_eq!(counts[4], 1);
-    println!(
-        "cjs retry: all={:?}, plain={:?}",
-        retried.optional_members.all, retried.optional_members.plain
-    );
 }
 
 #[path = "optional_alias_tests.rs"]
@@ -293,12 +288,6 @@ mod aliases;
 #[test]
 fn module_origin_visits_scale_with_the_number_of_declarations() {
     let tree = Tree::new();
-    println!(
-        "sizes Ast={} Stmt={} OptionalMembers={}",
-        std::mem::size_of::<Ast>(),
-        std::mem::size_of::<Stmt>(),
-        std::mem::size_of::<crate::ast::optional_members::OptionalMembers>()
-    );
     for n in [32, 64] {
         for (label, shape, counts) in [
             ("empty", "", [0; 5]),
@@ -320,7 +309,6 @@ fn module_origin_visits_scale_with_the_number_of_declarations() {
             }
             tree.write("lib.ts", &lib);
             let (ast, found) = counted_resolve(&tree, "import './lib';");
-            println!("{label} {n} {found:?}");
             assert_eq!(found, counts, "{label} {n}");
             let count = counts[4];
             assert_eq!(ast.optional_members.all.len(), count);
@@ -388,7 +376,6 @@ fn local_origins_survive_both_hoist_passes_and_ast_clone() {
                 }
             }
             assert_eq!(seen, [n, n, n, 1]);
-            println!("local {n} {counts:?} {}", ast.optional_members.all.len());
         }
     }
 }
