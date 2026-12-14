@@ -12,7 +12,10 @@
 //! list is built for the extra targets, so the optional archives exist
 //! on the host alone. The optional list is also written out as
 //! `runtime_optional_staticlib_envs!` (`src/lib.rs` includes it), so its
-//! names are spelled once, here.
+//! names are spelled once, here. A third list, `INPROC_STATICLIBS`,
+//! holds archives only the prelinked image `tr run` maps carries; it is
+//! published like the default list on the host and written out as
+//! `runtime_inproc_staticlib_envs!`.
 //!
 //! Why this dance: `tr` is a Rust binary; `tr build` runs on user
 //! machines that have no Rust toolchain. Each runtime staticlib
@@ -94,6 +97,13 @@ const STATICLIBS: &[&str] = &[
     "torajs_timer", // setTimeout / setInterval timers, the host loop's timer source; last, so every member it shares resolves to the archive that owns it
 ];
 
+/// Runtime crates only the prelinked image `tr run` maps holds, after
+/// every default archive; no `tr build` program links them. A new one is
+/// a line here and a `[dependencies]` entry in this package's
+/// Cargo.toml; `runtime_inproc_staticlib_envs!` is generated from this
+/// list. No extra target builds these archives.
+const INPROC_STATICLIBS: &[&str] = &["torajs_codehost"];
+
 /// Runtime crates outside the default image: their archives are linked
 /// only into a program that names one of their symbols, and always after
 /// every `STATICLIBS` archive, so a member they share with the default
@@ -123,6 +133,7 @@ fn main() {
     require_dependency_edges();
     write_optional_envs_macro(&out_dir);
     write_optional_features(&out_dir);
+    write_inproc_envs_macro(&out_dir);
 
     // OUT_DIR layout (cargo internal):
     //   <target>/<profile>/build/<crate>-<hash>/out
@@ -134,7 +145,11 @@ fn main() {
     }
 
     let host = env::var("TARGET").expect("TARGET not set by cargo");
-    for name in STATICLIBS.iter().chain(optional_names()) {
+    for name in STATICLIBS
+        .iter()
+        .chain(optional_names())
+        .chain(INPROC_STATICLIBS)
+    {
         let src = target_profile_dir.join(archive_name(&host, name));
         // Emit the absolute path as a compile-time env var and as
         // `links` metadata, which a dependent's build script re-exports
@@ -243,6 +258,24 @@ fn write_optional_envs_macro(out_dir: &std::path::Path) {
         .expect("build.rs: write optional_staticlib_envs.rs");
 }
 
+/// Write `runtime_inproc_staticlib_envs!` to `OUT_DIR`: it expands to
+/// what `runtime_staticlib_envs!` does, then `INPROC_STATICLIBS`'
+/// `"TORAJS_<NAME>_STATICLIB_PATH"` in list order, one name per line.
+fn write_inproc_envs_macro(out_dir: &std::path::Path) {
+    let mut src = String::from(
+        "#[macro_export]\n\
+         macro_rules! runtime_inproc_staticlib_envs {\n    \
+         ($($m:ident)::+ $(, $arg:literal)*) => {\n        \
+         $crate::runtime_staticlib_envs!(@names $($m)::+ [$($arg,)*] [\n",
+    );
+    for name in INPROC_STATICLIBS {
+        src += &format!("            \"{}_STATICLIB_PATH\",\n", name.to_uppercase());
+    }
+    src += "        ])\n    };\n}\n";
+    std::fs::write(out_dir.join("inproc_staticlib_envs.rs"), src)
+        .expect("build.rs: write inproc_staticlib_envs.rs");
+}
+
 /// The crate names of `OPTIONAL_STATICLIBS`, in list order.
 fn optional_names() -> impl Iterator<Item = &'static &'static str> {
     OPTIONAL_STATICLIBS.iter().map(|(name, _, _)| name)
@@ -265,7 +298,8 @@ fn write_optional_features(out_dir: &std::path::Path) {
         .expect("build.rs: write optional_features.rs");
 }
 
-/// Every archive in `STATICLIBS` and `OPTIONAL_STATICLIBS` must be a
+/// Every archive in `STATICLIBS`, `OPTIONAL_STATICLIBS` and
+/// `INPROC_STATICLIBS` must be a
 /// `[dependencies]` entry of this package, one per line: the edge is
 /// what orders its compile before the read.
 fn require_dependency_edges() {
@@ -279,12 +313,13 @@ fn require_dependency_edges() {
     let missing: Vec<String> = STATICLIBS
         .iter()
         .chain(optional_names())
+        .chain(INPROC_STATICLIBS)
         .map(|name| name.replace('_', "-"))
         .filter(|pkg| !deps.lines().any(|l| l.starts_with(&format!("{pkg} = "))))
         .collect();
     assert!(
         missing.is_empty(),
-        "build.rs: STATICLIBS / OPTIONAL_STATICLIBS list {missing:?} without a [dependencies] edge, \
+        "build.rs: STATICLIBS / OPTIONAL_STATICLIBS / INPROC_STATICLIBS list {missing:?} without a [dependencies] edge, \
          so nothing orders their archives before this crate reads them"
     );
 }

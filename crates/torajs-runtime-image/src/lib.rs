@@ -1,8 +1,9 @@
 //! The runtime staticlibs tr embeds, in link search order. `build.rs`
 //! publishes each archive's path to the build scripts of dependents
 //! (`links = "torajs_runtime"`); `runtime_staticlib_envs!` names the
-//! default image's archives and `runtime_optional_staticlib_envs!` the
-//! optional ones.
+//! default image's archives, `runtime_optional_staticlib_envs!` the
+//! optional ones and `runtime_inproc_staticlib_envs!` the default ones
+//! followed by those only the prelinked image holds.
 //! Depending on this crate is also what orders a crate after every one
 //! of those archives has been written.
 
@@ -50,7 +51,7 @@ macro_rules! runtime_staticlib_envs {
     ($($m:ident)::+ $(, $arg:literal)*) => {
         $crate::runtime_staticlib_envs!(@names $($m)::+ [$($arg,)*])
     };
-    (@names $($m:ident)::+ [$($pre:tt)*]) => {
+    (@names $($m:ident)::+ [$($pre:tt)*] $([$($post:tt)*])?) => {
         $($m)::+!(
             $($pre)*
             "TORAJS_PANIC_RUNTIME_STATICLIB_PATH",
@@ -102,6 +103,7 @@ macro_rules! runtime_staticlib_envs {
             "TORAJS_FETCH_STATICLIB_PATH",
             "TORAJS_STR_VIEW_STATICLIB_PATH",
             "TORAJS_TIMER_STATICLIB_PATH",
+            $($($post)*)?
         )
     };
 }
@@ -115,3 +117,8 @@ include!(concat!(env!("OUT_DIR"), "/optional_staticlib_envs.rs"));
 // it exports and the feature it implements; build.rs generates it from
 // `OPTIONAL_STATICLIBS`
 include!(concat!(env!("OUT_DIR"), "/optional_features.rs"));
+
+// `runtime_inproc_staticlib_envs!($m $(, $arg)*)` expands to what
+// `runtime_staticlib_envs!` does, then the archives only the prelinked
+// image holds; build.rs generates it from `INPROC_STATICLIBS`
+include!(concat!(env!("OUT_DIR"), "/inproc_staticlib_envs.rs"));

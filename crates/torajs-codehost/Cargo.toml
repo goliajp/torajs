@@ -1,0 +1,18 @@
+[package]
+name = "torajs-codehost"
+description = "Code host of the prelinked runtime image: wraps the dynamic-code entry behind a compile-service slot."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
