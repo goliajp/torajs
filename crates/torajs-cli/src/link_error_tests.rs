@@ -103,6 +103,7 @@ mod host {
             test_patterns: &Default::default(),
             error_unit: crate::builtin_units::error_for(target),
             paths_beside_executable: true,
+            compiles_strings: false,
         };
         let mut module = lower_to_ssa(&path, &front, facts, None).expect("the case lowers");
         torajs_unit_build::back::prune::prune_unreachable(&mut module);

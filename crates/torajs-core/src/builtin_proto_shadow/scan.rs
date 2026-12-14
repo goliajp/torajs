@@ -206,6 +206,10 @@ pub(crate) fn collect_shadowed_builtin_methods(ast: &Ast) -> ShadowSet {
     super::hooks::scan_symbol_hooks(ast, &mut set);
     super::hooks::scan_namespace_statics(ast, &mut set);
     super::hooks::scan_global_writes(ast, &mut set);
+    // code compiled at run time may patch any builtin prototype and
+    // install any well-known symbol hook
+    set.all |= ast.compiles_strings;
+    set.symbol_hook_opaque |= ast.compiles_strings;
 
     set
 }

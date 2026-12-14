@@ -31,6 +31,9 @@ pub struct Front<'a> {
     /// executable (an executable that outlives its sources) rather than
     /// name the module's source file.
     pub paths_beside_executable: bool,
+    /// Whether the program compiles source strings at run time
+    /// (`Ast::compiles_strings`).
+    pub compiles_strings: bool,
 }
 
 /// Lower the entry file `input`, whose text is `src`. `deps`, when
@@ -188,6 +191,7 @@ fn check_program(
     ast.warm_newline_cache();
     // goal bit from the input extension (bun mapping: `.cts` = CommonJS sloppy)
     ast.sloppy_script_goal = sloppy_goal;
+    ast.compiles_strings = front.compiles_strings;
     ast.jsx_base = front.jsx.clone();
     ast.host_target = front.target;
     // before the walk, which reads it to mark the unit's exports

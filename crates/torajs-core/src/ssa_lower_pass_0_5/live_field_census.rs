@@ -118,6 +118,14 @@ fn road(n: &str) -> bool {
     ROADS.contains(&n) || crate::ast::dynamic_code::names_code_global(n)
 }
 
+impl Census<'_> {
+    /// A road the walk found, or, when the program compiles source
+    /// strings at run time, any road at all: that code is never walked.
+    fn road_open(&self) -> bool {
+        self.road || self.ast.compiles_strings
+    }
+}
+
 struct Ctor<'a> {
     /// The constructor function's own name.
     name: &'a str,

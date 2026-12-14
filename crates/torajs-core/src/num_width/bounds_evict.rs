@@ -104,7 +104,7 @@ impl Census {
         let mut allowed: HashSet<ExprId> = HashSet::default();
         let mut forbidden: HashSet<ExprId> = HashSet::default();
         let mut captured: HashSet<String> = HashSet::default();
-        let mut dynamic = false;
+        let mut dynamic = ast.compiles_strings;
         let mut hooks = false;
         let mut math_opaque = false;
         let ident_of = |e: ExprId| match ast.get_expr(e) {

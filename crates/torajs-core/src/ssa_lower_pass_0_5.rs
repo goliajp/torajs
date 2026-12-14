@@ -108,6 +108,7 @@ pub(crate) fn run(
             value_inits,
             twins_unreachable: !dead_twins.is_empty(),
             ctor_runs_code,
+            compiles_strings: ast.compiles_strings,
             assigned: Default::default(),
             decl_reads: Default::default(),
             catch: catch_types,

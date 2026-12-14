@@ -98,6 +98,7 @@ pub fn compile_unit<I: Complete>(
         test_patterns: &Default::default(),
         error_unit: at.error_unit.filter(|_| spec.deps.contains(&ERROR_UNIT)),
         paths_beside_executable: false,
+        compiles_strings: false,
     };
     let (surface, src) = surface_of(&spec)?;
     refuse(name, lint::source(&surface))?;

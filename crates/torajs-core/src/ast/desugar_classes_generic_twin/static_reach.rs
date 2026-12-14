@@ -102,6 +102,7 @@ impl StaticReach {
                 _ => {}
             }
         }
+        out.all |= ast.compiles_strings;
         out
     }
 

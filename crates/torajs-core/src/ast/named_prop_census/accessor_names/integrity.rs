@@ -17,15 +17,16 @@ pub(super) const PREVENT_EXTENSIONS: &str = "preventExtensions";
 
 pub(super) fn named(ast: &Ast) -> bool {
     let spelled = |s: &str| s == FREEZE || s == DELETE_PROPERTY;
-    ast.exprs.iter().any(|e| match e {
-        Expr::Member { name, .. } | Expr::OptChain { name, .. } => spelled(name),
-        Expr::String(s) => s == FREEZE || s == DELETE_PROPERTY,
-        // a binding's delete answers false and touches no property
-        Expr::Delete { expr } => {
-            !matches!(ast.get_expr(*expr), Expr::Ident(_) | Expr::UndefSlot(_))
-        }
-        _ => false,
-    })
+    ast.compiles_strings
+        || ast.exprs.iter().any(|e| match e {
+            Expr::Member { name, .. } | Expr::OptChain { name, .. } => spelled(name),
+            Expr::String(s) => s == FREEZE || s == DELETE_PROPERTY,
+            // a binding's delete answers false and touches no property
+            Expr::Delete { expr } => {
+                !matches!(ast.get_expr(*expr), Expr::Ident(_) | Expr::UndefSlot(_))
+            }
+            _ => false,
+        })
 }
 
 /// Whether the program spells `seal` or `preventExtensions`, the two

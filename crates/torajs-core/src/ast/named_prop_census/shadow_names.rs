@@ -60,7 +60,7 @@ impl AccessorFieldNames {
         let (optional_number, typed_optional) =
             super::optional_number_fields::names(ast, expr_types);
         ast.accessor_field_names.shadowed.optional_number = optional_number.clone();
-        if matches!(ast.accessor_field_names.reach, Reach::All) {
+        if ast.compiles_strings || matches!(ast.accessor_field_names.reach, Reach::All) {
             ast.accessor_field_names.shadowed.shadow = Reach::All;
             ast.accessor_field_names.shadowed.shadow_by_class = HashMap::new();
             return;

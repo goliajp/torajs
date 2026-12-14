@@ -52,7 +52,8 @@ use std::collections::HashSet;
 pub(super) fn census_array_prop_reads(ast: &mut Ast) {
     let named_bases = named_bases(ast);
     let own_ctors = own_ctors(ast);
-    ast.array_prop_reads_may_raise = ast.program_reparents
+    ast.array_prop_reads_may_raise = ast.compiles_strings
+        || ast.program_reparents
         || ast.exprs.iter().enumerate().any(|(i, e)| match e {
             Expr::Member { obj, name } | Expr::OptChain { obj, name } => {
                 REACHING_KEYS.contains(&name.as_str())
