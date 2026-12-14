@@ -127,6 +127,15 @@ pub(crate) unsafe fn set_arr_member(
                 // A deleted index is absent — the set re-creates
                 // it as a fresh default data property (chunk C;
                 // the shadow upsert clears the hole sentinel).
+                if crate::member_set_closure::refuse_new_key_non_extensible(
+                    ptr,
+                    false,
+                    tag,
+                    value,
+                    throw_on_refusal,
+                ) {
+                    return 0;
+                }
                 __torajs_arr_index_set(ptr, idx as i64, tag, value);
                 __torajs_arr_index_revive(ptr, key);
                 return 1;

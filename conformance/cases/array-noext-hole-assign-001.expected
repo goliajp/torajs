@@ -1,0 +1,6 @@
+open hole ok true 9 3
+open kept ok 5
+open delete-after ok true 3
+noext hole TypeError false undefined 3
+noext kept ok 5
+noext delete-after TypeError false 3
