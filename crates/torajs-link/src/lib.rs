@@ -101,6 +101,7 @@ pub mod rtlinked_build;
 mod rtlinked_build_encode;
 mod rtlinked_build_regions;
 mod rtlinked_build_tlv;
+mod rtlinked_build_wrap;
 pub mod rtlinked_format;
 mod rtlinked_format_check;
 pub mod rtlinked_program;

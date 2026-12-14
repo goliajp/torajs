@@ -68,7 +68,7 @@ pub fn prestrip_image(image: &[u8]) -> Result<Vec<u8>, PrestripError> {
     // a program may lay out its own then-twins table or link the
     // runtime's default, so only the tables it always defines count
     let tables = &USER_TABLES[..PROGRAM_ONLY_TABLES];
-    let mut cfg = link_cfg(&[], root_fn(&roots), tables);
+    let mut cfg = link_cfg(&[], root_fn(&roots), tables, &[]);
     let mut cache = ReachCache::default();
     // A name nothing defines (no archive member, no dylib the linker
     // binds) can only be the import of a member no program that links

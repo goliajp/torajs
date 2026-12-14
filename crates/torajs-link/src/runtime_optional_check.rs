@@ -101,7 +101,12 @@ fn undefined(image: &[u8]) -> Result<BTreeSet<String>, String> {
         .filter(|(n, s)| nameable_by_program(n, merged.member(s.archive_idx, s.member_idx).name))
         .map(|(n, _)| n)
         .collect();
-    let mut cfg = link_cfg(&[], root_fn(&roots), &USER_TABLES[..PROGRAM_ONLY_TABLES]);
+    let mut cfg = link_cfg(
+        &[],
+        root_fn(&roots),
+        &USER_TABLES[..PROGRAM_ONLY_TABLES],
+        &[],
+    );
     let mut cache = ReachCache::default();
     let mut undefined: BTreeSet<String> = BTreeSet::new();
     loop {
