@@ -94,6 +94,7 @@ pub(super) fn synthesize(ast: &mut Ast) {
                 name,
                 type_params,
                 fields,
+                ..
             } if type_params.is_empty() && !ast.class_parents.contains_key(name) => (fields.iter())
                 .map(|(k, a)| Some((k.as_str()?.to_string(), a.clone())))
                 .collect::<Option<Vec<_>>>()
@@ -138,6 +139,8 @@ pub(super) fn synthesize(ast: &mut Ast) {
             fields: (fields.into_iter())
                 .map(|(k, a)| (PropKey::from(k.as_str()), a))
                 .collect(),
+            interface: false,
+            optional: None,
         });
     }
     ast.stmts.extend(made);

@@ -60,6 +60,7 @@ fn shapes(r: &Ast, fam: &Family) -> Vec<Shape> {
             name,
             type_params,
             fields,
+            ..
         } = s
         else {
             continue;

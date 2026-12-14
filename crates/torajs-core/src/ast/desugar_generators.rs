@@ -287,6 +287,8 @@ fn desugar_one_generator(
             ("value".into(), yield_ty.clone()),
             ("done".into(), kw::boolean()),
         ],
+        interface: false,
+        optional: None,
     });
 
     // Build the state machine + while-true loop body + tail return.

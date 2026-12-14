@@ -260,6 +260,7 @@ macro_rules! with_mark_tables {
             drop set synth_strict_directives,
             drop map jsx_origins,
             drop roots class_field_init_roots,
+            // A drop retires both tables together. A move remaps each independently.
             drop valued class_computed_keys,
             drop valued3 class_computed_static_fields,
             drop map eval_global_names.heads,
@@ -297,12 +298,10 @@ macro_rules! drop_one {
         let at = $ast.$($t).+.partition_point(|k| k.0 < $first);
         $ast.$($t).+.truncate(at)
     }};
-    ($ast:ident, $first:ident, valued $($t:ident).+) => {
-        $ast.$($t).+.retain(|_, v| v.0 < $first)
+    ($ast:ident, $first:ident, valued class_computed_keys) => {
+        super::class_computed_owner::drop_from($ast, $first)
     };
-    ($ast:ident, $first:ident, valued3 $($t:ident).+) => {
-        $ast.$($t).+.retain(|(_, _, v)| v.0 < $first)
-    };
+    ($ast:ident, $first:ident, valued3 class_computed_static_fields) => {};
 }
 
 macro_rules! move_listed {
@@ -525,3 +524,6 @@ mod tests {
         assert_eq!(ast.class_computed_keys.get(&key(0)), Some(&to));
     }
 }
+
+#[cfg(test)]
+mod lifecycle_tests;

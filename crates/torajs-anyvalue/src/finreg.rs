@@ -77,29 +77,27 @@ pub unsafe extern "C" fn __torajs_finreg_subclass_super(
 struct HostSource {
     run_ready: unsafe extern "C" fn() -> i32,
     alive: unsafe extern "C" fn() -> i32,
-    arm: unsafe extern "C" fn(set: *mut c_void) -> i32,
-    dispatch: unsafe extern "C" fn(set: *const c_void),
+    limit: unsafe extern "C" fn() -> i32,
+    settle: Option<unsafe extern "C" fn()>,
 }
 
 /// The cleanup jobs as a host source: a job is ready once its target
 /// has died, and nothing outside the program is waited on for one, so
-/// the source is never alive and never armed.
+/// the source is never alive and never bounds a wait.
 static FINREG_SOURCE: HostSource = HostSource {
     run_ready: drain_one,
     alive: never,
-    arm: arm_none,
-    dispatch: dispatch_none,
+    limit: limit_none,
+    settle: None,
 };
 
 unsafe extern "C" fn never() -> i32 {
     0
 }
 
-unsafe extern "C" fn arm_none(_: *mut c_void) -> i32 {
+unsafe extern "C" fn limit_none() -> i32 {
     -1
 }
-
-unsafe extern "C" fn dispatch_none(_: *const c_void) {}
 
 /// §9.13 CleanupFinalizationRegistry for the registry at the head of
 /// the cleanup queue: each pending cell's held value goes to the

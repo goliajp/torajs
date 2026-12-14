@@ -67,6 +67,7 @@ fn collect_struct_decls(ast: &Ast) -> StructDecls {
             name,
             type_params,
             fields,
+            ..
         } = stmt
             && type_params.is_empty()
         {

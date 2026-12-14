@@ -167,6 +167,8 @@ pub fn synthesize_iface_witnesses(ast: &mut crate::ast::Ast) {
                 name: p.iface.clone(),
                 type_params: Vec::new(),
                 fields: fields.clone(),
+                interface: false,
+                optional: None,
             });
         }
     }

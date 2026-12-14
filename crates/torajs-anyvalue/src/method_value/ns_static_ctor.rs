@@ -408,38 +408,22 @@ unsafe extern "C" {
 }
 
 /// §20.1.2.8 Object.getOwnPropertyDescriptor as a detached call —
-/// ToString(P) into the meta descriptor kernel (the same face every
-/// gOPD lowering consumes). The coerced key temp stays ours to
-/// release.
+/// ToPropertyKey(P) (a string or symbol key) into the meta descriptor
+/// kernel (the same face every gOPD lowering consumes). The converted
+/// key stays ours to release.
 pub(super) unsafe fn gopd_static(argv: *const u64, argc: i64) -> u64 {
     unsafe {
         let o = arg_at(argv, argc, 0);
-        let key = crate::nanbox_ffi::__torajs_anyv_to_str(arg_at(argv, argc, 1));
-        if __torajs_throw_check() != 0 {
+        let key = crate::index_any_keyed::__torajs_anyv_to_property_key(arg_at(argv, argc, 1));
+        if key.is_null() || __torajs_throw_check() != 0 {
+            crate::index_any_keyed::__torajs_anyv_property_key_drop(key);
             return VALUE_UNDEFINED;
         }
         let d = __torajs_anyv_get_property_descriptor(o, key as *const c_void);
-        crate::__torajs_str_drop(key);
+        crate::index_any_keyed::__torajs_anyv_property_key_drop(key);
         d
     }
 }
-/// §20.1.2.{9,2,4,3} getOwnPropertyDescriptors / create /
-/// defineProperty / defineProperties as detached calls — the define
-/// family's kernels are dynobj-slot shaped (a resize relocates the
-/// receiver and a receiver-less cell call has no writeback target),
-/// so the arm stays a loud reject until the any-tier define kernel
-/// lands (RFC 20260721 records the face). The cells exist for the
-/// reflection surface.
-pub(super) unsafe fn define_face_reject() -> u64 {
-    unsafe {
-        __torajs_throw_type_error(
-            c"builtin namespace static called through a detached value is not supported for the define family"
-                .as_ptr(),
-        )
-    };
-    VALUE_UNDEFINED
-}
-
 /// §23.1.2.1 Array.from through the value cell (RFC
 /// 20260808-construct-channel B6 刀 1+2) — the cell is recv-first
 /// (`this_aware_id`), so argv[0] is the call-site thisArg (undefined

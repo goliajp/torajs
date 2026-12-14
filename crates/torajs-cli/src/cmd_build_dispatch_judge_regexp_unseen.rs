@@ -24,13 +24,22 @@
 //! pin: a string literal, a boxed number or boolean, a symbol that is
 //! not a protocol symbol (the other well-known ones, a fresh or a
 //! registered symbol).
+//!
+//! A reader that takes the key as an argument, held as a value, reads
+//! under a key the scan does not follow; the scan answers true for its
+//! cell, for the Reflect namespace held as a value, and for the names a
+//! program spells to take one.
 
 use std::collections::{HashMap, HashSet};
 
 use torajs_core::ssa::{Function, InstKind, Module, Operand, Type, ValueId};
 
 use crate::cmd_build_dispatch_judge::MID_CARRIERS;
+use crate::cmd_build_dispatch_judge_code_entry::{
+    ALL_DESCRIPTORS_STATIC, KEYED_STATICS, REFLECT_NS,
+};
 use crate::cmd_build_dispatch_judge_ctor_uses::{KEYED_READERS, Use, use_lists};
+use crate::cmd_build_dispatch_judge_unit::NS_STATIC_CELL;
 
 /// The String.prototype / RegExp.prototype method names whose call
 /// can enter the protocol seam.
@@ -76,6 +85,28 @@ const PROTO_METHOD_VALUE: &str = "__torajs_builtin_proto_method_value";
 pub(crate) const KEY_WALKERS: [&str; 2] =
     ["__torajs_anyv_get_property_descriptors", "__torajs_proxy"];
 
+/// Names a program spells to take a reader that reads under a
+/// key it is handed: the two descriptor readers off the Object
+/// constructor held as a value, the Reflect namespace off the
+/// global object.
+pub(crate) const KEY_TAKER_NAMES: [&[u8]; 3] = [
+    b"getOwnPropertyDescriptor",
+    b"getOwnPropertyDescriptors",
+    b"Reflect",
+];
+
+/// The mint of a namespace static's cell whose call reads under a
+/// key the scan does not follow: the descriptor bag reader, a reader
+/// that takes the key as an argument, or an id the scan cannot read.
+pub(crate) fn walks_keys_by_value(id: Option<i64>) -> bool {
+    match id {
+        Some(id) => torajs_rc::ns_static_meta(id).is_some_and(|r| {
+            (r.ns, r.name) == ALL_DESCRIPTORS_STATIC || KEYED_STATICS.contains(&(r.ns, r.name))
+        }),
+        None => true,
+    }
+}
+
 /// True when some call in `module` can reach a protocol method under
 /// an id the judgment scan does not observe (see the module doc).
 /// `diag` names the first reason.
@@ -98,6 +129,9 @@ fn unseen_in(module: &Module, f: &Function) -> Option<&'static str> {
         match &inst.kind {
             InstKind::StaticStrRef(s) | InstKind::StringRef(s) => {
                 let lit = &module.strings[s.0 as usize];
+                if lit.is_latin1 && KEY_TAKER_NAMES.contains(&lit.bytes.as_slice()) {
+                    return Some("names a reader that takes the key");
+                }
                 if !lit.is_latin1 || !PROTOCOL_NAMES.contains(&lit.bytes.as_slice()) {
                     continue;
                 }
@@ -109,26 +143,50 @@ fn unseen_in(module: &Module, f: &Function) -> Option<&'static str> {
             }
             InstKind::Call(fid, args) => {
                 let name = module.funcs[fid.0 as usize].name.as_str();
-                if name == "__torajs_symbol_well_known"
-                    && !matches!(args.first(), Some(Operand::ConstI64(i))
-                        if !PROTOCOL_SYMBOL_IDX.contains(i))
-                {
-                    return Some("reads a protocol symbol");
-                }
-                if KEY_WALKERS.iter().any(|p| name.starts_with(p)) {
-                    return Some("walks keys");
-                }
-                if (KEYED_READERS.contains(&name)
-                    || KEYED_CALLS.iter().any(|p| name.starts_with(p)))
-                    && !matches!(args.get(1), Some(Operand::Value(v)) if fixed.contains(v))
-                    && !matches!(args.first(), Some(Operand::Value(v))
-                        if name != PROTO_METHOD_VALUE && no_protocol_face(f, &boxes, *v))
-                {
-                    return Some("uses a key it cannot pin");
+                if let Some(why) = unseen_call(f, name, args, &fixed, &boxes) {
+                    return Some(why);
                 }
             }
             _ => {}
         }
+    }
+    None
+}
+
+/// The reason a call to `name` with `args` can carry a protocol id unseen.
+fn unseen_call(
+    f: &Function,
+    name: &str,
+    args: &[Operand],
+    fixed: &HashSet<ValueId>,
+    boxes: &HashMap<ValueId, ValueId>,
+) -> Option<&'static str> {
+    if name == "__torajs_symbol_well_known"
+        && !matches!(args.first(), Some(Operand::ConstI64(i))
+            if !PROTOCOL_SYMBOL_IDX.contains(i))
+    {
+        return Some("reads a protocol symbol");
+    }
+    if KEY_WALKERS.iter().any(|p| name.starts_with(p)) {
+        return Some("walks keys");
+    }
+    if name == REFLECT_NS {
+        return Some("holds the Reflect namespace as a value");
+    }
+    if name == NS_STATIC_CELL
+        && walks_keys_by_value(match args.first() {
+            Some(Operand::ConstI64(id)) => Some(*id),
+            _ => None,
+        })
+    {
+        return Some("walks keys");
+    }
+    if (KEYED_READERS.contains(&name) || KEYED_CALLS.iter().any(|p| name.starts_with(p)))
+        && !matches!(args.get(1), Some(Operand::Value(v)) if fixed.contains(v))
+        && !matches!(args.first(), Some(Operand::Value(v))
+            if name != PROTO_METHOD_VALUE && no_protocol_face(f, boxes, *v))
+    {
+        return Some("uses a key it cannot pin");
     }
     None
 }

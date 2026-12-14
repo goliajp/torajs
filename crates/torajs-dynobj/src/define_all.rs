@@ -107,8 +107,8 @@ unsafe fn release_buf(buf: *mut u64, buf_bytes: usize, n: usize) {
 /// dynobj cells (else the §20.1.2.3.1 step-5b TypeError).
 ///
 /// # Safety
-/// `obj_slot` points at a live `*mut c_void` (dynobj or NULL).
-/// `props` is a dynobj heap pointer or NULL. Caller must check for
+/// `obj_slot` points at a live `*mut c_void` (any object cell or
+/// NULL). `props` is a dynobj heap pointer or NULL. Caller must check for
 /// pending throw after return.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn __torajs_dynobj_define_properties_from(
@@ -122,9 +122,9 @@ pub unsafe extern "C" fn __torajs_dynobj_define_properties_from(
     // Closure receiver (T-27 Function-as-Object, RFC 20260721 刀 2)
     // defines onto its lazy expando dynobj at +24 — recurse with the
     // expando slot (same shape as `define_apply`'s closure arm; the
-    // closure cell itself never relocates). Any other foreign cell
-    // in the slot must not be probed as a dynobj dense array (Arr /
-    // Date / RegExp / Error receivers are the RFC backlog).
+    // closure cell itself never relocates). Every other receiver is
+    // touched only through the per-key `__torajs_dynobj_define_from_desc`,
+    // which dispatches on the receiver's kind.
     let obj = unsafe { *obj_slot };
     if obj.is_null() {
         return;
@@ -137,9 +137,6 @@ pub unsafe extern "C" fn __torajs_dynobj_define_properties_from(
             }
             __torajs_dynobj_define_properties_from(props_slot, props);
         }
-        return;
-    }
-    if unsafe { type_tag(obj) } != TAG_DYNOBJ {
         return;
     }
     // Spec §20.1.2.3.1 ObjectDefineProperties walks `props`'s

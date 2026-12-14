@@ -3,8 +3,9 @@
 //! trim). Compile-time unfold when `props` is an `ObjectLit` and
 //! `obj` is an `Ident` (emit one `emit_define_one` per field, re-
 //! reading `obj` each time so a resize in one field is seen by the
-//! next). Runtime `props` (Any-dynobj-backed) routes through the
-//! two-phase §20.1.2.3.1 helper (`dynobj_define_properties_from`).
+//! next). A runtime `props` routes through the two-phase
+//! §20.1.2.3.1 helper (`dynobj_define_properties_from`) for every
+//! object receiver.
 //! Non-Ident receivers reuse the once-lowered operand via
 //! `emit_define_one_core` — a per-field re-lower of an ObjectLit
 //! receiver would mint a fresh object each time (RFC 20260713
@@ -22,9 +23,9 @@ use crate::ssa_lower_object_define::{
 /// Lower `Object.defineProperties(obj, props)` (RFC C2) by compile-time
 /// unfold: when `props` is an `ObjectLit` and `obj` is an Ident, emit one
 /// `emit_define_one` per field (re-reading `obj` each time so a resize in
-/// one field is seen by the next). Returns `Some` when unfolded; `None`
-/// for other shapes (runtime `props` / non-Ident obj), which the combined
-/// Object-namespace no-op arm eval-drops (prior behavior).
+/// one field is seen by the next); a runtime `props` walks in the kernel.
+/// Returns `Some` for every `Object.defineProperties` call with two
+/// arguments, `None` for any other callee.
 pub(crate) fn try_lower_define_properties(
     ctx: &mut LowerCtx,
     callee_eid: ExprId,
@@ -112,10 +113,8 @@ pub(crate) fn try_lower_define_properties(
 /// two-phase define kernel. The receiver is already lowered,
 /// typechecked and parked by the caller.
 fn lower_props_runtime_walk(ctx: &mut LowerCtx, args: &[ExprId], obj_raw: &Operand, obj_ty: Type) {
-    // RFC 20260712 chunk 2 — runtime props walk: both shapes
-    // Any (dynobj-backed) route through the two-phase
-    // §20.1.2.3.1 helper; anything else keeps the prior
-    // eval-drop (typed receivers are the RFC backlog).
+    // a walkable runtime props routes through the two-phase
+    // §20.1.2.3.1 helper for every object receiver
     let receiver_ident: Option<String> = if let Expr::Ident(n) = ctx.ast.get_expr(args[0]) {
         Some(n.clone())
     } else {
@@ -176,13 +175,7 @@ fn lower_props_runtime_walk(ctx: &mut LowerCtx, args: &[ExprId], obj_raw: &Opera
         props_ty,
         Type::Obj(_) | Type::Closure(_) | Type::FnSig(_) | Type::Arr(_)
     );
-    // A typed Closure receiver defines onto its +24 expando
-    // via the kernel's closure arm (RFC 20260721 刀 2); the
-    // cell never relocates, so the Any writeback is gated.
-    let recv_is_closure = matches!(obj_ty, Type::Closure(_) | Type::FnSig(_));
-    if (matches!(obj_ty, Type::Any) || recv_is_closure)
-        && (matches!(props_ty, Type::Any) || props_is_typed_cell)
-    {
+    if matches!(props_ty, Type::Any) || props_is_typed_cell {
         let props_ptr = if props_is_typed_cell {
             match props_op {
                 Operand::Value(v) => v,
@@ -204,40 +197,40 @@ fn lower_props_runtime_walk(ctx: &mut LowerCtx, args: &[ExprId], obj_raw: &Opera
             ctx.check_kernel();
             gated
         };
-        let dynobj = if recv_is_closure {
-            match *obj_raw {
-                Operand::Value(v) => v,
-                _ => ctx.any_unbox_value_as_ptr(*obj_raw),
+        // the receiver pointer is taken after the props pointer, so an any unbox or an
+        // array kind mark lands after the props gate
+        if let Some(cell) =
+            crate::ssa_lower_object_define_runtime::define_receiver_cell(ctx, *obj_raw, &obj_ty)
+        {
+            let slot = ctx.alloca(Type::Ptr, Some("__dynobj_slot"));
+            ctx.f.append_void(
+                ctx.cur_block,
+                InstKind::Store(cell, Operand::Value(slot), 0),
+            );
+            ctx.f.append_void(
+                ctx.cur_block,
+                InstKind::call(
+                    ctx.intrinsics.dynobj_define_properties_from,
+                    vec![Operand::Value(slot), Operand::Value(props_ptr)],
+                ),
+            );
+            // Unpark before the unconditional release below — the
+            // kernel throw-check after it must not drop again.
+            if let Some(t) = props_tok {
+                ctx.pop_throw_temp(t);
             }
-        } else {
-            ctx.any_unbox_value_as_ptr(*obj_raw)
-        };
-        let slot = ctx.alloca(Type::Ptr, Some("__dynobj_slot"));
-        ctx.f.append_void(
-            ctx.cur_block,
-            InstKind::Store(Operand::Value(dynobj), Operand::Value(slot), 0),
-        );
-        ctx.f.append_void(
-            ctx.cur_block,
-            InstKind::call(
-                ctx.intrinsics.dynobj_define_properties_from,
-                vec![Operand::Value(slot), Operand::Value(props_ptr)],
-            ),
-        );
-        // Unpark before the unconditional release below — the
-        // kernel throw-check after it must not drop again.
-        if let Some(t) = props_tok {
-            ctx.pop_throw_temp(t);
+            ctx.release_owned_temp(args[1], &props_op);
+            ctx.check_kernel();
+            // only an any receiver can have been relocated by the define
+            if matches!(obj_ty, Type::Any) {
+                ctx.emit_any_dynobj_writeback(&receiver_ident, slot);
+            }
+            return;
         }
-        ctx.release_owned_temp(args[1], &props_op);
-        ctx.check_kernel();
-        if !recv_is_closure {
-            ctx.emit_any_dynobj_writeback(&receiver_ident, slot);
-        }
-    } else {
-        if let Some(t) = props_tok {
-            ctx.pop_throw_temp(t);
-        }
-        ctx.release_owned_temp(args[1], &props_op);
     }
+    // a receiver that is no object has already thrown at the receiver gate
+    if let Some(t) = props_tok {
+        ctx.pop_throw_temp(t);
+    }
+    ctx.release_owned_temp(args[1], &props_op);
 }

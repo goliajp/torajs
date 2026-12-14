@@ -16,10 +16,8 @@
 //! - [`try_lower_define_properties`] — `Object.defineProperties(obj,
 //!   { k1: d1, ... })` (RFC C2): when `props` is a compile-time
 //!   `ObjectLit` and `obj` is an Ident, unfold to one `emit_define_one`
-//!   per field. Nested descriptors stored inside an `any` object aren't
-//!   readable as dynobjs (their fields don't round-trip through dynamic
-//!   member access), so a runtime `props` variable can't be walked —
-//!   that shape falls through to the prior no-op.
+//!   per field; a runtime `props` walks in the kernel for every object
+//!   receiver.
 
 mod field_define;
 mod literal;
@@ -308,24 +306,10 @@ fn emit_define_objlit_runtime(
     receiver_ident: &Option<String>,
     desc_eid: ExprId,
 ) -> bool {
-    let obj_ptr: Operand = match &obj_ty {
-        Type::Any => Operand::Value(ctx.any_unbox_value_as_ptr(obj_op)),
-        Type::Arr(_) => {
-            // Kernel element writes are kind-aware — mark at the
-            // reflection boundary (mirror of the literal Arr arm).
-            ctx.emit_arr_mark_kind(&obj_op);
-            obj_op
-        }
-        // Typed Closure receiver (RFC 20260721 刀 2) and a class
-        // instance — the operand is the cell ptr; the kernel's
-        // receiver dispatch targets whichever +24 expando dict the
-        // tag names (neither cell relocates, no writeback below).
-        Type::Closure(_) | Type::FnSig(_) | Type::Obj(_) => obj_op,
-        // Same dispatch for every shape whose ordinary own face is a
-        // property bag — see the twin in `reflect_integrity`.
-        t if crate::ssa_lower_index::shape_has_expando_bag(t) => obj_op,
-        // What is left carries no bag to define into. Handled (no-op).
-        _ => return true,
+    let Some(obj_ptr) =
+        crate::ssa_lower_object_define_runtime::define_receiver_cell(ctx, obj_op, &obj_ty)
+    else {
+        return true;
     };
     let (key_op, key_owned) = lower_key(ctx, key);
     let desc_ptr = ctx.lower_dynobj_init(desc_eid);

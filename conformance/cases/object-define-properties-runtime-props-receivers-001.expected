@@ -1,0 +1,75 @@
+lit C 2,1
+lit Cc 2,1
+lit V 2,1
+lit A 2,1
+lit Ac 2,1
+lit F 2,1
+lit ret true
+lit bad THROW TypeError
+lit getter 7,1
+lit frozen THROW TypeError
+cls C 2,1
+cls Cc 2,1
+cls V 2,1
+cls A 2,1
+cls Ac 2,1
+cls F 2,1
+cls ret true
+cls bad THROW TypeError
+cls getter 7,1
+cls frozen THROW TypeError
+arr C 2,1
+arr Cc 2,1
+arr V 2,1
+arr A 2,1
+arr Ac 2,1
+arr F 2,1
+arr ret true
+arr bad THROW TypeError
+arr getter 7,1
+date C 2,1
+date Cc 2,1
+date V 2,1
+date A 2,1
+date Ac 2,1
+date F 2,1
+date ret true
+date bad THROW TypeError
+date getter 7,1
+map C 2,1
+map Cc 2,1
+map V 2,1
+map A 2,1
+map Ac 2,1
+map F 2,1
+map ret true
+map bad THROW TypeError
+map getter 7,1
+set C 2,1
+set Cc 2,1
+set V 2,1
+set A 2,1
+set Ac 2,1
+set F 2,1
+set ret true
+set bad THROW TypeError
+set getter 7,1
+re C 2,1
+re Cc 2,1
+re V 2,1
+re A 2,1
+re Ac 2,1
+re F 2,1
+re ret true
+re bad THROW TypeError
+re getter 7,1
+fn C 2,1
+fn Cc 2,1
+fn V 2,1
+fn A 2,1
+fn Ac 2,1
+fn F 2,1
+fn ret true
+fn bad THROW TypeError
+fn getter 7,1
+two {"a":1,"b":2,"c":3}

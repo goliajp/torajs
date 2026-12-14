@@ -85,6 +85,7 @@ pub fn resolve_imports(
     entry: Option<&Path>,
     conditions: &[&str],
 ) -> Result<Vec<(PathBuf, Vec<u8>)>, String> {
+    ast.census.closed_console_modules = false;
     // before any walk reads the entry's requests: the entry's binding
     // census (`deconflict::seed_seen_names`) keys each import binding
     // on the module it names, and a text request names its text
@@ -111,11 +112,19 @@ pub fn resolve_imports(
     // walk, which then reaches the same accessor
     import_meta::bind_entry(ast, base_dir, entry)?;
     let own = cjs::entry::scan(ast);
-    let walk = |ast: &mut Ast, off| walk::walk(ast, &own.0, base_dir, entry, conditions, off);
+    let mut closed_console_modules = false;
+    let walk = |ast: &mut Ast, off| {
+        ast.census.closed_console_modules = false;
+        let assembled = walk::walk(ast, &own.0, base_dir, entry, conditions, off)?;
+        closed_console_modules = assembled.as_ref().is_some_and(|(_, _, closed)| *closed);
+        Ok(assembled.map(|(walked, wanted, _)| (walked, wanted)))
+    };
     let (mut files, builtin_exprs, builtin_decls, test_decls, cjs) = dyn_body::resolve(ast, walk)?;
     crate::ast::unit_marks::tags::name_hidden(&mut ast.units.tags, &builtin_decls);
     crate::ast::lower_builtin_wrapper_calls(ast, &builtin_exprs, &builtin_decls, &test_decls);
+    let closed_console_modules = closed_console_modules && own.1.is_none();
     cjs::link(ast, (own, cjs), base_dir, entry, conditions, &mut files)?;
+    ast.census.closed_console_modules = closed_console_modules;
     Ok(files)
 }
 

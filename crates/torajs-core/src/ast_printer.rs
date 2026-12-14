@@ -224,6 +224,7 @@ pub(crate) fn print_stmt(ast: &Ast, s: &Stmt, indent: usize) {
             name,
             type_params,
             fields,
+            ..
         } => {
             println!(
                 "{pad}TypeDecl {name}{} = {{ {} }}",

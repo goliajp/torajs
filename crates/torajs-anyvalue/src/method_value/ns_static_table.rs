@@ -12,6 +12,7 @@
 //! binary link fails on any unstubbed symbol (bitten twice: the
 //! inspect print chain, then the num parse pair).
 
+use super::ns_static_define::DefineStatic;
 pub(super) use super::ns_static_externs::*;
 
 /// Which §27.2.4 combinator a [`Disp::PromiseCombinator`] row runs —
@@ -163,12 +164,8 @@ pub(super) enum Disp {
     /// undefined; kernel gates the nullish receiver).
     Gopd,
     /// §20.1.2.{9,2,4,3} getOwnPropertyDescriptors / create /
-    /// defineProperty / defineProperties — reflection-surface cells
-    /// (typeof / name / length / gOPD identity); the call face
-    /// needs the any-tier define kernel (dynobj-slot writeback,
-    /// RFC 20260721 records the face), so the arm raises a loud
-    /// TypeError.
-    DefineFace,
+    /// defineProperty / defineProperties as calls through a value.
+    Define(DefineStatic),
     /// §20.1.2.10 Object.getOwnPropertySymbols — the W-N-c
     /// empty-list kernel (same truth the typed call lane bakes).
     OwnSymbols,
@@ -394,10 +391,10 @@ pub(super) static DISPATCH: &[Disp] = &[
     Disp::PromiseSettleFn { reject: false },
     Disp::PromiseSettleFn { reject: true },
     Disp::Gopd,
-    Disp::DefineFace, // getOwnPropertyDescriptors
-    Disp::DefineFace, // create
-    Disp::DefineFace, // defineProperty
-    Disp::DefineFace, // defineProperties
+    Disp::Define(DefineStatic::Descriptors),
+    Disp::Define(DefineStatic::Create),
+    Disp::Define(DefineStatic::Property),
+    Disp::Define(DefineStatic::Properties),
     Disp::OwnSymbols,
     Disp::ArrayFromFace,
     Disp::PromiseCombinator {

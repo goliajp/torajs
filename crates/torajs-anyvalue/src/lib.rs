@@ -957,6 +957,37 @@ mod tests {
     ) -> i64 {
         0
     }
+    // the define statics' value-call arms (libtorajs_meta.a /
+    // libtorajs_dynobj.a in a shipped binary)
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn __torajs_anyv_get_property_descriptors(_obj_any: u64) -> u64 {
+        0
+    }
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn __torajs_object_create_check_proto(_proto_any: u64) {}
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn __torajs_anyv_throw_typeerror_if_props_null_only(_props_any: u64) {}
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn __torajs_anyv_throw_typeerror_if_props_nullish(_props_any: u64) {}
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn __torajs_anyv_define_props_source_gate(
+        _props_any: u64,
+    ) -> *mut c_void {
+        core::ptr::null_mut()
+    }
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn __torajs_dynobj_define_properties_from(
+        _obj_slot: *mut *mut c_void,
+        _props: *const c_void,
+    ) {
+    }
+    #[unsafe(no_mangle)]
+    pub unsafe extern "C" fn __torajs_dynobj_define_from_desc(
+        _obj_slot: *mut *mut c_void,
+        _key: *mut c_void,
+        _desc: *const c_void,
+    ) {
+    }
     // the Proxy define kernel's target forward (libtorajs_dynobj.a)
     #[unsafe(no_mangle)]
     pub unsafe extern "C" fn __torajs_dynobj_define_from_desc_forward(

@@ -145,6 +145,8 @@ pub(super) fn rewrite_classdecls_pass3(
             name: cname.clone(),
             type_params: type_params.clone(),
             fields: full_fields[cname].clone(),
+            interface: false,
+            optional: None,
         };
         // The heritage node dies with the ClassDecl — tombstone it, or
         // the orphan Ident reads as a use of the parent binding to

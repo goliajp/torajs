@@ -195,6 +195,7 @@ fn declarations<'a>(
                 name,
                 type_params,
                 fields,
+                ..
             } if type_params.is_empty() => {
                 if ast.class_parents.contains_key(name) {
                     decls.class_fields.insert(name, fields);

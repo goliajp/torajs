@@ -1,6 +1,8 @@
 //! The sockets as a host wait source (torajs-microtask's net slot):
-//! the externs it calls, the module's waiter, and the four answers the
-//! host loop asks of it. See the crate docs for the loop.
+//! the externs it calls, the module's waiter, and what the host loop
+//! asks of it: a ready job, whether it is alive, how long the wait may
+//! last, and to settle what the wait left. See the crate docs for the
+//! loop.
 
 use core::ffi::c_void;
 use core::sync::atomic::{AtomicBool, AtomicPtr, Ordering};
@@ -15,8 +17,6 @@ unsafe extern "C" {
     pub(crate) fn __torajs_rc_inc(p: *mut c_void);
     /// torajs-microtask — `kind` 2 is the sockets' slot.
     fn __torajs_host_source_install(kind: u32, src: *const HostSource);
-    fn __torajs_wait_set_add(set: *mut c_void, fd: i32, events: i16) -> u32;
-    fn __torajs_wait_set_revents(set: *const c_void, slot: u32) -> i16;
     /// torajs-microtask — the process's one completion queue, a
     /// `torajs_ioq::Ioq`.
     pub(crate) fn __torajs_loop_io() -> *mut c_void;
@@ -42,14 +42,6 @@ pub(crate) unsafe extern "C" fn __torajs_rc_inc(_p: *mut c_void) {
 unsafe extern "C" fn __torajs_host_source_install(_kind: u32, _src: *const HostSource) {
     panic!("torajs-net-rt test stub: __torajs_host_source_install");
 }
-#[cfg(test)]
-unsafe extern "C" fn __torajs_wait_set_add(_set: *mut c_void, _fd: i32, _events: i16) -> u32 {
-    panic!("torajs-net-rt test stub: __torajs_wait_set_add");
-}
-#[cfg(test)]
-unsafe extern "C" fn __torajs_wait_set_revents(_set: *const c_void, _slot: u32) -> i16 {
-    panic!("torajs-net-rt test stub: __torajs_wait_set_revents");
-}
 
 /// Each test thread's own queue, standing for the loop's.
 #[cfg(test)]
@@ -65,16 +57,16 @@ pub(crate) unsafe extern "C" fn __torajs_loop_io() -> *mut c_void {
 struct HostSource {
     run_ready: unsafe extern "C" fn() -> i32,
     alive: unsafe extern "C" fn() -> i32,
-    arm: unsafe extern "C" fn(set: *mut c_void) -> i32,
-    dispatch: unsafe extern "C" fn(set: *const c_void),
+    limit: unsafe extern "C" fn() -> i32,
+    settle: Option<unsafe extern "C" fn()>,
 }
 
 /// The sockets as a host wait source, installed in the net slot.
 static NET_SOURCE: HostSource = HostSource {
     run_ready: net_run_ready,
     alive: net_alive,
-    arm: net_arm,
-    dispatch: net_dispatch,
+    limit: net_limit,
+    settle: Some(net_settle),
 };
 
 /// The host source kind of the sockets.
@@ -143,23 +135,23 @@ unsafe extern "C" fn net_run_ready() -> i32 {
     1
 }
 
-/// Alive exactly while [`net_arm`] adds a descriptor or a limit: a
+/// Alive exactly while a socket has a completion due or a limit: a
 /// socket with output to write, or any open socket while the module
 /// waits.
 unsafe extern "C" fn net_alive() -> i32 {
     i32::from(registry().has_wants(waiting()))
 }
 
-/// Add the sockets' descriptors to the wait; a limit only while a
-/// listener rests.
-unsafe extern "C" fn net_arm(set: *mut c_void) -> i32 {
-    registry().arm(waiting(), |fd, events| unsafe {
-        __torajs_wait_set_add(set, fd, events)
-    })
+/// How long the wait may last: a limit while the completion queue has
+/// work left over, a listener rests or a request has a deadline.
+unsafe extern "C" fn net_limit() -> i32 {
+    registry().limit(waiting())
 }
 
-/// Act on what the wait found; whole messages become events, which
-/// the next [`net_run_ready`] hands to the module.
-unsafe extern "C" fn net_dispatch(set: *const c_void) {
-    registry().dispatch(|slot| unsafe { __torajs_wait_set_revents(set, slot) });
+/// Finish the wait after the host loop turned the completion queue,
+/// whose callbacks (accepts, reads, handshakes, room to write) made
+/// whole messages into events: the next [`net_run_ready`] hands them
+/// to the module.
+unsafe extern "C" fn net_settle() {
+    registry().settle();
 }

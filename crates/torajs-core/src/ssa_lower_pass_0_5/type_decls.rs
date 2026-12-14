@@ -150,6 +150,7 @@ fn generic_decls(ast: &Ast) -> GenericStructDecls {
             name,
             type_params,
             fields,
+            ..
         } = stmt
             && !type_params.is_empty()
         {
@@ -169,6 +170,7 @@ fn plain_decls(ast: &Ast) -> impl Iterator<Item = (&String, &Fields)> {
             name,
             type_params,
             fields,
+            ..
         } if type_params.is_empty() => Some((name, fields.as_slice())),
         _ => None,
     })

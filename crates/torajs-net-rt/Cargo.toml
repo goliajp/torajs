@@ -11,8 +11,23 @@ homepage.workspace = true
 authors.workspace = true
 publish = false
 
-[lints]
-workspace = true
+# The workspace table plus `torajs_ioq_poll`, under which the tests run
+# against the completion queue's poll backend on macOS.
+[lints.rust]
+warnings = "deny"
+unexpected_cfgs = { level = "deny", check-cfg = [
+  'cfg(torajs_rc_underflow_detect)',
+  'cfg(torajs_census)',
+  'cfg(torajs_checks)',
+  'cfg(torajs_alloc_guard)',
+  'cfg(torajs_uaf_detect)',
+  'cfg(torajs_panic_runtime_active)',
+  'cfg(torajs_slot_census)',
+  'cfg(torajs_ioq_poll)',
+] }
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
 
 # Dual emit like every runtime crate: `rlib` for workspace builds,
 # `staticlib` for the in-house link pipeline. Being a separate archive
@@ -28,9 +43,8 @@ torajs-syscall = { path = "../torajs-syscall" }
 # this archive shares resolve to the torajs-buffer archive listed before it
 torajs-buffer = { path = "../torajs-buffer" }
 torajs-anyvalue = { path = "../torajs-anyvalue" }
+# the completion queue the sockets register with: the loop's one, which
+# torajs-microtask owns; an rlib, so its code is linked into this archive
+torajs-ioq = { path = "../torajs-ioq" }
 # The string, array, promise, refcount and microtask kernels resolve at
 # `tr build` link time against their own archives.
-
-[dev-dependencies]
-# the tests' stand-in for the loop's completion queue
-torajs-ioq = { path = "../torajs-ioq" }

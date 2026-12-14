@@ -14,7 +14,6 @@ use crate::ast::{Ast, Expr, Stmt};
 pub(super) fn shape_only(ast: &mut Ast, decl: &mut Stmt) {
     let Stmt::ClassDecl {
         name,
-        decl_id,
         static_init,
         fields,
         ctor,
@@ -42,22 +41,6 @@ pub(super) fn shape_only(ast: &mut Ast, decl: &mut Stmt) {
             *end -= removed;
         }
     }
-    // the rows this declaration owns (`class_computed_owner` keys on
-    // the sentinel, so a same-named class elsewhere keeps its own)
-    let owned: Vec<String> = ast
-        .class_computed_owner
-        .iter()
-        .filter(|(_, ids)| ids.contains(&*decl_id))
-        .map(|(s, _)| s.clone())
-        .collect();
-    ast.class_computed_keys
-        .retain(|(_, sentinel), _| !owned.contains(sentinel));
-    ast.class_computed_static_fields
-        .retain(|(_, sentinel, _)| !owned.contains(sentinel));
-    ast.class_computed_instance_fields
-        .retain(|(_, sentinel, _)| !owned.contains(sentinel));
-    ast.class_computed_static_field_pos
-        .retain(|(_, sentinel), _| !owned.contains(sentinel));
 }
 
 fn is_computed_field_write(ast: &Ast, s: &Stmt) -> bool {
@@ -72,3 +55,6 @@ fn is_computed_field_write(ast: &Ast, s: &Stmt) -> bool {
     };
     matches!(ast.get_expr(*index), Expr::Ident(k) if k.starts_with("__ccmk_"))
 }
+
+#[cfg(test)]
+mod tests;

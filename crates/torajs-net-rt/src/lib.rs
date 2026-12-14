@@ -1,6 +1,6 @@
 //! The kernels behind the built-in `http` module: TCP sockets over
-//! IPv4 driven by one `poll` loop, with every HTTP/1.1 message parsed
-//! and encoded by `torajs-http1`. The module's TypeScript holds the
+//! IPv4 driven by the host loop's completion queue, with every HTTP/1.1
+//! message parsed and encoded by `torajs-http1`. The module's TypeScript holds the
 //! objects (servers, requests, responses); this archive holds the
 //! sockets, cut their bytes into messages and writes what it is given.
 //!
@@ -47,9 +47,10 @@
 //! (FinalizationRegistry cleanup, child processes). The host loop asks it for a ready job
 //! (fulfil the waiting promise once events are queued), whether it is
 //! alive (some socket has output to write, or the module waits and
-//! holds a socket), then has it arm its descriptors for the loop's one
-//! `poll` and dispatch what that wait found: accept, write, read and
-//! cut messages into events. Fulfilling a promise only queues its
+//! holds a socket), and how long the wait may last; the loop then
+//! turns the completion queue, whose callbacks bring accepts, reads,
+//! handshakes and room to write and cut messages into events, and has
+//! the source settle what the wait left. Fulfilling a promise only queues its
 //! reactions as microtasks (`torajs-promise`'s `drain_callbacks`), so
 //! nothing of the program runs inside the source; the module's loop
 //! takes the events with `__torajs_net_next` and waits again while it
@@ -324,5 +325,7 @@ mod test_pump;
 mod tests;
 #[cfg(test)]
 mod tests_client;
+#[cfg(test)]
+mod tests_queue;
 #[cfg(test)]
 mod tests_stream;

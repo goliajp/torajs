@@ -766,21 +766,18 @@ pub struct Ast {
     /// routes a member in this set through the accessor define kernel
     /// (`DefineKey::Expr`) instead of the data-field store.
     pub objlit_computed_accessors: std::collections::HashMap<ExprId, bool>,
-    /// RFC 20260802-class-computed-member 刀 2 — `(class, sentinel)`
-    /// → key ExprId of a runtime computed class member name
-    /// (`class C { [expr]() {} / get [expr]() {} }`). The member
-    /// installs under a unique `__ccm_<n>__` sentinel through the
-    /// ordinary method / accessor machinery; desugar_classes splices
-    /// a `__torajs_class_computed_reify` call at the class-decl
-    /// position (ClassDefinitionEvaluation order — the key expr must
-    /// see bindings declared above the class), which ToPropertyKey's
-    /// the key and defines the reified face onto `__proto_<C>` /
-    /// `__class_<C>`. Literal string / numeric whole keys fold at
-    /// parse time and `Symbol.`-chains keep `__sym_<chain>__` (刀 1),
-    /// so neither appears here.
+    /// Runtime class member keys by class and unique `__ccm_<n>__` sentinel.
+    /// Methods and accessors use the sentinel until `desugar_classes` emits
+    /// `__torajs_class_computed_reify` at the declaration so the key sees
+    /// earlier bindings in ClassDefinitionEvaluation order. It applies
+    /// ToPropertyKey and defines the member on `__proto_<C>` or `__class_<C>`.
+    /// String and numeric literals fold at parse time, and Symbol chains
+    /// keep their `__sym_<chain>__` encoding. Neither needs a runtime key.
     pub class_computed_keys: std::collections::HashMap<(String, String), ExprId>,
     /// RFC 20260921 — counter behind [`Self::mint_class_decl_id`].
     pub next_class_decl_id: u32,
+    /// Next computed member sentinel in this arena, including discarded parses.
+    pub(crate) next_computed_key: u32,
     /// RFC 20260921 — `__ccm_<n>__` sentinel → the `decl_id`s that
     /// declare it; see `ast::class_computed_owner` for why the class
     /// name cannot answer this and who may share a sentinel.

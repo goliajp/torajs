@@ -7,25 +7,31 @@
 //! that is ready now (1), says it has none (0), or that the job threw
 //! (-1, the pending throw is the caller's). `alive` says whether it
 //! may still become ready (the process does not exit while one is).
-//! `arm` adds the descriptors it waits on to the [`WaitSet`] without
-//! blocking and answers how long it may wait in milliseconds (negative:
-//! no limit). `dispatch` reads the descriptors back after the wait and
-//! turns what became ready into work: microtasks queued, or jobs its
-//! `run_ready` answers next. It runs no user code, so it cannot throw.
+//! `limit` answers, without blocking, how long the wait may last in
+//! milliseconds (negative: no limit). `settle`, when a source has one,
+//! finishes the wait: what the completion queue's callbacks left
+//! becomes work, microtasks queued or jobs its `run_ready` answers
+//! next. Neither runs user code, so neither can throw.
 //!
 //! The loop drains the ticks and the microtasks (`tick`), then asks
 //! the sources in kind order for one ready job, and goes back to them
-//! after each; when
-//! none has one and some source is alive, it arms them all, makes the
-//! process's one `poll`, and dispatches in kind order. So a program
-//! waits in one place whatever it waits on.
+//! after each; when none has one and some source is alive, it takes
+//! the least limit of the live sources, turns the process's one
+//! completion queue once (its callbacks run inside the turn), and
+//! settles the sources in kind order. With no queue made yet, the wait
+//! is a sleep for the limit. So a program waits in one place whatever
+//! it waits on.
 //!
 //! The first install points the queue at the loop: until then the exit
 //! checkpoint reads one null pointer, and a program that installs no
 //! source links none of the loop.
 
+use core::ffi::c_void;
 use core::ptr;
 use std::sync::atomic::{AtomicPtr, AtomicU32, Ordering};
+
+use torajs_syscall::Errno;
+use torajs_syscall::spawn::poll_for;
 
 use super::tick::{TICKS, run_ticks};
 use super::{
@@ -34,9 +40,7 @@ use super::{
 
 mod io;
 mod stats;
-mod wait_set;
 pub use io::{__torajs_loop_io, __torajs_loop_io_turn, IoTurn};
-pub use wait_set::{__torajs_wait_set_add, __torajs_wait_set_revents, WaitSet};
 
 /// The fixed kind slots, run in this order.
 pub const KIND_FINREG: u32 = 0;
@@ -46,15 +50,15 @@ pub const KIND_TIMER: u32 = 3;
 const KINDS: usize = 4;
 
 /// One wait source, in C layout: the crates that install one name it
-/// through the C ABI. A source whose `alive` answers non-zero must arm
-/// at least one fd or answer a non-negative limit, or the loop waits
-/// on nothing forever.
+/// through the C ABI. A source whose `alive` answers non-zero must have
+/// a record registered with the completion queue or answer a
+/// non-negative limit, or the loop waits on nothing forever.
 #[repr(C)]
 pub struct HostSource {
     pub run_ready: unsafe extern "C" fn() -> i32,
     pub alive: unsafe extern "C" fn() -> i32,
-    pub arm: unsafe extern "C" fn(set: *mut WaitSet) -> i32,
-    pub dispatch: unsafe extern "C" fn(set: *const WaitSet),
+    pub limit: unsafe extern "C" fn() -> i32,
+    pub settle: Option<unsafe extern "C" fn()>,
 }
 
 static SOURCES: [AtomicPtr<HostSource>; KINDS] = [const { AtomicPtr::new(ptr::null_mut()) }; KINDS];
@@ -92,43 +96,59 @@ unsafe fn run_ready(mask: u32) -> Ready {
     Ready::None
 }
 
-/// Arm every live source, wait once, dispatch. False when no source
-/// is alive: nothing will become ready again, or, for `no_wait`, when
-/// some source would have the wait block: only a poll is allowed.
+/// Take the least limit of the live sources, wait once, settle them.
+/// False when no source is alive: nothing will become ready again, or,
+/// for `no_wait`, when some source would have the wait block: only a
+/// zero wait is allowed.
 unsafe fn wait_once(mask: u32, no_wait: bool) -> bool {
-    let mut armed = 0u32;
-    let mut set = WaitSet::take();
-    let mut limit = -1i32;
+    let (mut armed, mut limit) = (0u32, -1i32);
     for kind in 0..KINDS {
         if mask & (1 << kind) == 0 || unsafe { (source(kind).alive)() } == 0 {
             continue;
         }
         armed |= 1 << kind;
-        let t = unsafe { (source(kind).arm)(&mut set) };
+        let t = unsafe { (source(kind).limit)() };
         if t >= 0 && (limit < 0 || t < limit) {
             limit = t;
         }
     }
     if armed == 0 || (no_wait && limit != 0) {
-        set.put_back();
         return false;
     }
-    // a zero wait on no descriptor has nothing to learn from the kernel
-    if !(limit == 0 && set.len == 0) && set.wait(limit).is_err() {
-        // the kernel refused the wait (EINVAL past the descriptor
-        // limit, ENOMEM): no source can be served
+    // reached only through the exported pointer: a program whose
+    // sources never made the queue links none of it
+    let turn = __torajs_loop_io_turn.load(Ordering::Relaxed);
+    if !turn.is_null() {
+        // a zero limit still turns, so ready sockets and timers due now
+        // take turns
+        // SAFETY: only `__torajs_loop_io` stores here, an `IoTurn`
+        let f = unsafe { core::mem::transmute::<*mut c_void, IoTurn>(turn) };
+        let n = unsafe { f(limit) };
+        let got = if n < 0 {
+            Err(Errno(-n as i32))
+        } else {
+            Ok(n as usize)
+        };
+        if stats::waited(got).is_err() {
+            // the kernel refused the wait (ENOMEM, say): no source can
+            // be served
+            wait_failed();
+        }
+    } else if limit != 0 && stats::waited(poll_for(&mut [], limit)).is_err() {
+        // no queue: the wait is a sleep
         wait_failed();
     }
     for src in installed(armed) {
-        unsafe { (src.dispatch)(&set) };
+        if let Some(settle) = src.settle {
+            unsafe { settle() };
+        }
     }
-    set.put_back();
     true
 }
 
 #[cold]
 fn wait_failed() -> ! {
-    let msg = b"fatal: the event loop's poll failed\n";
+    let msg = b"fatal: the event loop's wait failed\n";
     unsafe { torajs_syscall::extern_api::__torajs_syscall_write(2, msg.as_ptr(), msg.len()) };
     torajs_syscall::extern_api::__torajs_syscall_abort()
 }
@@ -170,7 +190,7 @@ unsafe extern "C" fn until_idle() {
 /// [`until_idle`] with no wait: the jobs ready now, for a throw that
 /// escaped the top level (the process ends after them). A source that
 /// asks for a zero wait between its turns (a queued immediate) still
-/// gets its poll.
+/// gets it.
 unsafe extern "C" fn ready_until_idle() {
     loop {
         unsafe { run_jobs() };

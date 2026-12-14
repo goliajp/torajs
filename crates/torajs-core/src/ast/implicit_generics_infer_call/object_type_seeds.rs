@@ -28,6 +28,7 @@ pub(crate) fn object_type_seeds(ast: &Ast) -> HashMap<String, String> {
             name,
             type_params,
             fields,
+            ..
         } = s
         else {
             continue;

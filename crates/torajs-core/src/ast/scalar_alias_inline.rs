@@ -126,6 +126,7 @@ fn alias_targets(ast: &Ast) -> HashMap<String, String> {
             name,
             type_params,
             fields,
+            ..
         } = s
             && type_params.is_empty()
             && let Some(target) = alias::alias_target(fields)

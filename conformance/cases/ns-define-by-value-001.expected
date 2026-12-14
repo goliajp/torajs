@@ -1,0 +1,63 @@
+create:null-proto true
+create:proto-read 1
+create:proto-is true
+create:props 7 x
+create:props-hidden 7 []
+create:bad-proto THROW TypeError
+create:undef-proto THROW TypeError
+create:props-null THROW TypeError
+create:props-undef 0
+create:typeof function create 2
+defineProperty:data 3 x
+defineProperty:returns-target true
+defineProperty:hidden 3 []
+defineProperty:getter 42
+defineProperty:setter 9
+defineProperty:readonly threw TypeError
+defineProperty:non-object THROW TypeError
+defineProperty:bad-desc THROW TypeError
+defineProperty:mixed-desc THROW TypeError
+defineProperty:symbol-key 5
+defineProperty:number-key 5 1
+defineProperty:frozen THROW TypeError
+defineProperty:redefine THROW TypeError
+defineProperty:array 1 1
+defineProperty:array-index 9,2
+defineProperty:function t
+defineProperty:typed-object {"a":1,"b":2}
+defineProperty:class-instance {"a":1,"b":2}
+defineProperty:many 40 39
+defineProperty:typeof function defineProperty 3
+defineProperties:two 3 a
+defineProperties:returns-target true
+defineProperties:accessor got
+defineProperties:non-object THROW TypeError
+defineProperties:props-null THROW TypeError
+defineProperties:props-undef THROW TypeError
+defineProperties:bad-desc THROW TypeError
+defineProperties:all-or-nothing 
+defineProperties:typed-object {"a":1,"b":2}
+defineProperties:many 40 39
+defineProperties:typeof function defineProperties 2
+descriptors:plain {"a":{"value":1,"writable":true,"enumerable":true,"configurable":true},"b":{"value":"x","writable":true,"enumerable":true,"configurable":true}}
+descriptors:accessor function undefined true true
+descriptors:hidden {"h":{"value":1,"writable":false,"enumerable":false,"configurable":false}}
+descriptors:array {"0":{"value":7,"writable":true,"enumerable":true,"configurable":true},"1":{"value":8,"writable":true,"enumerable":true,"configurable":true},"length":{"value":2,"writable":true,"enumerable":false,"configurable":false}}
+descriptors:string {"0":{"value":"a","writable":false,"enumerable":true,"configurable":false},"1":{"value":"b","writable":false,"enumerable":true,"configurable":false},"length":{"value":2,"writable":false,"enumerable":false,"configurable":false}}
+descriptors:number {}
+descriptors:null THROW TypeError
+descriptors:undefined THROW TypeError
+descriptors:fresh true
+descriptors:roundtrip 3
+descriptors:typeof function getOwnPropertyDescriptors 1
+hook-valueOf 42
+hook-toString ts
+hook-toPrimitive 14
+hook-proto 6
+hook-create-props 6
+desc-getter 9
+desc-inherited 6 x
+gopds-fn length,name,prototype
+gopds-roundtrip 3 v
+key-number 1.5
+key-object ks

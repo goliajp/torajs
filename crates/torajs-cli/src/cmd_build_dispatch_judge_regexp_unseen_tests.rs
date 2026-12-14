@@ -161,3 +161,61 @@ fn a_proxy_walks_keys_of_its_own() {
     x.call("__torajs_proxy_new", Vec::new(), Type::Any);
     assert!(x.unseen());
 }
+
+#[test]
+fn the_descriptor_bag_static_held_as_a_value_walks_keys() {
+    let id = |name| torajs_rc::ns_static::ns_static_id("Object", name);
+    let (bag, keys) = (id("getOwnPropertyDescriptors"), id("keys"));
+    assert!(bag >= 0 && keys >= 0);
+    let mut x = Fixture::new();
+    x.call(
+        "__torajs_ns_static_cell",
+        vec![Operand::ConstI64(bag)],
+        Type::Any,
+    );
+    assert!(x.unseen());
+    let mut y = Fixture::new();
+    y.call(
+        "__torajs_ns_static_cell",
+        vec![Operand::ConstI64(keys)],
+        Type::Any,
+    );
+    assert!(!y.unseen());
+}
+
+#[test]
+fn a_keyed_reader_static_held_as_a_value_hides_the_id() {
+    use torajs_rc::ns_static::ns_static_id;
+    let readers = [
+        ns_static_id("Reflect", "get"),
+        ns_static_id("Object", "getOwnPropertyDescriptor"),
+        ns_static_id("Reflect", "getOwnPropertyDescriptor"),
+    ];
+    let own_keys = ns_static_id("Reflect", "ownKeys");
+    assert!(readers.iter().all(|id| *id >= 0) && own_keys >= 0);
+    let cell = |id| {
+        let mut x = Fixture::new();
+        x.call(
+            "__torajs_ns_static_cell",
+            vec![Operand::ConstI64(id)],
+            Type::Any,
+        );
+        x.unseen()
+    };
+    for id in readers {
+        assert!(cell(id));
+    }
+    assert!(!cell(own_keys));
+    let mut x = Fixture::new();
+    x.call("__torajs_ns_object_reflect", Vec::new(), Type::Any);
+    assert!(x.unseen());
+    let spelled = |s| {
+        let mut x = Fixture::new();
+        x.lit(s);
+        x.unseen()
+    };
+    assert!(spelled("getOwnPropertyDescriptor"));
+    assert!(spelled("getOwnPropertyDescriptors"));
+    assert!(spelled("Reflect"));
+    assert!(!spelled("keys"));
+}

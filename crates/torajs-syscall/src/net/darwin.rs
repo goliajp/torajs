@@ -10,10 +10,16 @@ use crate::sysno::*;
 
 pub(super) const EINPROGRESS: i32 = 36;
 pub(super) const EADDRINUSE: i32 = 48;
+pub(super) const EADDRNOTAVAIL: i32 = 49;
 pub(super) const ECONNRESET: i32 = 54;
 pub(super) const ECONNREFUSED: i32 = 61;
 pub(super) const ECONNABORTED: i32 = 53;
 pub(super) const EPROTO: i32 = 100;
+pub(super) const ENETDOWN: i32 = 50;
+pub(super) const ENETUNREACH: i32 = 51;
+pub(super) const ENOTCONN: i32 = 57;
+pub(super) const ETIMEDOUT: i32 = 60;
+pub(super) const EHOSTUNREACH: i32 = 65;
 
 pub(super) const SOL_SOCKET: i64 = 0xffff;
 pub(super) const SO_REUSEADDR: i64 = 0x0004;

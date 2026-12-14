@@ -1,5 +1,5 @@
-//! What a wait arms each socket for, and the writes and reads that do
-//! not wait.
+//! What each socket keeps a wait alive for, and the writes (and the
+//! reads of a closing connection) that do not wait.
 
 use torajs_syscall::Errno;
 use torajs_syscall::net::{self, Shutdown};

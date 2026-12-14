@@ -16,6 +16,40 @@ unsafe extern "C" {
     /// torajs-throw — 1 when a pending throw is recorded (a poisoned
     /// valueOf during ToNumber aborts the remaining coercions).
     pub(super) fn __torajs_throw_check() -> i64;
+    /// torajs-meta — §20.1.2.9; gates a nullish receiver itself and
+    /// answers a fresh descriptor-bag object (owned).
+    pub(super) fn __torajs_anyv_get_property_descriptors(obj_any: u64) -> u64;
+    /// torajs-meta — records the TypeError when the proto is neither
+    /// an object nor null.
+    pub(super) fn __torajs_object_create_check_proto(proto_any: u64);
+    /// torajs-meta — records the TypeError for a null `create` props.
+    pub(super) fn __torajs_anyv_throw_typeerror_if_props_null_only(props_any: u64);
+    /// torajs-meta — records the TypeError for a nullish
+    /// `defineProperties` props.
+    pub(super) fn __torajs_anyv_throw_typeerror_if_props_nullish(props_any: u64);
+    /// torajs-meta — the walkable props source (borrowed), NULL for a
+    /// primitive; a non-empty string records a TypeError.
+    pub(super) fn __torajs_anyv_define_props_source_gate(props_any: u64) -> *mut c_void;
+    /// torajs-dynobj — per-key define of every own enumerable entry of
+    /// `props`; NULL `props` is a no-op.
+    pub(super) fn __torajs_dynobj_define_properties_from(
+        obj_slot: *mut *mut c_void,
+        props: *const c_void,
+    );
+    /// torajs-dynobj — the throwing runtime-descriptor define.
+    pub(super) fn __torajs_dynobj_define_from_desc(
+        obj_slot: *mut *mut c_void,
+        key: *mut c_void,
+        desc: *const c_void,
+    );
+    /// torajs-dynobj — fresh empty dynobj (rc 1).
+    pub(super) fn __torajs_dynobj_alloc() -> *mut c_void;
+    /// torajs-meta — links the fresh object to `proto` (incs it).
+    pub(super) fn __torajs_object_create_link_proto(obj: *mut c_void, proto: u64);
+    /// torajs-meta — the §10.1.6.3 strict Type(O) gate.
+    pub(super) fn __torajs_anyv_throw_typeerror_if_not_object(obj_any: u64);
+    /// torajs-meta — §6.2.6.5 step 1 gate (desc must be an object).
+    pub(super) fn __torajs_anyv_throw_typeerror_if_not_desc_object(desc_any: u64);
     pub(super) fn __torajs_math_sqrt(x: f64) -> f64;
     pub(super) fn __torajs_math_abs(x: f64) -> f64;
     pub(super) fn __torajs_math_floor(x: f64) -> f64;

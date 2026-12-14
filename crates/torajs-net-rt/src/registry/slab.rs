@@ -11,13 +11,15 @@
 //! which closing handles have all their output written. Every change to
 //! a handle's state ends in [`Slab::recount`], which moves those counts
 //! and queues a handle that may go; [`Registry::reap`] frees the queued
-//! ones, outside the dispatch of any socket's readiness.
+//! ones, outside the completion queue's callbacks.
 
 use core::ops::{Index, IndexMut};
 
+use torajs_ioq::Completion;
 use torajs_syscall::close;
 
 use super::io::linger;
+use super::queue::{io, on_rx, on_tx};
 use super::{Handle, Kind, Registry};
 use crate::inbound::{Inbound, Side};
 
@@ -179,6 +181,9 @@ impl Registry {
             own: false,
             stream: None,
             counted: 0,
+            rx: Completion::new(on_rx),
+            tx: Completion::new(on_tx),
+            answered: false,
         })
     }
 
@@ -194,10 +199,11 @@ impl Registry {
     }
 
     /// Drop every queued handle still closing with all output written,
-    /// in this order: its writing side ends and what already arrived is
-    /// read off (a connection), the descriptor closes, the handle is
-    /// freed and its slot's generation goes up. A connection ends its
-    /// writing side first, so the peer reads everything before the end.
+    /// in this order: its records leave the completion queue, its writing
+    /// side ends and what already arrived is read off (a connection),
+    /// the descriptor closes, the handle is freed and its slot's
+    /// generation goes up. A connection ends its writing side first, so
+    /// the peer reads everything before the end.
     pub(super) fn reap(&mut self) {
         for id in core::mem::take(&mut self.handles.goes) {
             let Some(at) = self.at(id) else {
@@ -208,6 +214,10 @@ impl Registry {
                 // written to again; queued anew once it is all out
                 h.counted &= !GOES;
                 continue;
+            }
+            unsafe {
+                (*io()).close(&mut h.rx);
+                (*io()).close(&mut h.tx);
             }
             if !matches!(h.kind, Kind::Listener { .. }) {
                 linger(h.fd);

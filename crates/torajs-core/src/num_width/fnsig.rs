@@ -153,6 +153,7 @@ impl<'a> Analysis<'a> {
                     name,
                     type_params,
                     fields,
+                    ..
                 } => {
                     if !type_params.is_empty() {
                         continue;

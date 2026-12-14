@@ -42,6 +42,8 @@
 
 pub(crate) mod dict;
 pub(crate) mod dict_entry;
+#[cfg(test)]
+mod owned_receiver_tests;
 
 use crate::ast::ExprId;
 use crate::ssa::{InstKind, Operand, Type};
@@ -98,20 +100,15 @@ pub(crate) fn lower_from_value(
             ctx, eid, obj, arr_val, arr_ty, index,
         );
     }
-    // Chunk 753 — struct receiver + dynamic index: encode the struct
-    // cell as a NaN-box (`box_to_any`'s refcounted arm is a pure
-    // pointer ENCODING — zero rc traffic, the receiver binding keeps
-    // its stake and the box is a borrow, so no release here; an
-    // eager drop dec'd the receiver per read and freed it under
-    // later allocs) and ride the any-index runtime lane — the
-    // struct-box probe path answers fields as owned boxes, a miss
-    // answers undefined. Literal keys normally take the callers'
-    // chunk-745 member gate; OptIndex's hit path lands them here
-    // instead and the same runtime lane answers them. The checker
-    // admits the dynamic form with an Any answer; dynamic writes
-    // keep the loud reject.
+    // The keyed probe borrows the struct through its NaN-box encoding.
+    // A binding keeps its reference; a temporary belongs to this site
+    // and must stay live across key evaluation and accessor dispatch.
     if matches!(arr_ty, Type::Obj(_)) && obj_is_struct_like(ctx, obj) {
-        return lower_struct_like_index(ctx, eid, obj, index, arr_val);
+        let token = ctx.park_owned_temp(obj, &arr_val);
+        let result = lower_struct_like_index(ctx, eid, obj, index, arr_val);
+        ctx.unpark_owned_temp(token);
+        ctx.release_owned_temp(obj, &arr_val);
+        return result;
     }
     // RFC 20260802-class-computed-member 刀 3a — a STRUCT receiver's
     // keyed read rides the any lane: the box is a pure tag-4 encode,

@@ -3,12 +3,12 @@
 use super::*;
 use crate::host::{
     __torajs_host_alive, __torajs_host_jobs_run_ready, __torajs_host_jobs_run_until_idle,
-    __torajs_host_source_install, __torajs_microtask_host_job, __torajs_wait_set_add,
-    __torajs_wait_set_revents, HostSource, KIND_CHILD, KIND_FINREG, KIND_NET, KIND_TIMER, WaitSet,
-    reset_sources,
+    __torajs_host_source_install, __torajs_loop_io, __torajs_microtask_host_job, HostSource,
+    KIND_CHILD, KIND_FINREG, KIND_NET, KIND_TIMER, reset_sources,
 };
-use std::sync::atomic::AtomicI32;
-use torajs_syscall::spawn::{POLLIN, pipe};
+use std::sync::atomic::{AtomicI32, AtomicPtr};
+use torajs_ioq::{Completion, Done};
+use torajs_syscall::spawn::{pipe, set_nonblocking};
 
 static EVENTS: Mutex<Vec<&'static str>> = Mutex::new(Vec::new());
 
@@ -40,11 +40,9 @@ unsafe extern "C" fn never() -> i32 {
     0
 }
 
-unsafe extern "C" fn arm_none(_: *mut WaitSet) -> i32 {
+unsafe extern "C" fn limit_none() -> i32 {
     -1
 }
-
-unsafe extern "C" fn dispatch_none(_: *const WaitSet) {}
 
 /// The finreg shape: `FINREG_LEFT` jobs ready now, each queueing a
 /// microtask; `FINREG_THROWS` makes the next one throw.
@@ -67,8 +65,8 @@ unsafe extern "C" fn finreg_run() -> i32 {
 static FINREG: HostSource = HostSource {
     run_ready: finreg_run,
     alive: never,
-    arm: arm_none,
-    dispatch: dispatch_none,
+    limit: limit_none,
+    settle: None,
 };
 
 #[test]
@@ -110,13 +108,14 @@ fn no_source_installed_runs_none() {
     assert!(events().is_empty());
 }
 
-/// A pipe-fed source per waiting kind: alive while `left` > 0; armed
-/// with the pipe's read end; a dispatch that sees it readable takes
-/// one byte, queues `job_mt_after_wake`, and counts `left` down.
+/// A pipe-fed source per waiting kind: alive while `left` > 0; the
+/// pipe's read end registered with the loop's completion queue, whose
+/// callback, for each byte that arrives, counts `left` down and queues
+/// `job_mt_after_wake`.
 struct PipeSource {
     left: AtomicI32,
     read_fd: AtomicI32,
-    slot: AtomicI32,
+    rec: AtomicPtr<Completion>,
     name: &'static str,
 }
 
@@ -125,38 +124,46 @@ impl PipeSource {
         PipeSource {
             left: AtomicI32::new(0),
             read_fd: AtomicI32::new(-1),
-            slot: AtomicI32::new(-1),
+            rec: AtomicPtr::new(core::ptr::null_mut()),
             name,
         }
     }
 
-    unsafe fn arm(&self, set: *mut WaitSet) -> i32 {
-        note("arm");
-        let fd = self.read_fd.load(Ordering::Relaxed);
-        let slot = unsafe { __torajs_wait_set_add(set, fd, POLLIN) };
-        self.slot.store(slot as i32, Ordering::Relaxed);
+    fn limit(&self) -> i32 {
+        note("limit");
         -1
     }
 
-    unsafe fn dispatch(&self, set: *const WaitSet) {
-        let slot = self.slot.load(Ordering::Relaxed) as u32;
-        if unsafe { __torajs_wait_set_revents(set, slot) } & POLLIN == 0 {
-            return;
+    fn received(&self, res: i64) {
+        for _ in 0..res.max(0) {
+            note(self.name);
+            self.left.fetch_sub(1, Ordering::Relaxed);
+            unsafe { __torajs_microtask_enqueue(Some(job_mt_after_wake), 0) };
         }
-        let mut b = [0u8];
-        let fd = self.read_fd.load(Ordering::Relaxed);
-        assert_eq!(unsafe { torajs_syscall::read(fd, &mut b) }.unwrap(), 1);
-        note(self.name);
-        self.left.fetch_sub(1, Ordering::Relaxed);
-        unsafe { __torajs_microtask_enqueue(Some(job_mt_after_wake), 0) };
     }
 
-    /// Alive `n` more times; the pipe's write end.
-    fn open(&self, n: i32) -> i32 {
+    /// Alive `n` more times, its read registered with `done`; the
+    /// pipe's write end.
+    fn open(&self, n: i32, done: Done) -> i32 {
         let [r, w] = pipe().unwrap();
+        set_nonblocking(r).unwrap();
         self.read_fd.store(r, Ordering::Relaxed);
         self.left.store(n, Ordering::Relaxed);
+        let rec = Box::into_raw(Box::new(Completion::new(done)));
+        self.rec.store(rec, Ordering::Relaxed);
+        unsafe { (*__torajs_loop_io()).recv(rec, r) };
         w
+    }
+
+    /// Take the read out of the queue and close both ends.
+    fn close(&self, w: i32) {
+        let rec = self.rec.swap(core::ptr::null_mut(), Ordering::Relaxed);
+        unsafe {
+            (*__torajs_loop_io()).close(rec);
+            drop(Box::from_raw(rec));
+        }
+        torajs_syscall::close(w).unwrap();
+        torajs_syscall::close(self.read_fd.load(Ordering::Relaxed)).unwrap();
     }
 }
 
@@ -164,7 +171,7 @@ static CHILD: PipeSource = PipeSource::new("child wake");
 static NET: PipeSource = PipeSource::new("net wake");
 
 macro_rules! pipe_source {
-    ($name:ident, $src:ident) => {
+    ($name:ident, $src:ident, $done:ident) => {
         static $name: HostSource = {
             unsafe extern "C" fn run() -> i32 {
                 0
@@ -172,29 +179,33 @@ macro_rules! pipe_source {
             unsafe extern "C" fn alive() -> i32 {
                 ($src.left.load(Ordering::Relaxed) > 0) as i32
             }
-            unsafe extern "C" fn arm(set: *mut WaitSet) -> i32 {
-                unsafe { $src.arm(set) }
-            }
-            unsafe extern "C" fn dispatch(set: *const WaitSet) {
-                unsafe { $src.dispatch(set) }
+            unsafe extern "C" fn limit() -> i32 {
+                $src.limit()
             }
             HostSource {
                 run_ready: run,
                 alive,
-                arm,
-                dispatch,
+                limit,
+                settle: None,
             }
         };
+        unsafe extern "C" fn $done(_: *mut Completion, res: i64, _: *const u8) {
+            $src.received(res)
+        }
     };
 }
 
-pipe_source!(CHILD_SOURCE, CHILD);
-pipe_source!(NET_SOURCE, NET);
+pipe_source!(CHILD_SOURCE, CHILD, child_done);
+pipe_source!(NET_SOURCE, NET, net_done);
 
-fn write_later(w: i32, n: usize) -> std::thread::JoinHandle<()> {
+/// Write `n` bytes, each once the source took the one before, so one
+/// callback sees exactly one byte.
+fn write_later(src: &'static PipeSource, w: i32, n: i32) -> std::thread::JoinHandle<()> {
     std::thread::spawn(move || {
-        for _ in 0..n {
-            std::thread::sleep(std::time::Duration::from_millis(20));
+        for i in 0..n {
+            while src.left.load(Ordering::Relaxed) > n - i {
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
             assert_eq!(unsafe { torajs_syscall::write(w, b"x") }.unwrap(), 1);
         }
     })
@@ -204,8 +215,8 @@ fn write_later(w: i32, n: usize) -> std::thread::JoinHandle<()> {
 fn a_waiting_source_is_polled_after_the_ready_jobs_and_wakes_the_queue() {
     let _g = setup();
     FINREG_LEFT.store(1, Ordering::Relaxed);
-    let w = CHILD.open(2);
-    let writer = write_later(w, 2);
+    let w = CHILD.open(2, child_done);
+    let writer = write_later(&CHILD, w, 2);
     unsafe {
         __torajs_host_source_install(KIND_FINREG, &FINREG);
         __torajs_host_source_install(KIND_CHILD, &CHILD_SOURCE);
@@ -225,16 +236,15 @@ fn a_waiting_source_is_polled_after_the_ready_jobs_and_wakes_the_queue() {
         "microtask",
         "finreg",
         "microtask",
-        "arm",
+        "limit",
         "child wake",
         "microtask after wake",
-        "arm",
+        "limit",
         "child wake",
         "microtask after wake",
     ];
     assert_eq!(events(), want);
-    torajs_syscall::close(w).unwrap();
-    torajs_syscall::close(CHILD.read_fd.load(Ordering::Relaxed)).unwrap();
+    CHILD.close(w);
 }
 
 /// A timer-kind source ready at once, run after the finreg kind.
@@ -251,15 +261,15 @@ unsafe extern "C" fn timer_run() -> i32 {
 static TIMER: HostSource = HostSource {
     run_ready: timer_run,
     alive: never,
-    arm: arm_none,
-    dispatch: dispatch_none,
+    limit: limit_none,
+    settle: None,
 };
 
 #[test]
 fn sources_ready_together_run_and_dispatch_in_kind_order() {
     let _g = setup();
-    let wc = CHILD.open(1);
-    let wn = NET.open(1);
+    let wc = CHILD.open(1, child_done);
+    let wn = NET.open(1, net_done);
     unsafe {
         assert_eq!(torajs_syscall::write(wn, b"x").unwrap(), 1);
         assert_eq!(torajs_syscall::write(wc, b"x").unwrap(), 1);
@@ -276,36 +286,33 @@ fn sources_ready_together_run_and_dispatch_in_kind_order() {
         "finreg",
         "microtask",
         "timer",
-        "arm",
-        "arm",
+        "limit",
+        "limit",
         "child wake",
         "net wake",
         "microtask after wake",
         "microtask after wake",
     ];
     assert_eq!(events(), want);
-    for fd in [wc, wn, CHILD.read_fd.load(Ordering::Relaxed)] {
-        torajs_syscall::close(fd).unwrap();
-    }
-    torajs_syscall::close(NET.read_fd.load(Ordering::Relaxed)).unwrap();
+    CHILD.close(wc);
+    NET.close(wn);
 }
 
 #[test]
 fn the_uncaught_checkpoint_runs_the_ready_jobs_and_never_waits() {
     let _g = setup();
     // alive, with a pipe nobody writes: a wait would never end
-    let w = CHILD.open(1);
+    let w = CHILD.open(1, child_done);
     FINREG_LEFT.store(1, Ordering::Relaxed);
     unsafe {
         __torajs_host_source_install(KIND_FINREG, &FINREG);
         __torajs_host_source_install(KIND_CHILD, &CHILD_SOURCE);
         __torajs_host_jobs_run_ready();
     }
-    // the child is armed to learn its wait, which is not zero: no poll
-    assert_eq!(events(), ["finreg", "microtask", "arm"]);
+    // the child is asked its limit, which is not zero: no wait
+    assert_eq!(events(), ["finreg", "microtask", "limit"]);
     CHILD.left.store(0, Ordering::Relaxed);
-    torajs_syscall::close(w).unwrap();
-    torajs_syscall::close(CHILD.read_fd.load(Ordering::Relaxed)).unwrap();
+    CHILD.close(w);
 }
 
 /// A source with a job between turns: its next turn is ready after a
@@ -325,11 +332,11 @@ unsafe extern "C" fn turn_alive() -> i32 {
     i32::from(TURNS_LEFT.load(Ordering::Relaxed) != 0)
 }
 
-unsafe extern "C" fn turn_arm(_: *mut WaitSet) -> i32 {
+unsafe extern "C" fn turn_limit() -> i32 {
     0
 }
 
-unsafe extern "C" fn turn_dispatch(_: *const WaitSet) {
+unsafe extern "C" fn turn_settle() {
     if TURNS_LEFT.load(Ordering::Relaxed) != 0 {
         TURNS_LEFT.fetch_sub(1, Ordering::Relaxed);
         TURN_READY.store(1, Ordering::Relaxed);
@@ -339,8 +346,8 @@ unsafe extern "C" fn turn_dispatch(_: *const WaitSet) {
 static TURNS: HostSource = HostSource {
     run_ready: turn_run,
     alive: turn_alive,
-    arm: turn_arm,
-    dispatch: turn_dispatch,
+    limit: turn_limit,
+    settle: Some(turn_settle),
 };
 
 #[test]
@@ -353,5 +360,49 @@ fn the_uncaught_checkpoint_polls_for_a_source_that_asks_no_wait() {
         __torajs_host_jobs_run_ready();
     }
     assert_eq!(events(), ["turn", "turn", "turn"]);
+    assert_eq!(__torajs_host_alive(), 0);
+}
+
+/// A source alive for one wait, with nothing to wait on (a zero limit),
+/// whose settle notes its name.
+macro_rules! settling_source {
+    ($name:ident, $left:ident, $note:literal) => {
+        static $left: AtomicI32 = AtomicI32::new(0);
+        static $name: HostSource = {
+            unsafe extern "C" fn alive() -> i32 {
+                i32::from($left.load(Ordering::Relaxed) != 0)
+            }
+            unsafe extern "C" fn limit() -> i32 {
+                0
+            }
+            unsafe extern "C" fn settle() {
+                $left.store(0, Ordering::Relaxed);
+                note($note);
+            }
+            HostSource {
+                run_ready: never,
+                alive,
+                limit,
+                settle: Some(settle),
+            }
+        };
+    };
+}
+
+settling_source!(CHILD_SETTLING, CHILD_SETTLES, "child settle");
+settling_source!(TIMER_SETTLING, TIMER_SETTLES, "timer settle");
+
+#[test]
+fn sources_settle_in_kind_order_whatever_order_they_were_installed_in() {
+    let _g = setup();
+    CHILD_SETTLES.store(1, Ordering::Relaxed);
+    TIMER_SETTLES.store(1, Ordering::Relaxed);
+    unsafe {
+        // installed out of kind order
+        __torajs_host_source_install(KIND_TIMER, &TIMER_SETTLING);
+        __torajs_host_source_install(KIND_CHILD, &CHILD_SETTLING);
+        __torajs_host_jobs_run_until_idle();
+    }
+    assert_eq!(events(), ["child settle", "timer settle"]);
     assert_eq!(__torajs_host_alive(), 0);
 }

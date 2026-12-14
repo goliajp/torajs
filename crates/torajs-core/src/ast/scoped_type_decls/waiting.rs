@@ -24,6 +24,7 @@ pub(super) fn waiting_decls(lists: &[&mut Vec<Stmt>], env: &Env) -> HashSet<Stri
                 name,
                 type_params,
                 fields,
+                ..
             } => Some((name, type_params, fields)),
             _ => None,
         })

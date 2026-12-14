@@ -1,3 +1,7 @@
 # Pending (not registered): n idle loopback connections held at once,
 # both ends in one process; the reading is peak RSS.
+# 10000 connections hold 20000 descriptors. At most 100 connections
+# wait to be accepted at a time, under the listen queue's 128.
+# A run leaves n ports in TIME_WAIT for 30 seconds: leave 40 seconds
+# between two runs, or the next one runs out of ephemeral ports.
 args = "10000"

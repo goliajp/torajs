@@ -35,7 +35,8 @@ use crate::cmd_build_dispatch_judge_coerce_roles::{Role, listed_role};
 use crate::cmd_build_dispatch_judge_ctor_reach::{CLASS_REGISTER, GET_PAIR, OPEN_READERS};
 use crate::cmd_build_dispatch_judge_ctor_uses::{CTOR_KEY, KEYED_READERS};
 use crate::cmd_build_dispatch_judge_regexp_unseen::{
-    KEY_WALKERS, KEYED_CALLS, PROTOCOL_NAMES, PROTOCOL_SYMBOL_IDX,
+    KEY_TAKER_NAMES, KEY_WALKERS, KEYED_CALLS, PROTOCOL_NAMES, PROTOCOL_SYMBOL_IDX,
+    walks_keys_by_value,
 };
 use crate::cmd_build_dispatch_judge_regexp_world::{makes_unplain, mints_regexp};
 use crate::cmd_build_dispatch_judge_scan::Seen;
@@ -153,6 +154,12 @@ impl Flags {
         self.unseen_protocol |= (name == "__torajs_symbol_well_known"
             && !matches!(args.first(), Some(Arg::Int(i)) if !PROTOCOL_SYMBOL_IDX.contains(i)))
             || KEY_WALKERS.iter().any(|p| name.starts_with(p))
+            || name == REFLECT_NS
+            || (name == NS_STATIC_CELL
+                && walks_keys_by_value(match args.first() {
+                    Some(Arg::Int(id)) => Some(*id),
+                    _ => None,
+                }))
             || ((KEYED_READERS.contains(&name) || KEYED_CALLS.iter().any(|p| name.starts_with(p)))
                 && !lit(1));
         self.regexp_escapes |= mints_regexp(name);
@@ -161,7 +168,7 @@ impl Flags {
 
     fn spelled(&mut self, s: &[u8]) {
         self.ctor_cell |= s == CTOR_KEY;
-        self.unseen_protocol |= PROTOCOL_NAMES.contains(&s);
+        self.unseen_protocol |= PROTOCOL_NAMES.contains(&s) || KEY_TAKER_NAMES.contains(&s);
     }
 }
 
@@ -323,5 +330,36 @@ mod tests {
         let read = |key| ns_static_stubbed("__torajs_any_member_get_tag", vec![Arg::Other, key]);
         assert!(read(Arg::Lit(b"cause".to_vec())));
         assert!(!read(Arg::Other));
+    }
+
+    /// A keyed reader static held as a value, the Reflect namespace
+    /// held as a value, and the names that take one off a constructor
+    /// or the global object hide a protocol id; other statics and
+    /// names do not.
+    #[test]
+    fn a_unit_s_keyed_reader_statics_hide_a_protocol_id() {
+        use super::Flags;
+        use torajs_rc::ns_static::ns_static_id;
+        let spelled = |s: &[u8]| {
+            let mut f = Flags::default();
+            f.spelled(s);
+            f.unseen_protocol
+        };
+        let called = |name: &str, args: &[Arg]| {
+            let mut f = Flags::default();
+            f.call(name, args);
+            f.unseen_protocol
+        };
+        let (get, keys) = (
+            ns_static_id("Reflect", "get"),
+            ns_static_id("Object", "keys"),
+        );
+        assert!(get >= 0 && keys >= 0);
+        assert!(spelled(b"Reflect"));
+        assert!(spelled(b"getOwnPropertyDescriptor"));
+        assert!(called("__torajs_ns_object_reflect", &[]));
+        assert!(called("__torajs_ns_static_cell", &[Arg::Int(get)]));
+        assert!(!spelled(b"keys"));
+        assert!(!called("__torajs_ns_static_cell", &[Arg::Int(keys)]));
     }
 }

@@ -185,7 +185,7 @@ fn a_loopback_server_and_client_exchange_messages() {
 }
 
 /// Wait until an event is ready and take it.
-fn next_event(reg: &mut Registry) -> registry::Event {
+pub(crate) fn next_event(reg: &mut Registry) -> registry::Event {
     loop {
         if let Some(event) = reg.ready.pop_front() {
             return event;
@@ -271,74 +271,169 @@ fn a_refused_connection_fails_with_its_errno() {
     assert!(reg.is_idle());
 }
 
+#[test]
+fn errno_code_names_address_not_available() {
+    assert_eq!(
+        errno_code(torajs_syscall::net::EADDRNOTAVAIL),
+        "EADDRNOTAVAIL"
+    );
+    assert_eq!(errno_code(9999), "UNKNOWN");
+}
+
+#[test]
+fn errno_code_names_the_other_connection_errors() {
+    use torajs_syscall::net::{
+        ECONNABORTED, EHOSTUNREACH, ENETDOWN, ENETUNREACH, ENOTCONN, EPROTO, ETIMEDOUT,
+    };
+    let named = [
+        (ECONNABORTED, "ECONNABORTED"),
+        (EHOSTUNREACH, "EHOSTUNREACH"),
+        (ENETDOWN, "ENETDOWN"),
+        (ENETUNREACH, "ENETUNREACH"),
+        (ENOTCONN, "ENOTCONN"),
+        (EPROTO, "EPROTO"),
+        (ETIMEDOUT, "ETIMEDOUT"),
+    ];
+    for (errno, name) in named {
+        assert_eq!(errno_code(errno), name);
+    }
+    // the numbers against a second source: the kind std gives each
+    #[cfg(unix)]
+    {
+        use std::io::{Error, ErrorKind};
+        let kinds = [
+            (ECONNABORTED, ErrorKind::ConnectionAborted),
+            (EHOSTUNREACH, ErrorKind::HostUnreachable),
+            (ENETDOWN, ErrorKind::NetworkDown),
+            (ENETUNREACH, ErrorKind::NetworkUnreachable),
+            (ENOTCONN, ErrorKind::NotConnected),
+            (ETIMEDOUT, ErrorKind::TimedOut),
+        ];
+        for (errno, kind) in kinds {
+            assert_eq!(Error::from_raw_os_error(errno).kind(), kind);
+        }
+    }
+}
+
 /// One wait with the module's loop waiting. Answers whether there was
 /// anything to wait on.
-fn step(reg: &mut Registry) -> bool {
+pub(crate) fn step(reg: &mut Registry) -> bool {
     pump(reg, true, false, -1)
 }
 
-fn armed(reg: &mut Registry, waiting: bool) -> u32 {
-    let mut n = 0u32;
-    let _ = reg.arm(waiting, |_, _| {
-        n += 1;
-        n - 1
-    });
-    n
-}
-
 #[test]
-fn alive_answers_exactly_when_arm_adds_a_descriptor() {
+fn alive_answers_exactly_when_a_wait_has_something_to_do() {
     let mut reg = Registry::default();
-    assert!(!reg.has_wants(true));
-    assert_eq!(armed(&mut reg, true), 0);
+    assert!(!reg.has_wants(true) && !reg.has_wants(false));
     let listener = reg.listen([127, 0, 0, 1], 0, 4).unwrap();
     // a listening socket is waited on only while the module waits
     assert!(reg.has_wants(true) && !reg.has_wants(false));
-    assert_eq!((armed(&mut reg, true), armed(&mut reg, false)), (1, 0));
     let port = reg.local_port(listener).unwrap();
     let client = reg.connect([127, 0, 0, 1], port).unwrap();
-    assert!(reg.head(client, 0, "GET", "/", &[], -2.0).is_ok());
-    // written or still queued, the client socket is waited on while
-    // the module waits
-    assert_eq!(armed(&mut reg, true), 2);
-    assert_eq!(reg.has_wants(false), armed(&mut reg, false) > 0);
+    let registry::Event::Accepted { conn, .. } = next_event(&mut reg) else {
+        panic!("an accept");
+    };
+    // more than the socket takes at once: output left to write
+    let big = vec![b'x'; 8 * 1024 * 1024];
+    assert!(
+        reg.head(client, 0, "POST", "/", &[], big.len() as f64)
+            .is_ok()
+    );
+    assert!(reg.send(client, &big, false, false).unwrap() > 0);
+    // a client with output left is waited on whether or not the module waits
+    assert!(reg.has_wants(true) && reg.has_wants(false));
+    reg.close(conn);
     reg.close(client);
     reg.close(listener);
     while step(&mut reg) {}
-    assert!(reg.is_idle() && !reg.has_wants(true));
+    assert!(reg.is_idle() && !reg.has_wants(true) && !reg.has_wants(false));
 }
 
-/// Arm as the host loop does: the descriptors added, their events, and
-/// the wait's limit.
-fn arm_events(reg: &mut Registry) -> (Vec<i16>, i32) {
-    let mut events = Vec::new();
-    let limit = reg.arm(true, |_, e| {
-        events.push(e);
-        (events.len() - 1) as u32
-    });
-    (events, limit)
+/// How many descriptors the completion queue waits on in one wait.
+#[cfg(all(target_os = "macos", not(torajs_ioq_poll)))]
+fn descriptors(reg: &mut Registry) -> u32 {
+    let _ = reg.limit(true);
+    let q = unsafe { crate::host_source::__torajs_loop_io() }.cast::<torajs_ioq::Ioq>();
+    let mut n = 0u32;
+    unsafe {
+        (*q).submit().unwrap();
+        (*q).poll_fds(|_, _| n += 1);
+    }
+    n
+}
+
+/// Wait until no socket has output left or a handshake to end.
+#[cfg(all(target_os = "macos", not(torajs_ioq_poll)))]
+fn settle(reg: &mut Registry) {
+    while reg.has_wants(false) {
+        assert!(pump(reg, true, false, 10));
+    }
+}
+
+/// Only the kqueue backend keeps a connection's read out of the
+/// descriptors: the poll backend waits on one per registered read.
+#[cfg(all(target_os = "macos", not(torajs_ioq_poll)))]
+#[test]
+fn an_idle_connection_adds_no_descriptor_to_the_wait() {
+    let mut reg = Registry::default();
+    let listener = reg.listen([127, 0, 0, 1], 0, 4).unwrap();
+    let port = reg.local_port(listener).unwrap();
+    let first = reg.connect([127, 0, 0, 1], port).unwrap();
+    let registry::Event::Accepted { conn: a, .. } = next_event(&mut reg) else {
+        panic!("an accept");
+    };
+    settle(&mut reg);
+    let before = descriptors(&mut reg);
+    let second = reg.connect([127, 0, 0, 1], port).unwrap();
+    let registry::Event::Accepted { conn: b, .. } = next_event(&mut reg) else {
+        panic!("an accept");
+    };
+    settle(&mut reg);
+    assert_eq!(descriptors(&mut reg), before);
+    for id in [first, a, second, b, listener] {
+        reg.close(id);
+    }
+    while step(&mut reg) {}
+    assert!(reg.is_idle());
 }
 
 #[test]
-fn a_stalled_listener_rests_through_one_wait_then_reads_again() {
-    use torajs_syscall::spawn::POLLIN;
+fn a_response_then_the_peers_end_in_a_later_wait_closes_quietly() {
+    use std::io::{Read, Write};
+    let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = server.local_addr().unwrap().port();
     let mut reg = Registry::default();
-    let listener = reg.listen([127, 0, 0, 1], 0, 4).unwrap();
-    assert_eq!(arm_events(&mut reg), (vec![POLLIN], -1));
-    // an accept that fails during the wait rests the listener through
-    // the next one, not just to the end of this dispatch
-    reg.stall(listener);
-    reg.dispatch(|_| 0);
-    assert_eq!(arm_events(&mut reg), (vec![], 100));
-    // the rest is over once that wait is
-    reg.dispatch(|_| 0);
-    assert_eq!(arm_events(&mut reg), (vec![POLLIN], -1));
-    // a wait the module does not make does not end the rest
-    reg.stall(listener);
-    reg.dispatch(|_| 0);
-    assert_eq!(reg.arm(false, |_, _| 0), -1);
-    reg.dispatch(|_| 0);
-    assert_eq!(arm_events(&mut reg), (vec![], 100));
-    reg.close(listener);
+    let client = reg.connect([127, 0, 0, 1], port).unwrap();
+    assert!(reg.head(client, 0, "GET", "/", &[], -2.0).is_ok());
+    // connected and the request written
+    while reg.has_wants(false) {
+        assert!(pump(&mut reg, true, false, 10));
+    }
+    let (mut peer, _) = server.accept().unwrap();
+    let mut got = Vec::new();
+    let mut chunk = [0u8; 1024];
+    while !got.windows(4).any(|w| w == b"\r\n\r\n") {
+        let n = peer.read(&mut chunk).unwrap();
+        assert_ne!(n, 0, "the request is whole before the end");
+        got.extend_from_slice(&chunk[..n]);
+    }
+    peer.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
+        .unwrap();
+    let response = next_event(&mut reg);
+    let registry::Event::Response { conn, msg } = response else {
+        panic!("the response: {response:?}");
+    };
+    assert_eq!((conn, msg.body.as_slice()), (client, &b"ok"[..]));
+    // the program keeps the connection; the peer ends it later
+    drop(peer);
+    let mut seen = Vec::new();
+    for _ in 0..50 {
+        let more = pump(&mut reg, true, false, 20);
+        seen.extend(reg.ready.drain(..));
+        if !more {
+            break;
+        }
+    }
+    assert!(seen.is_empty(), "no event after the response: {seen:?}");
     assert!(reg.is_idle());
 }

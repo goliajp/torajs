@@ -122,6 +122,7 @@ impl Hoist {
                     name,
                     type_params,
                     fields,
+                    ..
                 } = s
                 else {
                     continue;
@@ -170,6 +171,8 @@ impl Hoist {
                         name,
                         type_params,
                         mut fields,
+                        interface,
+                        optional,
                     } if inner
                         .names
                         .get(&name)
@@ -181,10 +184,20 @@ impl Hoist {
                             own.sub(ty);
                         }
                         rekey_side_tables(ast, &name, &fresh, &own);
+                        if let Some(origin) = optional {
+                            #[cfg(test)]
+                            super::optional_members::record_lifted_members(
+                                inner.values.is_tracking(),
+                                origin.len(),
+                            );
+                            ast.optional_members.publish_type(&fresh, &origin);
+                        }
                         self.hoisted.push(Stmt::TypeDecl {
                             name: fresh,
                             type_params,
                             fields,
+                            interface,
+                            optional: None,
                         });
                     }
                     s => kept.push(s),
@@ -227,16 +240,6 @@ fn rekey_side_tables(ast: &mut Ast, old: &str, new: &str, env: &Env) {
         ast.literal_type_decls
             .insert(new.to_string(), Some(precise));
     }
-    let rekey = |set: &std::collections::HashSet<(String, super::PropKey)>| {
-        set.iter()
-            .filter(|(owner, _)| owner == old)
-            .map(|(_, k)| (new.to_string(), k.clone()))
-            .collect::<Vec<_>>()
-    };
-    let optional = rekey(&ast.optional_members.all);
-    ast.optional_members.all.extend(optional);
-    let plain = rekey(&ast.optional_members.plain);
-    ast.optional_members.plain.extend(plain);
 }
 
 mod env;

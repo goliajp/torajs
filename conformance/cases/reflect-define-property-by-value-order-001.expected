@@ -1,0 +1,16 @@
+reflect value bad-desc THROW TypeError [key]
+reflect direct bad-desc THROW TypeError [key]
+object value bad-desc THROW TypeError [key]
+object direct bad-desc THROW TypeError [key]
+reflect value bad-target THROW TypeError []
+object value bad-target THROW TypeError []
+reflect value throwing-key THROW RangeError [badkey]
+reflect value throwing-key bad-desc THROW RangeError [badkey]
+object value throwing-key bad-desc THROW RangeError [badkey]
+reflect value ok true,4 [key]
+reflect value symbol true,1,0,1
+reflect direct symbol true,1,0,1
+object value symbol 1,0,1
+reflect value number-key {"1.5":1}
+reflect value frozen false
+reflect value typed-target true,2

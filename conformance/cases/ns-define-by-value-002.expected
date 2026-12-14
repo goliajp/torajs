@@ -1,0 +1,27 @@
+any:create-null true
+any:create-proto 1
+any:create-props 7
+any:defineProperty 3
+any:defineProperty-ret true
+any:defineProperties 3
+any:gopds {"a":{"value":1,"writable":true,"enumerable":true,"configurable":true}}
+any:create-bad THROW TypeError
+any:defineProperty-bad THROW TypeError
+any:computed true
+fn:create.call true
+fn:create.apply 1
+fn:defineProperty.call 3
+fn:defineProperty.apply 4
+fn:defineProperties.call 1
+fn:gopds.call {"a":{"value":1,"writable":true,"enumerable":true,"configurable":true}}
+fn:create.bind true
+fn:defineProperty.bind 5
+fn:Reflect.apply 6
+value:map-gopds [{"a":{"value":1,"writable":true,"enumerable":true,"configurable":true}},{"b":{"value":2,"writable":true,"enumerable":true,"configurable":true}}]
+value:map-create true,false
+value:destructure 1
+value:destructure-dps {"a":{"value":1,"writable":false,"enumerable":true,"configurable":false}}
+value:pass-fn true
+value:array-of-fns 2
+value:ternary true
+value:let-alias 8

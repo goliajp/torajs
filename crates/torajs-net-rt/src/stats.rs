@@ -21,15 +21,3 @@ pub(crate) fn io<T>(got: &Result<T, Errno>) {
     #[cfg(not(all(torajs_census, not(test))))]
     let _ = got;
 }
-
-/// One accept made, answering `got` (`Ok(None)`: none pending, which
-/// is `EAGAIN`).
-#[inline(always)]
-pub(crate) fn accept(got: &Result<Option<i32>, Errno>) {
-    #[cfg(all(torajs_census, not(test)))]
-    if matches!(got, Ok(None) | Err(Errno(torajs_syscall::spawn::EAGAIN))) {
-        unsafe { __torajs_loop_census_eagain() };
-    }
-    #[cfg(not(all(torajs_census, not(test))))]
-    let _ = got;
-}

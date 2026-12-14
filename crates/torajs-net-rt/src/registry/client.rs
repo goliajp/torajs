@@ -11,9 +11,9 @@
 //! attaches then ([`Registry::attach_body`]), or the failure that cut
 //! it. A response whose body came with its head is [`Arrival::Whole`].
 //!
-//! Outcomes are queued by the wait's dispatch and handed to their sinks
-//! by the source's ready job, so a sink runs between jobs and never
-//! inside a dispatch; it may start the next request (a redirect). An
+//! Outcomes are queued by the wait (its callbacks and its settle) and
+//! handed to their sinks by the source's ready job, so a sink runs
+//! between jobs and never inside a wait; it may start the next request (a redirect). An
 //! aborted request's socket closes at once and its sinks are answered
 //! to the caller, never called.
 //!
@@ -211,7 +211,13 @@ impl Registry {
             .client_at(id)
             .map(|i| self.clients.swap_remove(i).1.stage);
         if let Some(at) = self.at(id) {
-            let _ = close(self.handles.remove(at).fd);
+            let h = &mut self.handles[at];
+            unsafe {
+                (*super::queue::io()).close(&mut h.rx);
+                (*super::queue::io()).close(&mut h.tx);
+            }
+            let _ = close(h.fd);
+            self.handles.remove(at);
         }
         let mut done = Vec::new();
         while let Some(i) = self.done.0.iter().position(|c| c.0 == id) {

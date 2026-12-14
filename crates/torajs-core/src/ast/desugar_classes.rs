@@ -22,8 +22,43 @@
 
 use super::*;
 
+mod console_key;
 mod factory_uninit;
 mod factory_unset;
+
+impl Ast {
+    pub(crate) fn has_console_class_key(&self) -> bool {
+        self.class_computed_keys
+            .values()
+            .any(|&id| print_call(self, id).is_some())
+    }
+}
+
+fn print_call(ast: &Ast, id: ExprId) -> Option<(ExprId, ExprId)> {
+    let Expr::Call { callee, args } = ast.get_expr(id) else {
+        return None;
+    };
+    let Expr::Member { obj, name } = ast.get_expr(*callee) else {
+        return None;
+    };
+    // this is the print-intrinsic set recognized by console_method_member.
+    (matches!(name.as_str(), "log" | "error" | "warn" | "info" | "debug")
+        && matches!(ast.get_expr(*obj), Expr::Ident(n) if n == "console")
+        && !ast.optchain.keys_guard(id)
+        && !args.is_empty()
+        && !args
+            .iter()
+            .any(|&arg| matches!(ast.get_expr(arg), Expr::Spread { .. })))
+    .then_some((*callee, *obj))
+}
+
+fn safe_builtin_member(object: &str, name: &str) -> bool {
+    object == "console"
+        || matches!(
+            (object, name),
+            ("JSON", "stringify") | ("Object", "getOwnPropertyNames")
+        )
+}
 
 pub fn desugar_classes(ast: &mut Ast) {
     // Every `ClassDecl` mints a decl id where it is built (parser,
@@ -53,6 +88,7 @@ pub fn desugar_classes(ast: &mut Ast) {
 }
 
 fn desugar_class_decls(ast: &mut Ast) {
+    console_key::rewrite(ast);
     // RFC 20260815 knife 2a — extract each non-Ident heritage
     // expression to a `__ccp<N>` binding before the hoist runs, so
     // the hoist's capture check and the capturing lane's admit both

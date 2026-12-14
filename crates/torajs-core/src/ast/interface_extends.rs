@@ -28,6 +28,7 @@ pub fn flatten_interface_extends(ast: &mut Ast) {
             name,
             type_params,
             fields,
+            ..
         } = s
         {
             pending |= fields.iter().any(|(k, _)| is_extends(k));

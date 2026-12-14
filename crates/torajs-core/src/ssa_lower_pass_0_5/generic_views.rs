@@ -243,6 +243,7 @@ fn generic_fields<'a>(ast: &'a Ast, c: &str) -> Option<&'a [(PropKey, String)]> 
             name,
             type_params,
             fields,
+            ..
         } if name == c && !type_params.is_empty() => Some(fields.as_slice()),
         _ => None,
     })

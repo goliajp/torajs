@@ -1,0 +1,13 @@
+typed-add {"a":1,"b":2}
+typed-hidden 2 [a]
+typed-accessor got
+typed-returns-target true
+typed-frozen THROW TypeError
+class-instance {"a":1,"b":2}
+array-named 9 2
+array-index 9,2
+function t
+date 4
+map 4
+dynamic {"z":1,"b":2}
+non-object THROW TypeError

@@ -246,6 +246,10 @@ pub enum Stmt {
         name: String,
         type_params: Vec<String>,
         fields: Vec<(PropKey, String)>,
+        /// Only interfaces can share optional members across declarations.
+        interface: bool,
+        /// Syntactic optional members carried until this declaration lands.
+        optional: Option<super::optional_members::TypeOptionalMembers>,
     },
     /// M5.1 — `class ClassName { fields; constructor(...) {...} methods }`.
     /// Single-class, no inheritance / super / virtual dispatch yet.

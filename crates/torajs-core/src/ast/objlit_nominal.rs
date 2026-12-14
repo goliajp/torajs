@@ -245,6 +245,8 @@ pub(crate) fn run(
                 name: objlit_ty,
                 type_params: Vec::new(),
                 fields: td_fields,
+                interface: false,
+                optional: None,
             });
         }
     }

@@ -130,6 +130,7 @@ pub(crate) fn collect_type_alias_tables(ast: &Ast) -> TypeAliasTables {
             name,
             type_params,
             fields,
+            ..
         } = stmt
         {
             if (t.aliases.contains_key(name) && !placeholder_classes.contains(name))
