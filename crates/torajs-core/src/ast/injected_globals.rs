@@ -34,12 +34,16 @@ const GLOBAL: &str = "globalThis";
 /// Some `globalThis.<name>` member read is in the program, also through
 /// any `as`, `!` or parentheses over `globalThis`.
 pub(super) fn reads_through_global_object(ast: &Ast, name: &str) -> bool {
-    (ast.exprs.iter()).any(|e| match e {
-        Expr::Member { obj, name: n } => {
-            n == name && matches!(ast.get_expr(strip_as(ast, *obj)), Expr::Ident(g) if g == GLOBAL)
-        }
-        _ => false,
-    })
+    // code compiled at run time reads every global through the global
+    // object, unseen by the walk below
+    ast.compiles_strings
+        || (ast.exprs.iter()).any(|e| match e {
+            Expr::Member { obj, name: n } => {
+                n == name
+                    && matches!(ast.get_expr(strip_as(ast, *obj)), Expr::Ident(g) if g == GLOBAL)
+            }
+            _ => false,
+        })
 }
 
 /// The expression `e` is, under any `as`, `!` or parentheses.

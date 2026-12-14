@@ -168,6 +168,9 @@ pub fn inject_builtin_classes(ast: &mut Ast) {
     // StringToBigInt parse-failure raise); EvalError / URIError are
     // raised only by the code-running values and the URI globals, so
     // they are implied by those (above) rather than forced.
+    // code compiled at run time may name any class of the hierarchy
+    let compiled = ast.compiles_strings;
+
     let want_sub: Vec<&str> = ERROR_SUBCLASSES
         .iter()
         .copied()
@@ -181,7 +184,7 @@ pub fn inject_builtin_classes(ast: &mut Ast) {
                     *n,
                     "TypeError" | "RangeError" | "ReferenceError" | "SyntaxError"
                 );
-            !shadowed && (runtime_thrown || referenced(n) || implied)
+            !shadowed && (runtime_thrown || referenced(n) || implied || compiled)
         })
         .collect();
 
@@ -194,7 +197,7 @@ pub fn inject_builtin_classes(ast: &mut Ast) {
         .filter(|(n, _)| {
             let shadowed = top_level::declares(ast, n);
             let implied = *n == "AggregateError" && uses_promise_any;
-            !shadowed && (referenced(n) || implied)
+            !shadowed && (referenced(n) || implied || compiled)
         })
         .collect();
 

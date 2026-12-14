@@ -93,8 +93,11 @@ enum Argv {
 }
 
 pub fn inject_process(ast: &mut Ast) {
+    // code compiled at run time may read `process` as a value, which
+    // no scan of this program sees
+    let compiled = ast.compiles_strings;
     // the scan below counts nothing without an identifier it names
-    if !ast.census.process {
+    if !ast.census.process && !compiled {
         return;
     }
     global_this::to_reserved(ast);
@@ -104,6 +107,7 @@ pub fn inject_process(ast: &mut Ast) {
     if tick && next_tick::lower_calls(ast) {
         (known, argv, _) = scan_shapes(ast);
     }
+    known &= !compiled;
     match argv {
         Argv::None if known => return,
         // evaluated at most once, a fresh array from the runtime call is

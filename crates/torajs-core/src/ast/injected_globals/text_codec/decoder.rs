@@ -180,7 +180,8 @@ pub(super) enum Labels {
 /// `hidden_observed` says the `util` module's binding can hand the class
 /// out.
 pub(super) fn labels(ast: &Ast, name: &str, hidden_observed: bool) -> Labels {
-    if hidden_observed {
+    // code compiled at run time may construct the class with any label
+    if hidden_observed || ast.compiles_strings {
         return Labels::Runtime;
     }
     const GLOBAL: &str = "globalThis";
