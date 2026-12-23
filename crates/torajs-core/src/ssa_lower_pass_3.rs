@@ -169,7 +169,9 @@ fn push_top_level(
         .map(|(i, _)| FuncId(i as u32))
         .collect();
     let stub = &ast.units.stub;
-    module.linked_unit = stub.bytes.clone().filter(|_| stub.linked());
+    module.linked_units = (stub.bytes.clone().filter(|_| stub.linked()))
+        .into_iter()
+        .collect();
     if let Some(wrapper) = wrapper {
         module.program_entry = Some(FuncId(module.funcs.len() as u32));
         module.funcs.push(wrapper);

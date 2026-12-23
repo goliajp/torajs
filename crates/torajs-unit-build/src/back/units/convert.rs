@@ -2,35 +2,53 @@
 //! relocations, its judgment facts and its frame.
 
 use torajs_codegen::frame::FrameLayout;
+use torajs_core::ssa::FuncId;
 use torajs_link::symbol::lt::{CallTarget, Reloc, RelocKind};
 use torajs_link::symbol::{ProgramName, program_symbol, unit_program_reference};
 use torajs_unit as fmt;
-use torajs_unit::{FunctionRow, RelocRow, RelocTargetRef, ScanFactRow, UnitView};
+use torajs_unit::{
+    FunctionRow, ProgramName as UnitName, RelocRow, RelocTargetRef, ScanFactRow, UnitView,
+};
 
 use crate::link_facts;
 
+use super::by_name::{ByName, Lands, PlaceError};
 use super::strings::Strings;
 use super::{PlacedFacts, stop};
 
-/// Data row `row` of the unit: a link places one unit, its first. The
-/// row's name takes no part, so two rows of one name are two symbols.
-pub(super) fn unit_data(row: u32) -> ProgramName<'static> {
-    ProgramName::UnitData { unit: 0, row }
+/// One unit of the link being placed: its rows, its place in link
+/// order, the slot of each of its functions, and where a reference by
+/// name lands.
+pub(super) struct At<'v, 'a> {
+    pub view: &'v UnitView<'a>,
+    pub unit: u32,
+    pub slots: &'v [Option<usize>],
+    pub by_name: &'v ByName<'a>,
+}
+
+/// Data row `row` of the `unit`th unit the link places. The row's name
+/// takes no part, so two rows of one name are two symbols.
+pub(super) fn unit_data(unit: u32, row: u32) -> ProgramName<'static> {
+    ProgramName::UnitData { unit, row }
 }
 
 /// The relocation `r` of the unit's code in the program's terms.
 pub(super) fn reloc<F: torajs_link::format::ObjectFormat>(
-    view: &UnitView,
-    slots: &[Option<usize>],
+    at: &At,
     strings: &mut Strings,
     r: RelocRow,
-) -> Reloc {
-    let slot = |j: u32| slots[j as usize].expect("a reached function has a slot");
+) -> Result<Reloc, PlaceError> {
+    let slot = |j: u32| at.slots[j as usize].expect("a reached function has a slot");
     let kind = if r.kind == fmt::RelocKind::CallSite {
         let target = match r.target {
-            RelocTargetRef::Func(j) => CallTarget::Func(torajs_core::ssa::FuncId(slot(j) as u32)),
+            RelocTargetRef::Func(j) => CallTarget::Func(FuncId(slot(j) as u32)),
             RelocTargetRef::Runtime(name) => CallTarget::Extern(F::c_symbol(name)),
-            RelocTargetRef::Program(name) => CallTarget::Extern(unit_program_reference::<F>(name)),
+            RelocTargetRef::Program(name @ UnitName::Vtable(_)) => {
+                CallTarget::Extern(unit_program_reference::<F>(name))
+            }
+            RelocTargetRef::Program(
+                UnitName::VdDecl(n) | UnitName::LinkedUnit(n) | UnitName::Named(n),
+            ) => CallTarget::Func(FuncId(by_slot(at.by_name, n)?)),
             other => stop(&format!("a call to {other:?}")),
         };
         RelocKind::CallSite { target }
@@ -43,14 +61,19 @@ pub(super) fn reloc<F: torajs_link::format::ObjectFormat>(
                 program_symbol(ProgramName::BoxedEntry(slot(j) as u32)).into_symbol()
             }
             RelocTargetRef::StaticStr(s) => {
-                program_symbol(ProgramName::StrLit(strings.unit(view, s) as u32)).into_symbol()
+                program_symbol(ProgramName::StrLit(strings.unit(at.view, s) as u32)).into_symbol()
             }
             RelocTargetRef::DynStr(s) => {
-                program_symbol(ProgramName::StrDyn(strings.unit(view, s) as u32)).into_symbol()
+                program_symbol(ProgramName::StrDyn(strings.unit(at.view, s) as u32)).into_symbol()
             }
-            RelocTargetRef::Data(d) => program_symbol(unit_data(d)).into_symbol(),
+            RelocTargetRef::Data(d) => program_symbol(unit_data(at.unit, d)).into_symbol(),
             RelocTargetRef::Runtime(name) => F::c_symbol(name),
-            RelocTargetRef::Program(name) => unit_program_reference::<F>(name),
+            RelocTargetRef::Program(name @ UnitName::Vtable(_)) => {
+                unit_program_reference::<F>(name)
+            }
+            RelocTargetRef::Program(
+                UnitName::VdDecl(n) | UnitName::LinkedUnit(n) | UnitName::Named(n),
+            ) => program_symbol(ProgramName::FnAddr(by_slot(at.by_name, n)?)).into_symbol(),
         };
         match r.kind {
             fmt::RelocKind::Page21 => RelocKind::Page21 { target_sym: sym },
@@ -60,9 +83,24 @@ pub(super) fn reloc<F: torajs_link::format::ObjectFormat>(
             fmt::RelocKind::CallSite => unreachable!("matched above"),
         }
     };
-    Reloc {
+    Ok(Reloc {
         byte_offset: r.offset,
         kind,
+    })
+}
+
+/// The slot a reference by the name `n` (`VdDecl`, `LinkedUnit`,
+/// `Named`) lands on. A name not in the table is a unit that does not
+/// fit the program; an unbound `__vd_` declaration has no body to land
+/// on.
+fn by_slot(by_name: &ByName, n: &str) -> Result<u32, PlaceError> {
+    match by_name.get(n) {
+        Some(Lands::Slot(slot)) => Ok(*slot as u32),
+        Some(Lands::Unbound) => Err(PlaceError::unbound(n)),
+        None => stop(&format!(
+            "it references `{n}`, which is neither a function of a linked unit \
+             nor a `__vd_` declaration bound to a function with code"
+        )),
     }
 }
 

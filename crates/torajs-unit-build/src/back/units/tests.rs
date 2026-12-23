@@ -6,22 +6,26 @@ use torajs_link::symbol::{ProgramName as LinkName, program_symbol};
 use torajs_unit as fmt;
 use torajs_unit::{FunctionRow, RelocRow, UnitView};
 
+use super::by_name::ByName;
+use super::convert::At;
+use super::reach::{owners, reached};
 use super::strings::Strings;
-use super::{check, reached, reloc};
+use super::{check, reloc};
 
 fn unit() -> Vec<u8> {
     sample().write()
 }
 
-/// `__new_A` calls a private helper and addresses a string and a data
-/// global; `__new_B` takes the helper's boxed entry; the init is empty.
-fn sample() -> fmt::Unit {
-    let r = |offset, kind, target| fmt::Reloc {
+fn r(offset: u32, kind: fmt::RelocKind, target: fmt::RelocTarget) -> fmt::Reloc {
+    fmt::Reloc {
         offset,
         kind,
         target,
-    };
-    let f = |symbol: &str, relocs| fmt::Function {
+    }
+}
+
+fn f(symbol: &str, relocs: Vec<fmt::Reloc>) -> fmt::Function {
+    fmt::Function {
         symbol: symbol.into(),
         code: vec![0; 16],
         frame: fmt::Frame {
@@ -36,7 +40,12 @@ fn sample() -> fmt::Unit {
         },
         loops: Vec::new(),
         relocs,
-    };
+    }
+}
+
+/// `__new_A` calls a private helper and addresses a string and a data
+/// global; `__new_B` takes the helper's boxed entry; the init is empty.
+fn sample() -> fmt::Unit {
     use fmt::RelocKind::*;
     use fmt::RelocTarget::*;
     fmt::Unit {
@@ -92,18 +101,14 @@ fn sample() -> fmt::Unit {
 fn a_declared_function_places_what_its_code_reaches() {
     let bytes = unit();
     let view = UnitView::parse(&bytes).expect("the sample parses");
-    let declared = |names: &[&'static str]| -> HashMap<&'static str, usize> {
-        names.iter().map(|n| (*n, 0)).collect()
+    let views = [view];
+    let reached = |names: &[&'static str]| {
+        let declared: HashMap<&str, usize> = names.iter().map(|n| (*n, 0)).collect();
+        reached(&views, &declared, &owners(&views)).remove(0)
     };
-    assert_eq!(
-        reached(&view, &declared(&["__new_A"])),
-        [true, true, false, false]
-    );
-    assert_eq!(
-        reached(&view, &declared(&["__new_B"])),
-        [false, true, true, false]
-    );
-    assert_eq!(reached(&view, &declared(&[])), [false; 4]);
+    assert_eq!(reached(&["__new_A"]), [true, true, false, false]);
+    assert_eq!(reached(&["__new_B"]), [false, true, true, false]);
+    assert_eq!(reached(&[]), [false; 4]);
 }
 
 #[test]
@@ -116,13 +121,21 @@ fn relocations_read_in_the_program_s_terms() {
         .push(torajs_core::ssa::StringLiteral::encode_from_str("other"));
     let mut strings = Strings::of(&module);
     let slots = [Some(7), Some(20), Some(21), None];
+    let at = At {
+        view: &view,
+        unit: 0,
+        slots: &slots,
+        by_name: &ByName::new(),
+    };
     let mut all = |u: usize| {
         let row = view.row::<FunctionRow>(u);
         (view.rows_in::<RelocRow>(row.relocs))
             .map(|r| {
                 format!(
                     "{:?}",
-                    reloc::<torajs_link::format::MachO>(&view, &slots, &mut strings, r).kind
+                    reloc::<torajs_link::format::MachO>(&at, &mut strings, r)
+                        .unwrap()
+                        .kind
                 )
             })
             .collect::<Vec<_>>()
@@ -191,7 +204,7 @@ fn a_declaration_s_parameters_are_the_unit_s() {
 }
 
 #[test]
-fn v7_external_targets_are_spelled_when_the_unit_is_placed() {
+fn a_unit_reference_by_name_lands_on_a_slot_in_every_format() {
     use torajs_link::format::{Elf64, MachO, Pe};
     use torajs_target::Isa::{Aarch64, X86_64};
 
@@ -241,9 +254,9 @@ fn check_external_targets<F: torajs_link::format::ObjectFormat>(
     helper.code.resize(20, 0);
     for (i, name) in [
         ProgramName::Vtable("Example".into()),
-        ProgramName::VdDecl("__vd_example".into()),
-        ProgramName::LinkedUnit("__new_Example".into()),
-        ProgramName::Named("__ordinary_Example".into()),
+        ProgramName::VdDecl("__new_A".into()),
+        ProgramName::LinkedUnit("__new_A".into()),
+        ProgramName::Named("__new_A".into()),
     ]
     .into_iter()
     .enumerate()
@@ -260,7 +273,7 @@ fn check_external_targets<F: torajs_link::format::ObjectFormat>(
     }
     let bytes = unit.write();
     assert_eq!(UnitView::parse(&bytes).unwrap().to_unit(), unit);
-    module.linked_unit = Some(bytes.into());
+    module.linked_units = vec![bytes.into()];
     let mut funcs = vec![LinkFn {
         name: program_symbol(LinkName::Declared {
             fid: 0,
@@ -272,7 +285,7 @@ fn check_external_targets<F: torajs_link::format::ObjectFormat>(
         exported: false,
     }];
     let mut slots = vec![super::Slot::External { c_name: "__new_A" }];
-    super::place::<F>(&module, isa, &mut funcs, &mut slots, &mut Vec::new());
+    super::place::<F>(&module, isa, &mut funcs, &mut slots, &mut Vec::new()).unwrap();
     assert_eq!(funcs.len(), 2);
     assert!(matches!(
         slots.as_slice(),
@@ -290,16 +303,19 @@ fn check_external_targets<F: torajs_link::format::ObjectFormat>(
             other => panic!("unexpected relocation {other:?}"),
         })
         .collect::<Vec<_>>();
+    let declaration = program_symbol(LinkName::FnAddr(0)).into_symbol();
+    let declaration = declaration.spelled();
     assert_eq!(
         placed,
         [
-            format!("{c_prefix}__torajs_x"),
-            "__vtable_Example".into(),
-            format!("{c_prefix}__vd_example"),
-            format!("{c_prefix}__new_Example"),
-            "__ordinary_Example".into(),
+            format!("{c_prefix}__torajs_x").as_str(),
+            "__vtable_Example",
+            declaration,
+            declaration,
+            declaration,
         ]
     );
 }
 
 mod faces;
+mod two_units;

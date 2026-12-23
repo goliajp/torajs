@@ -91,8 +91,12 @@ pub fn compile_module_funcs<F: ObjectFormat, I: Complete + Glue>(
             }
         })
         .collect::<Vec<_>>();
-    let placed = super::units::place::<F>(ssa_module, isa, &mut funcs, &mut slots, &mut looped);
-    if ssa_module.linked_unit.is_some() && std::env::var_os("TORAJS_UNIT_STUB_DIAG").is_some() {
+    let placed = super::units::place::<F>(ssa_module, isa, &mut funcs, &mut slots, &mut looped)
+        .unwrap_or_else(|e| {
+            eprintln!("internal error: {e}");
+            std::process::exit(crate::panic_report::INTERNAL_ERROR_EXIT);
+        });
+    if !ssa_module.linked_units.is_empty() && std::env::var_os("TORAJS_UNIT_STUB_DIAG").is_some() {
         super::units::report_placement(ssa_module, &slots);
     }
     for fid in &ssa_module.kept_fns {
