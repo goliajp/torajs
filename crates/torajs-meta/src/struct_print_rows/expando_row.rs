@@ -12,7 +12,7 @@ use super::{
     __torajs_print_str_cell_as_key, open_row, put_bytes, put_indent, shadowed,
 };
 
-/// One expando entry row — `key: value`, enumerable or not; the pair
+/// One expando entry row — `key: value`; the pair
 /// read is a borrow, boxed for the inline printer with zero rc
 /// traffic. The row opens the block if nothing printed yet.
 ///
@@ -25,14 +25,14 @@ pub(super) unsafe fn put_expando_row(
     nearer: &[*const c_void],
     indent: u32,
     any_emitted: &mut bool,
-    slow: i32,
+    (slow, own): (i32, i32),
 ) {
     let key = unsafe { __torajs_dynobj_iter_key(props, pi) };
     if key.is_null() {
         return;
     }
     let flags = unsafe { __torajs_dynobj_iter_flags(props, pi) };
-    if unsafe { __torajs_key_cell_inspect_hidden(key, flags, slow) } != 0 {
+    if unsafe { __torajs_key_cell_inspect_hidden(key, flags, slow, own) } != 0 {
         return;
     }
     if !nearer.is_empty() && unsafe { shadowed(nearer, key.cast()) } {
@@ -70,7 +70,7 @@ pub(super) unsafe fn put_expando_row(
 pub(super) unsafe fn put_index_rows<'a>(
     (cell, props, row): (*const c_void, *const c_void, Option<(*const u8, usize)>),
     idx: &'a [u64],
-    (nearer, indent, any_emitted, slow): (&[*const c_void], u32, &mut bool, i32),
+    (nearer, indent, any_emitted, walk): (&[*const c_void], u32, &mut bool, (i32, i32)),
 ) -> &'a [u64] {
     if idx.is_empty() {
         return idx;
@@ -96,7 +96,7 @@ pub(super) unsafe fn put_index_rows<'a>(
         if unsafe { crate::struct_field_attrs::expando_key_declared(cell, props, pi) } {
             continue;
         }
-        unsafe { put_expando_row(props, pi, nearer, indent, any_emitted, slow) };
+        unsafe { put_expando_row(props, pi, nearer, indent, any_emitted, walk) };
     }
     &idx[n..]
 }

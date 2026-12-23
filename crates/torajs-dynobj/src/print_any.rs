@@ -7,10 +7,9 @@
 //! (`iter_print_order`; CPython-3.7 compact-dict shape —
 //! `torajs-dynobj` since session 85 `88c9778`), skips tombstones
 //! (`key == null`), and emits each `<key>: <value>` pair through
-//! `__torajs_print_anyv_inline` (Commit 1 substrate). Every own
-//! property prints, enumerable or not — bun's inspect walks the own
-//! keys without the enumerable filter (`Object.keys` / for-in /
-//! `JSON.stringify` keep excluding them).
+//! `__torajs_print_anyv_inline` (Commit 1 substrate). The
+//! printed object's own non-enumerable properties are left out; those
+//! of an object on its prototype chain print.
 //!
 //! Output shape (bun-parity for plain object literals):
 //! - empty (no own props) → `{}` (no '\n')
@@ -60,8 +59,10 @@ unsafe extern "C" {
     /// `torajs-anyvalue::inspect` (inspect indent trunk).
     fn __torajs_print_anyv_inline_at(v: u64, indent: u32);
     /// torajs-anyvalue — the own keys inspect leaves out
-    /// (`constructor`, a non-enumerable `__proto__`, `@@toStringTag`).
-    fn __torajs_key_cell_inspect_hidden(key: *const c_void, flags: u64, slow: i32) -> i32;
+    /// (the printed object's non-enumerable ones, `constructor`,
+    /// `@@toStringTag`).
+    fn __torajs_key_cell_inspect_hidden(key: *const c_void, flags: u64, slow: i32, own: i32)
+    -> i32;
     /// torajs-anyvalue — bun's name prefix for an ordinary object
     /// (`constructor` name / `@@toStringTag`), 1 when one printed.
     fn __torajs_inspect_obj_name_prefix(obj: *const c_void) -> i32;
@@ -252,6 +253,7 @@ unsafe fn put_own_rows(
         // pre-excluded so no NULL-key check in the loop.
         let order = calloc(len as usize * 8) as *mut u64;
         let n = __torajs_dynobj_iter_print_order(src, order, len);
+        let own = i32::from(nearer.is_empty());
         // bun's fast / slow walk (`key_hidden` module doc): the slow
         // walk when the shape rules the fast one out, or when the
         // fast walk would print nothing (bun's `anyHits` restart).
@@ -260,7 +262,8 @@ unsafe fn put_own_rows(
             let fast_hit = (0..n).any(|j| {
                 let i = *order.add(j as usize);
                 let key = __torajs_dynobj_iter_key(src, i);
-                __torajs_key_cell_inspect_hidden(key, __torajs_dynobj_iter_flags(src, i), 0) == 0
+                __torajs_key_cell_inspect_hidden(key, __torajs_dynobj_iter_flags(src, i), 0, own)
+                    == 0
             });
             if !fast_hit && n > 0 {
                 slow = 1;
@@ -269,7 +272,8 @@ unsafe fn put_own_rows(
         for j in 0..n {
             let i = *order.add(j as usize);
             let key = __torajs_dynobj_iter_key(src, i);
-            if __torajs_key_cell_inspect_hidden(key, __torajs_dynobj_iter_flags(src, i), slow) != 0
+            if __torajs_key_cell_inspect_hidden(key, __torajs_dynobj_iter_flags(src, i), slow, own)
+                != 0
             {
                 continue;
             }

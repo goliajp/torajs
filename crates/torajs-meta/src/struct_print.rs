@@ -9,9 +9,9 @@
 //!
 //! Mirrors `torajs-dynobj/src/print_any.rs::__torajs_obj_print_any`
 //! in shape but with the named-class prefix and the static-layout
-//! field walk (no insertion-order index, no enumerable filter — every
-//! declared field is own / enumerable / configurable by spec for
-//! class instances).
+//! field walk (no insertion-order index; the printed object
+//! leaves out a field a redefinition made non-enumerable, except when
+//! it is an Error).
 //!
 //! Output (nested form — caller's `__torajs_print_anyv` Tag::Obj arm
 //! appends '\n' at the top-level boundary):

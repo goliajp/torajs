@@ -30,7 +30,8 @@ unsafe extern "C" {
     // `[Symbol(desc)]`; and the width either adds to the line.
     fn __torajs_print_str_cell_as_key(cell: *const c_void);
     fn __torajs_key_cell_print_len(cell: *const c_void) -> u32;
-    fn __torajs_key_cell_inspect_hidden(key: *const c_void, flags: u64, slow: i32) -> i32;
+    fn __torajs_key_cell_inspect_hidden(key: *const c_void, flags: u64, slow: i32, own: i32)
+    -> i32;
     /// torajs-dynobj — bun's slow-walk predicate on the expando bag.
     fn __torajs_dynobj_iter_slow_mode(obj: *const c_void) -> i32;
 
@@ -70,6 +71,8 @@ mod accessor;
 use accessor::{accessor_emitted_before, accessor_tag};
 mod expando_row;
 use expando_row::{put_expando_row, put_index_rows};
+mod own_filter;
+use own_filter::{expando_walk_slow, has_visible_field, layout_row_hidden};
 
 /// Mint a layout field name into a Str cell. The name is rodata
 /// bytes, but both the shared key writer and the shadow probe key by
@@ -156,8 +159,7 @@ pub(crate) unsafe fn put_rows(
     let layout = unsafe { __torajs_struct_layout_lookup(class_tag) };
     let n = unsafe { __torajs_struct_field_count(layout) };
     // Blade 3 (RFC 20260714-struct-dynamic-props) — expando entries
-    // render around the layout fields in bun's print order, every
-    // own entry, enumerable or not.
+    // render around the layout fields in bun's print order.
     let props = unsafe { crate::obj_own_keys_struct::struct_props(cell) };
     let n_props = if props.is_null() {
         0
@@ -191,26 +193,13 @@ pub(crate) unsafe fn put_rows(
     } else {
         0
     };
-    // bun's fast / slow walk (anyvalue `key_hidden` module doc): slow
-    // when the expando bag rules the fast walk out, or when nothing
-    // at all would print under it (no layout field, no prototype
-    // method, no visible expando — bun's `anyHits` restart).
-    let mut slow = if props.is_null() {
-        0
-    } else {
-        unsafe { __torajs_dynobj_iter_slow_mode(props) }
-    };
-    if slow == 0 && ordered.is_empty() && !has_methods {
-        let fast_hit = order.iter().any(|&pi| unsafe {
-            let key = __torajs_dynobj_iter_key(props, pi);
-            !key.is_null()
-                && __torajs_key_cell_inspect_hidden(key, __torajs_dynobj_iter_flags(props, pi), 0)
-                    == 0
-        });
-        if !fast_hit && !order.is_empty() {
-            slow = 1;
-        }
-    }
+    let hdr = unsafe { cell.cast::<u8>().add(6).cast::<u16>().read() };
+    // an Error prints every own row, enumerable or not
+    let own = nearer.is_empty() && hdr & crate::struct_reflect::FLAG_ERROR == 0;
+    let other_rows =
+        (!own && has_methods) || unsafe { has_visible_field(cell, layout, &ordered, own) };
+    let slow = unsafe { expando_walk_slow(props, &order, other_rows, i32::from(own)) };
+    let walk = (slow, i32::from(own));
     // Accessor slots collapse a get/set pair into one entry, so the
     // separator keys off what was actually emitted, not off `i`.
     let mut idx_rows = &order[..n_idx];
@@ -234,7 +223,7 @@ pub(crate) unsafe fn put_rows(
         let (kp, klen) = unsafe { slot_key(name.ptr, name.len) };
         let row = kind.is_none().then_some((kp, klen));
         let at = (cell, props, row);
-        idx_rows = unsafe { put_index_rows(at, idx_rows, (nearer, indent, any_emitted, slow)) };
+        idx_rows = unsafe { put_index_rows(at, idx_rows, (nearer, indent, any_emitted, walk)) };
         // The second half of a pair was already rendered under the
         // same key by the first (RFC 20260714-objlit-accessor).
         if kind.is_some() && unsafe { accessor_emitted_before(layout, i, (kp, klen)) } {
@@ -249,6 +238,9 @@ pub(crate) unsafe fn put_rows(
         // a deleted member (or one the literal left out, or an accessor
         // a store replaced, which prints as an expando) is no own row
         if unsafe { crate::struct_field_attrs::layout_member_gone(cell, kp, klen as u32) } {
+            continue;
+        }
+        if unsafe { layout_row_hidden(cell, (kp, klen), own) } {
             continue;
         }
         let key_cell = unsafe { mint_key(kp, klen) };
@@ -293,14 +285,14 @@ pub(crate) unsafe fn put_rows(
         unsafe { __torajs_print_anyv_inline_at(anyv, indent + 2) };
     }
     let past_last = (cell, props, None);
-    unsafe { put_index_rows(past_last, idx_rows, (nearer, indent, any_emitted, slow)) };
+    unsafe { put_index_rows(past_last, idx_rows, (nearer, indent, any_emitted, walk)) };
     // Blade 3 — the string- and Symbol-keyed expando entries render
     // after the layout fields.
     for &pi in &order[n_idx..] {
         if unsafe { crate::struct_field_attrs::expando_key_declared(cell, props, pi) } {
             continue;
         }
-        unsafe { put_expando_row(props, pi, nearer, indent, any_emitted, slow) };
+        unsafe { put_expando_row(props, pi, nearer, indent, any_emitted, walk) };
     }
     // 405-05 — prototype methods and accessors render after the own
     // properties, matching bun's inspect order (own first, proto

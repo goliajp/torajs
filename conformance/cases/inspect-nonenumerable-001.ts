@@ -1,7 +1,7 @@
-// console.log prints every own property, enumerable or not — bun's
-// inspect walks the object's own keys without the enumerable filter
-// (`Object.keys` / `JSON.stringify` / for-in keep excluding them).
-// Plain objects, accessors, arrays, class instances, Symbol keys.
+// console.log leaves out the printed object's own non-enumerable
+// properties, the same keys `Object.keys` / `JSON.stringify` / for-in
+// exclude; an array's elements always print. Plain objects, accessors,
+// arrays, class instances, Symbol keys.
 const s = Symbol("s");
 const h: any = { k: 1 };
 Object.defineProperty(h, s, { value: 2, enumerable: false });

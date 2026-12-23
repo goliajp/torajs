@@ -39,7 +39,8 @@ unsafe extern "C" {
     // `[Getter]`).
     fn __torajs_print_str_cell_as_key(cell: *const c_void);
     fn __torajs_key_cell_print_len(cell: *const c_void) -> u32;
-    fn __torajs_key_cell_inspect_hidden(key: *const c_void, flags: u64, slow: i32) -> i32;
+    fn __torajs_key_cell_inspect_hidden(key: *const c_void, flags: u64, slow: i32, own: i32)
+    -> i32;
     fn __torajs_print_anyv_inline_at(v: u64, indent: u32);
     fn __torajs_inspect_line_add(n: u32);
     // torajs-dynobj — own-entry walk of one prototype.
@@ -129,6 +130,7 @@ unsafe fn for_each_proto_entry(cell: *const c_void, mut f: impl FnMut(*mut c_voi
                         key,
                         __torajs_dynobj_iter_flags(proto, i),
                         0,
+                        0,
                     ) == 0
             });
             if !fast_hit {
@@ -141,7 +143,7 @@ unsafe fn for_each_proto_entry(cell: *const c_void, mut f: impl FnMut(*mut c_voi
                 continue;
             }
             let flags = unsafe { __torajs_dynobj_iter_flags(proto, i) };
-            if unsafe { __torajs_key_cell_inspect_hidden(key, flags, slow) } != 0 {
+            if unsafe { __torajs_key_cell_inspect_hidden(key, flags, slow, 0) } != 0 {
                 continue;
             }
             // A nearer prototype's entry of the same key overrides

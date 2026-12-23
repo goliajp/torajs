@@ -1,7 +1,8 @@
-//! `__torajs_key_cell_inspect_hidden` — the own keys bun's inspect
-//! leaves out even though it prints every other own property,
-//! enumerable or not (`JSC__JSValue__forEachProperty`,
-//! `DontEnumPropertiesMode::Include`):
+//! `__torajs_key_cell_inspect_hidden` — the keys bun's inspect
+//! leaves out. The object being printed (`own`) shows no
+//! non-enumerable key at all; an object on its prototype chain shows
+//! them, as a class's methods are, and so does a printed Error. All
+//! leave out:
 //!
 //! - `constructor`, always — a class prototype's back-pointer, and a
 //!   plain object's own `constructor: 1` goes with it;
@@ -47,7 +48,9 @@ const FLAG_ENUMERABLE: u64 = 1 << 1;
 
 /// 1 when `console.log` leaves this own key out, 0 when it prints.
 /// `flags` are the entry's W/E/C bits (`__torajs_dynobj_iter_flags`);
-/// `slow` is 1 on bun's slow walk (module doc).
+/// `slow` is 1 on bun's slow walk (module doc), `own` is 1 when the
+/// key belongs to the object being printed, 0 on its prototype chain
+/// and for an Error, whose rows all print.
 ///
 /// # Safety
 ///
@@ -57,9 +60,13 @@ pub unsafe extern "C" fn __torajs_key_cell_inspect_hidden(
     key: *const c_void,
     flags: u64,
     slow: i32,
+    own: i32,
 ) -> i32 {
     if key.is_null() {
         return 0;
+    }
+    if own != 0 && flags & FLAG_ENUMERABLE == 0 {
+        return 1;
     }
     let dont_enum_only = slow != 0 && flags & FLAG_ENUMERABLE != 0;
     if unsafe { heap_type_tag(key) } == Tag::Symbol as u16 {
