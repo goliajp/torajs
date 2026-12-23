@@ -1,6 +1,6 @@
-//! The strings a placed unit's code and name rows address, as the
-//! program's: a string of the same bytes the program has is shared, as
-//! a program compiled whole interns one literal once.
+//! The strings the placed units' code and name rows address, as the
+//! program's: a string of the same bytes the program or another unit
+//! has is shared, as a program compiled whole interns one literal once.
 
 use std::collections::HashMap;
 
@@ -8,7 +8,7 @@ use torajs_core::ssa::{Module, StringLiteral};
 use torajs_link::link_config::{UserStringEntry, UserStringKind};
 use torajs_unit::{StringRow, UnitView};
 
-/// The program's strings by their bytes, and those the unit adds.
+/// The program's strings by their bytes, and those the units add.
 pub(super) struct Strings {
     index: HashMap<(Vec<u8>, bool), usize>,
     next: usize,
@@ -27,13 +27,13 @@ impl Strings {
         }
     }
 
-    /// The index of the string `s`: the program's of the same bytes, or
-    /// a new one.
+    /// The index of the string `s`: that of the same bytes, or a new
+    /// one.
     pub(super) fn intern(&mut self, s: &StringLiteral) -> usize {
         self.put(&s.bytes, s.is_latin1, s.length)
     }
 
-    /// The index of the unit's string `i`.
+    /// The index of string `i` of the unit `view`.
     pub(super) fn unit(&mut self, view: &UnitView, i: u32) -> usize {
         let s = view.row::<StringRow>(i as usize);
         self.put(s.bytes, s.is_latin1, s.length)

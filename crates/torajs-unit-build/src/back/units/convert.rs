@@ -48,7 +48,7 @@ pub(super) fn reloc<F: torajs_link::format::ObjectFormat>(
             }
             RelocTargetRef::Program(
                 UnitName::VdDecl(n) | UnitName::LinkedUnit(n) | UnitName::Named(n),
-            ) => CallTarget::Func(FuncId(by_slot(at.by_name, n)?)),
+            ) => CallTarget::Func(FuncId(by_slot(at.by_name, n)?.0)),
             other => stop(&format!("a call to {other:?}")),
         };
         RelocKind::CallSite { target }
@@ -73,7 +73,10 @@ pub(super) fn reloc<F: torajs_link::format::ObjectFormat>(
             }
             RelocTargetRef::Program(
                 UnitName::VdDecl(n) | UnitName::LinkedUnit(n) | UnitName::Named(n),
-            ) => program_symbol(ProgramName::FnAddr(by_slot(at.by_name, n)?)).into_symbol(),
+            ) => match by_slot(at.by_name, n)? {
+                (_, Some(c_name)) => F::c_symbol(c_name),
+                (slot, None) => program_symbol(ProgramName::FnAddr(slot)).into_symbol(),
+            },
         };
         match r.kind {
             fmt::RelocKind::Page21 => RelocKind::Page21 { target_sym: sym },
@@ -90,16 +93,18 @@ pub(super) fn reloc<F: torajs_link::format::ObjectFormat>(
 }
 
 /// The slot a reference by the name `n` (`VdDecl`, `LinkedUnit`,
-/// `Named`) lands on. A name not in the table is a unit that does not
-/// fit the program; an unbound `__vd_` declaration has no body to land
-/// on.
-fn by_slot(by_name: &ByName, n: &str) -> Result<u32, PlaceError> {
+/// `Named`) lands on, with the C name of an external function. A name
+/// not in the table is a unit that does not fit the program; an unbound
+/// `__vd_` declaration has no body to land on.
+fn by_slot<'a>(by_name: &ByName<'a>, n: &str) -> Result<(u32, Option<&'a str>), PlaceError> {
     match by_name.get(n) {
-        Some(Lands::Slot(slot)) => Ok(*slot as u32),
+        Some(&Lands::Slot(slot)) => Ok((slot as u32, None)),
+        Some(&Lands::External { slot, c_name }) => Ok((slot as u32, Some(c_name))),
         Some(Lands::Unbound) => Err(PlaceError::unbound(n)),
         None => stop(&format!(
             "it references `{n}`, which is neither a function of a linked unit \
-             nor a `__vd_` declaration bound to a function with code"
+             nor a `__vd_` declaration bound to a function of the program \
+             or a linked unit, or to an external one"
         )),
     }
 }

@@ -1,8 +1,7 @@
-//! How a unit names what lies outside it: as the link of a program
-//! for the unit's object format spells the name, so the program's
-//! link binds a unit's reference the way it binds its own. The names a
-//! unit takes from an overlay of the runtime image are a scan fact of
-//! the unit, [`OVERLAY_NAMES`]: a program linking the unit links the
+//! The names diagnostics print and comparisons read for what a unit
+//! refers to, and the unit's scan facts. One of the facts,
+//! [`OVERLAY_NAMES`], lists the runtime names the unit takes from an
+//! overlay of the runtime image: a program linking the unit needs the
 //! overlay that defines them all.
 
 use torajs_codegen::reloc::{CodeRef, CodegenHelper};
@@ -24,7 +23,8 @@ pub fn symbol_prefix(target: torajs_target::Target) -> &'static str {
 }
 
 /// The name `target` prints as in a diagnostic: a data global by the
-/// name its module gives it, anything else as a program's link spells it.
+/// name its module gives it, a runtime name in Mach-O's spelling,
+/// anything else as a program's link spells it.
 pub fn printed_name(m: &torajs_core::ssa::Module, target: &CodeRef) -> String {
     match target {
         CodeRef::Global(global) => m.global_name(global).into_owned(),
@@ -42,7 +42,10 @@ pub const OVERLAY_NAMES: &str = "overlay_names";
 /// ([`crate::lint::single_instance`]); a unit with none has no such fact.
 pub const SINGLE_INSTANCE: &str = "single_instance";
 
-/// A reference to a program symbol as the current linker spells it.
+/// The name a comparison of a unit with a whole compile gives a
+/// unit's reference to the program: a `__vd_` declaration and a
+/// function of another unit with the format's symbol prefix, a plain
+/// name as it is, a vtable by its symbol.
 pub fn program_symbol(prefix: &str, name: ProgramName<&str>) -> String {
     match name {
         ProgramName::Named(name) => name.to_string(),

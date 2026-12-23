@@ -1,9 +1,9 @@
-//! `impl Module` (interning + pretty-print roots) and the SSA-side
-//! type / global definitions (`Module` / `StringLiteral` / `DataGlobal`
-//! / `ClassLayoutMeta` / `VtableGlobal` / etc). `StringLiteral` and
-//! `demo_fib40` live in the sibling `module_extras.rs`.
-//!
-//! Extracted from `ssa.rs` (2026-05-25, god-file decomp batch 16).
+//! [`Module`], what the lowering makes of one program or unit, and its
+//! methods: interning, lookup by id, the pretty-print roots. The
+//! submodules here define the types of its data globals, vtables,
+//! function names, baked regexes, pins and target; the siblings
+//! `module_extras.rs` and `module_class_layouts.rs` define
+//! `StringLiteral` and `ClassLayoutMeta`.
 
 use std::fmt::Write;
 

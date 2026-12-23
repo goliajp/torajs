@@ -1,15 +1,12 @@
 //! Pass 3 of `lower_inner` — synthesize the `main` fn from top-level
-//! non-`FnDecl` statements. Skipped when the module has no top-level
-//! statements. Both the synthesized fn and its newly-interned string
-//! literals are appended to `module` in lockstep so the StringId
-//! counter stays consistent. A module that awaits at its top level
-//! gets its body as a function of its own behind the wrapper `main`
-//! (`ssa_lower_fn::async_main`).
-//!
-//! Extracted from `lower_inner` (chunk-334 of the lower_inner RFC
-//! decomp, after the Pass 0.5 / Pass 1 / Intrinsics-table /
-//! module-metadata / Pass 2.5 / env-drop-setup siblings in
-//! chunks 328-333). Pure mechanical move: substrate codegen invariant.
+//! non-`FnDecl` statements, an empty one when there are none; a unit
+//! compiled on its own gets its init instead. Both the synthesized fn
+//! and its newly-interned string literals are appended to `module` in
+//! lockstep so the StringId counter stays consistent. A module that
+//! awaits at its top level gets its body as a function of its own
+//! behind the wrapper `main` (`ssa_lower_fn::async_main`). The pass
+//! also records which functions are the `Error` unit's and which units
+//! the program links (`Module::unit_code`, `Module::linked_units`).
 
 use crate::ast::{GenericStructDecls, PropKey};
 use std::collections::HashMap;

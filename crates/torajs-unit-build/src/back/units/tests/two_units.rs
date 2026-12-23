@@ -1,17 +1,18 @@
 //! A list of units: a name two of them define, a reference by name
-//! into another unit, and each unit's rows at its own slots.
+//! into another unit or to a `__vd_` declaration, and each unit's rows
+//! at its own slots.
 
 use std::collections::{HashMap, HashSet};
 
 use torajs_core::ssa::{FuncId, Function, InstKind, Module, StringId, StringLiteral, Type};
-use torajs_link::format::MachO;
+use torajs_link::format::{Elf64, MachO, ObjectFormat, Pe};
 use torajs_link::link_config::LinkFn;
 use torajs_link::symbol::lt::{CallTarget, RelocKind};
 use torajs_link::symbol::{ProgramName as LinkName, program_symbol};
 use torajs_unit as fmt;
 use torajs_unit::UnitView;
 
-use super::super::by_name::{ByName, Lands, PlaceError, by_name, lookup};
+use super::super::by_name::{ByName, Lands, PlaceError, by_name, lookup, unowned};
 use super::super::convert::At;
 use super::super::reach::{declared, owners, reached};
 use super::super::strings::Strings;
@@ -54,6 +55,15 @@ fn dependent() -> fmt::Unit {
     unit
 }
 
+/// A reference to the `__vd_` declaration `name`.
+fn to_vd(kind: fmt::RelocKind, name: &str) -> fmt::RelocRow<'_> {
+    fmt::RelocRow {
+        offset: 0,
+        kind,
+        target: fmt::RelocTargetRef::Program(fmt::ProgramName::VdDecl(name)),
+    }
+}
+
 /// A reference to a `__vd_` declaration no call of the program binds.
 #[test]
 fn an_unbound_vd_declaration_is_a_place_error() {
@@ -68,13 +78,8 @@ fn an_unbound_vd_declaration_is_a_place_error() {
     };
     let mut strings = Strings::of(&Module::default());
     for kind in [fmt::RelocKind::CallSite, fmt::RelocKind::PageOff12] {
-        let row = fmt::RelocRow {
-            offset: 0,
-            kind,
-            target: fmt::RelocTargetRef::Program(fmt::ProgramName::VdDecl("__vd_x")),
-        };
         assert_eq!(
-            reloc::<MachO>(&at, &mut strings, row).err(),
+            reloc::<MachO>(&at, &mut strings, to_vd(kind, "__vd_x")).err(),
             Some(PlaceError::unbound("__vd_x")),
             "{kind:?}"
         );
@@ -87,6 +92,7 @@ fn a_vd_declaration_lands_on_its_bound_body() {
         [("__vd_A__m", 4), ("__vd_A__n", 5)].into_iter(),
         &[(FuncId(4), FuncId(9))],
         &HashSet::new(),
+        &HashMap::new(),
         [("helper", 12)].into_iter(),
     );
     assert_eq!(
@@ -125,9 +131,78 @@ fn a_vd_declaration_bound_to_an_unfilled_one_has_no_place_by_name() {
         [("__vd_A__m", 4), ("__vd_A__n", 5)].into_iter(),
         &[(FuncId(4), FuncId(9)), (FuncId(5), FuncId(10))],
         &[10].into(),
+        &HashMap::new(),
         std::iter::empty(),
     );
     assert_eq!(table, [("__vd_A__m", Lands::Slot(9))].into());
+}
+
+/// The functions are, in order, a unit's that the sample defines, a
+/// unit's that no unit defines, an external one that is not a runtime
+/// one, and one with a body.
+#[test]
+fn declarations_without_a_unit_owner_are_told_apart() {
+    let mut module = Module {
+        funcs: ["__new_A", "__new_Z", "puts", "main"]
+            .map(|name| Function::new(name, Type::Void))
+            .into(),
+        unit_code: vec![FuncId(0), FuncId(1)],
+        ..Module::default()
+    };
+    module.funcs[3].add_block();
+    assert!(!module.funcs[2].origin.is_kernel());
+    let bytes = sample().write();
+    let owners = owners(&[UnitView::parse(&bytes).expect("the sample parses")]);
+    let (unfilled, external) = unowned(&module, &owners);
+    assert_eq!(unfilled, [1].into());
+    assert_eq!(external, [(2, "puts")].into());
+}
+
+/// The body is a declaration of a runtime function: its slot has no
+/// code, so its address is the symbol the program's own code takes.
+#[test]
+fn a_vd_declaration_bound_to_a_runtime_one_lands_on_its_c_symbol() {
+    let by_name = lookup(
+        [("__vd_A__m", 4)].into_iter(),
+        &[(FuncId(4), FuncId(9))],
+        &HashSet::new(),
+        &[(9, "__torajs_x")].into(),
+        std::iter::empty(),
+    );
+    let lands = Lands::External {
+        slot: 9,
+        c_name: "__torajs_x",
+    };
+    assert_eq!(by_name, [("__vd_A__m", lands)].into());
+    check_external_lands::<MachO>(&by_name, "___torajs_x");
+    check_external_lands::<Elf64>(&by_name, "__torajs_x");
+    check_external_lands::<Pe>(&by_name, "__torajs_x");
+}
+
+/// In the format `F`, a call of `__vd_A__m` names slot 9 and its
+/// address is the symbol spelled `address`.
+fn check_external_lands<F: ObjectFormat>(by_name: &ByName, address: &str) {
+    let bytes = sample().write();
+    let at = At {
+        view: &UnitView::parse(&bytes).expect("the sample parses"),
+        unit: 0,
+        slots: &[None; 4],
+        by_name,
+    };
+    let mut strings = Strings::of(&Module::default());
+    let mut lands_at = |kind| {
+        let r = reloc::<F>(&at, &mut strings, to_vd(kind, "__vd_A__m"));
+        r.unwrap().kind
+    };
+    let call = RelocKind::CallSite {
+        target: CallTarget::Func(FuncId(9)),
+    };
+    let called = lands_at(fmt::RelocKind::CallSite);
+    assert_eq!(format!("{called:?}"), format!("{call:?}"));
+    let RelocKind::PageOff12 { target_sym } = lands_at(fmt::RelocKind::PageOff12) else {
+        panic!("the reference keeps its kind");
+    };
+    assert_eq!(target_sym.spelled(), address);
 }
 
 #[test]

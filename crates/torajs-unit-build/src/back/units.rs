@@ -17,7 +17,8 @@
 //! function of the unit by its slot, a string of the unit by the
 //! program's string of the same bytes (or a new one), a data global
 //! by its unit's place in link order and its row, a vtable by its
-//! name. [`mod@by_name`] says where a function the unit names lands.
+//! name, a runtime name as the object format spells it.
+//! [`mod@by_name`] says where a function the unit names lands.
 //! The unit's function name rows join the program's.
 //!
 //! Before any code is placed, the link checks that each unit is the one
