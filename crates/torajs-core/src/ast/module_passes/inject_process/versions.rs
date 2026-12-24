@@ -24,7 +24,7 @@ pub(super) const MEMBERS: [(&str, &str); 2] = [
 /// The bindings, for the injected names the program must not spell.
 pub(super) const OWN: [&str; 2] = [MEMBERS[0].1, MEMBERS[1].1];
 
-const NODE: &str = "26.3.0";
+const NODE: &str = "26.12.1";
 
 const TYPE: &str = "Record<string, string | undefined>";
 
