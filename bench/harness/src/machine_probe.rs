@@ -20,7 +20,7 @@ use std::time::Duration;
 use anyhow::Result;
 
 use crate::report::Calibration;
-use crate::rusage::measure_runs;
+use crate::rusage::{RunStats, measure_runs};
 
 /// A probe slower than the fastest probe of the run by more than this
 /// says the machine was not the one the other readings ran on. On a
@@ -33,7 +33,7 @@ pub const PROBE_CLEAN_PCT: f64 = 15.0;
 pub const CELL_REDOS: usize = 3;
 
 /// The pause before running a cell again, so a burst can end.
-pub const REDO_PAUSE: Duration = Duration::from_secs(5);
+const REDO_PAUSE: Duration = Duration::from_secs(5);
 
 /// Probes taken before the first pass to find the machine's floor.
 const FLOOR_PROBES: usize = 5;
@@ -45,18 +45,29 @@ pub struct Reading {
     pub load1: Option<f64>,
 }
 
+/// Takes the unmeasured runs, then the measured ones.
+type Measure = Box<dyn FnMut(u32, u32) -> Result<RunStats>>;
+
 pub struct Probe {
-    bin: String,
+    measure: Measure,
     floor_ms: f64,
+    redo_pause: Duration,
 }
 
 impl Probe {
     /// Runs the calibration binary `FLOOR_PROBES` times and keeps the
     /// fastest as the floor every later probe is judged against.
     pub fn new(bin: String) -> Result<Self> {
+        let measure =
+            move |warmup, runs| measure_runs(&bin, warmup, runs, &[], Duration::from_secs(60));
+        Self::over(Box::new(measure), REDO_PAUSE)
+    }
+
+    fn over(measure: Measure, redo_pause: Duration) -> Result<Self> {
         let mut p = Self {
-            bin,
+            measure,
             floor_ms: f64::INFINITY,
+            redo_pause,
         };
         for _ in 0..FLOOR_PROBES {
             p.read()?;
@@ -78,7 +89,7 @@ impl Probe {
     /// The fastest of two runs after `warmup` unmeasured ones: a single
     /// run reads one stall as a busy machine.
     fn read_after(&mut self, warmup: u32) -> Result<Reading> {
-        let st = measure_runs(&self.bin, warmup, 2, &[], Duration::from_secs(60))?;
+        let st = (self.measure)(warmup, 2)?;
         self.floor_ms = self.floor_ms.min(st.min_ms);
         Ok(Reading {
             ms: st.min_ms,
@@ -89,6 +100,10 @@ impl Probe {
 
     pub fn floor_ms(&self) -> f64 {
         self.floor_ms
+    }
+
+    pub fn redo_pause(&self) -> Duration {
+        self.redo_pause
     }
 
     pub fn is_clean(&self, r: &Reading) -> bool {
@@ -144,9 +159,46 @@ pub fn load1() -> Option<f64> {
     (n >= 1).then_some(v[0])
 }
 
+/// A probe whose `n`th run, from 1, takes `ms(n)` and which does not
+/// pause before a redo, with the count of the runs it has taken.
+#[cfg(test)]
+pub fn given(ms: impl Fn(usize) -> f64 + 'static) -> (Probe, std::rc::Rc<std::cell::Cell<usize>>) {
+    let taken = std::rc::Rc::new(std::cell::Cell::new(0));
+    let count = taken.clone();
+    let measure = move |warmup: u32, runs: u32| {
+        let first = count.get() + warmup as usize + 1;
+        count.set(count.get() + (warmup + runs) as usize);
+        Ok(RunStats {
+            min_ms: (first..=count.get()).map(&ms).fold(f64::INFINITY, f64::min),
+            ..RunStats::default()
+        })
+    };
+    let probe = Probe::over(Box::new(measure), Duration::ZERO).unwrap();
+    (probe, taken)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The probe of a real run: its command runs three times a reading,
+    /// six after a pause, and a redo waits `REDO_PAUSE`.
+    #[test]
+    fn a_probe_runs_its_command() {
+        let t = crate::testdir::TempDir::new("probe-command");
+        let (script, ran) = (t.0.join("probe.sh"), t.0.join("ran"));
+        std::fs::write(&script, format!("echo run >> {}\n", ran.display())).unwrap();
+        let count = || std::fs::read_to_string(&ran).unwrap().lines().count();
+        let mut p = Probe::new(format!("/bin/sh {}", script.display())).unwrap();
+        assert_eq!(count(), 3 * FLOOR_PROBES);
+        assert!(p.floor_ms() > 0.0 && p.floor_ms().is_finite());
+        let r = p.read().unwrap();
+        assert!(r.ms >= p.floor_ms());
+        assert_eq!(count(), 3 * FLOOR_PROBES + 3);
+        p.read_after_pause().unwrap();
+        assert_eq!(count(), 3 * FLOOR_PROBES + 3 + 6);
+        assert_eq!(p.redo_pause(), REDO_PAUSE);
+    }
 
     #[test]
     fn clean_is_judged_against_the_floor() {

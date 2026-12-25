@@ -1,4 +1,5 @@
 use super::*;
+use crate::machine_probe::given;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
@@ -71,7 +72,6 @@ fn passes<'a>(
     runners: &'a [Runner],
     control: Option<&'a Runner>,
     runs: usize,
-    probe: Option<String>,
 ) -> Passes<'a> {
     Passes {
         cases,
@@ -80,7 +80,7 @@ fn passes<'a>(
         work_dir: t,
         workspace: t,
         seed: 7,
-        calibration_bin: probe,
+        calibration_bin: None,
         cache: None,
         control,
     }
@@ -105,9 +105,7 @@ fn both_arms_give_a_row_per_case_main_first() {
     let cases = cases(&t.0, &["one", "two"]);
     let main = [runner(&t.0, "cp", "main")];
     let ctl = runner(&t.0, "cp-ctl", "ctl");
-    let (rows, _) = passes(&t.0, &cases, &main, Some(&ctl), 2, None)
-        .run()
-        .unwrap();
+    let (rows, _) = passes(&t.0, &cases, &main, Some(&ctl), 2).run().unwrap();
     let names: Vec<(&str, &str)> = rows
         .iter()
         .map(|r| (r.case.as_str(), r.runtime.as_str()))
@@ -138,9 +136,7 @@ fn the_main_arm_builds_first() {
     let cases = cases(&t.0, &["one"]);
     let main = [runner(&t.0, "cp", "main")];
     let ctl = runner(&t.0, "cp-ctl", "ctl");
-    passes(&t.0, &cases, &main, Some(&ctl), 2, None)
-        .run()
-        .unwrap();
+    passes(&t.0, &cases, &main, Some(&ctl), 2).run().unwrap();
     let built = lines(&t.0.join("built"));
     // pass 1: the untimed build and one timed compile, then the control
     // arm; pass 2: one untimed build each
@@ -154,9 +150,7 @@ fn one_arm_failing_ends_the_cell_for_both() {
     let main = [runner(&t.0, "cp", "main")];
     let mut ctl = runner(&t.0, "cp-ctl", "ctl");
     ctl.run = "/bin/sh -c false".into();
-    let (rows, _) = passes(&t.0, &cases, &main, Some(&ctl), 1, None)
-        .run()
-        .unwrap();
+    let (rows, _) = passes(&t.0, &cases, &main, Some(&ctl), 1).run().unwrap();
     assert!(rows.iter().all(|r| r.status == Status::Failed), "{rows:?}");
     assert!(rows.iter().all(|r| r.run_ms.is_none()), "{rows:?}");
     let err = rows[0].error.as_deref().unwrap();
@@ -168,39 +162,27 @@ fn one_arm_failing_ends_the_cell_for_both() {
 #[test]
 fn a_busy_cell_runs_again_with_both_arms() {
     let t = crate::testdir::TempDir::new("arms-redo");
-    let counter = t.0.join("probes");
-    let probe = t.0.join("probe.sh");
     // 5 floor probes and the pass's first probe take 18 runs; the cell's
-    // closing probe (runs 19-21) is slow, every later one fast. a fast run
-    // sleeps 300 ms: the other tests of the crate run alongside this one,
-    // and their load moves a run by tens of ms, which crosses the 15 % busy
-    // margin of a bare 4 ms shell run or a 50 ms sleep
-    executable(
-        &probe,
-        &format!(
-            "#!/bin/sh\nn=$(cat {c} 2>/dev/null || echo 0); n=$((n + 1)); echo $n > {c}\n\
-             if [ \"$n\" -ge 19 ] && [ \"$n\" -le 21 ]; then sleep 1; else sleep 0.3; fi\n",
-            c = counter.display()
-        ),
-    );
+    // closing probe (runs 19-21) is slow, every later one fast
+    let (probe, taken) = given(|n| if (19..=21).contains(&n) { 100.0 } else { 37.0 });
     let cases = cases(&t.0, &["one"]);
     let main = [runner(&t.0, "cp", "main")];
     let ctl = runner(&t.0, "cp-ctl", "ctl");
-    let probe = Some(probe.to_string_lossy().to_string());
-    let (rows, calibration) = passes(&t.0, &cases, &main, Some(&ctl), 1, probe)
-        .run()
+    let (rows, calibration) = passes(&t.0, &cases, &main, Some(&ctl), 1)
+        .run_probed(Some(probe))
         .unwrap();
     assert_eq!(calibration[0].redone_cells, ["one × cp"]);
     assert!(rows.iter().all(|r| r.is_ok()), "{rows:?}");
     let built = lines(&t.0.join("built"));
     let ran = lines(&t.0.join("ran"));
     let count = |v: &[String], arm: &str| v.iter().filter(|l| *l == arm).count();
-    // every try builds both arms (the main one twice: its timed compile
-    // repeats until a try is kept); a loaded machine can add tries
-    let tries = count(&built, "ctl");
-    assert!(tries >= 2, "{built:?}");
-    assert_eq!(count(&built, "main"), 2 * tries, "{built:?}");
+    // two tries, each building both arms (the main one twice: its timed
+    // compile repeats until a try is kept)
+    assert_eq!(count(&built, "ctl"), 2, "{built:?}");
+    assert_eq!(count(&built, "main"), 4, "{built:?}");
     assert_eq!(count(&ran, "main"), count(&ran, "ctl"), "{ran:?}");
+    // the slow probe, then one after the pause and the second try's own
+    assert_eq!(taken.get(), 18 + 3 + 6 + 3);
 }
 
 #[test]
@@ -208,7 +190,7 @@ fn without_a_control_arm_a_cell_is_one_row() {
     let t = crate::testdir::TempDir::new("arms-none");
     let cases = cases(&t.0, &["one"]);
     let main = [runner(&t.0, "cp", "main")];
-    let (rows, _) = passes(&t.0, &cases, &main, None, 1, None).run().unwrap();
+    let (rows, _) = passes(&t.0, &cases, &main, None, 1).run().unwrap();
     assert_eq!(rows.len(), 1);
     assert!(rows[0].is_ok(), "{rows:?}");
 }

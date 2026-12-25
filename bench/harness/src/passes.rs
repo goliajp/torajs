@@ -15,7 +15,7 @@ use anyhow::Result;
 
 use crate::bench::{self, CacheRejected, RunOutcome};
 use crate::case::Case;
-use crate::machine_probe::{CELL_REDOS, Probe, REDO_PAUSE, busy_snapshot};
+use crate::machine_probe::{self, CELL_REDOS, Probe, busy_snapshot};
 use crate::report::Calibration;
 use crate::runner::Runner;
 use crate::timings::{self, Item};
@@ -27,7 +27,7 @@ mod record;
 mod shuffle;
 
 /// One probe read next to a cell.
-fn read(p: &mut Probe) -> Result<crate::machine_probe::Reading> {
+fn read(p: &mut Probe) -> Result<machine_probe::Reading> {
     timings::span(Item::Calibration, || p.read())
 }
 
@@ -90,14 +90,7 @@ impl Passes<'_> {
     /// (`machine_probe`); the record says which cells did and whether
     /// any stayed bracketed by a busy probe.
     pub fn run(&self) -> Result<(Vec<RunOutcome>, Vec<Calibration>)> {
-        let (nr, arms) = (self.runners.len(), self.arms());
-        let ncell = self.cases.len() * nr;
-        let mut acc: Vec<Vec<RunOutcome>> = (0..ncell * arms).map(|_| Vec::new()).collect();
-        // compile_ms does not change across passes for the same (case,
-        // runner), so passes 2+ reuse the first accepted one; which
-        // runners also reuse pass 1's artifact is up to `run_one`.
-        let mut compile_cache: Vec<Option<f64>> = vec![None; ncell * arms];
-        let mut probe = match &self.calibration_bin {
+        let probe = match &self.calibration_bin {
             Some(b) => Some(timings::span(Item::Calibration, || Probe::new(b.clone()))?),
             None => {
                 eprintln!(
@@ -106,6 +99,17 @@ impl Passes<'_> {
                 None
             }
         };
+        self.run_probed(probe)
+    }
+
+    fn run_probed(&self, mut probe: Option<Probe>) -> Result<(Vec<RunOutcome>, Vec<Calibration>)> {
+        let (nr, arms) = (self.runners.len(), self.arms());
+        let ncell = self.cases.len() * nr;
+        let mut acc: Vec<Vec<RunOutcome>> = (0..ncell * arms).map(|_| Vec::new()).collect();
+        // compile_ms does not change across passes for the same (case,
+        // runner), so passes 2+ reuse the first accepted one; which
+        // runners also reuse pass 1's artifact is up to `run_one`.
+        let mut compile_cache: Vec<Option<f64>> = vec![None; ncell * arms];
         // every accepted cell's two bracketing probes, judged again at the
         // end against the run's final floor
         let mut brackets: Vec<Vec<(String, f64, f64)>> = Vec::new();
@@ -166,12 +170,12 @@ impl Passes<'_> {
                         pre.ms,
                         post.ms,
                         p.floor_ms(),
-                        REDO_PAUSE.as_secs()
+                        p.redo_pause().as_secs()
                     );
                     if !rec.redone.contains(&label) {
                         rec.redone.push(label.clone());
                     }
-                    std::thread::sleep(REDO_PAUSE);
+                    std::thread::sleep(p.redo_pause());
                     timings::add(Item::BusyRedo, busy_start.elapsed(), 1);
                     let after = timings::span(Item::Calibration, || p.read_after_pause())?;
                     before = Some(rec.note(after));
@@ -227,22 +231,10 @@ mod tests {
     /// failed, and the second cell never runs.
     #[test]
     fn a_contaminated_pass_ends_the_run() {
-        use std::os::unix::fs::PermissionsExt;
         let t = crate::testdir::TempDir::new("contaminated");
         let ran = t.0.join("ran");
-        let counter = t.0.join("probes");
         // 5 floor probes and the pass's first probe, three runs each, are fast
-        let probe = t.0.join("probe.sh");
-        std::fs::write(
-            &probe,
-            format!(
-                "#!/bin/sh\nn=$(cat {c} 2>/dev/null || echo 0); n=$((n + 1)); echo $n > {c}\n\
-                 [ \"$n\" -le 18 ] || sleep 0.3\n",
-                c = counter.display()
-            ),
-        )
-        .unwrap();
-        std::fs::set_permissions(&probe, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let (probe, taken) = machine_probe::given(|n| if n <= 18 { 37.0 } else { 300.0 });
         let cases: Vec<Case> = ["one", "two"]
             .iter()
             .map(|name| {
@@ -282,11 +274,11 @@ mod tests {
             work_dir: &t.0,
             workspace: &t.0,
             seed: 7,
-            calibration_bin: Some(probe.to_string_lossy().to_string()),
+            calibration_bin: None,
             cache: None,
             control: None,
         }
-        .run()
+        .run_probed(Some(probe))
         .expect_err("a contaminated pass fails the run");
         assert!(err.to_string().starts_with("CONTAMINATED: "), "{err}");
         let lines = std::fs::read_to_string(&ran).unwrap();
@@ -295,12 +287,7 @@ mod tests {
         assert!(lines.iter().all(|l| *l == lines[0]), "{lines:?}");
         // floor + first probe 18, then 1 + CELL_REDOS brackets of two probes:
         // a pause read takes 6 runs, a plain one 3
-        let probes: usize = std::fs::read_to_string(&counter)
-            .unwrap()
-            .trim()
-            .parse()
-            .unwrap();
-        assert_eq!(probes, 18 + 3 + CELL_REDOS * (6 + 3));
+        assert_eq!(taken.get(), 18 + 3 + CELL_REDOS * (6 + 3));
     }
 
     /// The first try rejects an entry whose file changed after the check
