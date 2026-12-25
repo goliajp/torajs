@@ -140,7 +140,9 @@ pub struct UnitMarks {
     /// Whether a slot call through an open class calls its `__vd_`
     /// declaration (`TORAJS_VD_ALIAS=1`, or a unit); read once, with `on`.
     pub vd: bool,
-    /// The tags a precompiled unit fixed (`TORAJS_UNIT_TAGS`); read once, with `on`.
+    /// The tags the precompiled units fixed: those of the unit `TORAJS_UNIT_TAGS`
+    /// names, read once, with `on`; in a program that takes the stubs, those of the
+    /// units it links.
     pub tags: Option<std::rc::Rc<tags::UnitTags>>,
     /// Linking the injected classes from their units (`TORAJS_BUILTIN_UNITS`),
     /// in link order: the hierarchy's unit, then the streams unit.

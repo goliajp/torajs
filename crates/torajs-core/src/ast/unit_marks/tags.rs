@@ -20,7 +20,8 @@ pub struct UnitTags {
     /// The highest tag the unit's range holds; the program's own tags
     /// start after it.
     pub last: u32,
-    /// Each class the unit declares → its tag.
+    /// Each class the unit declares → its tag; after
+    /// [`UnitTags::after`], those of the unit before it too.
     pub named: HashMap<String, u32>,
     /// Each anonymous layout's shape text (`ssa::shape_text`) → its tag.
     pub anon: HashMap<String, u32>,

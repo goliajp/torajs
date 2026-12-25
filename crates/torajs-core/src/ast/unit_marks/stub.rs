@@ -51,7 +51,8 @@ pub struct UnitStub {
     /// The unit tr carries for the target compiled for,
     /// set by the caller before the walk; `None` when it carries none.
     pub carried: Option<&'static [u8]>,
-    /// The tags of the unit, when the switch asks for it.
+    /// The tags of the unit, when the switch asks for it; for the
+    /// streams unit, joined with the hierarchy's ([`UnitTags::after`]).
     pub request: Option<Rc<UnitTags>>,
     /// The unit's bytes, read once with `request`: the link places
     /// the code of these, whatever the file holds by then.
@@ -72,7 +73,8 @@ pub struct UnitStub {
 /// How the injection came out under the switch.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
-    /// The program needs no class of the hierarchy.
+    /// The program needs no class of the hierarchy. For the streams
+    /// unit, always: none of its classes lands as a stub.
     Unused,
     /// The classes the program needs landed as stubs.
     Stub,

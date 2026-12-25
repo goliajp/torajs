@@ -173,8 +173,8 @@ fn split(ast: &mut Ast, injected: &[Stmt]) {
     }
 }
 
-/// Take the stubs `injected`: the opaque mode, the unit's tags, and
-/// each class split as the unit's.
+/// Take the stubs `injected`: the opaque mode, the tags of the units
+/// the program links, and each class split as the hierarchy's unit's.
 fn take(ast: &mut Ast, injected: &[Stmt]) {
     ast.units.opaque = true;
     let [error, streams] = &ast.units.stubs;

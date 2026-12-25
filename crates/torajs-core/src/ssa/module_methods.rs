@@ -50,8 +50,8 @@ pub struct Module {
     pub unit_entries: Vec<FuncId>,
     /// The `Error` unit's functions, as stubs or compiled whole (`unit_marks::stub`).
     pub unit_code: Vec<FuncId>,
-    /// The bytes of each unit whose code `unit_code` declares, when the program links any:
-    /// in link order, a unit after every unit it was compiled against.
+    /// The bytes of each unit the program links, in link order: a unit after every unit it was
+    /// compiled against. `unit_code` declares functions of the first, the `Error` unit, only.
     pub linked_units: Vec<std::sync::Arc<[u8]>>,
     /// `(declaration, body)`: each call to a `__vd_` declaration is a call to its body,
     /// which the code generator binds in the call's relocation; a body here is entered
