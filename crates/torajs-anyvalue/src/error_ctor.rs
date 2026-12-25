@@ -96,10 +96,19 @@ impl ErrorInstance {
     /// §20.5.8.1 InstallErrorCause — HasProperty, not a defined value:
     /// `{ cause: undefined }` still installs one. `in` on a primitive
     /// would raise, so only an Object is asked.
+    #[inline]
     unsafe fn install_cause(&self, options: AnyValue) -> Result<(), Pending> {
         if !crate::to_primitive::is_object_value(options) {
             return Ok(());
         }
+        unsafe { self.install_cause_from(options) }
+    }
+
+    /// Entered only when `options` is an object; out of line so that a
+    /// `new Error(message)` does not pay for its stack frame.
+    #[cold]
+    #[inline(never)]
+    unsafe fn install_cause_from(&self, options: AnyValue) -> Result<(), Pending> {
         unsafe {
             let key = __torajs_str_alloc(b"cause".as_ptr(), 5);
             let has = __torajs_in_op_any_str(options as i64, key);
