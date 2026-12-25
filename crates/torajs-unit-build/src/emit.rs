@@ -25,8 +25,9 @@ mod convert;
 use convert::{data_global, format, frame, isa};
 
 /// The export data of `unit`, compiled against the runtime `image` and
-/// its overlays; `Err` names a relocation no kind covers or a row whose
-/// function the unit does not define.
+/// its overlays; `Err` names a relocation no kind covers, a row whose
+/// function the unit does not define, or a layout other than `{}`
+/// listed under two tags.
 pub fn emit(unit: &Unit, (image, overlays): (&[u8], &[&[u8]])) -> Result<fmt::Unit, String> {
     let m = &unit.module;
     let names = Names::of(m, image, overlays);
@@ -59,6 +60,8 @@ pub fn emit(unit: &Unit, (image, overlays): (&[u8], &[&[u8]])) -> Result<fmt::Un
     let exports = (rows.exports(&classes)).map_err(|e| format!("an export row: {e}"))?;
     let init = at.by_name(&unit.spec.init_name())?;
     let ids: Vec<FuncId> = unit.funcs.iter().map(|(id, _)| *id).collect();
+    let anon_layouts =
+        anon(m, owned, base as u32).map_err(|e| format!("an anonymous layout row: {e}"))?;
     Ok(fmt::Unit {
         name: unit.spec.identity(),
         isa: isa(unit.target),
@@ -69,7 +72,7 @@ pub fn emit(unit: &Unit, (image, overlays): (&[u8], &[&[u8]])) -> Result<fmt::Un
         deps: unit.spec.deps.iter().map(|d| d.to_string()).collect(),
         init,
         exports,
-        anon_layouts: anon(m, owned, base as u32),
+        anon_layouts,
         types: rows.types,
         signatures,
         classes,

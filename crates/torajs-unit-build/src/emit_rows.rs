@@ -1,7 +1,7 @@
 //! The rows of a unit's export data that come from its class layouts
 //! and its exports, and the type spellings they name.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use torajs_core::ast::{PropKey, Stmt};
 use torajs_core::ssa::{
@@ -180,23 +180,53 @@ impl<'a> Rows<'a> {
 /// the text a program compiled against the unit spells the same layout
 /// with (`ssa::shape_text`). A row whose cells list the layout's
 /// fields in another creation order adds that order (`@1,0`); a
-/// generic class's factory row is named by the class (`<G>a,b`). A
-/// shape seen twice keeps its first tag.
-pub(crate) fn anon(m: &Module, owned: &[ClassLayoutMeta], base: u32) -> Vec<fmt::AnonLayout> {
+/// generic class's factory row is named by the class (`<G>a,b`). The
+/// empty layout seen twice keeps its first tag; any other shape seen
+/// twice is an error ([`first_tags`]).
+pub(crate) fn anon(
+    m: &Module,
+    owned: &[ClassLayoutMeta],
+    base: u32,
+) -> Result<Vec<fmt::AnonLayout>, String> {
     let t = ShapeTables {
         structs: &m.struct_layouts,
         arrs: &m.arr_layouts,
         sigs: &m.signatures,
     };
-    let mut seen = HashSet::new();
-    (owned.iter().enumerate())
-        .filter(|(_, c)| !c.is_named)
-        .map(|(i, c)| fmt::AnonLayout {
-            shape: shape(t, c),
-            tag: base + 1 + i as u32,
-        })
-        .filter(|a| seen.insert(a.shape.clone()))
-        .collect()
+    first_tags(
+        (owned.iter().enumerate())
+            .filter(|(_, c)| !c.is_named)
+            .map(|(i, c)| fmt::AnonLayout {
+                shape: shape(t, c),
+                tag: base + 1 + i as u32,
+            }),
+    )
+}
+
+/// `rows` without the later rows of a shape already listed. A
+/// program fills no row for a later tag of a shape. The empty layout
+/// has nothing to fill, so its later tags are dropped; an object with
+/// a later tag of any other shape would read its field names from an
+/// empty row, so that repeat is an error.
+fn first_tags(rows: impl Iterator<Item = fmt::AnonLayout>) -> Result<Vec<fmt::AnonLayout>, String> {
+    let mut first: HashMap<String, u32> = HashMap::new();
+    let mut out = Vec::new();
+    for a in rows {
+        match first.get(&a.shape) {
+            None => {
+                first.insert(a.shape.clone(), a.tag);
+                out.push(a);
+            }
+            Some(_) if a.shape == "{}" => {}
+            Some(&tag) => {
+                return Err(format!(
+                    "the layout `{}` has the tags {tag} and {}: a program fills no row for the second",
+                    a.shape, a.tag
+                ));
+            }
+        }
+    }
+    Ok(out)
 }
 
 fn shape(t: ShapeTables<'_>, c: &ClassLayoutMeta) -> String {
@@ -221,4 +251,37 @@ fn shape(t: ShapeTables<'_>, c: &ClassLayoutMeta) -> String {
         text.push_str(&order.join(","));
     }
     text
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{first_tags, fmt};
+
+    fn rows(rows: &[(&str, u32)]) -> Vec<fmt::AnonLayout> {
+        (rows.iter())
+            .map(|&(shape, tag)| fmt::AnonLayout {
+                shape: shape.to_string(),
+                tag,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_empty_layout_seen_twice_keeps_its_first_tag() {
+        let kept = first_tags(rows(&[("{}", 10), ("{\"a\":I64}", 11), ("{}", 12)]).into_iter())
+            .expect("only the empty layout repeats");
+        let kept: Vec<_> = kept.iter().map(|a| (a.shape.as_str(), a.tag)).collect();
+        assert_eq!(kept, [("{}", 10), ("{\"a\":I64}", 11)]);
+    }
+
+    #[test]
+    fn a_layout_with_fields_seen_twice_is_an_error() {
+        for shape in ["{\"a\":I64}", "{\"a\":I64,\"b\":Str}@1,0", "<G>"] {
+            let err = first_tags(rows(&[(shape, 10), (shape, 12)]).into_iter()).err();
+            let text = format!(
+                "the layout `{shape}` has the tags 10 and 12: a program fills no row for the second"
+            );
+            assert_eq!(err, Some(text));
+        }
+    }
 }
