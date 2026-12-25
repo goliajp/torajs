@@ -196,7 +196,7 @@ fn check_program(
     ast.host_target = front.target;
     // before the walk, which reads it to mark the unit's exports
     ast.units.unit = unit.cloned();
-    ast.units.stub.carried = front.error_unit;
+    ast.units.error_stub_mut().carried = front.error_unit;
     // Goal-triage gates that must beat the resolver's diagnostics —
     // see the crate root.
     crate::run_pre_resolve_gates(&mut ast).map_err(ExitCode::from)?;

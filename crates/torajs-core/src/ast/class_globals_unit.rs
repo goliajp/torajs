@@ -73,8 +73,8 @@ pub(super) fn unit_inits(
     mut prologue: Vec<Stmt>,
 ) -> Vec<Stmt> {
     let _ = linked_inits(ast, &mut prologue);
-    let stubs = &ast.units.stub.classes;
-    for c in stubs {
+    let stubs = ast.units.error_stub().classes.clone();
+    for c in &stubs {
         ast.units.faces.remove(c);
         ast.units.faces.remove(&init_name(c));
     }
@@ -92,14 +92,14 @@ pub(super) fn unit_inits(
 /// other one's parent, first). A stub's init is a declaration the unit
 /// defines. Nothing when the program splits no class so.
 pub(super) fn linked_inits(ast: &mut Ast, prologue: &mut Vec<Stmt>) -> Vec<Stmt> {
-    let classes = ast.units.stub.classes.clone();
+    let classes = ast.units.error_stub().classes.clone();
     if classes.is_empty() {
         return Vec::new();
     }
     let (ours, rest) = (std::mem::take(prologue).into_iter())
         .partition(|s| class_of(ast, s).is_some_and(|c| classes.contains(&c)));
     *prologue = rest;
-    let moved = std::mem::take(&mut ast.units.stub.moved);
+    let moved = std::mem::take(&mut ast.units.error_stub_mut().moved);
     let mut bodies: Vec<Vec<Stmt>> = vec![Vec::new(); classes.len()];
     let at = |ast: &Ast, s: &Stmt| {
         classes
@@ -116,7 +116,7 @@ pub(super) fn linked_inits(ast: &mut Ast, prologue: &mut Vec<Stmt>) -> Vec<Stmt>
             _ => ast.stmts.push(s),
         }
     }
-    let linked = ast.units.stub.linked();
+    let linked = ast.units.error_stub().linked();
     let mut out = Vec::with_capacity(classes.len() * 2);
     for (c, mut body) in classes.iter().zip(bodies) {
         if linked {

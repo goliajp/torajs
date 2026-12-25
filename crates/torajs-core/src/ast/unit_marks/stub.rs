@@ -25,6 +25,10 @@
 //! level, or declares a class that extends one of its classes, falls
 //! back to the classes compiled from source, as with the switch off.
 //! `TORAJS_UNIT_STUB_DIAG=1` prints how each program came out.
+//!
+//! `TORAJS_BUILTIN_UNITS=error,streams` hands the streams unit in
+//! `<dir>` to the link after the hierarchy's, in a program that takes
+//! the hierarchy's stubs; no stream class lands as a stub.
 
 use std::rc::Rc;
 use std::sync::Arc;
@@ -41,12 +45,13 @@ pub const ERROR_UNIT_FILE: &str = "error.unit";
 pub const ERROR_UNIT_SOURCES: [u8; 32] =
     include!(concat!(env!("OUT_DIR"), "/error_unit_sources.rs"));
 
+/// The part one unit of injected classes takes in a build.
 #[derive(PartialEq, Debug, Clone, Default)]
-pub struct ErrorStub {
-    /// The hierarchy's unit tr carries for the target compiled for,
+pub struct UnitStub {
+    /// The unit tr carries for the target compiled for,
     /// set by the caller before the walk; `None` when it carries none.
     pub carried: Option<&'static [u8]>,
-    /// The tags of the hierarchy's unit, when the switch asks for it.
+    /// The tags of the unit, when the switch asks for it.
     pub request: Option<Rc<UnitTags>>,
     /// The unit's bytes, read once with `request`: the link places
     /// the code of these, whatever the file holds by then.
@@ -79,7 +84,7 @@ pub enum Outcome {
     Extends(String),
 }
 
-impl ErrorStub {
+impl UnitStub {
     /// Whether the classes landed as stubs.
     pub fn linked(&self) -> bool {
         self.outcome == Some(Outcome::Stub)
@@ -110,8 +115,9 @@ impl ErrorStub {
         self.inits.push(init_name(class));
     }
 
-    /// Record `outcome`, and print it under `TORAJS_UNIT_STUB_DIAG=1`.
-    pub(crate) fn settle(&mut self, outcome: Outcome) {
+    /// Record `outcome`, and print it under `TORAJS_UNIT_STUB_DIAG=1`
+    /// as the unit `unit`'s.
+    pub(crate) fn settle(&mut self, unit: &str, outcome: Outcome) {
         if self.request.is_none() {
             return;
         }
@@ -122,7 +128,7 @@ impl ErrorStub {
                 Outcome::Declares(n) => format!("fallback declares {n}"),
                 Outcome::Extends(n) => format!("fallback extends {n}"),
             };
-            eprintln!("unit-stub error: {text}");
+            eprintln!("unit-stub {unit}: {text}");
         }
         self.outcome = Some(outcome);
     }
@@ -132,7 +138,7 @@ impl ErrorStub {
 /// hierarchy: in its unit, or in a program that splits its prologue as
 /// that unit's.
 pub fn is_class_init(units: &super::UnitMarks, name: &str) -> bool {
-    (units.unit.as_ref()).is_some_and(|u| u.is_class_init(name)) || units.stub.is_init(name)
+    (units.unit.as_ref()).is_some_and(|u| u.is_class_init(name)) || units.error_stub().is_init(name)
 }
 
 /// The unit's init of the stub class `class`.
@@ -148,43 +154,71 @@ pub fn is_error_class_init(name: &str) -> bool {
         && super::UnitSpec::named(super::ERROR_UNIT, 0).is_class_init(name)
 }
 
-impl ErrorStub {
-    /// Read the hierarchy's unit `TORAJS_BUILTIN_UNITS` asks for into
-    /// `request` and `bytes`, once; both stay `None` when it is unset
-    /// or empty. Only `error` names a unit a program links so far. The
-    /// unit is the one in `TORAJS_UNIT_DIR` when that is set, else the
-    /// one tr carries (`carried`). No unit to read, one that does not
-    /// read as the hierarchy's, one compiled from other sources than
-    /// this compiler's ([`ERROR_UNIT_SOURCES`]), or unit tags (`tags`)
-    /// of another unit, stop the build instead of reading the switch
-    /// as off.
-    pub(crate) fn read_env(&mut self, tags: Option<&UnitTags>) -> Result<(), String> {
-        let units = match std::env::var("TORAJS_BUILTIN_UNITS") {
-            Ok(v) if !v.is_empty() => v,
-            _ => return Ok(()),
-        };
-        if units != super::ERROR_UNIT {
+/// Read the units `TORAJS_BUILTIN_UNITS` asks for into `request` and
+/// `bytes` of `stubs`, once; all stay `None` when it is unset or empty.
+/// `error` asks for the hierarchy's unit: the one in `TORAJS_UNIT_DIR`
+/// when that is set, else the one tr carries (`carried`).
+/// `error,streams` asks for the streams unit next to it, both from
+/// `TORAJS_UNIT_DIR`; no class of the streams unit lands as a stub, so
+/// it comes out unused, and its `request` holds the tags of both. No
+/// unit to read, one that does not read as the one asked for, one
+/// compiled from other sources than this compiler's
+/// ([`ERROR_UNIT_SOURCES`], [`streams_unit_sources`]), a streams unit
+/// whose tags do not follow the hierarchy's ([`UnitTags::after`]), or
+/// unit tags (`tags`) of a unit other than the hierarchy's, stop the
+/// build instead of reading the switch as off.
+pub(crate) fn read_env(stubs: &mut [UnitStub; 2], tags: Option<&UnitTags>) -> Result<(), String> {
+    let units = match std::env::var("TORAJS_BUILTIN_UNITS") {
+        Ok(v) if !v.is_empty() => v,
+        _ => return Ok(()),
+    };
+    let with_streams = match units.as_str() {
+        super::ERROR_UNIT => false,
+        "error,streams" => true,
+        _ => {
             return Err(format!(
-                "TORAJS_BUILTIN_UNITS: `{units}` is not a unit a program links; only `error` is"
+                "TORAJS_BUILTIN_UNITS: `{units}` names no units a program links; \
+                 `error` and `error,streams` do"
             ));
         }
-        let (unit, bytes) = match std::env::var("TORAJS_UNIT_DIR") {
-            Ok(dir) if !dir.is_empty() => from_dir(&dir)?,
-            _ => from_carried(self.carried)?,
-        };
-        if let Some(t) = tags.filter(|t| t.module != super::ERROR_UNIT) {
-            let m = &t.module;
-            return Err(format!(
-                "TORAJS_UNIT_TAGS names the unit `{m}`, TORAJS_BUILTIN_UNITS the `error` unit"
-            ));
+    };
+    let dir = std::env::var("TORAJS_UNIT_DIR").ok();
+    let dir = dir.as_deref().filter(|d| !d.is_empty());
+    let [error, streams] = stubs;
+    let (unit, bytes) = match dir {
+        Some(dir) => from_dir(dir, &HIERARCHY)?,
+        None if with_streams => {
+            return Err(
+                "TORAJS_BUILTIN_UNITS=error,streams: TORAJS_UNIT_DIR names the directory \
+                 that holds both units"
+                    .to_string(),
+            );
         }
-        self.request = Some(Rc::new(unit));
-        self.bytes = Some(bytes);
-        Ok(())
+        None => from_carried(error.carried)?,
+    };
+    let next = (dir.filter(|_| with_streams))
+        .map(|dir| {
+            let (next, bytes) = from_dir(dir, &STREAMS)?;
+            Ok::<_, String>((next.after(&unit)?, bytes))
+        })
+        .transpose()?;
+    if let Some(t) = tags.filter(|t| t.module != super::ERROR_UNIT) {
+        let m = &t.module;
+        return Err(format!(
+            "TORAJS_UNIT_TAGS names the unit `{m}`, TORAJS_BUILTIN_UNITS the `error` unit"
+        ));
     }
+    error.request = Some(Rc::new(unit));
+    error.bytes = Some(bytes);
+    if let Some((unit, bytes)) = next {
+        streams.request = Some(Rc::new(unit));
+        streams.bytes = Some(bytes);
+        streams.settle(super::STREAMS_UNIT, Outcome::Unused);
+    }
+    Ok(())
 }
 
-impl ErrorStub {
+impl UnitStub {
     /// Read the hierarchy's unit tr carries (`carried`) into `request`
     /// and `bytes`, for a unit compiled against it: no switch is read,
     /// and a tr that carries none stops the compile instead of
@@ -210,19 +244,50 @@ fn from_carried(carried: Option<&'static [u8]>) -> Result<(UnitTags, Arc<[u8]>),
     Ok((unit, bytes.into()))
 }
 
-/// The hierarchy's unit in the directory `dir`.
-fn from_dir(dir: &str) -> Result<(UnitTags, Arc<[u8]>), String> {
-    let path = std::path::Path::new(dir).join(ERROR_UNIT_FILE);
+/// A unit read from `TORAJS_UNIT_DIR`.
+struct UnitFile {
+    module: &'static str,
+    file: &'static str,
+    /// What the unit holds, as a diagnostic names it.
+    holds: &'static str,
+    /// The source hash the unit's header must carry.
+    sources: fn() -> [u8; 32],
+}
+
+const HIERARCHY: UnitFile = UnitFile {
+    module: super::ERROR_UNIT,
+    file: ERROR_UNIT_FILE,
+    holds: "hierarchy",
+    sources: || ERROR_UNIT_SOURCES,
+};
+
+const STREAMS: UnitFile = UnitFile {
+    module: super::STREAMS_UNIT,
+    file: "streams.unit",
+    holds: "streams",
+    sources: streams_unit_sources,
+};
+
+/// SHA-256 of the source this compiler compiles the streams unit from,
+/// as the header of a streams unit it emits records it.
+fn streams_unit_sources() -> [u8; 32] {
+    torajs_crypto::sha2::sha256(super::streams_source().0.as_bytes())
+}
+
+/// The unit `of` in the directory `dir`.
+fn from_dir(dir: &str, of: &UnitFile) -> Result<(UnitTags, Arc<[u8]>), String> {
+    let path = std::path::Path::new(dir).join(of.file);
     let shown = path.display();
     let bytes = std::fs::read(&path).map_err(|e| format!("TORAJS_UNIT_DIR `{shown}`: {e}"))?;
     let unit = UnitTags::of(&bytes).map_err(|e| format!("TORAJS_UNIT_DIR `{shown}`: {e}"))?;
-    if unit.module != super::ERROR_UNIT {
+    if unit.module != of.module {
         let m = &unit.module;
         return Err(format!("TORAJS_UNIT_DIR `{shown}` holds the unit `{m}`"));
     }
-    if torajs_unit::header_source_hash(&bytes) != Some(ERROR_UNIT_SOURCES) {
+    if torajs_unit::header_source_hash(&bytes) != Some((of.sources)()) {
         return Err(format!(
-            "TORAJS_UNIT_DIR `{shown}` was compiled from other sources of the hierarchy than this tr"
+            "TORAJS_UNIT_DIR `{shown}` was compiled from other sources of the {} than this tr",
+            of.holds
         ));
     }
     Ok((unit, bytes.into()))
@@ -230,11 +295,11 @@ fn from_dir(dir: &str) -> Result<(UnitTags, Arc<[u8]>), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{ErrorStub, init_name, is_error_class_init};
+    use super::{UnitStub, init_name, is_error_class_init};
 
     #[test]
     fn a_stub_class_declares_its_members_and_its_init_only() {
-        let mut stub = ErrorStub::default();
+        let mut stub = UnitStub::default();
         stub.add_class("Error");
         stub.add_class("TypeError");
         assert!(!stub.declares("__new_TypeError"));

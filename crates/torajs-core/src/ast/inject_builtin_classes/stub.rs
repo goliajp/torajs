@@ -15,13 +15,13 @@ use crate::ast::{Ast, Expr, ExprId, Stmt};
 /// (`fallback`) is recorded so, and compiles every class from source,
 /// as with the switch off.
 pub(super) fn decide(ast: &mut Ast) -> bool {
-    if ast.units.stub.request.is_none() {
+    if ast.units.error_stub().request.is_none() {
         return false;
     }
     let fallback = fallback(ast);
     let stubs = fallback.is_none();
     if let Some(outcome) = fallback {
-        ast.units.stub.settle(outcome);
+        ast.units.error_stub_mut().settle(ERROR_UNIT, outcome);
     }
     stubs
 }
@@ -29,7 +29,9 @@ pub(super) fn decide(ast: &mut Ast) -> bool {
 /// Record that a program taking the stubs needs no class of them.
 pub(super) fn unused(ast: &mut Ast, stubs: bool) {
     if stubs {
-        ast.units.stub.settle(Outcome::Unused);
+        ast.units
+            .error_stub_mut()
+            .settle(ERROR_UNIT, Outcome::Unused);
     }
 }
 
@@ -47,7 +49,7 @@ pub(super) fn land(ast: &mut Ast, want_sub: &[&str], want_data: &[(&str, &[&str]
     } else if whole {
         for s in &injected {
             if let Stmt::Expr(e) = s {
-                ast.units.stub.moved.push(*e);
+                ast.units.error_stub_mut().moved.push(*e);
             }
         }
         split(ast, &injected);
@@ -166,7 +168,7 @@ fn split(ast: &mut Ast, injected: &[Stmt]) {
             ast.units.exported.insert(*decl_id);
             ast.units.faces.insert(name.clone());
             ast.units.faces.insert(init_name(name));
-            ast.units.stub.add_class(name);
+            ast.units.error_stub_mut().add_class(name);
         }
     }
 }
@@ -175,9 +177,10 @@ fn split(ast: &mut Ast, injected: &[Stmt]) {
 /// each class split as the unit's.
 fn take(ast: &mut Ast, injected: &[Stmt]) {
     ast.units.opaque = true;
-    ast.units.tags = ast.units.stub.request.clone();
+    let [error, streams] = &ast.units.stubs;
+    ast.units.tags = streams.request.clone().or_else(|| error.request.clone());
     split(ast, injected);
-    ast.units.stub.settle(Outcome::Stub);
+    ast.units.error_stub_mut().settle(ERROR_UNIT, Outcome::Stub);
 }
 
 #[cfg(test)]

@@ -15,6 +15,8 @@ use torajs_unit::{AnonLayoutRow, ClassRow, UnitView};
 pub struct UnitTags {
     /// The built-in module the unit was compiled from (`events`).
     pub module: String,
+    /// The first tag of the unit's range.
+    pub start: u32,
     /// The highest tag the unit's range holds; the program's own tags
     /// start after it.
     pub last: u32,
@@ -39,6 +41,37 @@ impl UnitTags {
         UnitTags::read(&view)
     }
 
+    /// These tags with those of `before`, the unit this one was compiled
+    /// against: a unit lists only the classes and layouts it adds, each
+    /// tagged after `before`'s range. `Err` when this range does not
+    /// start right after `before`'s, or when a class or layout both list
+    /// has two tags. The layout `{}` alone may have two and takes
+    /// `before`'s: it has no fields, so the row of either tag describes
+    /// the same layout.
+    pub(super) fn after(mut self, before: &UnitTags) -> Result<UnitTags, String> {
+        let (unit, m) = (&self.module, &before.module);
+        if self.start != before.last + 1 {
+            return Err(format!(
+                "the tags of the unit `{unit}` start at {}, those of the unit `{m}` end at {}",
+                self.start, before.last
+            ));
+        }
+        for (ours, theirs) in [
+            (&mut self.named, &before.named),
+            (&mut self.anon, &before.anon),
+        ] {
+            for (name, &tag) in theirs {
+                let own = ours.insert(name.clone(), tag).unwrap_or(tag);
+                if own != tag && name != "{}" {
+                    return Err(format!(
+                        "`{name}` has tag {own} in the unit `{unit}`, {tag} in the unit `{m}`"
+                    ));
+                }
+            }
+        }
+        Ok(self)
+    }
+
     fn read(view: &UnitView) -> Result<UnitTags, String> {
         let name = view.name();
         let module = crate::modules::symbol::builtin_name(name)
@@ -52,6 +85,7 @@ impl UnitTags {
             .collect();
         Ok(UnitTags {
             module: module.to_string(),
+            start: view.tags().start,
             last: view.tags().end.saturating_sub(1),
             named,
             anon,
@@ -125,6 +159,83 @@ mod tests {
         let named = &tags.unwrap().named;
         assert_eq!(named.get("__m3___CodedError"), Some(&8));
         assert_eq!(named.len(), 2);
+    }
+
+    fn tags(module: &str, range: std::ops::RangeInclusive<u32>, named: &[(&str, u32)]) -> UnitTags {
+        UnitTags {
+            module: module.into(),
+            start: *range.start(),
+            last: *range.end(),
+            named: named.iter().map(|(n, t)| (n.to_string(), *t)).collect(),
+            ..UnitTags::default()
+        }
+    }
+
+    #[test]
+    fn a_units_tags_join_those_of_the_unit_it_was_compiled_against() {
+        let mut error = tags("error", 1..=15, &[("Error", 2)]);
+        error.anon.insert("{a:i64}".into(), 9);
+        let joined = tags("streams", 16..=40, &[("__TSStream", 29)]).after(&error);
+        let mut both = tags("streams", 16..=40, &[("__TSStream", 29), ("Error", 2)]);
+        both.anon.insert("{a:i64}".into(), 9);
+        assert_eq!(joined.unwrap(), both);
+    }
+
+    #[test]
+    fn a_class_or_layout_with_two_tags_does_not_join() {
+        let mut error = tags("error", 1..=15, &[("Error", 2)]);
+        let e = tags("streams", 16..=40, &[("Error", 17)]).after(&error);
+        assert_eq!(
+            e.unwrap_err(),
+            "`Error` has tag 17 in the unit `streams`, 2 in the unit `error`"
+        );
+        error.anon.insert("{a:i64}".into(), 9);
+        let mut streams = tags("streams", 16..=40, &[]);
+        streams.anon.insert("{a:i64}".into(), 18);
+        assert_eq!(
+            streams.after(&error).unwrap_err(),
+            "`{a:i64}` has tag 18 in the unit `streams`, 9 in the unit `error`"
+        );
+    }
+
+    fn with_anon(mut tags: UnitTags, shape: &str, tag: u32) -> UnitTags {
+        tags.anon.insert(shape.into(), tag);
+        tags
+    }
+
+    #[test]
+    fn the_empty_layout_takes_the_tag_of_the_unit_compiled_against() {
+        let error = with_anon(tags("error", 1..=15, &[]), "{}", 10);
+        let streams = with_anon(tags("streams", 16..=40, &[]), "{}", 39);
+        let joined = streams.after(&error).unwrap();
+        assert_eq!(joined.anon, [("{}".to_string(), 10)].into());
+    }
+
+    #[test]
+    fn no_other_layout_joins_with_two_tags() {
+        for shape in ["{\"a\":I64}", "{\"a\":I64,\"b\":Str}@1,0", "<G>"] {
+            let error = with_anon(tags("error", 1..=15, &[]), shape, 10);
+            let streams = with_anon(tags("streams", 16..=40, &[]), shape, 39);
+            assert_eq!(
+                streams.after(&error).unwrap_err(),
+                format!("`{shape}` has tag 39 in the unit `streams`, 10 in the unit `error`")
+            );
+        }
+    }
+
+    #[test]
+    fn a_range_that_does_not_start_after_the_other_units_does_not_join() {
+        let error = tags("error", 1..=15, &[("Error", 2)]);
+        for start in [15, 17] {
+            let e = tags("streams", start..=40, &[]).after(&error);
+            assert_eq!(
+                e.unwrap_err(),
+                format!(
+                    "the tags of the unit `streams` start at {start}, \
+                     those of the unit `error` end at 15"
+                )
+            );
+        }
     }
 
     fn unit_named(name: &str) -> Vec<u8> {

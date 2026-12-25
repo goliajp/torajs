@@ -130,7 +130,7 @@ pub(crate) fn compute_may_throw_fns(
             direct |= entered.contains(name);
             // a unit's function may raise whatever its body, which the
             // program linking the unit does not hold, says
-            direct |= ast.units.stub.is_unit_code(name);
+            direct |= ast.units.error_stub().is_unit_code(name);
             // Rotation 552 (551-04) — a call through a fn-valued let
             // the fixed point cannot resolve is a call to a statically
             // unknown target: conservative may-throw, the same rule

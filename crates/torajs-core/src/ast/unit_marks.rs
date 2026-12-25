@@ -142,8 +142,9 @@ pub struct UnitMarks {
     pub vd: bool,
     /// The tags a precompiled unit fixed (`TORAJS_UNIT_TAGS`); read once, with `on`.
     pub tags: Option<std::rc::Rc<tags::UnitTags>>,
-    /// Linking the injected hierarchy from its unit (`TORAJS_BUILTIN_UNITS=error`).
-    pub stub: stub::ErrorStub,
+    /// Linking the injected classes from their units (`TORAJS_BUILTIN_UNITS`),
+    /// in link order: the hierarchy's unit, then the streams unit.
+    pub stubs: [stub::UnitStub; 2],
 }
 
 /// Only the literal `1` turns the mode on; a mistyped switch reads as off.
@@ -174,6 +175,16 @@ pub(crate) fn opaque_switch(on: bool) -> Result<bool, String> {
 }
 
 impl UnitMarks {
+    /// The stub state of the `Error` hierarchy's unit.
+    pub fn error_stub(&self) -> &stub::UnitStub {
+        &self.stubs[0]
+    }
+
+    /// [`UnitMarks::error_stub`], to write.
+    pub fn error_stub_mut(&mut self) -> &mut stub::UnitStub {
+        &mut self.stubs[0]
+    }
+
     /// Whether the function `name` is an entry of a unit module code
     /// outside it may call: an exported function, or a member of an
     /// open class (twins included); never outside the opaque mode.

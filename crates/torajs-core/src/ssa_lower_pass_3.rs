@@ -130,13 +130,14 @@ fn declare_unit_faces(
     boxed_entries: &HashMap<FuncId, (FuncId, ssa::SigId)>,
     fn_sigs: &crate::ssa::FnSigs,
 ) {
-    if !ast.units.stub.linked() {
+    if !ast.units.error_stub().linked() {
         return;
     }
     let boxed: HashMap<FuncId, ssa::SigId> = boxed_entries.values().copied().collect();
     for (i, f) in module.funcs.iter_mut().enumerate() {
         let fid = FuncId(i as u32);
-        if !f.is_declaration() || !f.params.is_empty() || !ast.units.stub.declares(&f.name) {
+        if !f.is_declaration() || !f.params.is_empty() || !ast.units.error_stub().declares(&f.name)
+        {
             continue;
         }
         let Some(sig) = boxed.get(&fid).or_else(|| fn_sig_ids.get(&fid)) else {
@@ -162,13 +163,13 @@ fn push_top_level(
     module.unit_entries =
         crate::ssa_lower_synthesize_main::unit_entries::collect(ast, module, init);
     module.unit_code = (module.funcs.iter().enumerate())
-        .filter(|(_, f)| ast.units.stub.is_unit_code(&f.name))
+        .filter(|(_, f)| ast.units.error_stub().is_unit_code(&f.name))
         .map(|(i, _)| FuncId(i as u32))
         .collect();
-    let stub = &ast.units.stub;
-    module.linked_units = (stub.bytes.clone().filter(|_| stub.linked()))
-        .into_iter()
-        .collect();
+    // no class of a unit past the hierarchy's lands as a stub: such a
+    // unit goes to the link next to the hierarchy's, never without it
+    let stubs = ast.units.stubs.iter().filter_map(|s| s.bytes.clone());
+    module.linked_units = stubs.filter(|_| ast.units.error_stub().linked()).collect();
     if let Some(wrapper) = wrapper {
         module.program_entry = Some(FuncId(module.funcs.len() as u32));
         module.funcs.push(wrapper);
