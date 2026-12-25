@@ -152,10 +152,7 @@ unsafe fn set_prop(obj: &mut *mut c_void, key: *mut c_void, tag: u64, value: u64
 unsafe fn delete_at(obj: *mut c_void, k: i64) {
     unsafe {
         let key = mint_key(k);
-        crate::prop_delete::__torajs_any_prop_delete(
-            __torajs_anyv_box_pointer(obj),
-            key as *const c_void,
-        );
+        crate::prop_delete::delete_index_key(__torajs_anyv_box_pointer(obj), key as *const c_void);
         __torajs_str_drop(key as *mut c_void);
     }
 }

@@ -27,7 +27,7 @@ use core::ffi::c_void;
 
 use torajs_rc::Tag;
 
-use crate::member_get::{closure_props, header_flag_set, recv_cell};
+use crate::member_get::{closure_props, recv_cell};
 
 /// torajs-arr inline props-dynobj slot at +24
 /// (`torajs_arr::layout::ARR_PROPS_OFF` mirror — same constant
@@ -63,6 +63,27 @@ unsafe extern "C" {
 /// a dict entry's packed W/E/C word, the only one a delete reads.
 pub(crate) const BUCKET_FLAG_CONFIGURABLE: u64 = torajs_abi::dynobj::BUCKET_FLAG_CONFIGURABLE;
 
+/// `any_prop_delete_impl`'s answers for a delete that removed a
+/// function's own `name` / `length`
+const DONE_FN_NAME: i64 = 2;
+const DONE_FN_LENGTH: i64 = 3;
+
+/// maps the answer of a delete by any key: a removed `name` or
+/// `length` of a function is marked here
+#[inline(always)]
+unsafe fn any_key(recv: AnyValue, done: i64) -> i64 {
+    if done > 1 {
+        let bit = if done == DONE_FN_LENGTH {
+            torajs_rc::FLAG_FN_LENGTH_DELETED
+        } else {
+            torajs_rc::FLAG_FN_NAME_DELETED
+        };
+        unsafe { crate::fn_meta_inherited::tombstone(crate::nanbox::as_void_ptr(recv), bit) };
+        return 1;
+    }
+    done
+}
+
 /// See module doc. `key` is a live Str cell (the lowering interns
 /// static names and materializes dynamic string keys before the
 /// call).
@@ -71,7 +92,7 @@ pub(crate) const BUCKET_FLAG_CONFIGURABLE: u64 = torajs_abi::dynobj::BUCKET_FLAG
 /// Cell receivers are valid heap pointers; `key` is a live Str cell.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn __torajs_any_prop_delete(recv: AnyValue, key: *const c_void) -> i64 {
-    unsafe { any_prop_delete_impl(recv, key, true) }
+    unsafe { any_key(recv, any_prop_delete_impl(recv, key, true)) }
 }
 
 /// §28.1.3 Reflect.deleteProperty flavor — identical OrdinaryDelete
@@ -86,7 +107,14 @@ pub unsafe extern "C" fn __torajs_any_prop_delete(recv: AnyValue, key: *const c_
 /// Same contract as [`__torajs_any_prop_delete`].
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn __torajs_any_prop_delete_soft(recv: AnyValue, key: *const c_void) -> i64 {
-    unsafe { any_prop_delete_impl(recv, key, false) }
+    unsafe { any_key(recv, any_prop_delete_impl(recv, key, false)) }
+}
+
+/// DeletePropertyOrThrow for a key that is a canonical array index:
+/// such a key is never a function's `name` or `length`, so this entry
+/// does not refer to the inherited read
+pub(crate) unsafe fn delete_index_key(recv: AnyValue, key: *const c_void) -> i64 {
+    unsafe { (any_prop_delete_impl(recv, key, true) != 0) as i64 }
 }
 
 /// Shared refusal answer — see the two extern shells above.
@@ -158,6 +186,11 @@ unsafe fn proxy_delete(recv: AnyValue, key: *const c_void, throw_on_refusal: boo
     }
 }
 
+/// OrdinaryDelete over any receiver. Answers 0 (refused) or 1 (deleted
+/// or absent). Only the closure arm may answer more than 1:
+/// `DONE_FN_NAME` / `DONE_FN_LENGTH` when the key was the function's own
+/// `name` / `length`. Every other arm, and every callee whose answer is
+/// passed through, answers 0 or 1.
 unsafe fn any_prop_delete_impl(recv: AnyValue, key: *const c_void, throw_on_refusal: bool) -> i64 {
     if crate::proxy::is_proxy(recv) {
         return unsafe { proxy_delete(recv, key, throw_on_refusal) };
@@ -290,11 +323,12 @@ unsafe fn any_prop_delete_impl(recv: AnyValue, key: *const c_void, throw_on_refu
             // configurable: a delete tombstones the header bit so
             // every reader skips the virtual answer (idempotent on
             // a re-delete / post-recreate delete).
+            let mut done = 1;
             if unsafe { crate::prop_has::key_is(key, b"name") } {
-                unsafe { header_flag_set(ptr, torajs_rc::FLAG_FN_NAME_DELETED) };
+                done = DONE_FN_NAME;
             }
             if unsafe { crate::prop_has::key_is(key, b"length") } {
-                unsafe { header_flag_set(ptr, torajs_rc::FLAG_FN_LENGTH_DELETED) };
+                done = DONE_FN_LENGTH;
             }
             // RFC 20260722-builtin-proto-reflection 刀 1 — a table
             // static (`delete Promise.all`) is {configurable: true}:
@@ -314,7 +348,7 @@ unsafe fn any_prop_delete_impl(recv: AnyValue, key: *const c_void, throw_on_refu
             // monkey-patch shadow that was not there and left the
             // interned surface showing through.
             unsafe { tombstone_proto_method(ptr, key) };
-            1
+            done
         }
         // Buffer-family bag delete (body below — bag-arm shape plus
         // the §10.4.5.4 index gate).

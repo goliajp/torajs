@@ -300,7 +300,7 @@ unsafe fn closure_length_arm(ptr: *mut c_void, recv: AnyValue) -> Option<AnyValu
         }
         // a deleted virtual `length` continues along [[Prototype]]
         if crate::member_get::header_flag(ptr, torajs_rc::FLAG_FN_LENGTH_DELETED) {
-            return Some(crate::fn_meta_inherited::inherited_meta(ptr, true));
+            return Some(crate::fn_meta_inherited::read(ptr, true));
         }
         // chunk 715 — a reified builtin method cell answers its
         // ES-spec arity; chunk 716 — an ordinary closure walks

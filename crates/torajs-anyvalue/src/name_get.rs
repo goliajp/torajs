@@ -224,7 +224,7 @@ unsafe fn closure_name(ptr: *mut c_void) -> AnyValue {
         }
         // a deleted virtual `name` continues along [[Prototype]]
         if crate::member_get::header_flag(ptr, torajs_rc::FLAG_FN_NAME_DELETED) {
-            return crate::fn_meta_inherited::inherited_meta(ptr, false);
+            return crate::fn_meta_inherited::read(ptr, false);
         }
         let cell = closure_name_str(ptr);
         crate::nanbox_encode::__torajs_anyv_box_from_pair(4, cell as i64)
@@ -262,7 +262,7 @@ pub unsafe extern "C" fn __torajs_closure_name_str(ptr: *mut c_void) -> *mut u8 
         }
         // a deleted virtual `name` continues along [[Prototype]]
         if crate::member_get::header_flag(ptr, torajs_rc::FLAG_FN_NAME_DELETED) {
-            let v = crate::fn_meta_inherited::inherited_meta(ptr, false);
+            let v = crate::fn_meta_inherited::read(ptr, false);
             let s = crate::nanbox_ffi::__torajs_anyv_to_str(v).cast::<u8>();
             crate::nanbox_ffi::__torajs_anyv_rc_dec(v);
             return s;
