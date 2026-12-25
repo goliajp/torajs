@@ -1,6 +1,9 @@
 //! One hyperfine invocation for the compile step: warmup + runs of a
 //! command, read back through hyperfine's JSON export.
 
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use anyhow::{Context, Result};
 use serde::Deserialize;
 
@@ -50,11 +53,7 @@ pub(crate) fn hyperfine_one(
     runs: u32,
     env: &[(String, String)],
 ) -> Result<Stats> {
-    let tmp = std::env::temp_dir().join(format!(
-        "hyperfine-{}-{}.json",
-        std::process::id(),
-        rand_suffix()
-    ));
+    let tmp = export_path();
     // hyperfine `--shell=none` execs tr directly, so tr's `torajs-run-new-*`
     // grandchild lives inside hyperfine's process group. Route the spawn
     // through `spawn_output_bounded` so a hung fixture SIGKILLs the whole
@@ -100,22 +99,35 @@ pub(crate) fn hyperfine_one(
     })
 }
 
-fn rand_suffix() -> String {
-    use std::time::{SystemTime, UNIX_EPOCH};
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.subsec_nanos())
-        .unwrap_or(0);
-    format!("{nanos:x}")
+/// A file no other call of this process exports to: each call removes its
+/// file once read, also while another thread's hyperfine still runs.
+fn export_path() -> PathBuf {
+    static CALLS: AtomicU64 = AtomicU64::new(0);
+    std::env::temp_dir().join(format!(
+        "hyperfine-{}-{}.json",
+        std::process::id(),
+        CALLS.fetch_add(1, Ordering::Relaxed)
+    ))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::HyperfineExport;
+    use super::{HyperfineExport, export_path};
 
     fn median(json: &str) -> Option<f64> {
         let parsed: HyperfineExport = serde_json::from_str(json).unwrap();
         parsed.results[0].median_s()
+    }
+
+    #[test]
+    fn every_call_exports_to_its_own_file() {
+        let paths: std::collections::HashSet<_> = std::thread::scope(|s| {
+            let calls: Vec<_> = (0..4)
+                .map(|_| s.spawn(|| (0..250).map(|_| export_path()).collect::<Vec<_>>()))
+                .collect();
+            calls.into_iter().flat_map(|c| c.join().unwrap()).collect()
+        });
+        assert_eq!(paths.len(), 1000);
     }
 
     #[test]
